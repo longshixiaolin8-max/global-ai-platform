@@ -1,0 +1,30 @@
+name: Integrated application checks
+on:
+  push:
+    branches: [feat/import-v14-v15-app]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  application:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate source import
+        shell: bash
+        run: |
+          test -f package.json || { echo "::error::V14/V15 application has not been imported"; exit 1; }
+          test -f src/server.js || { echo "::error::Application server missing"; exit 1; }
+          test -f src/v15-policy.js || { echo "::error::V15 runtime policy missing"; exit 1; }
+          test -f src/v15-usage-meter.js || { echo "::error::V15 usage meter missing"; exit 1; }
+          test ! -d data/models || { echo "::error::Model binaries must not be committed"; exit 1; }
+          test ! -d data/runtime || { echo "::error::Runtime binaries must not be committed"; exit 1; }
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run complete test suite
+        run: npm test
