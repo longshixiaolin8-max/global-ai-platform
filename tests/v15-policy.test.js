@@ -24,3 +24,11 @@ test('already exceeded quota fails closed even with small per-request cost',()=>
  const q={used:11,limit:10,perRequest:1};
  assert.equal(policyPreview({task:'code',models,remainingMicroUsd:300,weekly:q,monthly:q}).reason,'quota_exceeded');
 });
+
+test('duplicate model IDs fail closed regardless of candidate ordering',()=>{
+ const duplicate=[models[0],{...models[0],maximumCostMicroUsd:1}];
+ assert.deepEqual(selectModel({task:'code',models:duplicate,remainingMicroUsd:300}),{ok:false,reason:'invalid_model_registry'});
+});
+test('malformed model registry IDs fail closed',()=>{
+ assert.equal(selectModel({task:'code',models:[{...models[0],id:'  '}],remainingMicroUsd:300}).reason,'invalid_model_registry');
+});
