@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Global AI Platform — Usage Preview</title>
+<style>
+:root{font-family:system-ui,sans-serif;color-scheme:dark;background:#0b1220;color:#f4f7ff}
+body{max-width:900px;margin:auto;padding:24px}h1{font-size:clamp(1.6rem,4vw,2.4rem)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+.card{border:1px solid #35465e;background:#152238;border-radius:16px;padding:20px}
+small{color:#b8c8e0}strong{font-size:1.5rem}progress{width:100%;height:18px;accent-color:#6bb8ff}
+.tag{display:inline-block;border:1px solid #57728c;border-radius:99px;padding:5px 12px;color:#c7e4ff}
+</style></head><body>
+<span class="tag">Design preview · sample data only</span>
+<h1>Your AI usage</h1>
+<p>Track weekly and monthly limits separately. Weekly resets never replenish monthly paid credits.</p>
+<div class="grid">
+<section class="card"><h2>Weekly messages</h2><strong>42 / 100</strong><p><progress value="42" max="100" aria-label="Weekly messages used"></progress></p><small>58 remaining · resets Monday 00:00 UTC</small></section>
+<section class="card"><h2>Weekly premium AI</h2><strong>15 / 50</strong><p><progress value="15" max="50" aria-label="Premium AI used"></progress></p><small>35 remaining · resets Monday 00:00 UTC</small></section>
+<section class="card"><h2>Monthly AI credits</h2><strong>700 / 2,000</strong><p><progress value="700" max="2000" aria-label="Monthly credits used"></progress></p><small>1,300 remaining · renews on your billing date</small></section>
+</div><p><small>Credits are not messages. Actual credit costs vary by model and task. This static preview is not connected to a user account or payment system.</small></p>
+</body></html>
