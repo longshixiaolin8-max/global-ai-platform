@@ -10,6 +10,10 @@ export function selectModel({task,models,remainingMicroUsd,minQuality=0,minSampl
      !Number.isFinite(minQuality)||minQuality<0||minQuality>1||!whole(minSamples)||minSamples<1||
      !(maxLatencyMs===Infinity||(Number.isFinite(maxLatencyMs)&&maxLatencyMs>=0)))
     return {ok:false,reason:'invalid_policy'};
+  // Duplicate model IDs are ambiguous: reject the whole registry, not one entry.
+  const ids=models.map(m=>m?.id);
+  if(ids.some(id=>typeof id!=='string'||!id.trim())||new Set(ids).size!==ids.length)
+    return {ok:false,reason:'invalid_model_registry'};
   const candidates=models.filter(m=>{
     if(!m||typeof m.id!=='string'||!m.id||!Array.isArray(m.tasks)||!m.tasks.includes(task)||
        m.enabled!==true||m.priceVerified!==true||!whole(m.maximumCostMicroUsd)||
