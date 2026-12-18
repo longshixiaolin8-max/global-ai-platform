@@ -17,13 +17,20 @@ export class UsageMeter {
     if (![account,conversation].every(x=>typeof x==='string'&&x.length>0&&x.length<=256) ||
       !Number.isSafeInteger(revision)||revision<0 ||
       !['demo','local'].includes(mode) ||
-      !Number.isSafeInteger(occurred)||occurred<0) throw Error('Invalid local usage');
-    this.#db.prepare(`INSERT OR IGNORE INTO v15_turn_usage
+      !Number.isSafeInteger(occurred)||occurred<0||occurred>8640000000000000) throw Error('Invalid local usage');
+    const result = this.#db.prepare(`INSERT OR IGNORE INTO v15_turn_usage
       (account,conversation,revision,mode,occurred) VALUES(?,?,?,?,?)`)
       .run(account,conversation,revision,mode,occurred);
+    if (result.changes === 0) {
+      const prior = this.#db.prepare(
+        'SELECT mode, occurred FROM v15_turn_usage WHERE account=? AND conversation=? AND revision=?'
+      ).get(account,conversation,revision);
+      if (!prior || prior.mode !== mode || prior.occurred !== occurred)
+        throw Error('Conflicting local usage revision');
+    }
   }
   summary(account,now=Date.now()) {
-    if(typeof account!=='string'||!account||!Number.isSafeInteger(now)||now<0)
+    if(typeof account!=='string'||!account||!Number.isSafeInteger(now)||now<0||now>8640000000000000)
       throw Error('Invalid local usage query');
     const d=new Date(now);
     const week=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()-(d.getUTCDay()+6)%7);
