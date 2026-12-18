@@ -1,0 +1,19 @@
+name: V15 usage meter tests
+on:
+  push:
+    branches: [feat/import-v14-v15-app]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  usage-meter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test standalone usage telemetry
+        run: node --test tests/v15-usage-meter.test.js
