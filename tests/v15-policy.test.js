@@ -12,3 +12,15 @@ test('quality cannot be forged without verification',()=>assert.equal(selectMode
 test('unknown quotas fail closed',()=>assert.equal(policyPreview({task:'code',models,remainingMicroUsd:300}).reason,'quota_unavailable'));
 test('policy never authorizes production inference',()=>assert.equal(policyPreview({task:'code',models,remainingMicroUsd:300,weekly:{used:0,limit:10,perRequest:1},monthly:{used:0,limit:10,perRequest:1}}).allowed,false));
 test('capabilities are explicit about simulation',()=>assert.equal(v15Capabilities().productionDispatch,false));
+
+test('near-safe-integer quota arithmetic never overflows into approval',()=>{
+ const max=Number.MAX_SAFE_INTEGER;
+ const q={used:max-1,limit:max,perRequest:2};
+ const result=policyPreview({task:'code',models,remainingMicroUsd:300,weekly:q,monthly:q});
+ assert.equal(result.reason,'quota_exceeded');
+ assert.equal(result.allowed,false);
+});
+test('already exceeded quota fails closed even with small per-request cost',()=>{
+ const q={used:11,limit:10,perRequest:1};
+ assert.equal(policyPreview({task:'code',models,remainingMicroUsd:300,weekly:q,monthly:q}).reason,'quota_exceeded');
+});
