@@ -27,7 +27,7 @@ export function selectModel({task,models,remainingMicroUsd,minQuality=0,minSampl
 export function policyPreview({task,models,remainingMicroUsd,weekly,monthly,minQuality=0}={}) {
   if(![weekly,monthly].every(b=>b&&whole(b.used)&&whole(b.limit)&&whole(b.perRequest)&&b.perRequest>0))
     return {allowed:false,reason:'quota_unavailable',simulation:true};
-  if([weekly,monthly].some(b=>b.used+b.perRequest>b.limit))
+  if([weekly,monthly].some(b=>b.used>b.limit || b.perRequest>b.limit-b.used))
     return {allowed:false,reason:'quota_exceeded',simulation:true};
   return {allowed:false,reason:'production_dispatch_disabled',simulation:true,
     candidate:selectModel({task,models,remainingMicroUsd,minQuality})};
