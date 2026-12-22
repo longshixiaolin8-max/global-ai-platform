@@ -45,11 +45,13 @@ export class Auth {
     return user && valid ? user.id : null;
   }
 
-  /** Removes the account, chats, files and sessions. Ledger rows stay, tied only to a random id. */
-  async deleteAccount(userId, password) {
+  async checkPassword(userId, password) {
     const user = this.#db.prepare('SELECT password_hash FROM users WHERE id=?').get(userId);
-    if (!user || typeof password !== 'string' || password.length > 256 || !await verifyPassword(password, user.password_hash))
-      return false;
+    return Boolean(user) && typeof password === 'string' && password.length <= 256 && verifyPassword(password, user.password_hash);
+  }
+
+  /** Removes the account, chats, files and sessions. Ledger rows stay, tied only to a random id. */
+  deleteAccount(userId) {
     return this.#db.prepare('DELETE FROM users WHERE id=?').run(userId).changes === 1;
   }
 

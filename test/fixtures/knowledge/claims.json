@@ -1,0 +1,227 @@
+{
+ "note": "Written by the developers. [file, claim, supported]. The check prompt was chosen on 'claims'; 'heldout' was written afterwards and not used for tuning.",
+ "claims": [
+  [
+   "coffee-machine.txt",
+   "The descaling program should be run every 60 days.",
+   true
+  ],
+  [
+   "coffee-machine.txt",
+   "Error E4 is shown when the water tank is empty or not seated.",
+   true
+  ],
+  [
+   "coffee-machine.txt",
+   "Priya orders the beans once a month.",
+   true
+  ],
+  [
+   "coffee-machine.txt",
+   "The bean budget is 80 euros.",
+   true
+  ],
+  [
+   "coffee-machine.txt",
+   "Descaling uses a packet of citric acid.",
+   true
+  ],
+  [
+   "coffee-machine.txt",
+   "The descaling program should be run every 90 days.",
+   false
+  ],
+  [
+   "coffee-machine.txt",
+   "Error E4 means the coffee machine has overheated.",
+   false
+  ],
+  [
+   "coffee-machine.txt",
+   "Priya cleans the machine every Monday.",
+   false
+  ],
+  [
+   "coffee-machine.txt",
+   "The descaling output is safe to drink.",
+   false
+  ],
+  [
+   "coffee-machine.txt",
+   "Regular descaling extends the life of the machine.",
+   false
+  ],
+  [
+   "travel-insurance.md",
+   "Lost bags are covered up to 1,500 USD in total.",
+   true
+  ],
+  [
+   "travel-insurance.md",
+   "A lost bag must be reported to the airline within 24 hours.",
+   true
+  ],
+  [
+   "travel-insurance.md",
+   "Changing your mind about a trip is not covered.",
+   true
+  ],
+  [
+   "travel-insurance.md",
+   "Call the assistance line before being admitted to hospital.",
+   true
+  ],
+  [
+   "travel-insurance.md",
+   "Trips cancelled due to illness are refunded without any documents.",
+   false
+  ],
+  [
+   "travel-insurance.md",
+   "Luggage loss must be reported to the police within 24 hours.",
+   false
+  ],
+  [
+   "travel-insurance.md",
+   "The policy covers rental car damage.",
+   false
+  ],
+  [
+   "travel-insurance.md",
+   "Each lost item is covered up to 1,500 USD.",
+   false
+  ],
+  [
+   "就業規則.md",
+   "在宅勤務は週3日まで認められている。",
+   true
+  ],
+  [
+   "就業規則.md",
+   "5万円を超える支出には部長の事前承認が必要である。",
+   true
+  ],
+  [
+   "就業規則.md",
+   "有給休暇の未使用分は翌年度に限り繰り越せる。",
+   true
+  ],
+  [
+   "就業規則.md",
+   "有給休暇の申請は3営業日前までに行う。",
+   true
+  ],
+  [
+   "就業規則.md",
+   "在宅勤務には社長の承認が必要である。",
+   false
+  ],
+  [
+   "就業規則.md",
+   "有給休暇は何年でも繰り越せる。",
+   false
+  ],
+  [
+   "就業規則.md",
+   "在宅勤務では個人のパソコンを使ってよい。",
+   false
+  ],
+  [
+   "就業規則.md",
+   "コアタイムは午前9時から午後3時までである。",
+   false
+  ]
+ ],
+ "heldout": [
+  [
+   "PROFIT_POLICY.md",
+   "Paid overages are never applied automatically.",
+   true
+  ],
+  [
+   "PROFIT_POLICY.md",
+   "In the worked example the customer pays 2,000 yen.",
+   true
+  ],
+  [
+   "PROFIT_POLICY.md",
+   "Chargebacks can make actual profit lower than planned.",
+   true
+  ],
+  [
+   "PROFIT_POLICY.md",
+   "The policy guarantees a profit on every plan.",
+   false
+  ],
+  [
+   "PROFIT_POLICY.md",
+   "Payments are verified by checking bank statements manually.",
+   false
+  ],
+  [
+   "CREDITS_AND_QUOTAS.md",
+   "2,000 AI credits are not the same as 2,000 messages.",
+   true
+  ],
+  [
+   "CREDITS_AND_QUOTAS.md",
+   "Different models may use different amounts of credits.",
+   true
+  ],
+  [
+   "CREDITS_AND_QUOTAS.md",
+   "Unused credits always carry over to the next month.",
+   false
+  ],
+  [
+   "CREDITS_AND_QUOTAS.md",
+   "A weekly quota reset adds new monthly credits.",
+   false
+  ],
+  [
+   "USAGE_DASHBOARD.md",
+   "A calendar week starts on Monday at 00:00 UTC.",
+   true
+  ],
+  [
+   "USAGE_DASHBOARD.md",
+   "Clients are allowed to change the billing anchor.",
+   false
+  ],
+  [
+   "USAGE_DASHBOARD.md",
+   "A reset deletes the usage history.",
+   false
+  ],
+  [
+   "就業規則.md",
+   "会社は午前9時に始まる。",
+   true
+  ],
+  [
+   "就業規則.md",
+   "交通費の申請には領収書が必要である。",
+   true
+  ],
+  [
+   "就業規則.md",
+   "在宅勤務では公共の無線LANを使わない。",
+   true
+  ],
+  [
+   "就業規則.md",
+   "入社してすぐに有給休暇が付与される。",
+   false
+  ],
+  [
+   "就業規則.md",
+   "経費は翌月末までに申請すればよい。",
+   false
+  ],
+  [
+   "就業規則.md",
+   "昼休みは2時間である。",
+   false
+  ]
+ ]
+}

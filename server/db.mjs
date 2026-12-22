@@ -74,6 +74,15 @@ export const MIGRATIONS = [`
     BEGIN DELETE FROM passage_index WHERE rowid = old.id; END;
   -- JSON list of the passages given to the model; NULL when files were not searched.
   ALTER TABLE messages ADD COLUMN sources TEXT;
+`, `
+  CREATE TABLE reports (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    topic TEXT NOT NULL, model TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('running','done','failed')),
+    progress TEXT, result TEXT, error TEXT,
+    created_at INTEGER NOT NULL, finished_at INTEGER
+  ) STRICT;
+  CREATE INDEX reports_by_user ON reports(user_id, created_at);
 `];
 
 export function openDatabase(path = ':memory:') {

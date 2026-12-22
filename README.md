@@ -2,7 +2,11 @@
 
 An AI workspace that runs on your own computer. The current version is a private chat app
 for local models. It can answer from your own text files and show which passage each answer came from.
-It also has accounts, saved history, visible usage limits and data export.
+It can also write a report from your files: every sentence is checked against its source, and sentences
+that cannot be confirmed are left out and listed separately.
+
+The interface is in English and Japanese. Files, questions and reports can be in other languages;
+quality depends on the model. It also has accounts, saved history, visible usage limits and data export.
 
 It makes no paid API calls: the server only talks to a model server on the same machine.
 
@@ -49,8 +53,18 @@ To measure how well a model answers from files:
 node server/e2e/answers.mjs phi4-mini
 ```
 
+To measure the sentence check, or to read a real report:
+
+```bash
+node server/e2e/claims.mjs phi4-mini
+```
+
+```bash
+node server/e2e/reports.mjs phi4-mini
+```
+
 ## Where things are
 
-- `server/` – the runnable app. `ledger.mjs` holds quota and prepaid-spend control; `knowledge.mjs` searches files.
+- `server/` – the runnable app. `ledger.mjs` holds quota and prepaid-spend control; `knowledge.mjs` searches files; `report.mjs` writes and checks reports; `web/i18n.js` holds translations.
 - `src/`, `docs/` – V15 policy modules and plans. `server/` uses `src/usage-periods.mjs`.
 - [STATE.md](STATE.md) – what works, what does not, and what is next. Start here to continue development.

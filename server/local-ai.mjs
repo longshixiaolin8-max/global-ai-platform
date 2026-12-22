@@ -29,12 +29,13 @@ export class LocalAI {
   }
 
   /** Yields {text} pieces, then one {done, finishReason, inputTokens, outputTokens}. */
-  async *chat({model, messages, signal}) {
+  async *chat({model, messages, signal, maxTokens = this.#maxTokens, temperature, schema}) {
     const response = await fetch(`${this.#base}/v1/chat/completions`, {
       method: 'POST', redirect: 'error', signal,
       headers: {'content-type': 'application/json'},
-      body: JSON.stringify({model, messages, stream: true, max_tokens: this.#maxTokens,
-        stream_options: {include_usage: true}}),
+      body: JSON.stringify({model, messages, stream: true, max_tokens: maxTokens, temperature,
+        stream_options: {include_usage: true},
+        ...(schema && {response_format: {type: 'json_schema', json_schema: {name: 'answer', strict: true, schema}}})}),
     });
     if (!response.ok) {
       await response.body?.cancel();

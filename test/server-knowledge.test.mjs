@@ -104,6 +104,22 @@ test('retrieval quality on the developer-written set does not regress', t => {
   assert.ok(top4 >= 14 && top1 >= 12 && rejected >= 5);
 });
 
+test('search works across scripts and languages', () => {
+  const {knowledge} = setup('alice');
+  const files = [
+    ['es', 'Las vacaciones se solicitan con 3 días de antelación.\n', '¿Con cuántos días de antelación se solicitan las vacaciones?'],
+    ['de', 'Der Urlaub muss drei Tage vorher beantragt werden.\n', 'Wann muss der Urlaub beantragt werden?'],
+    ['zh', '员工必须提前三个工作日申请年假。\n', '年假需要提前多久申请？'],
+    ['ko', '연차 휴가는 3일 전에 신청해야 합니다.\n', '연차 휴가는 언제 신청해야 합니까?'],
+    ['th', 'พนักงานต้องขอลาพักร้อนล่วงหน้า 3 วัน\n', 'ต้องขอลาพักร้อนล่วงหน้ากี่วัน'],
+    ['ar', 'يجب طلب الإجازة قبل ثلاثة أيام عمل.\n', 'متى يجب طلب الإجازة؟'],
+    ['hi', 'छुट्टी के लिए तीन दिन पहले आवेदन करना होगा।\n', 'छुट्टी के लिए कितने दिन पहले आवेदन करना होगा?'],
+    ['ru', 'Отпуск нужно запросить за три дня.\n', 'За сколько дней нужно запросить отпуск?'],
+  ];
+  for (const [name, text] of files) knowledge.add('alice', name, bytes(text));
+  for (const [name, , question] of files) assert.equal(knowledge.search('alice', question)[0]?.name, name, name);
+});
+
 test('a version 1 database is upgraded without losing chats', () => {
   const dir = mkdtempSync(join(tmpdir(), 'migrate-'));
   try {

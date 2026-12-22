@@ -119,6 +119,38 @@ test('a long question plus large files stays inside the model input limit', asyn
   }
 });
 
+test('reports over HTTP: start, read, download, privacy, and account deletion while running', async t => {
+  const {client, behaviour, db} = await start(t, {plans: {free: {weeklyUnits: 50, monthlyUnits: 50, maxConcurrent: 2}}});
+  const c = client(), other = client();
+  await c.signUp(); await other.signUp();
+  const ask = {topic: 'Launch summary', model: 'tiny'};
+  assert.equal((await c.json('POST', '/api/reports', ask)).error, 'no_files');
+  await fetch(`${c.base}/api/files?name=a.txt`, {method: 'POST', headers: {origin: c.base, cookie: c.cookie()}, body: 'The launch code is walnut.'});
+  assert.equal((await c.json('POST', '/api/reports', {...ask, topic: ' '})).status, 400);
+  assert.equal((await c.json('POST', '/api/reports', {...ask, model: 'nope'})).error, 'model_unavailable');
+  const scripted = (res, {messages: [{content}]}) => res.end(sse(delta(
+    content.startsWith('Plan a') ? JSON.stringify({title: 'Launch', sections: [{heading: 'Code', materials: [1], question: 'launch code'}]})
+      : content.startsWith('Text:') ? 'Yes' : 'The launch code is walnut [1].', 'stop'), '[DONE]'));
+  behaviour.reply = scripted;
+  const {id} = await c.json('POST', '/api/reports', ask);
+  let report;
+  do { await new Promise(r => setTimeout(r, 10)); report = await c.json('GET', `/api/reports/${id}`); } while (report.state === 'running');
+  assert.equal(report.result.sections[0].claims[0].text, 'The launch code is walnut.');
+  const file = await c.call('GET', `/api/reports/${id}.md`);
+  assert.match(file.headers.get('content-disposition'), /attachment/);
+  assert.match(await file.text(), /^# Launch/);
+  for (const path of [`/api/reports/${id}`, `/api/reports/${id}.md`]) assert.equal((await other.json('GET', path)).status, 404);
+  assert.equal((await other.json('DELETE', `/api/reports/${id}`)).status, 404);
+  assert.equal((await c.json('GET', '/api/export')).reports.length, 1);
+
+  behaviour.reply = () => {}; // hangs
+  await c.json('POST', '/api/reports', ask);
+  assert.equal((await c.json('POST', '/api/reports', ask)).error, 'report_running');
+  assert.equal((await c.json('DELETE', '/api/me', {password: PASSWORD})).status, 200);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM reports').get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM reservations WHERE state='reserved'").get().n, 0);
+});
+
 test('account deletion needs the password and removes personal data', async t => {
   const {client, db} = await start(t);
   const c = client();

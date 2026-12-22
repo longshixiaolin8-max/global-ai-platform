@@ -5,6 +5,7 @@ import {Auth} from './auth.mjs';
 import {ChatStore} from './chat-store.mjs';
 import {Ledger} from './ledger.mjs';
 import {Knowledge, MAX_FILE_BYTES, questionWithPassages} from './knowledge.mjs';
+import {ReportJobs} from './report-jobs.mjs';
 import {buildContext, estimateTokens} from './local-ai.mjs';
 
 const MAX_BODY_BYTES = 128 * 1024;
@@ -14,7 +15,7 @@ const PASSAGE_PROMPT_TOKENS = 150; // wording and [n] labels added by questionWi
 const COOKIE = 'gap_session';
 const STATIC = Object.fromEntries([
   ['/', 'index.html', 'text/html'], ['/app.js', 'app.js', 'text/javascript'],
-  ['/styles.css', 'styles.css', 'text/css'], ['/icon.svg', 'icon.svg', 'image/svg+xml'],
+  ['/i18n.js', 'i18n.js', 'text/javascript'], ['/styles.css', 'styles.css', 'text/css'], ['/icon.svg', 'icon.svg', 'image/svg+xml'],
 ].map(([path, file, type]) => [path, {type: `${type}; charset=utf-8`,
   body: readFileSync(new URL(`./web/${file}`, import.meta.url))}]));
 const SECURITY_HEADERS = {
@@ -31,13 +32,14 @@ class HttpError extends Error {
 
 /** plans: {free: {weeklyUnits, monthlyUnits, maxConcurrent}}; ai: LocalAI-compatible client. */
 export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens = 1024,
-  requestTimeoutMs = 300_000, publicOrigin = null, authLimit = 30, log = console.error}) {
+  requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, publicOrigin = null, authLimit = 30, log = console.error}) {
   const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db);
   const busy = new Set();
   const limiter = createLimiter(15 * 60_000);
   const inputTokens = contextTokens - maxAnswerTokens;
   if (inputTokens < 256) throw new Error('contextTokens must exceed maxAnswerTokens by at least 256');
   const maxQuestionTokens = inputTokens - estimateTokens(SYSTEM_PROMPT);
+  const reports = new ReportJobs({db, ai, ledger, knowledge, timeoutMs: reportTimeoutMs, maxInputTokens: inputTokens, log});
   const publicUrl = publicOrigin ? new URL(publicOrigin) : null;
 
   const server = createServer(async (req, res) => {
@@ -103,7 +105,9 @@ export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens 
       if (!limiter(`email:${user.email}`, 10)) throw new HttpError(429, 'too_many_attempts');
       const {password} = await readJson(req);
       if (chats.list(user.id).some(c => busy.has(c.id))) throw new HttpError(409, 'conversation_busy');
-      if (!await auth.deleteAccount(user.id, password)) throw new HttpError(403, 'wrong_password');
+      if (!await auth.checkPassword(user.id, password)) throw new HttpError(403, 'wrong_password');
+      await reports.stopFor(user.id);
+      auth.deleteAccount(user.id);
       res.setHeader('set-cookie', cookie(req, '', 0));
       return send(res, 200, {ok: true});
     }
@@ -112,7 +116,7 @@ export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens 
     if (key === 'GET /api/export') {
       res.setHeader('content-disposition', 'attachment; filename="global-ai-platform-export.json"');
       return send(res, 200, {exportedAt: new Date().toISOString(), email: user.email, conversations: chats.export(user.id),
-        files: knowledge.export(user.id)});
+        files: knowledge.export(user.id), reports: reports.export(user.id)});
     }
     if (key === 'GET /api/conversations') return send(res, 200, {conversations: chats.list(user.id)});
     if (key === 'POST /api/conversations') return send(res, 201, chats.create(user.id));
@@ -131,6 +135,30 @@ export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens 
     }
     if (file && !file[2] && req.method === 'DELETE') {
       if (!knowledge.remove(user.id, file[1])) throw new HttpError(404, 'not_found');
+      return send(res, 200, {ok: true});
+    }
+
+    if (key === 'GET /api/reports') return send(res, 200, {reports: reports.list(user.id)});
+    if (key === 'POST /api/reports') {
+      const {topic, model} = await readJson(req);
+      if (typeof topic !== 'string' || !topic.trim()) throw new HttpError(400, 'empty_message');
+      if (estimateTokens(topic) > 500) throw new HttpError(413, 'message_too_long');
+      if (!(await ai.models()).includes(model)) throw new HttpError(503, 'model_unavailable');
+      const started = reports.start(user, plan, {topic: topic.trim(), model});
+      if (!started.ok) throw new HttpError(started.reason === 'no_files' ? 400 : started.reason === 'report_running' ? 409 : 429,
+        started.reason, started.resetsAt ? {resetsAt: started.resetsAt} : {});
+      return send(res, 201, started);
+    }
+    const report = /^\/api\/reports\/([0-9a-f-]{36})(\.md)?$/.exec(pathname);
+    if (report && req.method === 'GET') {
+      const found = report[2] ? reports.markdown(user.id, report[1]) : reports.get(user.id, report[1]);
+      if (!found) throw new HttpError(404, 'not_found');
+      if (!report[2]) return send(res, 200, found);
+      res.writeHead(200, {'content-type': 'text/markdown; charset=utf-8', 'content-disposition': 'attachment; filename="report.md"'});
+      return res.end(found);
+    }
+    if (report && !report[2] && req.method === 'DELETE') {
+      if (!await reports.remove(user.id, report[1])) throw new HttpError(404, 'not_found');
       return send(res, 200, {ok: true});
     }
 
@@ -232,6 +260,7 @@ export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens 
     return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
   }
 
+  server.stopReports = () => reports.stopAll();
   return server;
 }
 

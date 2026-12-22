@@ -1,9 +1,9 @@
 {
-  "version": "0.17.0-alpha",
+  "version": "0.18.0-alpha",
   "updated": "2026-12-22",
   "Goal": [
-    "Commercial AI workspace for the world market",
-    "Current: usable local-first chat with trustworthy usage and cost control"
+    "Commercial AI workspace for everyone, worldwide",
+    "Current: finish real work from the user's files with checked sources"
   ],
   "State": {
     "tested": [
@@ -11,6 +11,8 @@
       "accounts and deletion",
       "quota ledger",
       "text file search with sources",
+      "reports with per-sentence checks",
+      "English and Japanese interface",
       "export"
     ],
     "built_not_connected": [
@@ -35,7 +37,8 @@
     "model_hosts": "loopback only",
     "money_unit": "micro-USD integers",
     "merge_to_main": "owner decision",
-    "main_application": "server/ (owner decision 2026-12-22)"
+    "main_application": "server/ (owner decision 2026-12-22)",
+    "audience": "worldwide, English first (owner decision 2026-12-22)"
   },
   "Question": [
     "Remove the obsolete V14 scripts and duplicate src modules?"
@@ -47,18 +50,21 @@
     "server/local-ai.mjs": "model client and context",
     "server/app.mjs": "HTTP API",
     "server/web": "UI",
-    "server/knowledge.mjs": "file search"
+    "server/knowledge.mjs": "file search",
+    "server/report.mjs": "report writing and checks",
+    "server/report-jobs.mjs": "background report jobs",
+    "server/web/i18n.js": "translations"
   },
   "Evidence": "TEST_REPORT.md",
   "Decisions": "STATE.md",
   "KnownDebt": "STATE.md",
   "Evaluation": {
     "unit_and_integration": {
-      "passed": 101,
+      "passed": 114,
       "failed": 0
     },
     "browser_steps": {
-      "passed": 10,
+      "passed": 12,
       "failed": 0
     },
     "search": {
@@ -71,9 +77,20 @@
       "right_citation": "8/8",
       "admits_missing": "3/3"
     },
-    "competitor_comparison": "not measured"
+    "competitor_comparison": "not measured",
+    "report_sentence_check_llama3.2_3b": {
+      "tuning_set": {
+        "true_kept": "12/13",
+        "false_caught": "12/13"
+      },
+      "later_set": {
+        "true_kept": "6/9",
+        "false_caught": "8/9"
+      }
+    }
   },
   "NextActions": [
+    "Report quality with a larger local model and more languages",
     "Meaning-based search with optional local embeddings",
     "PDF text extraction",
     "Long-term memory",

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0-alpha — 2026-12-22
+- Added reports from your files, with a source for every sentence and a list of the sentences that could not be confirmed.
+- Added a Japanese interface. English stays the default for other browsers.
+- File search now also handles Korean and Thai, and text that mixes scripts.
+- Right-to-left text is displayed in the right direction.
+- Databases from 0.16 and 0.17 upgrade automatically.
+
 ## 0.17.0-alpha — 2026-12-22
 - Added file search: answers can use your text files and link to the passages they were given.
 - Added account deletion. Export now includes files.

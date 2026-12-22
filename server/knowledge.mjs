@@ -1,6 +1,6 @@
 // Search over a user's own text files. No embeddings model is needed: SQLite
 // full-text search ranks passages, and matching works across languages because
-// text is split into terms here (words, plus character pairs for CJK scripts).
+// text is split into terms here (words, or character pairs where a script has no spaces).
 import {randomUUID} from 'node:crypto';
 import {tx} from './db.mjs';
 import {estimateTokens} from './local-ai.mjs';
@@ -17,21 +17,14 @@ const MIN_COVERAGE = 0.3;
 const STOP_WORDS = new Set(('a about an and any are as at be been but by can could did do does for from get give had has have how i if in ' +
   'into is it its me my no not of on or our please should show so some tell than that the their them there these they this ' +
   'to us use was we were what when where which who why will with would you your').split(' '));
-const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]/u;
-const RUNS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]+|[\p{L}\p{M}\p{N}]+/gu;
+// Scripts written without spaces between words are indexed as character pairs.
+const UNSPACED = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}ー\\p{Script=Hangul}\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}';
+const RUNS = new RegExp(`[${UNSPACED}]+|(?:(?![${UNSPACED}])[\\p{L}\\p{M}\\p{N}])+`, 'gu');
+const STARTS_UNSPACED = new RegExp(`^[${UNSPACED}]`, 'u');
 
 export function terms(text) {
-  const result = [];
-  for (const [run] of text.normalize('NFKC').toLowerCase().matchAll(RUNS)) {
-    if (!CJK.test(run[0])) {
-      // Split "word東京" mixes, which the second alternative would swallow whole.
-      for (const word of run.split(/(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}])/u))
-        if (!CJK.test(word[0]) && !STOP_WORDS.has(word)) result.push(stem(word));
-      const cjk = run.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー].*/u);
-      if (cjk) result.push(...pairs(cjk[0]));
-    } else result.push(...pairs(run));
-  }
-  return result;
+  return [...text.normalize('NFKC').toLowerCase().matchAll(RUNS)].flatMap(([run]) =>
+    STARTS_UNSPACED.test(run) ? pairs(run) : STOP_WORDS.has(run) ? [] : [stem(run)]);
 }
 
 function pairs(run) {
@@ -136,6 +129,14 @@ export class Knowledge {
     return this.#db.prepare(`SELECT d.name, p.start_line AS startLine, p.end_line AS endLine, p.content
       FROM passages p JOIN documents d ON d.id=p.document_id
       WHERE d.user_id=? AND d.id=? AND p.position=?`).get(userId, documentId, position) ?? null;
+  }
+
+  passageAtLine(userId, name, line) {
+    return this.#db.prepare(`SELECT d.id AS documentId, d.name, p.position, p.start_line AS startLine,
+        p.end_line AS endLine, p.content
+      FROM passages p JOIN documents d ON d.id=p.document_id
+      WHERE d.user_id=? AND d.name=? AND p.start_line<=? AND p.end_line>=? ORDER BY p.position LIMIT 1`)
+      .get(userId, name, line, line) ?? null;
   }
 
   /** Best passages first, within maxTokens. Empty when nothing is relevant enough. */

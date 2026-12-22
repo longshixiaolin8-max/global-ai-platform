@@ -1,0 +1,24 @@
+// Writes real reports from the fixture files with a REAL local model and prints them for review.
+// Usage: node server/e2e/reports.mjs <model> [request]
+import {readFileSync, readdirSync} from 'node:fs';
+import {openDatabase} from '../db.mjs';
+import {Knowledge} from '../knowledge.mjs';
+import {Ledger} from '../ledger.mjs';
+import {LocalAI} from '../local-ai.mjs';
+import {ReportJobs} from '../report-jobs.mjs';
+
+const [model, request = 'Write a guide for new employees: working hours, paid leave, remote work and the coffee machine.'] = process.argv.slice(2);
+if (!model) throw new Error('Give a model name');
+const db = openDatabase(), knowledge = new Knowledge(db), dir = new URL('../../test/fixtures/knowledge/', import.meta.url);
+db.exec("INSERT INTO users VALUES ('u','u@example.com','x','free',0)");
+for (const name of readdirSync(dir).filter(n => !n.endsWith('.json')))
+  knowledge.add('u', name, readFileSync(new URL(encodeURIComponent(name), dir)));
+const jobs = new ReportJobs({db, knowledge, ledger: new Ledger(db), timeoutMs: 600_000, maxInputTokens: 3072, log: console.error,
+  ai: new LocalAI({url: process.env.LOCAL_AI_URL ?? 'http://127.0.0.1:11434', maxTokens: 1024})});
+const started = Date.now();
+const {id} = jobs.start({id: 'u'}, {weeklyUnits: 100, monthlyUnits: 100, maxConcurrent: 2}, {topic: request, model});
+while (jobs.get('u', id).state === 'running') await new Promise(r => setTimeout(r, 100));
+const report = jobs.get('u', id);
+console.log(report.result ? jobs.markdown('u', id) : `FAILED: ${report.error}`);
+console.log(`${((Date.now() - started) / 1000).toFixed(0)} s`, JSON.stringify(report.result?.stats));
+console.log('Search questions:', report.result?.sections.map(s => s.question));

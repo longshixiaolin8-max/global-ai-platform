@@ -125,6 +125,40 @@ try {
   await page.getByText('Nothing in your files matched').waitFor();
   step('files: upload, refusal of images, sources, passage view, honest no-match');
 
+  await page.getByRole('button', {name: 'New report'}).click();
+  await page.getByLabel('What should the report cover?').fill('Explain how to look after the coffee machine and what error E4 means.');
+  await shot('12-new-report');
+  await page.getByRole('button', {name: 'Start report'}).click();
+  await page.getByRole('button', {name: 'Cancel report'}).waitFor();
+  await shot('13-report-running');
+  await page.reload(); // the job continues without the page
+  await page.locator('#reports button').first().click();
+  await page.getByRole('link', {name: 'Download (.md)'}).waitFor({timeout: 120_000});
+  await shot('14-report');
+  await page.locator('.cite').first().click();
+  await page.locator('#passage-text').getByText('water tank is empty').waitFor();
+  await page.getByRole('button', {name: 'Close'}).click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', {name: 'Download (.md)'}).click()]);
+  assert.match(readFileSync(await download.path(), 'utf8'), /## Sources/);
+  step('report: runs in the background, checked sentences, sources, download');
+
+  await page.getByRole('button', {name: 'Account', exact: true}).click();
+  await page.getByLabel('Language').selectOption('ja');
+  await page.getByRole('button', {name: '新しいチャット'}).waitFor();
+  await page.locator('#reports button').first().click();
+  await page.getByRole('link', {name: 'ダウンロード（.md）'}).waitFor();
+  await shot('15-report-ja');
+  await page.setViewportSize({width: 375, height: 740});
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await shot('16-report-ja-mobile');
+  await page.setViewportSize({width: 1280, height: 800});
+  await page.getByRole('button', {name: 'アカウント', exact: true}).click();
+  await page.getByLabel('言語').selectOption('en');
+  await page.locator('#conversations button').first().click();
+  await page.locator('.sources').first().waitFor();
+  step('Japanese interface');
+
   await page.setViewportSize({width: 375, height: 740});
   await page.waitForTimeout(300);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

@@ -31,8 +31,9 @@ server.listen(port, '127.0.0.1', async () => {
   console.log(models.length ? `Local models: ${models.join(', ')}` : 'No local model server found. See README.md.');
 });
 
-for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, async () => {
+  setTimeout(() => process.exit(1), 10_000).unref();
+  await server.stopReports();
   server.close(() => { db.close(); process.exit(0); });
   server.closeIdleConnections();
-  setTimeout(() => process.exit(1), 10_000).unref();
 });
