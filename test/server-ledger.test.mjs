@@ -114,6 +114,34 @@ test('payment events are idempotent, refunds claw back, entries are immutable', 
   assert.throws(() => db.exec('DELETE FROM ledger_entries'), /immutable/);
 });
 
+test('only paying customers can use paid AI, and profit is set aside before it', () => {
+  const {ledger} = setup();
+  ledger.setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 1_000_000_000});
+  const big = {weeklyUnits: 1e6, monthlyUnits: 1e6, maxConcurrent: 1e6};
+  // Nobody has a free allowance for paid AI: not the operator, not a user on the free plan.
+  assert.equal(hold(ledger, 'free', {accountId: 'operator', maxCostMicroUsd: 1, plan: big}).reason, 'insufficient_credit');
+
+  const payment = {collectedMinor: 20_000_000, paymentFeeMinor: 900_000, taxReserveMinor: 2_000_000, refundReserveMinor: 1_000_000,
+    fixedCostAllocationMinor: 1_200_000, supportReserveMinor: 1_000_000, targetProfitMinor: 0, targetMarginBps: 3000};
+  const {creditMicroUsd, protectedProfitMicroUsd} = ledger.creditPayment('a', 'evt-1', payment, T);
+  assert.deepEqual([creditMicroUsd, protectedProfitMicroUsd], [7_900_000, 6_000_000]);
+  assert.equal(ledger.creditPayment('a', 'evt-1', payment, T).reason, 'already_recorded');
+  let spent = 0;
+  for (let i = 0; ; i++) {
+    const ceiling = 1 + (i * 7919) % 90_000;
+    if (!hold(ledger, `r${i}`, {maxCostMicroUsd: ceiling, plan: big}).ok) break;
+    ledger.markDispatched('a', `r${i}`);
+    ledger.settle('a', `r${i}`, {actualCostMicroUsd: Math.ceil(ceiling * 0.7), now: T});
+    spent += Math.ceil(ceiling * 0.7);
+  }
+  assert.ok(spent > 7_000_000 && spent <= creditMicroUsd, String(spent));
+
+  // A payment that cannot cover its own costs buys no paid AI at all.
+  assert.equal(ledger.creditPayment('b', 'evt-2', {...payment, collectedMinor: 5_000_000}, T).reason, 'nonviable_plan');
+  assert.equal(ledger.creditPayment('b', 'evt-3', {...payment, taxReserveMinor: undefined}, T).reason, 'invalid_financial_inputs');
+  assert.equal(ledger.balance('b').availableMicroUsd, 0);
+});
+
 test('invalid input fails closed', () => {
   const {ledger} = setup();
   for (const bad of [{units: 0}, {units: 1.5}, {maxCostMicroUsd: -1}, {maxCostMicroUsd: NaN}, {maxCostMicroUsd: undefined},

@@ -85,6 +85,24 @@ export const MIGRATIONS = [`
   CREATE INDEX reports_by_user ON reports(user_id, created_at);
 `, `
   ALTER TABLE passages ADD COLUMN page INTEGER; -- NULL for files without pages
+`, `
+  CREATE TABLE skills (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL, description TEXT NOT NULL, instructions TEXT NOT NULL,
+    UNIQUE (user_id, name)
+  ) STRICT;
+  ALTER TABLE messages ADD COLUMN skill TEXT; -- name of the skill used for an answer
+`, `
+  -- Kept when an account is deleted: these are accounting records.
+  CREATE TABLE payment_customers (customer_id TEXT PRIMARY KEY, user_id TEXT NOT NULL) STRICT;
+  CREATE TABLE payments (
+    charge_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL, refunded_cents INTEGER NOT NULL,
+    credit_micro_usd INTEGER, -- NULL until the customer is known
+    taken_micro_usd INTEGER NOT NULL DEFAULT 0, -- credit taken back after refunds
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX payments_by_customer ON payments(customer_id);
 `];
 
 export function openDatabase(path = ':memory:') {

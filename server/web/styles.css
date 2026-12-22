@@ -88,21 +88,25 @@ dialog textarea, dialog select { width: 100%; padding: 8px 12px; border: 1px sol
 #report h2 { margin: 0 0 6px; font-size: 1.6rem; line-height: 1.3; }
 #report h3 { margin: 28px 0 8px; font-size: 1.15rem; }
 #report p { margin: 0 0 10px; }
+#report blockquote { margin: 0 0 10px; padding-inline-start: 12px; border-inline-start: 3px solid var(--accent); }
 #report .cite { min-height: 24px; padding: 0 3px; font-size: .8rem; vertical-align: text-top; }
 #report .warning { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--error); border-radius: 8px; color: var(--error); }
 #report ol, #report details ul { padding-left: 22px; }
 #report details { margin-top: 28px; }
 #report summary { cursor: pointer; font-weight: 600; }
-dialog input[type=password] { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+dialog input:is([type=password], :not([type])) { width: 100%; }
+#skill-list li span { flex: 1; }
+dialog input:is([type=password], :not([type])) { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .actions { display: flex; gap: 10px; margin-top: 16px; }
 .danger { border-color: var(--error); color: var(--error); font-weight: 600; }
-#file-list { list-style: none; margin: 14px 0; padding: 0; }
-#file-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
-#file-list span { min-width: 0; overflow-wrap: anywhere; }
+#file-list, #skill-list { list-style: none; margin: 14px 0; padding: 0; }
+:is(#file-list, #skill-list) li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+:is(#file-list, #skill-list) span { min-width: 0; overflow-wrap: anywhere; }
 
 @media (max-width: 760px) {
   #composer .model { font-size: 0; }
-  .model select { font-size: .85rem; max-width: 130px; }
+  .model select { font-size: .85rem; max-width: 110px; }
+  #composer div { flex-wrap: wrap; }
   #workspace { grid-template-columns: minmax(0, 1fr); }
   #sidebar { position: fixed; inset: 0 auto 0 0; z-index: 2; width: min(300px, 85vw); visibility: hidden; transform: translateX(-100%); transition: transform .2s, visibility .2s; }
   .menu-open #sidebar { visibility: visible; transform: none; }
@@ -112,3 +116,10 @@ dialog input[type=password] { min-height: 44px; padding: 8px 12px; border: 1px s
   #composer { width: calc(100% - 24px); margin-bottom: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+.button { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); text-decoration: none; }
+.button[hidden] { display: none; }
+#cloud-note { width: min(760px, 100%); margin: 0 auto; padding: 0 16px 8px; }
+.actions { flex-wrap: wrap; }
+.actions > * { white-space: nowrap; }
+.button.primary { color: var(--on-accent); }

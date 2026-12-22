@@ -9,6 +9,7 @@ const MAX_ANSWER_CHARS = 100_000;
 export class LocalAI {
   #base;
   #maxTokens;
+  #plainOnly = false; // the server refused the optional fields below
   constructor({url, maxTokens}) {
     const parsed = new URL(url);
     if (parsed.protocol !== 'http:' || !LOOPBACK.has(parsed.hostname) || parsed.username || parsed.password)
@@ -28,39 +29,57 @@ export class LocalAI {
     } catch { return []; }
   }
 
-  /** Yields {text} pieces, then one {done, finishReason, inputTokens, outputTokens}. */
-  async *chat({model, messages, signal, maxTokens = this.#maxTokens, temperature, schema}) {
-    const response = await fetch(`${this.#base}/v1/chat/completions`, {
+  /**
+   * Yields {text} pieces, then one {done, finishReason, inputTokens, outputTokens, firstToken}.
+   * thinking: false stops reasoning models from spending a short answer on their reasoning.
+   * likelihoods: true asks for firstToken, [{token, logprob}] for the first position, or null.
+   */
+  async *chat({model, messages, signal, maxTokens = this.#maxTokens, temperature, schema, thinking = true, likelihoods = false}) {
+    const optional = {...(!thinking && {reasoning_effort: 'none'}), ...(likelihoods && {logprobs: true, top_logprobs: 10})};
+    const post = extra => fetch(`${this.#base}/v1/chat/completions`, {
       method: 'POST', redirect: 'error', signal,
       headers: {'content-type': 'application/json'},
       body: JSON.stringify({model, messages, stream: true, max_tokens: maxTokens, temperature,
         stream_options: {include_usage: true},
-        ...(schema && {response_format: {type: 'json_schema', json_schema: {name: 'answer', strict: true, schema}}})}),
+        ...(schema && {response_format: {type: 'json_schema', json_schema: {name: 'answer', strict: true, schema}}}), ...extra}),
     });
+    let response = await post(this.#plainOnly ? {} : optional);
+    if (response.status === 400 && !this.#plainOnly && Object.keys(optional).length) {
+      await response.body?.cancel();
+      response = await post({});
+      if (response.ok) this.#plainOnly = true;
+    }
     if (!response.ok) {
       await response.body?.cancel();
       throw new Error(`Local model server returned HTTP ${response.status}`);
     }
-    let finishReason = null, usage = null, length = 0;
-    for await (const data of sseData(response.body, signal)) {
-      if (data === '[DONE]') break;
-      const chunk = JSON.parse(data);
-      if (chunk.error) throw new Error('Local model server reported an error');
-      usage = chunk.usage ?? usage;
-      const choice = chunk.choices?.[0];
-      finishReason = choice?.finish_reason ?? finishReason;
-      const text = choice?.delta?.content;
-      if (typeof text === 'string' && text) {
-        length += text.length;
-        yield {text};
-        if (length > MAX_ANSWER_CHARS) { finishReason = 'length'; break; }
-      }
-    }
-    // A stream that just stops is a crashed model server, not a finished answer.
-    if (!finishReason) throw new Error('Local model stream ended early');
-    const count = v => Number.isSafeInteger(v) && v >= 0 ? v : null;
-    yield {done: true, finishReason, inputTokens: count(usage?.prompt_tokens), outputTokens: count(usage?.completion_tokens)};
+    yield* readCompletion(response, signal);
   }
+}
+
+/** Reads a streamed OpenAI-compatible answer; see LocalAI.chat() for the events. */
+export async function* readCompletion(response, signal) {
+  let finishReason = null, usage = null, length = 0, firstToken = null;
+  for await (const data of sseData(response.body, signal)) {
+    if (data === '[DONE]') break;
+    const chunk = JSON.parse(data);
+    if (chunk.error) throw new Error('The model server reported an error');
+    usage = chunk.usage ?? usage;
+    const choice = chunk.choices?.[0];
+    finishReason = choice?.finish_reason ?? finishReason;
+    const top = choice?.logprobs?.content?.[0]?.top_logprobs;
+    if (!firstToken && Array.isArray(top)) firstToken = top;
+    const text = choice?.delta?.content;
+    if (typeof text === 'string' && text) {
+      length += text.length;
+      yield {text};
+      if (length > MAX_ANSWER_CHARS) { finishReason = 'length'; break; }
+    }
+  }
+  // A stream that just stops is a crashed model server, not a finished answer.
+  if (!finishReason) throw new Error('The model stream ended early');
+  const count = v => Number.isSafeInteger(v) && v >= 0 ? v : null;
+  yield {done: true, finishReason, firstToken, inputTokens: count(usage?.prompt_tokens), outputTokens: count(usage?.completion_tokens)};
 }
 
 async function* sseData(body, signal) {

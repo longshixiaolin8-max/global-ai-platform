@@ -1,8 +1,9 @@
 // Start with: node server/main.mjs   (Node 22.16 or newer, no npm install needed)
-import {mkdirSync} from 'node:fs';
+import {mkdirSync, readFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {openDatabase} from './db.mjs';
 import {LocalAI} from './local-ai.mjs';
+import {CloudAI} from './cloud-ai.mjs';
 import {createApp} from './app.mjs';
 
 const number = (name, fallback) => {
@@ -19,8 +20,11 @@ mkdirSync(dirname(databasePath), {recursive: true, mode: 0o700});
 
 const db = openDatabase(databasePath);
 const ai = new LocalAI({url: process.env.LOCAL_AI_URL ?? 'http://127.0.0.1:11434', maxTokens: maxAnswerTokens});
+// Paid AI for paying customers is off unless this file exists; see docs/PAID_AI.md.
+const paid = process.env.PAID_CONFIG ? JSON.parse(readFileSync(process.env.PAID_CONFIG, 'utf8')) : null;
 const server = createApp({
-  db, ai, contextTokens, maxAnswerTokens, publicOrigin: process.env.PUBLIC_ORIGIN || null,
+  db, ai, ...(paid && {cloud: new CloudAI(paid.ai, process.env.PAID_AI_KEY),
+    billing: {config: paid.billing, secret: process.env.STRIPE_WEBHOOK_SECRET}}), contextTokens, maxAnswerTokens, publicOrigin: process.env.PUBLIC_ORIGIN || null,
   plans: {free: {weeklyUnits: number('WEEKLY_MESSAGES', 200), monthlyUnits: number('MONTHLY_MESSAGES', 600), maxConcurrent: 2}},
 });
 

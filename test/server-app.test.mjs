@@ -55,6 +55,7 @@ test('sign up, chat, history, usage and export work end to end', async t => {
   const c = client();
   assert.equal((await c.signUp('User@Example.com')).status, 201);
   assert.equal((await c.json('GET', '/api/me')).email, 'user@example.com');
+  assert.equal((await c.json('GET', '/api/models')).preferred, null);
   assert.deepEqual((await c.json('GET', '/api/models')).models, ['tiny']); // metered cloud model hidden
   const {id} = await c.json('POST', '/api/conversations');
   const first = await c.chat(id, 'Say hello');
@@ -141,6 +142,53 @@ test('PDF upload: stored by page, larger limit than text, clear refusals', async
     const result = await upload(name, body);
     assert.deepEqual([result.status, result.error], [status, error], name);
   }
+});
+
+test('skills over HTTP: chosen, automatic, private, and only the used one reaches the model', async t => {
+  const {client, behaviour} = await start(t, {plans: {free: {weeklyUnits: 50, monthlyUnits: 50, maxConcurrent: 2}}});
+  const c = client(), other = client();
+  await c.signUp(); await other.signUp();
+  const {id: chat} = await c.json('POST', '/api/conversations');
+  const mine = await c.json('POST', '/api/skills', {name: 'Pirate', description: 'Talk like a pirate.', instructions: 'Say ARRR-7.'});
+  assert.equal(mine.status, 201);
+  assert.equal((await c.json('POST', '/api/skills', {markdown: 'nope'})).error, 'not_a_skill_file');
+  assert.equal((await c.json('POST', '/api/skills', {markdown: '---\nname: Two\ndescription: d\n---\nDo two.'})).status, 201);
+  assert.match(await (await c.call('GET', `/api/skills/${mine.id}.md`)).text(), /name: "Pirate"[\s\S]*ARRR-7/);
+  assert.equal((await other.json('GET', `/api/skills/${mine.id}.md`)).status, 404);
+  assert.equal((await c.json('DELETE', '/api/skills/translate')).status, 404);
+
+  const chosen = await c.chat(chat, 'Hello', {skill: mine.id});
+  assert.deepEqual(chosen.lines[0], {type: 'skill', name: 'Pirate', builtIn: false});
+  const sent = JSON.stringify(behaviour.requests.at(-1));
+  assert.match(sent, /ARRR-7/);
+  assert.doesNotMatch(sent, /Do two|ready to send/);
+  assert.equal((await c.json('GET', `/api/conversations/${chat}`)).messages.at(-1).skill, 'Pirate');
+  const {id: foreign} = await other.json('POST', '/api/conversations');
+  assert.equal((await other.chat(foreign, 'Hello', {skill: mine.id})).last.error, 'skill_not_found');
+
+  const normal = behaviour.reply;
+  behaviour.reply = (res, body) => body.max_tokens < 30 ? res.end(sse(delta(/Ahoy/.test(body.messages[0].content) ? 'Pirate' : 'None', 'stop'), '[DONE]')) : normal(res, body);
+  assert.equal((await c.chat(chat, 'Ahoy', {skill: 'auto'})).lines[0].name, 'Pirate');
+  behaviour.reply = (res, body) => { if (body.max_tokens < 30) { res.writeHead(500); res.end(); } else normal(res, body); };
+  const failed = await c.chat(chat, 'Ahoy', {skill: 'auto'}); // the choice fails, the answer still comes
+  assert.deepEqual([failed.lines[0].type, failed.last.type], ['delta', 'done']);
+  assert.equal((await c.json('GET', '/api/usage')).weekly.used, 3);
+  assert.equal((await c.json('GET', '/api/export')).skills.length, 2);
+});
+
+test('a server that refuses the optional fields is asked again without them', async t => {
+  const {behaviour} = await start(t);
+  const requests = behaviour.requests, normal = behaviour.reply;
+  behaviour.reply = (res, body) => { if (body.reasoning_effort || body.logprobs) { res.writeHead(400); res.end('{}'); } else normal(res, body); };
+  const server = createServer(async (req, res) => { let raw = ''; for await (const part of req) raw += part; requests.push(JSON.parse(raw)); behaviour.reply(res, requests.at(-1)); });
+  const ai = new LocalAI({url: await listen(server), maxTokens: 10});
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  for (let i = 0; i < 2; i++) {
+    let text = '';
+    for await (const part of ai.chat({model: 'tiny', messages: [], thinking: false, likelihoods: true})) text += part.text ?? '';
+    assert.equal(text, 'Hello');
+  }
+  assert.deepEqual(requests.map(r => r.reasoning_effort ?? null), ['none', null, null]);
 });
 
 test('reports over HTTP: start, read, download, privacy, and account deletion while running', async t => {

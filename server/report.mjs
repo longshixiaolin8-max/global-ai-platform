@@ -1,6 +1,7 @@
 // Writes a report from the user's files: plan -> find passages -> write -> check.
 // Every sentence is compared with the passages it cites, and a sentence that is not
-// supported never reaches the report body. The reader sees what was left out.
+// supported never reaches the report body: the file's own sentence is quoted instead.
+// The reader sees what was left out.
 import {estimateTokens} from './local-ai.mjs';
 import {terms} from './knowledge.mjs';
 
@@ -18,15 +19,15 @@ const PLAN_SCHEMA = {type: 'object', required: ['title', 'sections'], additional
 /** Wraps the streaming client for whole answers and adds up what the report cost. */
 export function createCaller(ai, model, signal) {
   const stats = {modelCalls: 0, inputTokens: 0, outputTokens: 0};
-  const call = async (prompt, {maxTokens, schema} = {}) => {
+  const call = async (prompt, {maxTokens, schema, likelihoods} = {}) => {
     let text = '', end;
     stats.modelCalls++;
-    for await (const part of ai.chat({model, signal, maxTokens, schema, temperature: 0, messages: [{role: 'user', content: prompt}]})) {
+    for await (const part of ai.chat({model, signal, maxTokens, schema, likelihoods, thinking: false, temperature: 0, messages: [{role: 'user', content: prompt}]})) {
       if (part.done) end = part; else text += part.text;
     }
     stats.inputTokens += end.inputTokens ?? 0;
     stats.outputTokens += end.outputTokens ?? 0;
-    return {text: text.trim(), complete: end.finishReason !== 'length'};
+    return {text: text.trim(), complete: end.finishReason !== 'length', firstToken: end.firstToken ?? null};
   };
   const json = async (prompt, schema, valid, maxTokens) => {
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -90,21 +91,42 @@ export function splitClaims(text) {
   return claims;
 }
 
-const numbers = text => (text.normalize('NFKC').replace(/(?<=\d),(?=\d{3})/g, '').match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
+const UNITS = {千: 1e3, 천: 1e3, 万: 1e4, 萬: 1e4, 만: 1e4, 億: 1e8, 亿: 1e8, 억: 1e8};
+// "午後6時" and "6:00 p.m." can be written 18:00, and 9:00 can be written 9.
+const PM_BEFORE = /(?:午後|下午|오후)\s*$/, PM_AFTER = /^(?::\d\d)?\s*p\.?\s?m\b/i;
+// Each figure as every value it can mean: "50.000" is fifty thousand in Spanish and fifty in English.
+const figures = text => [...text.normalize('NFKC').replace(/(\d{1,2}):00(?!\d)/g, '$1').matchAll(/(\d+(?:[.,\u00a0\u202f' ]\d{3}(?!\d))*)(?:([.,])(\d+))?([千천万萬만億亿억])?/gu)]
+  .map(({0: whole, 1: integer, 3: fraction, 4: unit, index, input}) => {
+    const scale = UNITS[unit] ?? 1, values = [Number(integer.replace(/\D/g, '') + (fraction ? `.${fraction}` : ''))];
+    if (/^\d+[.,]\d{3}$/.test(integer) && !fraction) values.push(Number(integer.replace(',', '.')));
+    if (values[0] >= 1 && values[0] < 12 && (PM_BEFORE.test(input.slice(0, index)) || PM_AFTER.test(input.slice(index + whole.length)))) values.push(values[0] + 12);
+    return values.map(v => v * scale);
+  });
 
 /** A figure that is not in the source is wrong whatever the model says, so this check needs no model. */
 export function numbersSupported(claim, source) {
-  const known = new Set(numbers(source));
-  return numbers(claim).every(n => known.has(n));
+  const known = new Set(figures(source).flat());
+  return figures(claim).every(values => values.some(v => known.has(v)));
 }
 
+// How likely the model is to answer yes. Its confidence says more than the word alone;
+// servers that do not report likelihoods still give a plain yes (1) or no (0).
+export async function likelyYes(caller, prompt) {
+  const {text, firstToken} = await caller.call(prompt, {maxTokens: 4, likelihoods: true});
+  let yes = 0, no = 0;
+  for (const {token, logprob} of firstToken ?? []) {
+    const word = String(token).toLowerCase().replace(/[^a-z]/g, '');
+    if (word === 'yes') yes += Math.exp(logprob);
+    if (word === 'no') no += Math.exp(logprob);
+  }
+  return yes + no > 0 ? yes / (yes + no) : /^\W*yes\b/i.test(text) ? 1 : 0;
+}
+
+// One plain question: JSON, longer instructions, quoted evidence, worked examples and asking a
+// second time about only the closest sentences were not better on fresh examples (TEST_REPORT.md).
 export async function isSupported(caller, claim, source) {
-  if (!numbersSupported(claim, source)) return false;
-  // One plain word: on a 3B model this was both faster and more accurate than JSON,
-  // longer instructions, quoting evidence or worked examples (see TEST_REPORT.md).
-  const {text} = await caller.call(`Text:\n${source}\n\nStatement: ${claim}\n\n` +
-    'Does the text support the statement? Answer with one word: yes or no.', {maxTokens: 4});
-  return /^\W*yes\b/i.test(text);
+  return numbersSupported(claim, source) && await likelyYes(caller, `Text:\n${source}\n\nStatement: ${claim}\n\n` +
+    'Does the text support the statement? Answer with one word: yes or no.') >= 0.5;
 }
 
 // Checking sentences cannot catch a true but irrelevant report. In tests this question never
@@ -113,6 +135,33 @@ async function answersRequest(caller, topic, passages) {
   const {text} = await caller.call(`Material:\n${passages.map(p => p.content.trim()).join('\n\n')}\n\nRequest: ${topic}\n\n` +
     'Does the material contain information that the request asks for? Answer with one word: yes or no.', {maxTokens: 4});
   return /^\W*yes\b/i.test(text);
+}
+
+// The sentences of the passages, exactly as they stand in the files.
+function sentencesOf(passages) {
+  return passages.flatMap((p, passage) => p.content.split('\n').filter(line => !/^\s*#/.test(line)).flatMap(line =>
+    [...new Intl.Segmenter('en', {granularity: 'sentence'}).segment(line)].map(({segment}) => ({passage, text: segment.replace(/\s*\t\s*/g, ' | ').trim()}))))
+    .filter(s => /[\p{L}\p{N}]/u.test(s.text) && s.text.length <= 400);
+}
+
+/** The file sentence a claim is about: the one sharing most of its words, or null when few match. */
+export function matchingSentence(claim, sentences) {
+  const wanted = [...new Set(terms(claim))];
+  let best = null, score = 0;
+  for (const sentence of sentences) {
+    const present = new Set(terms(sentence.text));
+    const shared = wanted.filter(t => present.has(t)).length;
+    if (shared > score) { best = sentence; score = shared; }
+  }
+  return score >= 2 && score / wanted.length >= 0.4 ? best : null;
+}
+
+async function pickSentences(caller, {heading, question}, sentences) {
+  const listed = sentences.slice(0, 40);
+  const {text} = await caller.call(`${DATA_NOTE}\n<passages>\n${listed.map((s, i) => `${i + 1}. ${s.text}`).join('\n')}\n</passages>\n\n` +
+    `Which of these numbered sentences belong in a section about "${heading}" (${question})? ` +
+    'Answer with up to 3 sentence numbers separated by commas, or with none.', {maxTokens: 20});
+  return [...new Set((text.match(/\d+/g) ?? []).map(Number))].map(n => listed[n - 1]).filter(Boolean).slice(0, 3);
 }
 
 function closestPassage(claim, passages) {
@@ -126,13 +175,14 @@ function closestPassage(claim, passages) {
   return best;
 }
 
-// Uses the first method that finds something. Mixing their results put unrelated passages in
-// front of the model, and a small model then wrote about those. The heading's own words are the
-// most reliable; the parts the plan picked also work across languages, but are sometimes wrong.
-function findPassages({search, locate}, {materials, question, heading}, maxTokens) {
+// Yields the result of one method at a time; the next is used when the model says that the passages
+// do not answer the section. Mixing their results put unrelated passages in front of the model, and a
+// small model then wrote about those. The heading's own words are the most reliable; the parts the
+// plan picked also work across languages, but are sometimes wrong.
+function* findPassages({search, locate}, {materials, question, heading}, maxTokens) {
   const options = {limit: PASSAGES_PER_SECTION, maxTokens};
   const byHeading = search(heading, options);
-  if (byHeading.length) return byHeading;
+  if (byHeading.length) yield byHeading;
   let budget = maxTokens;
   const picked = [];
   for (const passage of materials.map(locate)) {
@@ -143,14 +193,16 @@ function findPassages({search, locate}, {materials, question, heading}, maxToken
     budget -= cost;
     picked.push(passage);
   }
-  return picked.length ? picked : search(question, options);
+  if (picked.length) yield picked;
+  const byQuestion = search(question, options);
+  if (byQuestion.length) yield byQuestion;
 }
 
 /** onProgress({step, done, total}) reports steps; resolves to the finished report. */
 export async function writeReport({caller, topic, outline, search, locate, maxPassageTokens, onProgress = () => {}}) {
   onProgress({step: 'planning'});
   const plan = await planReport({caller, topic, outline});
-  const sources = [], sections = [], seen = new Set();
+  const sources = [], sections = [], seen = new Set(), quoted = new Set();
   let onTopic = false;
   const sourceNumber = passage => {
     let index = sources.findIndex(s => s.documentId === passage.documentId && s.position === passage.position);
@@ -165,31 +217,57 @@ export async function writeReport({caller, topic, outline, search, locate, maxPa
     const {heading, question} = planned;
     const at = {done: index, total: plan.sections.length, heading};
     onProgress({step: 'writing', ...at});
-    const passages = findPassages({search, locate}, planned, maxPassageTokens);
     const section = {heading, question, claims: [], rejected: []};
     sections.push(section);
-    if (!passages.length) continue; // shown as a gap, never filled from the model's own knowledge
-    onTopic ||= await answersRequest(caller, topic, passages);
-    const {text, complete} = await caller.call(
+    const write = passages => caller.call(
       `${DATA_NOTE}\n<passages>\n${passages.map((p, i) => `[${i + 1}] ${p.name}\n${p.content.trim()}`).join('\n\n')}\n</passages>\n\n` +
       `Report request: ${topic}\nSection: ${heading}\nQuestion: ${question}\n\n` +
       `Write this section in 2 to 5 short factual sentences, in ${plan.language}. Use only facts from the passages ` +
       'that answer the question. End every sentence with its passage number, like [1]. ' +
-      `Write only the sentences, and write them in ${plan.language} even if the passages are in another language.`, {maxTokens: 500});
+      `Write only the sentences, and write them in ${plan.language} even if the passages are in another language. ` +
+      'If the passages have no facts for this section, write only NONE.', {maxTokens: 500});
+    let passages = null, text, complete;
+    const tried = new Set();
+    for (const found of findPassages({search, locate}, planned, maxPassageTokens)) {
+      const key = found.map(p => `${p.documentId}:${p.position}`).sort().join();
+      if (tried.has(key)) continue;
+      tried.add(key);
+      ({text, complete} = await write(found));
+      if (/^\W*none\b/i.test(text)) continue;
+      passages = found;
+      break;
+    }
+    if (!passages) continue; // shown as a gap, never filled from the model's own knowledge
+    onTopic ||= await answersRequest(caller, topic, passages);
     const claims = splitClaims(text);
     if (!complete) claims.pop(); // the last sentence was cut off
 
     onProgress({step: 'checking', ...at});
+    const sentences = sentencesOf(passages), checked = [];
     for (const claim of claims) {
       if (seen.has(claim.text)) continue;
       seen.add(claim.text);
       let cited = claim.citations.filter(n => passages[n - 1]);
       if (!cited.length) cited = [closestPassage(claim.text, passages)].filter(Boolean);
       const source = cited.map(n => `${passages[n - 1].name}\n${passages[n - 1].content.trim()}`).join('\n\n');
-      if (cited.length && await isSupported(caller, claim.text, source))
-        section.claims.push({text: claim.text, sources: cited.map(n => sourceNumber(passages[n - 1]))});
-      else section.rejected.push(claim.text);
+      checked.push({...claim, cited, original: matchingSentence(claim.text, sentences),
+        supported: cited.length > 0 && await isSupported(caller, claim.text, source)});
     }
+    // Where the model's wording could not be confirmed, the file's own sentence takes its place.
+    // It is copied, not rewritten, so it needs no check.
+    const covered = new Set(checked.filter(c => c.supported).map(c => c.original));
+    const quote = sentence => {
+      if (!sentence || covered.has(sentence) || quoted.has(sentence.text)) return;
+      covered.add(sentence);
+      quoted.add(sentence.text);
+      section.claims.push({text: sentence.text, quote: true, sources: [sourceNumber(passages[sentence.passage])]});
+    };
+    for (const {text: wording, supported, cited, original} of checked) {
+      if (supported) section.claims.push({text: wording, sources: cited.map(n => sourceNumber(passages[n - 1]))});
+      else { section.rejected.push(wording); quote(original); }
+    }
+    // No shared words, for example because the file is in another language: let the model point.
+    if (!section.claims.length && sentences.length) for (const sentence of await pickSentences(caller, planned, sentences)) quote(sentence);
   }
   return {title: plan.title, offTopic: !onTopic, sections, sources, stats: caller.stats};
 }
@@ -220,7 +298,7 @@ export function reportMarkdown({title, offTopic, sections, sources, stats}, {top
   if (offTopic) out.push('**Warning: your files may not cover this request. Check that this report answers it.**', '');
   for (const s of sections) {
     out.push(`## ${s.heading}`, '');
-    if (s.claims.length) out.push(s.claims.map(c => `${c.text} ${c.sources.map(n => `[${n}]`).join('')}`).join('\n\n'));
+    if (s.claims.length) out.push(s.claims.map(c => `${c.quote ? `> “${c.text}”` : c.text} ${c.sources.map(n => `[${n}]`).join('')}`).join('\n\n'));
     else out.push(s.rejected.length ? '*Nothing written for this section could be confirmed. See “Left out”.*'
       : '*Nothing in the files matched this section.*');
     out.push('');

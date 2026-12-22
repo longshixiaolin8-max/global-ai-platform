@@ -2,7 +2,7 @@ import {language, setLanguage, t, translatePage} from './i18n.js';
 
 translatePage();
 const $ = id => document.getElementById(id);
-const state = {conversation: null, conversations: [], models: [], files: [], reports: [], report: null, poll: null, abort: null, registering: false};
+const state = {conversation: null, conversations: [], models: [], files: [], skills: [], reports: [], cloud: [], billing: {available: false}, report: null, poll: null, abort: null, registering: false};
 
 const ERRORS = {
   invalid_email: 'Enter a valid email address.',
@@ -32,10 +32,22 @@ const ERRORS = {
   conversation_busy: 'This chat is still answering. Wait for it to finish.',
   too_many_active_requests: 'Two requests are already in progress. Wait for one to finish.',
   report_running: 'A report is already being written. Wait for it to finish or cancel it.',
+  skill_exists: 'A skill with this name already exists.',
+  skill_incomplete: 'A skill needs a name, a description and instructions.',
+  skill_invalid: 'The name or description is too long or contains line breaks.',
+  skill_too_long: 'The instructions are too long. Shorten them to about 500 words.',
+  too_many_skills: 'You have 50 skills. Delete one first.',
+  not_a_skill_file: 'This is not a SKILL.md file. It must start with a name and a description between lines of ---.',
+  skill_not_found: 'This skill has been deleted. Choose another one.',
   no_files: 'Add files first. Reports are written only from your files.',
   nothing_confirmed: 'Nothing the model wrote could be confirmed in your files. Nothing was counted. Try a more specific request or a larger model.',
   interrupted: 'The server stopped while this report was being written. Nothing was counted.',
   cancelled: 'You cancelled this report. Nothing was counted.',
+  insufficient_credit: 'You do not have enough credit for this message. Add credit, or choose a model on this computer.',
+  paid_usage_disabled: 'Cloud models are switched off at the moment. Choose a model on this computer.',
+  platform_limit: 'Cloud models have reached their limit for this month. Choose a model on this computer.',
+  cloud_failed: 'The cloud model did not answer. No credit was used. Try again later.',
+  cloud_failed_charged: 'The cloud model stopped before finishing. It may have been billed, so its highest possible cost was taken from your credit.',
   offline: 'Cannot reach the server. Check that it is running, then try again.',
 };
 const message = error => {
@@ -105,17 +117,45 @@ async function start() {
   $('auth').hidden = true;
   $('workspace').hidden = false;
   open(null);
-  await Promise.all([loadModels(), loadConversations(), loadUsage(), loadFiles(), loadReports()]);
+  await Promise.all([loadBilling().then(loadModels), loadConversations(), loadUsage(), loadFiles(), loadReports(), loadSkills()]);
   $('input').focus();
 }
 
 async function loadModels() {
-  state.models = (await api('GET', '/api/models')).models;
-  const previous = $('model').value;
-  $('model').replaceChildren(...state.models.map(id => new Option(id, id)));
-  if (state.models.includes(previous)) $('model').value = previous;
+  const {models, preferred, cloud} = await api('GET', '/api/models');
+  Object.assign(state, {models, preferred: preferred ?? models[0], cloud: cloud.map(m => m.id)});
+  const previous = [$('model').value, localStorage.getItem('model'), preferred].find(id => id && [...models, ...state.cloud].includes(id));
+  const local = models.map(id => new Option(id, id));
+  if (cloud.length) {
+    const group = (label, options) => { const g = document.createElement('optgroup'); g.label = label; g.append(...options); return g; };
+    $('model').replaceChildren(...(local.length ? [group(t('On this computer (free)'), local)] : []),
+      group(t('Cloud (uses credit)'), cloud.map(({id, name}) => new Option(name, id))));
+  } else $('model').replaceChildren(...local);
+  if (previous) $('model').value = previous;
   renderEmpty();
 }
+const isCloud = () => state.cloud.includes($('model').value);
+$('model').onchange = () => { localStorage.setItem('model', $('model').value); renderEmpty(); };
+
+async function loadBilling() {
+  const billing = state.billing = await api('GET', '/api/billing');
+  $('open-billing').hidden = $('cancel-first').hidden = !billing.available;
+  if (!billing.available) return;
+  const usd = (value, digits = 2) => new Intl.NumberFormat(language, {style: 'currency', currency: 'USD', maximumFractionDigits: digits}).format(value);
+  $('billing-balance').textContent = usd(billing.balanceMicroUsd / 1e6, 4);
+  $('billing-offer').textContent = t('{0} a month adds {1} of credit for AI use. The rest covers payment fees, tax, hosting, support and our margin.',
+    usd(billing.priceCents / 100), usd(billing.creditMicroUsd / 1e6));
+  $('billing-buy').href = billing.paymentLink;
+  $('billing-portal').href = billing.portalLink;
+  $('billing-buy').hidden = !billing.canBuy;
+  $('billing-closed').hidden = billing.canBuy;
+}
+$('open-billing').onclick = async () => {
+  toggleMenu(false);
+  try { await loadBilling(); $('billing').showModal(); } catch (error) { notice(message(error)); }
+};
+// Back from Stripe's page: show the new balance without a reload.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && $('billing').open) loadBilling().catch(() => {}); });
 $('retry-models').onclick = () => loadModels().catch(error => notice(message(error)));
 
 async function loadConversations() {
@@ -169,10 +209,11 @@ function open(conversation) {
 }
 
 function renderEmpty() {
-  const ready = state.models.length > 0;
+  const ready = state.models.length + state.cloud.length > 0;
+  $('cloud-note').hidden = !isCloud() || Boolean(state.report);
   $('empty').hidden = Boolean(state.report) || $('messages').children.length > 0;
   $('empty-title').textContent = t(ready ? 'What are you working on?' : 'Connect a local model');
-  $('empty-text').textContent = t(ready
+  $('empty-text').textContent = t(isCloud() ? 'Answers come from a cloud model.' : ready
     ? 'Answers come from a model on this computer. Your messages stay here.'
     : 'No model server was found on this computer. Install Ollama, then download a model:');
   $('empty-command').hidden = $('retry-models').hidden = ready;
@@ -275,6 +316,77 @@ async function openPassage({documentId, position, name}) {
 }
 const placeOf = ({page, startLine, endLine}) => page ? t('page {0}', page) : startLine === endLine ? t('line {0}', startLine) : t('lines {0}–{1}', startLine, endLine);
 
+// ---- Skills ----
+const skillName = ({name, builtIn}) => builtIn ? t(name) : name;
+async function loadSkills() {
+  state.skills = (await api('GET', '/api/skills')).skills;
+  const previous = $('skill').value || localStorage.getItem('skill') || 'none';
+  $('skill').replaceChildren(new Option(t('None'), ''), new Option(t('Automatic'), 'auto'),
+    ...state.skills.map(s => new Option(skillName(s), s.id)));
+  $('skill').value = previous === 'none' ? '' : previous;
+  if ($('skill').selectedIndex < 0) $('skill').value = '';
+  const total = state.skills.reduce((n, s) => n + s.tokens, 0), largest = Math.max(...state.skills.map(s => s.tokens));
+  $('skills-saving').textContent = t('All {0} skills together are about {1} tokens. A message carries at most {2} of them.', state.skills.length, total, largest);
+  $('skill-list').replaceChildren(...state.skills.map(skill => {
+    const item = element('li'), text = element('span'), name = element('strong', '', skillName(skill));
+    text.append(name, element('br'), skill.builtIn ? t(skill.description) : skill.description);
+    const action = (label, run) => {
+      const button = element('button', 'link', t(label));
+      button.setAttribute('aria-label', `${t(label)} ${skillName(skill)}`);
+      button.onclick = run;
+      return button;
+    };
+    const download = element('a', '', t('Download'));
+    download.href = `/api/skills/${skill.id}.md`;
+    download.setAttribute('download', '');
+    download.setAttribute('aria-label', `${t('Download')} ${skillName(skill)}`);
+    item.append(text, download, ...(skill.builtIn ? [action('Copy and edit', () => editSkill({...skill, id: null, name: `${skillName(skill)} 2`}))]
+      : [action('Edit', () => editSkill(skill)), action('Delete', async () => {
+        if (!confirm(t('Delete “{0}”? This cannot be undone.', skill.name))) return;
+        try { await api('DELETE', `/api/skills/${skill.id}`); await loadSkills(); }
+        catch (error) { $('skills-error').textContent = message(error); }
+      })]));
+    return item;
+  }));
+}
+let editing = null;
+function editSkill(skill) {
+  editing = skill?.id ?? null;
+  const form = $('skill-form');
+  form.reset();
+  for (const field of ['name', 'description', 'instructions']) form.elements[field].value = skill?.[field] ?? '';
+  showSkillForm(true);
+  form.elements.name.focus();
+}
+function showSkillForm(shown) {
+  $('skill-form').hidden = !shown;
+  $('skill-actions').hidden = $('skill-list').hidden = shown;
+  $('skills-error').textContent = '';
+}
+$('skill').onchange = () => localStorage.setItem('skill', $('skill').value || 'none');
+$('open-skills').onclick = () => { toggleMenu(false); showSkillForm(false); $('skills').showModal(); };
+$('new-skill').onclick = () => editSkill(null);
+$('cancel-skill').onclick = () => showSkillForm(false);
+$('import-skill').onclick = () => $('skill-file').click();
+$('skill-file').onchange = async event => {
+  const [file] = event.target.files;
+  event.target.value = '';
+  if (!file) return;
+  $('skills-error').textContent = '';
+  try { await api('POST', '/api/skills', {markdown: await file.text()}); await loadSkills(); }
+  catch (error) { $('skills-error').textContent = message(error); }
+};
+$('skill-form').onsubmit = async event => {
+  event.preventDefault();
+  const {name, description, instructions} = event.target.elements;
+  try {
+    await api(editing ? 'PUT' : 'POST', editing ? `/api/skills/${editing}` : '/api/skills',
+      {name: name.value, description: description.value, instructions: instructions.value});
+    showSkillForm(false);
+    await loadSkills();
+  } catch (error) { $('skills-error').textContent = message(error); }
+};
+
 // ---- Reports ----
 const reportTitle = r => r.result?.title ?? r.topic;
 
@@ -305,7 +417,7 @@ $('report-form').onsubmit = async event => {
   event.preventDefault();
   const form = event.target;
   try {
-    const {id} = await api('POST', '/api/reports', {topic: form.topic.value, model: $('model').value});
+    const {id} = await api('POST', '/api/reports', {topic: form.topic.value, model: isCloud() ? state.preferred : $('model').value});
     form.reset();
     $('report-dialog').close();
     await Promise.all([loadReports(), loadUsage()]);
@@ -357,8 +469,8 @@ function drawReport() {
     return;
   }
   const rejected = result.sections.flatMap(s => s.rejected);
-  const confirmed = result.sections.reduce((n, s) => n + s.claims.length, 0);
-  const meta = element('div', 'meta', t('{0} sentences confirmed, {1} left out', confirmed, rejected.length));
+  const shown = result.sections.flatMap(s => s.claims), quotes = shown.filter(c => c.quote).length;
+  const meta = element('div', 'meta', t('{0} sentences confirmed, {1} quoted from your files, {2} left out', shown.length - quotes, quotes, rejected.length));
   const download = element('a', '', t('Download (.md)'));
   download.href = `/api/reports/${report.id}.md`;
   download.setAttribute('download', '');
@@ -370,7 +482,7 @@ function drawReport() {
     if (!section.claims.length) box.append(element('p', 'hint', t(section.rejected.length
       ? 'Nothing written for this section could be confirmed. See “Left out” below.' : 'Nothing in your files matched this section.')));
     for (const claim of section.claims) {
-      const paragraph = element('p', '', claim.text);
+      const paragraph = claim.quote ? element('blockquote', '', `“${claim.text}”`) : element('p', '', claim.text);
       for (const n of claim.sources) {
         const cite = element('button', 'link cite', `[${n}]`);
         const source = result.sources[n - 1];
@@ -426,7 +538,7 @@ $('stop').onclick = () => state.abort?.abort();
 
 $('composer').onsubmit = async event => {
   event.preventDefault();
-  const content = input.value.trim(), model = $('model').value;
+  const content = input.value.trim(), model = $('model').value, modelName = $('model').selectedOptions[0]?.text;
   if (!content || state.abort || !model) return;
   const abort = state.abort = new AbortController();
   notice('');
@@ -441,16 +553,17 @@ $('composer').onsubmit = async event => {
   renderEmpty();
   $('scroll').scrollTop = $('scroll').scrollHeight;
 
-  let text = '', sources = null, result = null, failure = null;
+  let text = '', sources = null, skill = null, result = null, failure = null;
   try {
     if (!state.conversation) {
       state.conversation = await api('POST', '/api/conversations');
       $('delete-chat').hidden = false;
     }
     const response = await request('POST', `/api/conversations/${state.conversation.id}/messages`,
-      {requestId: crypto.randomUUID(), content, model, useFiles: $('use-files').checked}, abort.signal);
+      {requestId: crypto.randomUUID(), content, model, useFiles: $('use-files').checked, skill: $('skill').value || null}, abort.signal);
     for await (const part of ndjson(response.body)) {
       if (part.type === 'delta') { text += part.text; follow(() => renderAnswer(reply, text)); }
+      else if (part.type === 'skill') { skill = part.name; $('status').textContent = t('Using skill: {0}', t(skill)); }
       else if (part.type === 'sources') sources = part.sources;
       else if (part.type === 'error') throw Object.assign(new Error(part.error), {code: part.error});
       else result = part;
@@ -460,7 +573,7 @@ $('composer').onsubmit = async event => {
 
   const stopped = abort.signal.aborted;
   if (result || (stopped && text.trim())) {
-    follow(() => reply.replaceWith(answerItem({content: text, model, sources, truncated: stopped || result.truncated})));
+    follow(() => reply.replaceWith(answerItem({content: text, model: modelName, sources, skill, truncated: stopped || result.truncated})));
     if (result?.title) state.conversation.title = $('title').textContent = result.title;
   } else {
     // Nothing was saved: put the message back so it is not lost.
@@ -476,7 +589,7 @@ $('composer').onsubmit = async event => {
     input.focus();
     // After a stop the server saves the partial answer once it notices the disconnect.
     if (stopped) await new Promise(resolve => setTimeout(resolve, 300));
-    await Promise.all([loadConversations(), loadUsage()]).catch(() => {});
+    await Promise.all([loadConversations(), loadUsage(), state.billing.available && loadBilling()]).catch(() => {});
     const current = state.conversations.find(c => c.id === state.conversation?.id);
     if (current) $('title').textContent = state.conversation.title = current.title;
   }
@@ -503,11 +616,11 @@ function follow(update) {
   if (pinned) box.scrollTop = box.scrollHeight;
 }
 
-function answerItem({content, model, truncated, sources}) {
+function answerItem({content, model, truncated, sources, skill}) {
   const item = element('li', 'assistant');
   renderAnswer(item, content);
   if (sources) item.append(sourceList(content, sources));
-  const meta = element('div', 'meta', truncated ? `${model} · ${t('Incomplete answer')}` : model);
+  const meta = element('div', 'meta', [model, skill && t('Skill: {0}', t(skill)), truncated && t('Incomplete answer')].filter(Boolean).join(' · '));
   const copy = element('button', 'link', t('Copy'));
   copy.onclick = async () => {
     try { await navigator.clipboard.writeText(content); copy.textContent = t('Copied'); }
@@ -565,7 +678,7 @@ function element(tag, className = '', text = '') {
   const node = document.createElement(tag);
   if (className) node.className = className;
   // Lets the browser pick left-to-right or right-to-left from the text itself.
-  if (/^(p|li|h[123]|button|span|summary)$/.test(tag)) node.dir = 'auto';
+  if (/^(p|li|blockquote|h[123]|button|span|summary)$/.test(tag)) node.dir = 'auto';
   if (text) node.textContent = text;
   return node;
 }

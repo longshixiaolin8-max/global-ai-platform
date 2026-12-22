@@ -1,5 +1,5 @@
 {
-  "version": "0.19.0-alpha",
+  "version": "0.20.0-alpha",
   "updated": "2026-12-22",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
@@ -13,11 +13,12 @@
       "PDF and text file search with sources",
       "reports with per-sentence checks",
       "English and Japanese interface",
-      "export"
+      "export",
+      "skills with SKILL.md import and export",
+      "per-model skill choice"
     ],
     "built_not_connected": [
-      "prepaid money ledger",
-      "src routing/profit/benchmark modules"
+      "src routing and benchmark modules"
     ],
     "not_built": [
       "Word files",
@@ -28,21 +29,30 @@
       "coding agent",
       "media",
       "web automation",
-      "payments",
-      "password change and reset"
+      "password change and reset",
+      "Stripe test-mode run",
+      "real cloud provider"
     ],
-    "production_ready": false
+    "production_ready": false,
+    "tested_with_stand_ins_only": [
+      "cloud models for paying customers",
+      "Stripe webhook",
+      "operator spending command"
+    ]
   },
   "Policy": {
-    "paid_api_calls": "disabled; owner approval required",
-    "model_hosts": "loopback only",
+    "paid_api_calls": "only for customers with paid credit; off by default; owner approval required to turn on",
+    "model_hosts": "loopback only for local models; one https provider if configured",
     "money_unit": "micro-USD integers",
     "merge_to_main": "owner decision",
     "main_application": "server/ (owner decision 2026-12-22)",
-    "audience": "worldwide, English first (owner decision 2026-12-22)"
+    "audience": "worldwide, English first (owner decision 2026-12-22)",
+    "development_cost": "0 (owner decision 2026-12-22)",
+    "recommended_local_model": "qwen3.5:4b (docs/MODEL_SELECTION.md)"
   },
   "Question": [
-    "Remove the obsolete V14 scripts and duplicate src modules?"
+    "Remove the obsolete V14 scripts and duplicate src modules?",
+    "Use a Stripe test account to verify the payment flow?"
   ],
   "SubObjects": {
     "server/ledger.mjs": "quota and spend",
@@ -55,18 +65,22 @@
     "server/report.mjs": "report writing and checks",
     "server/report-jobs.mjs": "background report jobs",
     "server/web/i18n.js": "translations",
-    "server/pdf.mjs": "PDF text in a restricted process"
+    "server/pdf.mjs": "PDF text in a restricted process",
+    "server/skills.mjs": "skills and their choice",
+    "server/billing.mjs": "Stripe events to credit",
+    "server/cloud-ai.mjs": "paid model client",
+    "server/operator.mjs": "spending switch and money report"
   },
   "Evidence": "TEST_REPORT.md",
   "Decisions": "STATE.md",
   "KnownDebt": "STATE.md",
   "Evaluation": {
     "unit_and_integration": {
-      "passed": 125,
+      "passed": 146,
       "failed": 0
     },
     "browser_steps": {
-      "passed": 13,
+      "passed": 14,
       "failed": 0
     },
     "search": {
@@ -80,20 +94,43 @@
       "admits_missing": "3/3"
     },
     "competitor_comparison": "not measured",
-    "report_sentence_check_llama3.2_3b": {
-      "tuning_set": {
-        "true_kept": "12/13",
-        "false_caught": "12/13"
+    "paid_browser_steps_with_stand_ins": {
+      "passed": 3,
+      "failed": 0
+    },
+    "report_sentence_check_final_set": {
+      "qwen3.5:4b": {
+        "true_kept": "25/26",
+        "false_caught": "22/22"
       },
-      "later_set": {
-        "true_kept": "6/9",
-        "false_caught": "8/9"
+      "gemma3:4b": {
+        "true_kept": "24/26",
+        "false_caught": "15/22"
+      },
+      "llama3.2:3b": {
+        "true_kept": "12/26",
+        "false_caught": "19/22"
+      }
+    },
+    "skill_choice_final_set": {
+      "qwen3.5:4b": {
+        "right_skill": "14/14",
+        "right_none": "7/8"
+      },
+      "gemma3:4b": {
+        "right_skill": "14/14",
+        "right_none": "4/8"
+      },
+      "llama3.2:3b": {
+        "right_skill": "9/14",
+        "right_none": "5/8"
       }
     }
   },
   "NextActions": [
-    "Report quality with a larger local model and more languages",
     "Meaning-based search with optional local embeddings",
+    "Stripe test mode run (needs owner account)",
+    "Summarise long chats",
     "Word files and OCR for scanned PDFs",
     "Long-term memory",
     "Password change"

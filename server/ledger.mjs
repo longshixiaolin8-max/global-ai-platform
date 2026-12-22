@@ -3,8 +3,10 @@
 // reserve() -> markDispatched() -> settle(), or cancel() when nothing was billed.
 // Quota units, prepaid balance and the platform-wide monthly cap are checked and
 // held in one write transaction, so concurrent requests cannot oversubscribe them.
-// Paid spending is off by default (spend_control) and no paid provider exists yet.
+// Requests that cost money are limited by the prepaid balance, all others by the message quota.
+// Paid spending is off by default (spend_control).
 import {tx} from './db.mjs';
+import {calculateProfitBudget} from '../src/profit-policy.mjs';
 import {usagePeriod} from '../src/usage-periods.mjs';
 
 const whole = v => Number.isSafeInteger(v) && v >= 0;
@@ -29,8 +31,8 @@ export class Ledger {
       const open = this.#db.prepare(
         "SELECT COUNT(*) AS n FROM reservations WHERE account_id=? AND state='reserved'").get(accountId).n;
       if (open >= plan.maxConcurrent) return {ok: false, reason: 'too_many_active_requests'};
-      const usage = this.usage(accountId, plan, now);
-      for (const window of ['weekly', 'monthly']) {
+      const usage = maxCostMicroUsd === 0 && this.usage(accountId, plan, now);
+      for (const window of usage ? ['weekly', 'monthly'] : []) {
         if (units > usage[window].limit - usage[window].used)
           return {ok: false, reason: `${window}_quota_exceeded`, resetsAt: usage[window].resetsAt};
       }
@@ -102,6 +104,19 @@ export class Ledger {
     });
   }
 
+  /**
+   * Records a settled customer payment. Fees, reserves and the target profit are set aside first and
+   * only the rest becomes AI credit, so a payment cannot fund more AI cost than it leaves room for.
+   * `costs` are the micro-USD fields of calculateProfitBudget(). Costs it does not list, and refunds
+   * after the credit was used, can still cause a loss.
+   */
+  creditPayment(accountId, reference, costs, now = Date.now()) {
+    const budget = calculateProfitBudget({...costs, projectedVariableCostMinor: 0});
+    if (!budget.allowed) return {ok: false, reason: budget.reason};
+    const recorded = this.credit(accountId, reference, budget.spendableMinor, now);
+    return recorded.ok ? {...recorded, creditMicroUsd: budget.spendableMinor, protectedProfitMicroUsd: budget.protectedProfitMinor} : recorded;
+  }
+
   /** Records settled funds. `reference` must be the payment processor's unique event id. */
   credit(accountId, reference, amountMicroUsd, now = Date.now()) {
     return this.#fund(accountId, 'credit', reference, amountMicroUsd, now);
@@ -120,13 +135,14 @@ export class Ledger {
     return {settledMicroUsd: settled, heldMicroUsd: held, availableMicroUsd: settled - held};
   }
 
+  /** Use of the message quota. Requests paid from the balance are not part of it. */
   usage(accountId, plan, now = Date.now()) {
     const result = {};
     for (const [name, cadence] of Object.entries(WINDOWS)) {
       const period = usagePeriod(now, cadence);
       const row = this.#db.prepare(`SELECT COALESCE(SUM(units),0) AS used,
           COALESCE(SUM(input_tokens),0) AS input, COALESCE(SUM(output_tokens),0) AS output
-        FROM reservations WHERE account_id=? AND state<>'cancelled' AND created_at>=? AND created_at<?`)
+        FROM reservations WHERE account_id=? AND state<>'cancelled' AND max_cost_micro_usd=0 AND created_at>=? AND created_at<?`)
         .get(accountId, Date.parse(period.start), Date.parse(period.endExclusive));
       const limit = plan[`${name}Units`];
       result[name] = {used: row.used, limit, remaining: Math.max(0, limit - row.used),
@@ -143,6 +159,19 @@ export class Ledger {
         WHERE state='settled' AND created_at>=? AND created_at<?) +
       (SELECT COALESCE(SUM(max_cost_micro_usd),0) FROM reservations WHERE state='reserved') AS n`)
       .get(Date.parse(period.start), Date.parse(period.endExclusive)).n;
+  }
+
+  /** Credit that customers have paid for and not used. */
+  unusedCredit() {
+    return this.#db.prepare(`SELECT COALESCE(SUM(max(n,0)),0) AS n FROM
+      (SELECT SUM(amount_micro_usd) AS n FROM ledger_entries GROUP BY account_id)`).get().n;
+  }
+
+  /** Totals since the start, for the operator. */
+  money() {
+    const p = this.#db.prepare('SELECT COALESCE(SUM(amount_cents),0) AS amount, COALESCE(SUM(refunded_cents),0) AS refunded FROM payments').get();
+    const cost = this.#db.prepare("SELECT COALESCE(-SUM(amount_micro_usd),0) AS n FROM ledger_entries WHERE kind='usage'").get().n;
+    return {receivedMicroUsd: p.amount * 10_000, refundedMicroUsd: p.refunded * 10_000, aiCostMicroUsd: cost, unusedCreditMicroUsd: this.unusedCredit()};
   }
 
   spendControl() {

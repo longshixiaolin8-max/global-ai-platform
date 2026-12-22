@@ -52,6 +52,7 @@ try {
   server = await boot({});
   await page.getByRole('button', {name: 'Check again'}).click();
   await page.getByRole('heading', {name: 'What are you working on?'}).waitFor();
+  if (process.env.E2E_MODEL) await page.locator('#model').selectOption(process.env.E2E_MODEL);
   step('session survives a server restart and the model is found');
 
   await page.getByLabel('Message', {exact: true}).fill('Write a short Python function that adds two numbers.');
@@ -142,6 +143,28 @@ try {
   await page.locator('#passage').getByRole('button', {name: 'Close'}).click();
   step('PDF: upload, scanned pages reported, answer cites the page');
 
+  await page.getByRole('button', {name: 'Skills', exact: true}).click();
+  await page.getByText('A message carries at most').waitFor();
+  await page.getByRole('button', {name: 'New skill'}).click();
+  await page.getByLabel('Name', {exact: true}).fill('Haiku');
+  await page.getByLabel('When to use it').fill('Write a haiku about a topic.');
+  await page.getByLabel('Instructions').fill('Write exactly three short lines. Add nothing else.');
+  await shot('19-skill-form');
+  await page.getByRole('button', {name: 'Save skill'}).click();
+  await page.getByRole('button', {name: 'Edit Haiku'}).waitFor();
+  await shot('20-skills');
+  await page.locator('#skills').getByRole('button', {name: 'Close'}).click();
+  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.locator('#skill').selectOption({label: 'Haiku'});
+  await page.locator('#use-files').uncheck();
+  await page.getByLabel('Message', {exact: true}).fill('Autumn rain');
+  await page.keyboard.press('Enter');
+  await answered();
+  await page.locator('.assistant .meta').getByText('Skill: Haiku').waitFor();
+  await shot('21-skill-answer');
+  await page.locator('#skill').selectOption('');
+  step('skills: create, use, shown with the answer');
+
   await page.getByRole('button', {name: 'New report'}).click();
   await page.getByLabel('What should the report cover?').fill('Explain how to look after the coffee machine and what error E4 means.');
   await shot('12-new-report');
@@ -172,7 +195,7 @@ try {
   await page.setViewportSize({width: 1280, height: 800});
   await page.getByRole('button', {name: 'アカウント', exact: true}).click();
   await page.getByLabel('言語').selectOption('en');
-  await page.locator('#conversations button').first().click();
+  await page.locator('#conversations button').nth(1).click(); // the first is the haiku, which has no sources
   await page.locator('.sources').first().waitFor();
   step('Japanese interface');
 
@@ -184,11 +207,11 @@ try {
 
   page.once('dialog', d => d.accept());
   await page.getByRole('button', {name: 'Delete', exact: true}).click();
-  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 3);
+  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 4);
   await page.getByRole('button', {name: 'Sign out'}).click();
   await page.getByRole('heading', {name: 'Sign in'}).waitFor();
   const signIn = async () => {
-    await page.getByLabel('Email').fill('e2e@example.com');
+    await page.locator('#auth-form').getByLabel('Email').fill('e2e@example.com');
     await page.locator('#auth-form').getByLabel('Password').fill('correct horse battery');
     await page.locator('#auth-submit').click();
   };

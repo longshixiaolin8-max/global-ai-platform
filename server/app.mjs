@@ -1,19 +1,25 @@
 import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {tx} from './db.mjs';
+import {Billing} from './billing.mjs';
 import {Auth} from './auth.mjs';
 import {ChatStore} from './chat-store.mjs';
 import {Ledger} from './ledger.mjs';
 import {Knowledge, MAX_FILE_BYTES, questionWithPassages} from './knowledge.mjs';
 import {isPdf, MAX_PDF_BYTES, readPdf} from './pdf.mjs';
 import {ReportJobs} from './report-jobs.mjs';
+import {chooseSkill, formatSkill, parseSkill, Skills} from './skills.mjs';
 import {buildContext, estimateTokens} from './local-ai.mjs';
 
 const MAX_BODY_BYTES = 128 * 1024;
 const SYSTEM_PROMPT = 'You are a helpful assistant. Answer clearly and concisely in the language the user writes in. ' +
   'If you are not sure of something, say so.';
 const PASSAGE_PROMPT_TOKENS = 150; // wording and [n] labels added by questionWithPassages
+const REFUSED = {duplicate_request: 409, insufficient_credit: 402, paid_usage_disabled: 503, platform_limit: 503}; // others: 429
 const COOKIE = 'gap_session';
+// Best first by our own measurements (docs/MODEL_SELECTION.md). Only decides which installed model is
+// selected until the user picks one.
+const MEASURED_MODELS = ['qwen3.5:4b', 'gemma3:4b', 'llama3.2:3b'];
 const STATIC = Object.fromEntries([
   ['/', 'index.html', 'text/html'], ['/app.js', 'app.js', 'text/javascript'],
   ['/i18n.js', 'i18n.js', 'text/javascript'], ['/styles.css', 'styles.css', 'text/css'], ['/icon.svg', 'icon.svg', 'image/svg+xml'],
@@ -31,15 +37,19 @@ class HttpError extends Error {
   constructor(status, reason, extra = {}) { super(reason); Object.assign(this, {status, reason, extra}); }
 }
 
-/** plans: {free: {weeklyUnits, monthlyUnits, maxConcurrent}}; ai: LocalAI-compatible client. */
-export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens = 1024,
+/**
+ * plans: {free: {weeklyUnits, monthlyUnits, maxConcurrent}}; ai: LocalAI-compatible client.
+ * cloud: CloudAI, and billing: {config, secret}. Both or neither: paid AI is only for paying customers.
+ */
+export function createApp({db, ai, cloud = null, billing: billingOptions = null, plans, contextTokens = 4096, maxAnswerTokens = 1024,
   requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, publicOrigin = null, authLimit = 30, log = console.error}) {
-  const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db);
+  const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db);
+  if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
+  const billing = billingOptions && new Billing({db, ledger, log, ...billingOptions});
   const busy = new Set();
   const limiter = createLimiter(15 * 60_000);
   const inputTokens = contextTokens - maxAnswerTokens;
   if (inputTokens < 256) throw new Error('contextTokens must exceed maxAnswerTokens by at least 256');
-  const maxQuestionTokens = inputTokens - estimateTokens(SYSTEM_PROMPT);
   const reports = new ReportJobs({db, ai, ledger, knowledge, timeoutMs: reportTimeoutMs, maxInputTokens: inputTokens, log});
   const publicUrl = publicOrigin ? new URL(publicOrigin) : null;
 
@@ -72,6 +82,10 @@ export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens 
       return res.end(STATIC[pathname].body);
     }
     if (key === 'GET /healthz') return send(res, 200, {ok: true});
+    if (billing && key === 'POST /api/webhooks/stripe') { // proven by its signature, not by an origin or session
+      const status = billing.receive(req.headers['stripe-signature'], await readBody(req, 512 * 1024));
+      return send(res, status, {ok: status === 200});
+    }
     if (req.method !== 'GET' && !allowed.includes(req.headers.origin)) throw new HttpError(403, 'bad_origin');
 
     if (key === 'POST /api/register' || key === 'POST /api/login') {
@@ -113,14 +127,40 @@ export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens 
       return send(res, 200, {ok: true});
     }
     if (key === 'GET /api/usage') return send(res, 200, ledger.usage(user.id, plan));
-    if (key === 'GET /api/models') return send(res, 200, {models: await ai.models()});
+    if (key === 'GET /api/models') {
+      const models = await ai.models();
+      return send(res, 200, {models, preferred: MEASURED_MODELS.find(id => models.includes(id)) ?? null,
+        cloud: cloud && ledger.spendControl().paidEnabled ? cloud.models() : []});
+    }
+    if (key === 'GET /api/billing') return send(res, 200, billing ? billingState(user.id) : {available: false});
     if (key === 'GET /api/export') {
       res.setHeader('content-disposition', 'attachment; filename="global-ai-platform-export.json"');
       return send(res, 200, {exportedAt: new Date().toISOString(), email: user.email, conversations: chats.export(user.id),
-        files: knowledge.export(user.id), reports: reports.export(user.id)});
+        files: knowledge.export(user.id), reports: reports.export(user.id), skills: skills.export(user.id)});
     }
     if (key === 'GET /api/conversations') return send(res, 200, {conversations: chats.list(user.id)});
     if (key === 'POST /api/conversations') return send(res, 201, chats.create(user.id));
+
+    if (key === 'GET /api/skills') return send(res, 200, {
+      skills: skills.list(user.id).map(s => ({...s, tokens: estimateTokens(s.instructions)}))});
+    const skill = /^\/api\/skills\/([\w-]{1,64})(\.md)?$/.exec(pathname);
+    if (key === 'POST /api/skills' || (skill && !skill[2] && req.method === 'PUT')) {
+      const body = await readJson(req);
+      const given = typeof body.markdown === 'string' ? parseSkill(body.markdown) : body;
+      const result = given ? skills.save(user.id, given, skill?.[1] ?? null) : {ok: false, reason: 'not_a_skill_file'};
+      if (!result.ok) throw new HttpError({skill_exists: 409, not_found: 404}[result.reason] ?? 400, result.reason);
+      return send(res, skill ? 200 : 201, result);
+    }
+    if (skill?.[2] && req.method === 'GET') {
+      const found = skills.get(user.id, skill[1]);
+      if (!found) throw new HttpError(404, 'not_found');
+      res.writeHead(200, {'content-type': 'text/markdown; charset=utf-8', 'content-disposition': 'attachment; filename="SKILL.md"'});
+      return res.end(formatSkill(found));
+    }
+    if (skill && !skill[2] && req.method === 'DELETE') {
+      if (!skills.remove(user.id, skill[1])) throw new HttpError(404, 'not_found');
+      return send(res, 200, {ok: true});
+    }
 
     if (key === 'GET /api/files') return send(res, 200, {files: knowledge.list(user.id)});
     if (key === 'POST /api/files') {
@@ -181,6 +221,14 @@ export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens 
     throw new HttpError(404, 'not_found');
   }
 
+  function billingState(userId) {
+    const {paidEnabled, monthlyLimitMicroUsd} = ledger.spendControl();
+    // Do not sell credit that the monthly limit would not let the customer use.
+    const free = monthlyLimitMicroUsd - ledger.platformCommitted() - ledger.unusedCredit();
+    return {available: true, ...billing.offer(userId), balanceMicroUsd: ledger.balance(userId).availableMicroUsd,
+      canBuy: paidEnabled && free >= billing.creditPerPayment};
+  }
+
   async function addPdf(res, token, user, name, bytes) {
     const stop = new AbortController(), onClose = () => stop.abort();
     res.on('close', onClose);
@@ -194,20 +242,44 @@ export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens 
   }
 
   async function answer(req, res, user, plan, conversationId) {
-    const {requestId, content, model, useFiles = false} = await readJson(req);
+    const {requestId, content, model, useFiles = false, skill: wanted = null} = await readJson(req);
     if (typeof requestId !== 'string' || !/^[\w-]{8,100}$/.test(requestId)) throw new HttpError(400, 'invalid_request_id');
     if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
     if (typeof useFiles !== 'boolean') throw new HttpError(400, 'invalid_request');
-    if (estimateTokens(content) > maxQuestionTokens) throw new HttpError(413, 'message_too_long');
-    if (!(await ai.models()).includes(model)) throw new HttpError(503, 'model_unavailable');
+    if (wanted !== null && typeof wanted !== 'string') throw new HttpError(400, 'invalid_request');
+    const paid = cloud?.model(model) ?? null;
+    const maxInput = paid ? paid.contextTokens - paid.maxAnswerTokens : inputTokens;
+    const maxQuestion = maxInput - estimateTokens(SYSTEM_PROMPT);
+    if (estimateTokens(content) > maxQuestion) throw new HttpError(413, 'message_too_long');
+    const localModels = await ai.models();
+    if (!paid && !localModels.includes(model)) throw new HttpError(503, 'model_unavailable');
     if (busy.has(conversationId)) throw new HttpError(409, 'conversation_busy');
     // Read after the awaits above so the context cannot miss a turn that just finished.
     const conversation = chats.get(user.id, conversationId);
     if (!conversation) throw new HttpError(404, 'not_found');
 
-    // Local inference has no provider charge, so only quota units are held.
-    const hold = ledger.reserve({accountId: user.id, requestId, maxCostMicroUsd: 0, plan, ttlMs: requestTimeoutMs + 30_000});
-    if (!hold.ok) throw new HttpError(hold.reason === 'duplicate_request' ? 409 : 429, hold.reason,
+    const skillFits = s => estimateTokens(content) + estimateTokens(s.instructions) + 20 <= maxQuestion;
+    let skill = wanted && wanted !== 'auto' ? skills.get(user.id, wanted) : null;
+    if (wanted && wanted !== 'auto' && !skill) throw new HttpError(404, 'skill_not_found');
+    if (skill && !skillFits(skill)) throw new HttpError(413, 'message_too_long');
+
+    // Choosing a skill must not cost money, so a local model does it even for a cloud answer.
+    const chooser = paid ? MEASURED_MODELS.find(id => localModels.includes(id)) : model;
+    const withSkill = s => s ? `${SYSTEM_PROMPT}\n\nFollow these instructions for this task:\n${s.instructions}` : SYSTEM_PROMPT;
+    const context = s => {
+      const system = withSkill(s);
+      // Files may fill at most half the input, and never push the question itself out.
+      const passages = useFiles ? knowledge.search(user.id, content, {
+        maxTokens: Math.min(maxInput / 2, maxInput - estimateTokens(system) - estimateTokens(content) - PASSAGE_PROMPT_TOKENS)}) : [];
+      return {passages, messages: buildContext({system, history: conversation.messages,
+        question: questionWithPassages(content, passages), maxTokens: maxInput})};
+    };
+    const candidates = wanted === 'auto' && chooser ? skills.list(user.id).filter(skillFits) : [];
+    // Local answers cost nothing and only use the message quota. For a cloud answer the highest
+    // possible cost is held first, whichever skill is chosen, so it can never exceed the balance.
+    const maxCostMicroUsd = paid ? Math.max(...[skill, ...candidates].map(s => cloud.maxCost(paid, context(s).messages))) : 0;
+    const hold = ledger.reserve({accountId: user.id, requestId, maxCostMicroUsd, plan, ttlMs: requestTimeoutMs + 30_000});
+    if (!hold.ok) throw new HttpError(REFUSED[hold.reason] ?? 429, hold.reason,
       hold.resetsAt ? {resetsAt: hold.resetsAt} : {});
 
     busy.add(conversationId);
@@ -219,42 +291,52 @@ export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens 
     const timer = setTimeout(() => { timedOut = true; stop.abort(); }, requestTimeoutMs);
     let text = '', end = null, failure = null, sources = null;
     try {
-      ledger.markDispatched(user.id, requestId);
+      if (!paid) ledger.markDispatched(user.id, requestId);
       res.writeHead(200, {'content-type': 'application/x-ndjson; charset=utf-8', 'x-accel-buffering': 'no'});
       res.flushHeaders();
-      // Files may fill at most half the input, and never push the question itself out.
-      const passages = useFiles ? knowledge.search(user.id, content, {
-        maxTokens: Math.min(inputTokens / 2, maxQuestionTokens - estimateTokens(content) - PASSAGE_PROMPT_TOKENS)}) : [];
+      if (candidates.length) {
+        try { skill = await chooseSkill({ai, model: chooser, signal, question: content, skills: candidates}); }
+        catch (error) { if (!signal.aborted) log(error); } // an answer without a skill is better than none
+      }
+      if (skill) res.write(JSON.stringify({type: 'skill', name: skill.name, builtIn: skill.builtIn}) + '\n');
+      const {passages, messages} = context(skill);
       if (useFiles) {
         sources = passages.map(({documentId, name, position, startLine, endLine, page}) => ({documentId, name, position, startLine, endLine, page}));
         res.write(JSON.stringify({type: 'sources', sources}) + '\n');
       }
-      const messages = buildContext({system: SYSTEM_PROMPT, history: conversation.messages,
-        question: questionWithPassages(content, passages), maxTokens: inputTokens});
+      let costMicroUsd = 0;
       try {
-        for await (const part of ai.chat({model, messages, signal})) {
+        signal.throwIfAborted();
+        // Files can change while a skill is chosen; the held amount must still cover the request.
+        if (paid && cloud.maxCost(paid, messages) > maxCostMicroUsd) throw new Error('The request grew after its cost was held');
+        if (paid && !ledger.markDispatched(user.id, requestId)) throw new Error('The hold for this request is gone');
+        costMicroUsd = maxCostMicroUsd; // until the provider reports the real use
+        for await (const part of paid ? cloud.chat({model: paid, messages, signal}) : ai.chat({model, messages, signal})) {
           if (part.done) end = part;
           else { text += part.text; res.write(JSON.stringify({type: 'delta', text: part.text}) + '\n'); }
         }
       } catch (error) {
         failure = error;
+        if (error.refused) costMicroUsd = 0;
         if (!signal.aborted) log(error);
       }
+      if (paid && end) costMicroUsd = cloud.cost(paid, end) ?? maxCostMicroUsd;
+      const usage = {actualCostMicroUsd: costMicroUsd, inputTokens: end?.inputTokens ?? null, outputTokens: end?.outputTokens ?? null};
       // A partial answer is worth keeping when the user stopped it or time ran out,
       // but a model-server crash is a failure and must not use up quota.
       const keep = text.trim() && (end || signal.aborted);
       if (!keep) {
-        ledger.cancel(user.id, requestId);
-        return finish(res, {type: 'error', error: timedOut ? 'timeout'
-          : failure ? 'model_failed' : 'empty_answer'});
+        if (costMicroUsd) ledger.settle(user.id, requestId, usage);
+        else if (!ledger.cancel(user.id, requestId).ok) ledger.settle(user.id, requestId, usage);
+        return finish(res, {type: 'error', error: paid ? costMicroUsd ? 'cloud_failed_charged' : 'cloud_failed'
+          : timedOut ? 'timeout' : failure ? 'model_failed' : 'empty_answer'});
       }
       const truncated = !end || end.finishReason === 'length';
       const saved = tx(db, () => {
-        ledger.settle(user.id, requestId, {actualCostMicroUsd: 0,
-          inputTokens: end?.inputTokens ?? null, outputTokens: end?.outputTokens ?? null});
-        return chats.addTurn(user.id, conversationId, {question: content, answer: text, model, truncated, sources});
+        ledger.settle(user.id, requestId, usage);
+        return chats.addTurn(user.id, conversationId, {question: content, answer: text, model: paid?.name ?? model, truncated, sources, skill: skill?.name ?? null});
       });
-      return finish(res, {type: 'done', truncated, title: saved?.title});
+      return finish(res, {type: 'done', truncated, title: saved?.title, ...(paid && {costMicroUsd})});
     } catch (error) {
       ledger.cancel(user.id, requestId);
       throw error;

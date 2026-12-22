@@ -40,6 +40,8 @@
     <footer>
       <span id="email"></span>
       <button id="open-files" class="link">Files</button>
+      <button id="open-skills" class="link">Skills</button>
+      <button id="open-billing" class="link" hidden>Credit</button>
       <button id="open-account" class="link">Account</button>
       <button id="sign-out" class="link">Sign out</button>
     </footer>
@@ -56,17 +58,19 @@
       <div id="empty">
         <h2 id="empty-title"></h2>
         <p id="empty-text"></p>
-        <pre id="empty-command" hidden><code>ollama pull phi4-mini</code></pre>
+        <pre id="empty-command" hidden><code>ollama pull qwen3.5:4b</code></pre>
         <button id="retry-models" hidden>Check again</button>
       </div>
       <ol id="messages"></ol>
       <article id="report" hidden></article>
     </div>
     <p id="notice" class="error" role="alert"></p>
+    <p id="cloud-note" class="hint" hidden>This model runs at a cloud provider. This chat and any file passages it uses are sent there, and each message uses credit.</p>
     <form id="composer">
       <textarea id="input" dir="auto" rows="1" aria-label="Message" placeholder="Ask anything"></textarea>
       <div>
         <label class="model" id="model-label">Model <select id="model"></select></label>
+        <label class="model" id="skill-label">Skill <select id="skill"></select></label>
         <label id="use-files-label" hidden><input type="checkbox" id="use-files"> Use my files</label>
         <button id="send" class="primary">Send</button>
         <button id="stop" type="button" hidden>Stop</button>
@@ -84,6 +88,22 @@
   <p id="files-error" class="error" role="alert"></p>
   <input type="file" id="file-input" multiple hidden aria-label="Choose files">
   <div class="actions"><button id="add-files" class="primary">Add files</button><button data-close>Close</button></div>
+</dialog>
+
+<dialog id="skills" aria-labelledby="skills-title">
+  <h2 id="skills-title">Skills</h2>
+  <p class="hint">A skill tells the AI how to do one kind of task. Only the skill in use is sent, so the others take no space. Automatic choice adds a moment per message and works best with models of 4B or more.</p>
+  <p id="skills-saving" class="hint"></p>
+  <ul id="skill-list"></ul>
+  <p id="skills-error" class="error" role="alert"></p>
+  <input type="file" id="skill-file" accept=".md,.txt" hidden aria-label="Choose a SKILL.md file">
+  <form id="skill-form" hidden>
+    <label>Name <input name="name" dir="auto" required maxlength="64"></label>
+    <label>When to use it <input name="description" dir="auto" required maxlength="300"></label>
+    <label>Instructions <textarea name="instructions" dir="auto" rows="7" required></textarea></label>
+    <div class="actions"><button class="primary">Save skill</button><button type="button" id="cancel-skill">Cancel</button></div>
+  </form>
+  <div class="actions" id="skill-actions"><button id="new-skill" class="primary">New skill</button><button id="import-skill">Import SKILL.md</button><button data-close>Close</button></div>
 </dialog>
 
 <dialog id="report-dialog" aria-labelledby="report-dialog-title">
@@ -104,13 +124,24 @@
   <div class="actions"><button data-close>Close</button></div>
 </dialog>
 
+<dialog id="billing" aria-labelledby="billing-title">
+  <h2 id="billing-title">Credit for cloud models</h2>
+  <p>Your credit: <strong id="billing-balance"></strong></p>
+  <p class="hint">Models on this computer stay free. Cloud models are optional: each message takes its actual AI cost from your credit, and stops when the credit is used up. If you stop an answer, its highest possible cost is taken, because the provider does not report the real one.</p>
+  <p id="billing-offer"></p>
+  <p class="hint">You pay on Stripe's page. This app never sees your card. New credit appears once Stripe confirms the payment.</p>
+  <p id="billing-closed" class="hint" hidden>Credit is not on sale at the moment.</p>
+  <div class="actions"><a id="billing-buy" class="button primary" target="_blank" rel="noopener">Subscribe</a><a id="billing-portal" class="button" target="_blank" rel="noopener">Manage or cancel</a><button data-close>Close</button></div>
+</dialog>
+
 <dialog id="account" aria-labelledby="account-title">
   <h2 id="account-title">Account</h2>
   <label>Language <select id="language"><option value="en">English</option><option value="ja">日本語</option></select></label>
-  <p><a href="/api/export" download>Export chats, files and reports</a></p>
+  <p><a href="/api/export" download>Export chats, files, reports and skills</a></p>
   <form id="delete-account">
     <h3>Delete account</h3>
-    <p class="hint">Permanently deletes your account, chats, files and reports. Export first if you want a copy.</p>
+    <p class="hint">Permanently deletes your account, chats, files, reports and skills. Export first if you want a copy.</p>
+    <p id="cancel-first" class="hint" hidden>Cancel a paid subscription first, under Credit. Unused credit is lost.</p>
     <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
     <p id="account-error" class="error" role="alert"></p>
     <div class="actions"><button class="danger">Delete account</button><button type="button" data-close>Close</button></div>

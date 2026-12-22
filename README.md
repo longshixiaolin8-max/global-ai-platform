@@ -1,14 +1,17 @@
 # Global AI Platform
 
-An AI workspace that runs on your own computer. The current version is a private chat app
-for local models. It can answer from your own PDF and text files and show which passage each answer came from.
-It can also write a report from your files: every sentence is checked against its source, and sentences
-that cannot be confirmed are left out and listed separately.
+An AI workspace that runs on your own computer, with free models.
+
+- **Answers from your files.** Ask about your PDF and text files, and open the exact passage behind an answer.
+- **Reports you can check.** Every sentence is checked against your files. If the AI's wording cannot be confirmed, you get the matching sentence from the file as a quote instead, or it is left out and listed.
+- **Skills that take no space until used.** A skill teaches the AI one kind of task. Only the one in use is sent: 96 to 142 tokens instead of 675 for all six built-in skills, about 80% less (estimates). Skills are plain `SKILL.md` files you can write, import and download.
+- **Tuned for each model.** The app finds out what a model can do and adapts. Models are recommended by [measured results](docs/MODEL_SELECTION.md), not by name.
 
 The interface is in English and Japanese. Files, questions and reports can be in other languages;
 quality depends on the model. It also has accounts, saved history, visible usage limits and data export.
 
-It makes no paid API calls: the server only talks to a model server on the same machine.
+By default the server only talks to a model server on the same machine and makes no paid API calls.
+An operator can add [cloud models for paying customers](docs/PAID_AI.md); this has not been used with real payments yet.
 
 ## Run it
 
@@ -17,7 +20,7 @@ You need [Node.js](https://nodejs.org) 22.16 or newer and a local model server s
 everything except PDF files works.
 
 ```bash
-ollama pull phi4-mini
+ollama pull qwen3.5:4b
 ```
 
 ```bash
@@ -39,6 +42,7 @@ Open http://localhost:3000 and create an account.
 | `MAX_ANSWER_TOKENS` | `1024` | Longest answer |
 | `WEEKLY_MESSAGES` / `MONTHLY_MESSAGES` | `200` / `600` | Limits per account |
 | `PUBLIC_ORIGIN` | none | Your HTTPS address when behind a reverse proxy |
+| `PAID_CONFIG`, `PAID_AI_KEY`, `STRIPE_WEBHOOK_SECRET` | none | Cloud models for paying customers; see [docs/PAID_AI.md](docs/PAID_AI.md) |
 
 ## Test it
 
@@ -52,24 +56,34 @@ The browser check needs Playwright and a running model server:
 npm run test:browser
 ```
 
+The paid flow, with stand-ins for Stripe and the cloud AI (nothing is paid):
+
+```bash
+node server/e2e/paid.mjs
+```
+
 To measure how well a model answers from files:
 
 ```bash
-node server/e2e/answers.mjs phi4-mini
+node server/e2e/answers.mjs qwen3.5:4b
 ```
 
-To measure the sentence check, or to read a real report:
+To measure the sentence check and the choice of skills, or to read a real report:
 
 ```bash
-node server/e2e/claims.mjs phi4-mini
+node server/e2e/claims.mjs qwen3.5:4b final
 ```
 
 ```bash
-node server/e2e/reports.mjs phi4-mini
+node server/e2e/skills.mjs qwen3.5:4b final
+```
+
+```bash
+node server/e2e/reports.mjs qwen3.5:4b
 ```
 
 ## Where things are
 
-- `server/` – the runnable app. `ledger.mjs` holds quota and prepaid-spend control; `knowledge.mjs` searches files; `pdf.mjs` reads PDFs in a restricted process; `report.mjs` writes and checks reports; `web/i18n.js` holds translations.
-- `src/`, `docs/` – V15 policy modules and plans. `server/` uses `src/usage-periods.mjs`.
+- `server/` – the runnable app. `ledger.mjs` holds quota and prepaid-spend control; `knowledge.mjs` searches files; `pdf.mjs` reads PDFs in a restricted process; `report.mjs` writes and checks reports; `skills.mjs` and `skills/` hold skills; `billing.mjs` and `cloud-ai.mjs` are the optional paid part; `web/i18n.js` holds translations.
+- `src/`, `docs/` – V15 policy modules and plans. `server/` uses `src/usage-periods.mjs` and `src/profit-policy.mjs`.
 - [STATE.md](STATE.md) – what works, what does not, and what is next. Start here to continue development.

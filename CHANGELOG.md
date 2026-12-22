@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.20.0-alpha — 2026-12-22
+- Reports now quote the matching sentence from your file when the AI's own wording cannot be confirmed, so sections are rarely empty.
+- Reports work with reasoning models such as Qwen 3.5. Before, every sentence was rejected.
+- Numbers written as 50.000, 1.500,50 or 5万 are recognised as the same number.
+- Added skills: six built in, plus your own. Only the skill in use is sent to the model. `SKILL.md` import and download.
+- The recommended model is now Qwen 3.5 4B, chosen by measurement, and it is preselected when installed.
+- Added the base for cloud models that only paying customers can use: signed Stripe events, prepaid credit with profit set aside first, and an operator command. Off by default, never used with real money.
+- Databases from 0.16 to 0.19 upgrade automatically.
+
 ## 0.19.0-alpha — 2026-12-22
 - Added PDF files. Answers and reports cite the page.
 - Wrapped lines, columns, simple tables, headings and right-to-left lines are put back in reading order.
