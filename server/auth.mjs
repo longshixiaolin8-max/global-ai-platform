@@ -45,6 +45,14 @@ export class Auth {
     return user && valid ? user.id : null;
   }
 
+  /** Removes the account, chats, files and sessions. Ledger rows stay, tied only to a random id. */
+  async deleteAccount(userId, password) {
+    const user = this.#db.prepare('SELECT password_hash FROM users WHERE id=?').get(userId);
+    if (!user || typeof password !== 'string' || password.length > 256 || !await verifyPassword(password, user.password_hash))
+      return false;
+    return this.#db.prepare('DELETE FROM users WHERE id=?').run(userId).changes === 1;
+  }
+
   /** Only the token's hash is stored, so a leaked database cannot be replayed as a session. */
   createSession(userId, now = Date.now()) {
     const token = randomBytes(32).toString('base64url');

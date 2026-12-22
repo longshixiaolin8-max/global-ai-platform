@@ -35,7 +35,8 @@
     </section>
     <footer>
       <span id="email"></span>
-      <a href="/api/export" download>Export chats</a>
+      <button id="open-files" class="link">Files</button>
+      <button id="open-account" class="link">Account</button>
       <button id="sign-out" class="link">Sign out</button>
     </footer>
   </aside>
@@ -61,6 +62,7 @@
       <textarea id="input" rows="1" aria-label="Message" placeholder="Ask anything"></textarea>
       <div>
         <label class="model" id="model-label">Model <select id="model"></select></label>
+        <label id="use-files-label" hidden><input type="checkbox" id="use-files"> Use my files</label>
         <button id="send" class="primary">Send</button>
         <button id="stop" type="button" hidden>Stop</button>
       </div>
@@ -68,5 +70,33 @@
     <p id="status" class="visually-hidden" role="status"></p>
   </main>
 </div>
+
+<dialog id="files" aria-labelledby="files-title">
+  <h2 id="files-title">Files</h2>
+  <p class="hint">Text files such as .txt, .md, .csv or code, up to 1 MB each. They are stored on this computer.</p>
+  <ul id="file-list"></ul>
+  <p id="files-error" class="error" role="alert"></p>
+  <input type="file" id="file-input" multiple hidden aria-label="Choose files">
+  <div class="actions"><button id="add-files" class="primary">Add files</button><button data-close>Close</button></div>
+</dialog>
+
+<dialog id="passage" aria-labelledby="passage-title">
+  <h2 id="passage-title"></h2>
+  <p id="passage-lines" class="hint"></p>
+  <pre id="passage-text" tabindex="0"></pre>
+  <div class="actions"><button data-close>Close</button></div>
+</dialog>
+
+<dialog id="account" aria-labelledby="account-title">
+  <h2 id="account-title">Account</h2>
+  <p><a href="/api/export" download>Export chats and files</a></p>
+  <form id="delete-account">
+    <h3>Delete account</h3>
+    <p class="hint">Permanently deletes your account, chats and files. Export first if you want a copy.</p>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+    <p id="account-error" class="error" role="alert"></p>
+    <div class="actions"><button class="danger">Delete account</button><button type="button" data-close>Close</button></div>
+  </form>
+</dialog>
 </body>
 </html>

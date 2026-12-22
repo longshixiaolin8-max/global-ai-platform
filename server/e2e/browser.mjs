@@ -2,7 +2,7 @@
 // Usage: node server/e2e/browser.mjs [screenshot-dir]   (needs Playwright and LOCAL_AI_URL or Ollama on :11434)
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {mkdtempSync, rmSync} from 'node:fs';
+import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -11,6 +11,7 @@ const {chromium} = createRequire(import.meta.url)('playwright');
 const shots = process.argv[2];
 const dir = mkdtempSync(join(tmpdir(), 'e2e-'));
 const PORT = 3987, base = `http://localhost:${PORT}`;
+const fixture = new URL('../../test/fixtures/knowledge/coffee-machine.txt', import.meta.url);
 const main = new URL('../main.mjs', import.meta.url).pathname;
 
 const boot = async env => {
@@ -30,7 +31,7 @@ try {
   const page = await browser.newPage({viewport: {width: 1280, height: 800}, deviceScaleFactor: 2});
   const problems = [];
   page.on('pageerror', e => problems.push(e.message));
-  page.on('console', m => { if (m.type() === 'error' && !/status of (401|404)/.test(m.text())) problems.push(m.text()); });
+  page.on('console', m => { if (m.type() === 'error' && !/status of (400|401|404)/.test(m.text())) problems.push(m.text()); });
   const shot = name => shots && page.screenshot({path: join(shots, `${name}.png`)});
   const answered = () => page.locator('#send').waitFor({state: 'visible', timeout: 120_000});
   const step = name => console.log(`ok - ${name}`);
@@ -38,7 +39,7 @@ try {
   await page.goto(base);
   await page.getByRole('button', {name: 'Create an account'}).click();
   await page.getByLabel('Email').fill('e2e@example.com');
-  await page.getByLabel('Password').fill('correct horse battery');
+  await page.locator('#auth-form').getByLabel('Password').fill('correct horse battery');
   await shot('1-sign-up');
   await page.getByRole('button', {name: 'Create account'}).click();
   await page.getByRole('heading', {name: 'Connect a local model'}).waitFor();
@@ -99,12 +100,56 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.assistant').length === 2);
   step('a stopped first message still names the chat');
 
+  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByRole('button', {name: 'Files', exact: true}).click();
+  await page.getByText('No files yet').waitFor();
+  await page.locator('#file-input').setInputFiles([{name: 'coffee-machine.txt', mimeType: 'text/plain', buffer: readFileSync(fixture)},
+    {name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from([0x89, 0x50, 0, 0])}]);
+  await page.getByText('photo.png: this is not a text file').waitFor();
+  await page.locator('#file-list').getByText('coffee-machine.txt').waitFor();
+  await shot('7-files');
+  await page.getByRole('button', {name: 'Close'}).click();
+  assert.equal(await page.getByLabel('Use my files').isChecked(), true);
+  await page.getByLabel('Message', {exact: true}).fill('What does error E4 on the coffee machine mean?');
+  await page.keyboard.press('Enter');
+  await answered();
+  await page.locator('.sources').waitFor();
+  await shot('8-sources');
+  await page.locator('.sources button').first().click();
+  await page.locator('#passage-text').getByText('water tank is empty').waitFor();
+  await shot('9-passage');
+  await page.getByRole('button', {name: 'Close'}).click();
+  await page.getByLabel('Message', {exact: true}).fill('Who won the 1998 football world cup?');
+  await page.keyboard.press('Enter');
+  await answered();
+  await page.getByText('Nothing in your files matched').waitFor();
+  step('files: upload, refusal of images, sources, passage view, honest no-match');
+
+  await page.setViewportSize({width: 375, height: 740});
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await shot('10-mobile-sources');
+  await page.setViewportSize({width: 1280, height: 800});
+
   page.once('dialog', d => d.accept());
   await page.getByRole('button', {name: 'Delete', exact: true}).click();
-  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 1);
+  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 2);
   await page.getByRole('button', {name: 'Sign out'}).click();
   await page.getByRole('heading', {name: 'Sign in'}).waitFor();
-  step('delete and sign out');
+  const signIn = async () => {
+    await page.getByLabel('Email').fill('e2e@example.com');
+    await page.locator('#auth-form').getByLabel('Password').fill('correct horse battery');
+    await page.locator('#auth-submit').click();
+  };
+  await signIn();
+  await page.getByRole('button', {name: 'Account', exact: true}).click();
+  await page.locator('#account').getByLabel('Password').fill('correct horse battery');
+  await shot('11-account');
+  await page.getByRole('button', {name: 'Delete account'}).click();
+  await page.getByRole('heading', {name: 'Sign in'}).waitFor();
+  await signIn();
+  await page.getByText('do not match an account').waitFor();
+  step('delete chat, sign out, delete account');
   assert.deepEqual(problems, []);
   step('no page or console errors');
 } finally {

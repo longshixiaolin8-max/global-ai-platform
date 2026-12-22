@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const state = {conversation: null, conversations: [], models: [], abort: null, registering: false};
+const state = {conversation: null, conversations: [], models: [], files: [], abort: null, registering: false};
 
 const ERRORS = {
   invalid_email: 'Enter a valid email address.',
@@ -12,6 +12,12 @@ const ERRORS = {
   model_unavailable: 'That model is not running. Start your local model server, then send again.',
   model_failed: 'The local model stopped before finishing. Nothing was counted. Send again to retry.',
   empty_answer: 'The model returned an empty answer. Nothing was counted. Try rephrasing your message.',
+  file_exists: 'a file with this name is already here. Delete it first to replace it.',
+  not_a_text_file: 'this is not a text file. PDF and Word files are not supported yet.',
+  empty_file: 'this file is empty.',
+  file_storage_full: 'your file storage is full. Delete a file first.',
+  invalid_file_name: 'the file name contains characters that are not allowed.',
+  wrong_password: 'That password is not correct.',
   timeout: 'The model took too long to start answering. Nothing was counted. Try a smaller model.',
   conversation_busy: 'This chat is still answering. Wait for it to finish.',
   too_many_active_requests: 'Two answers are already in progress. Wait for one to finish.',
@@ -27,8 +33,8 @@ const formatDate = iso => new Intl.DateTimeFormat('en', {dateStyle: 'medium', ti
 async function request(method, path, body, signal) {
   let response;
   try {
-    response = await fetch(path, {method, signal, headers: body ? {'content-type': 'application/json'} : {},
-      body: body && JSON.stringify(body)});
+    response = await fetch(path, {method, signal, headers: body && !(body instanceof Blob) ? {'content-type': 'application/json'} : {},
+      body: body instanceof Blob ? body : body && JSON.stringify(body)});
   } catch (cause) {
     if (cause.name === 'AbortError') throw cause;
     throw Object.assign(new Error('offline'), {code: 'offline'});
@@ -44,6 +50,7 @@ const api = async (...args) => (await request(...args)).json();
 function showAuth() {
   state.abort?.abort();
   Object.assign(state, {conversation: null, conversations: []});
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   $('workspace').hidden = true;
   $('auth').hidden = false;
   setAuthMode(false);
@@ -82,7 +89,7 @@ async function start() {
   $('auth').hidden = true;
   $('workspace').hidden = false;
   open(null);
-  await Promise.all([loadModels(), loadConversations(), loadUsage()]);
+  await Promise.all([loadModels(), loadConversations(), loadUsage(), loadFiles()]);
   $('input').focus();
 }
 
@@ -177,6 +184,67 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && document.body.classList.contains('menu-open')) { toggleMenu(false); $('menu').focus(); }
 });
 
+// ---- Files and account ----
+async function loadFiles() {
+  const had = state.files.length > 0;
+  state.files = (await api('GET', '/api/files')).files;
+  const has = state.files.length > 0;
+  $('use-files-label').hidden = !has;
+  if (!has) $('use-files').checked = false;
+  else if (!had) $('use-files').checked = true;
+  $('file-list').replaceChildren(...(has ? state.files.map(file => {
+    const item = element('li');
+    const remove = element('button', 'link', 'Delete');
+    remove.setAttribute('aria-label', `Delete ${file.name}`);
+    remove.onclick = async () => {
+      if (!confirm(`Delete “${file.name}”? This cannot be undone.`)) return;
+      try { await api('DELETE', `/api/files/${file.id}`); await loadFiles(); }
+      catch (error) { $('files-error').textContent = message(error); }
+    };
+    item.append(element('span', '', file.name), remove);
+    return item;
+  }) : [element('li', 'hint', 'No files yet. Add some, then ask questions about them.')]));
+}
+$('open-files').onclick = () => { toggleMenu(false); $('files-error').textContent = ''; $('files').showModal(); };
+$('open-account').onclick = () => { toggleMenu(false); $('account-error').textContent = ''; $('account').showModal(); };
+for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close();
+$('add-files').onclick = () => $('file-input').click();
+$('file-input').onchange = async event => {
+  const files = [...event.target.files];
+  event.target.value = '';
+  const failures = [];
+  $('add-files').disabled = true;
+  for (const file of files) {
+    if (file.size > 1024 * 1024) { failures.push(`${file.name}: this file is larger than 1 MB.`); continue; }
+    try { await api('POST', `/api/files?name=${encodeURIComponent(file.name)}`, file); }
+    catch (error) { failures.push(`${file.name}: ${message(error)}`); }
+  }
+  $('add-files').disabled = false;
+  $('files-error').textContent = failures.join('\n');
+  await loadFiles().catch(() => {});
+};
+$('delete-account').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.target;
+  try {
+    await api('DELETE', '/api/me', {password: form.password.value});
+    form.reset();
+    showAuth();
+  } catch (error) { $('account-error').textContent = message(error); }
+};
+async function openPassage({documentId, position, name}) {
+  try {
+    const passage = await api('GET', `/api/files/${documentId}/passages/${position}`);
+    $('passage-title').textContent = passage.name;
+    $('passage-lines').textContent = lineRange(passage);
+    $('passage-text').textContent = passage.content.trim();
+    $('passage').showModal();
+  } catch (error) {
+    notice(error.code === 'not_found' ? `“${name}” has been deleted.` : message(error));
+  }
+}
+const lineRange = ({startLine, endLine}) => startLine === endLine ? `line ${startLine}` : `lines ${startLine}–${endLine}`;
+
 // ---- Chat ----
 const input = $('input');
 const resize = () => { input.style.height = 'auto'; input.style.height = `${input.scrollHeight}px`; };
@@ -204,16 +272,17 @@ $('composer').onsubmit = async event => {
   renderEmpty();
   $('scroll').scrollTop = $('scroll').scrollHeight;
 
-  let text = '', result = null, failure = null;
+  let text = '', sources = null, result = null, failure = null;
   try {
     if (!state.conversation) {
       state.conversation = await api('POST', '/api/conversations');
       $('delete-chat').hidden = false;
     }
     const response = await request('POST', `/api/conversations/${state.conversation.id}/messages`,
-      {requestId: crypto.randomUUID(), content, model}, abort.signal);
+      {requestId: crypto.randomUUID(), content, model, useFiles: $('use-files').checked}, abort.signal);
     for await (const part of ndjson(response.body)) {
       if (part.type === 'delta') { text += part.text; follow(() => renderAnswer(reply, text)); }
+      else if (part.type === 'sources') sources = part.sources;
       else if (part.type === 'error') throw Object.assign(new Error(part.error), {code: part.error});
       else result = part;
     }
@@ -222,7 +291,7 @@ $('composer').onsubmit = async event => {
 
   const stopped = abort.signal.aborted;
   if (result || (stopped && text.trim())) {
-    follow(() => reply.replaceWith(answerItem({content: text, model, truncated: stopped || result.truncated})));
+    follow(() => reply.replaceWith(answerItem({content: text, model, sources, truncated: stopped || result.truncated})));
     if (result?.title) state.conversation.title = $('title').textContent = result.title;
   } else {
     // Nothing was saved: put the message back so it is not lost.
@@ -265,9 +334,10 @@ function follow(update) {
   if (pinned) box.scrollTop = box.scrollHeight;
 }
 
-function answerItem({content, model, truncated}) {
+function answerItem({content, model, truncated, sources}) {
   const item = element('li', 'assistant');
   renderAnswer(item, content);
+  if (sources) item.append(sourceList(content, sources));
   const meta = element('div', 'meta', truncated ? `${model} · Incomplete answer` : model);
   const copy = element('button', 'link', 'Copy');
   copy.onclick = async () => {
@@ -277,6 +347,29 @@ function answerItem({content, model, truncated}) {
   meta.append(copy);
   item.append(meta);
   return item;
+}
+
+// Says plainly whether the answer cited the passages, was only given them, or had none.
+function sourceList(content, sources) {
+  const box = element('div', 'sources');
+  if (!sources.length) {
+    box.textContent = 'Nothing in your files matched, so this answer does not use them.';
+    return box;
+  }
+  const numbers = new Set([...content.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)].flatMap(m => m[1].split(',').map(Number)));
+  const numbered = sources.map((source, i) => ({...source, number: i + 1}));
+  const cited = numbered.filter(s => numbers.has(s.number));
+  box.append(cited.length ? 'Sources' : 'The answer cites no source. Passages it was given:');
+  const list = element('ul');
+  for (const source of cited.length ? cited : numbered) {
+    const button = element('button', 'link', `[${source.number}] ${source.name}, ${lineRange(source)}`);
+    button.onclick = () => openPassage(source);
+    const item = element('li');
+    item.append(button);
+    list.append(item);
+  }
+  box.append(list);
+  return box;
 }
 
 // Model output is untrusted: it only ever becomes text nodes, never HTML.

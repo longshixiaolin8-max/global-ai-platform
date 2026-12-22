@@ -22,9 +22,9 @@ export class ChatStore {
     const conversation = this.#db.prepare(`SELECT id, title, updated_at AS updatedAt FROM conversations
       WHERE id=? AND user_id=?`).get(conversationId, userId);
     if (!conversation) return null;
-    return {...conversation, messages: this.#db.prepare(`SELECT role, content, model, truncated,
+    return {...conversation, messages: this.#db.prepare(`SELECT role, content, model, truncated, sources,
       created_at AS createdAt FROM messages WHERE conversation_id=? ORDER BY seq`).all(conversationId)
-      .map(m => ({...m, truncated: m.truncated === 1}))};
+      .map(m => ({...m, truncated: m.truncated === 1, sources: m.sources && JSON.parse(m.sources)}))};
   }
 
   remove(userId, conversationId) {
@@ -33,16 +33,16 @@ export class ChatStore {
   }
 
   /** Saves the question and answer together, so a failed generation leaves no orphan message. */
-  addTurn(userId, conversationId, {question, answer, model, truncated, now = Date.now()}) {
+  addTurn(userId, conversationId, {question, answer, model, truncated, sources = null, now = Date.now()}) {
     return tx(this.#db, () => {
       const conversation = this.#db.prepare('SELECT title FROM conversations WHERE id=? AND user_id=?')
         .get(conversationId, userId);
       if (!conversation) return null;
       const insert = this.#db.prepare(`INSERT INTO messages
-        (conversation_id,role,content,model,truncated,created_at) VALUES (?,?,?,?,?,?)`);
+        (conversation_id,role,content,model,truncated,sources,created_at) VALUES (?,?,?,?,?,?,?)`);
       const first = !this.#db.prepare('SELECT 1 FROM messages WHERE conversation_id=? LIMIT 1').get(conversationId);
-      insert.run(conversationId, 'user', question, null, 0, now);
-      insert.run(conversationId, 'assistant', answer, model, truncated ? 1 : 0, now);
+      insert.run(conversationId, 'user', question, null, 0, null, now);
+      insert.run(conversationId, 'assistant', answer, model, truncated ? 1 : 0, sources && JSON.stringify(sources), now);
       const title = first ? titleFrom(question) : conversation.title;
       this.#db.prepare('UPDATE conversations SET title=?, updated_at=? WHERE id=?').run(title, now, conversationId);
       return {title};

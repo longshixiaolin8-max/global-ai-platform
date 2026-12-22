@@ -44,7 +44,7 @@ async function start(t, options = {}) {
       const lines = (await r.text()).trim().split('\n').map(l => JSON.parse(l));
       return {status: r.status, last: lines.at(-1), lines};
     };
-    return {call, json, signUp, chat, cookie: () => cookie};
+    return {base, call, json, signUp, chat, cookie: () => cookie};
   };
   return {base, db, behaviour, client};
 }
@@ -68,6 +68,68 @@ test('sign up, chat, history, usage and export work end to end', async t => {
   assert.equal(JSON.stringify(exported).includes('scrypt'), false);
   assert.equal((await c.json('DELETE', `/api/conversations/${id}`)).status, 200);
   assert.equal((await c.json('GET', '/api/usage')).weekly.used, 2); // deleting chats does not refund quota
+});
+
+test('answers use the user\'s files, record sources, and say when nothing matched', async t => {
+  const {client, behaviour} = await start(t);
+  const c = client(), other = client();
+  await c.signUp(); await other.signUp();
+  const fetchUpload = async (who, name, body) => {
+    const r = await fetch(`${who.base}/api/files?name=${encodeURIComponent(name)}`,
+      {method: 'POST', body, headers: {origin: who.base, cookie: who.cookie()}});
+    return {status: r.status, ...await r.json()};
+  };
+  const file = await fetchUpload(c, '計画.md', 'The launch code is walnut.');
+  assert.equal(file.status, 201);
+  assert.equal((await fetchUpload(c, '計画.md', 'x')).error, 'file_exists');
+  assert.equal((await fetchUpload(c, 'big.txt', 'x'.repeat(1024 * 1024 + 1))).status, 413);
+  const {id} = await c.json('POST', '/api/conversations');
+
+  const used = await c.chat(id, 'What is the launch code?', {useFiles: true});
+  const source = {documentId: file.id, name: '計画.md', position: 0, startLine: 1, endLine: 1};
+  assert.deepEqual(used.lines[0], {type: 'sources', sources: [source]});
+  assert.match(behaviour.requests[0].messages.at(-1).content, /walnut[\s\S]*What is the launch code\?$/);
+  await c.chat(id, 'Capital of Mongolia?', {useFiles: true});
+  await c.chat(id, 'launch code?');
+  assert.equal(behaviour.requests[2].messages.at(-1).content, 'launch code?');
+  const {messages} = await c.json('GET', `/api/conversations/${id}`);
+  assert.equal(messages[0].content, 'What is the launch code?'); // the passages are not stored in the chat
+  assert.deepEqual([1, 3, 5].map(i => messages[i].sources), [[source], [], null]);
+
+  assert.equal((await c.json('GET', `/api/files/${file.id}/passages/0`)).content, 'The launch code is walnut.');
+  for (const [method, path] of [['GET', `/api/files/${file.id}/passages/0`], ['DELETE', `/api/files/${file.id}`]])
+    assert.equal((await other.json(method, path)).status, 404);
+  assert.deepEqual((await c.json('GET', '/api/export')).files, [{name: '計画.md', content: 'The launch code is walnut.'}]);
+  assert.equal((await c.json('DELETE', `/api/files/${file.id}`)).status, 200);
+  assert.equal((await c.json('GET', `/api/files/${file.id}/passages/0`)).status, 404);
+});
+
+test('a long question plus large files stays inside the model input limit', async t => {
+  const {client, behaviour} = await start(t);
+  const c = client();
+  await c.signUp();
+  await fetch(`${c.base}/api/files?name=a.txt`, {method: 'POST', headers: {origin: c.base, cookie: c.cookie()},
+    body: 'walnut harvest report line\n'.repeat(2000)});
+  const {id} = await c.json('POST', '/api/conversations');
+  for (const words of [3, 1200, 1500]) {
+    const r = await c.chat(id, 'walnut '.repeat(words), {useFiles: true});
+    assert.equal(r.last.type, 'done');
+    const tokens = behaviour.requests.at(-1).messages.reduce((n, m) => n + estimateTokens(m.content), 0);
+    assert.ok(tokens <= 4096 - 1024, `${tokens} tokens`);
+  }
+});
+
+test('account deletion needs the password and removes personal data', async t => {
+  const {client, db} = await start(t);
+  const c = client();
+  await c.signUp('gone@example.com');
+  const {id} = await c.json('POST', '/api/conversations');
+  await c.chat(id);
+  assert.equal((await c.json('DELETE', '/api/me', {password: 'wrong password!'})).error, 'wrong_password');
+  assert.equal((await c.json('DELETE', '/api/me', {password: PASSWORD})).status, 200);
+  for (const table of ['users', 'sessions', 'conversations', 'messages'])
+    assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0);
+  assert.equal((await client().json('POST', '/api/login', {email: 'gone@example.com', password: PASSWORD})).status, 401);
 });
 
 test('one user cannot read, write or delete another user\'s conversation', async t => {

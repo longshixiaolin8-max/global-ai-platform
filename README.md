@@ -1,7 +1,8 @@
 # Global AI Platform
 
 An AI workspace that runs on your own computer. The current version is a private chat app
-for local models, with accounts, saved history, visible usage limits and data export.
+for local models. It can answer from your own text files and show which passage each answer came from.
+It also has accounts, saved history, visible usage limits and data export.
 
 It makes no paid API calls: the server only talks to a model server on the same machine.
 
@@ -15,7 +16,7 @@ ollama pull phi4-mini
 ```
 
 ```bash
-node server/main.mjs
+npm start
 ```
 
 Open http://localhost:3000 and create an account.
@@ -33,17 +34,23 @@ Open http://localhost:3000 and create an account.
 ## Test it
 
 ```bash
-node --test test/*.test.mjs tests/*.test.js
+npm test
 ```
 
 The browser check needs Playwright and a running model server:
 
 ```bash
-node server/e2e/browser.mjs
+npm run test:browser
+```
+
+To measure how well a model answers from files:
+
+```bash
+node server/e2e/answers.mjs phi4-mini
 ```
 
 ## Where things are
 
-- `server/` – the runnable app. `ledger.mjs` holds quota and prepaid-spend control.
+- `server/` – the runnable app. `ledger.mjs` holds quota and prepaid-spend control; `knowledge.mjs` searches files.
 - `src/`, `docs/` – V15 policy modules and plans. `server/` uses `src/usage-periods.mjs`.
 - [STATE.md](STATE.md) – what works, what does not, and what is next. Start here to continue development.

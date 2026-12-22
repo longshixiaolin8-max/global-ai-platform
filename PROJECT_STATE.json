@@ -1,5 +1,5 @@
 {
-  "version": "0.16.0-alpha",
+  "version": "0.17.0-alpha",
   "updated": "2026-12-22",
   "Goal": [
     "Commercial AI workspace for the world market",
@@ -7,9 +7,10 @@
   ],
   "State": {
     "tested": [
-      "server chat app",
-      "accounts and sessions",
+      "local AI chat",
+      "accounts and deletion",
       "quota ledger",
+      "text file search with sources",
       "export"
     ],
     "built_not_connected": [
@@ -17,16 +18,15 @@
       "src routing/profit/benchmark modules"
     ],
     "not_built": [
-      "RAG",
+      "PDF and Word files",
       "memory",
       "deep research",
       "GitHub integration",
       "coding agent",
-      "files",
       "media",
       "web automation",
       "payments",
-      "account deletion"
+      "password change and reset"
     ],
     "production_ready": false
   },
@@ -34,11 +34,11 @@
     "paid_api_calls": "disabled; owner approval required",
     "model_hosts": "loopback only",
     "money_unit": "micro-USD integers",
-    "merge_to_main": "owner decision"
+    "merge_to_main": "owner decision",
+    "main_application": "server/ (owner decision 2026-12-22)"
   },
   "Question": [
-    "Where is the intact V14 source archive?",
-    "Is V14 still wanted, or should server/ become the main app?"
+    "Remove the obsolete V14 scripts and duplicate src modules?"
   ],
   "SubObjects": {
     "server/ledger.mjs": "quota and spend",
@@ -46,27 +46,37 @@
     "server/chat-store.mjs": "history",
     "server/local-ai.mjs": "model client and context",
     "server/app.mjs": "HTTP API",
-    "server/web": "UI"
+    "server/web": "UI",
+    "server/knowledge.mjs": "file search"
   },
   "Evidence": "TEST_REPORT.md",
   "Decisions": "STATE.md",
   "KnownDebt": "STATE.md",
   "Evaluation": {
     "unit_and_integration": {
-      "passed": 89,
+      "passed": 101,
       "failed": 0
     },
     "browser_steps": {
-      "passed": 9,
+      "passed": 10,
       "failed": 0
     },
-    "answer_quality": "not measured",
+    "search": {
+      "keyword_top1": "15/15",
+      "unrelated_rejected": "6/6",
+      "paraphrased_top4": "1/6"
+    },
+    "answers_llama3.2_3b": {
+      "keyword": "7/8",
+      "right_citation": "8/8",
+      "admits_missing": "3/3"
+    },
     "competitor_comparison": "not measured"
   },
   "NextActions": [
-    "Import V14 or decide to drop it",
-    "Knowledge search with citations (SQLite full-text search)",
-    "Local model quality evaluation",
-    "Account deletion and password change"
+    "Meaning-based search with optional local embeddings",
+    "PDF text extraction",
+    "Long-term memory",
+    "Password change"
   ]
 }

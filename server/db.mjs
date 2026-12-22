@@ -3,7 +3,7 @@
 import {DatabaseSync} from 'node:sqlite';
 import {chmodSync} from 'node:fs';
 
-const MIGRATIONS = [`
+export const MIGRATIONS = [`
   CREATE TABLE users (
     id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
     plan TEXT NOT NULL, created_at INTEGER NOT NULL
@@ -57,11 +57,28 @@ const MIGRATIONS = [`
     paid_enabled INTEGER NOT NULL, monthly_limit_micro_usd INTEGER NOT NULL
   ) STRICT;
   INSERT INTO spend_control VALUES (1, 0, 0);
+`, `
+  CREATE TABLE documents (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL, characters INTEGER NOT NULL, created_at INTEGER NOT NULL,
+    UNIQUE (user_id, name)
+  ) STRICT;
+  CREATE TABLE passages (
+    id INTEGER PRIMARY KEY, document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL, start_line INTEGER NOT NULL, end_line INTEGER NOT NULL, content TEXT NOT NULL,
+    UNIQUE (document_id, position)
+  ) STRICT;
+  CREATE VIRTUAL TABLE passage_index USING fts5(terms, tokenize='unicode61');
+  INSERT INTO passage_index(passage_index, rank) VALUES ('secure-delete', 1);
+  CREATE TRIGGER passages_unindex AFTER DELETE ON passages
+    BEGIN DELETE FROM passage_index WHERE rowid = old.id; END;
+  -- JSON list of the passages given to the model; NULL when files were not searched.
+  ALTER TABLE messages ADD COLUMN sources TEXT;
 `];
 
 export function openDatabase(path = ':memory:') {
   const db = new DatabaseSync(path);
-  db.exec('PRAGMA busy_timeout=10000; PRAGMA foreign_keys=ON;');
+  db.exec('PRAGMA busy_timeout=10000; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;');
   if (path !== ':memory:') {
     chmodSync(path, 0o600);
     db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');

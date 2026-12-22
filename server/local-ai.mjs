@@ -41,7 +41,7 @@ export class LocalAI {
       throw new Error(`Local model server returned HTTP ${response.status}`);
     }
     let finishReason = null, usage = null, length = 0;
-    for await (const data of sseData(response.body)) {
+    for await (const data of sseData(response.body, signal)) {
       if (data === '[DONE]') break;
       const chunk = JSON.parse(data);
       if (chunk.error) throw new Error('Local model server reported an error');
@@ -62,17 +62,30 @@ export class LocalAI {
   }
 }
 
-async function* sseData(body) {
-  const decoder = new TextDecoder();
+async function* sseData(body, signal) {
+  const decoder = new TextDecoder(), reader = body.getReader();
+  // fetch() only holds its own link to the signal weakly: after a garbage collection
+  // an abort can be lost and the model keeps generating. Cancelling here closes the connection.
+  const stop = () => { reader.cancel(signal.reason).catch(() => {}); };
+  signal?.addEventListener('abort', stop, {once: true});
   let buffer = '';
-  for await (const bytes of body) {
-    buffer += decoder.decode(bytes, {stream: true});
-    let end;
-    while ((end = buffer.indexOf('\n')) >= 0) {
-      const line = buffer.slice(0, end).trimEnd();
-      buffer = buffer.slice(end + 1);
-      if (line.startsWith('data:')) yield line.slice(5).trim();
+  try {
+    for (;;) {
+      signal?.throwIfAborted();
+      const {done, value} = await reader.read();
+      signal?.throwIfAborted();
+      if (done) return;
+      buffer += decoder.decode(value, {stream: true});
+      let end;
+      while ((end = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, end).trimEnd();
+        buffer = buffer.slice(end + 1);
+        if (line.startsWith('data:')) yield line.slice(5).trim();
+      }
     }
+  } finally {
+    signal?.removeEventListener('abort', stop);
+    reader.cancel().catch(() => {});
   }
 }
 

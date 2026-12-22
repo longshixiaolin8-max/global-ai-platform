@@ -4,11 +4,13 @@ import {tx} from './db.mjs';
 import {Auth} from './auth.mjs';
 import {ChatStore} from './chat-store.mjs';
 import {Ledger} from './ledger.mjs';
+import {Knowledge, MAX_FILE_BYTES, questionWithPassages} from './knowledge.mjs';
 import {buildContext, estimateTokens} from './local-ai.mjs';
 
 const MAX_BODY_BYTES = 128 * 1024;
 const SYSTEM_PROMPT = 'You are a helpful assistant. Answer clearly and concisely in the language the user writes in. ' +
   'If you are not sure of something, say so.';
+const PASSAGE_PROMPT_TOKENS = 150; // wording and [n] labels added by questionWithPassages
 const COOKIE = 'gap_session';
 const STATIC = Object.fromEntries([
   ['/', 'index.html', 'text/html'], ['/app.js', 'app.js', 'text/javascript'],
@@ -30,7 +32,7 @@ class HttpError extends Error {
 /** plans: {free: {weeklyUnits, monthlyUnits, maxConcurrent}}; ai: LocalAI-compatible client. */
 export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens = 1024,
   requestTimeoutMs = 300_000, publicOrigin = null, authLimit = 30, log = console.error}) {
-  const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db);
+  const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db);
   const busy = new Set();
   const limiter = createLimiter(15 * 60_000);
   const inputTokens = contextTokens - maxAnswerTokens;
@@ -60,7 +62,7 @@ export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens 
     const allowed = origins();
     // Exact Host match stops DNS rebinding from reaching this loopback server.
     if (!allowed.some(o => new URL(o).host === req.headers.host)) throw new HttpError(421, 'unknown_host');
-    const {pathname} = new URL(req.url, 'http://internal');
+    const {pathname, searchParams} = new URL(req.url, 'http://internal');
     const key = `${req.method} ${pathname}`;
     if (req.method === 'GET' && Object.hasOwn(STATIC, pathname)) {
       res.writeHead(200, {'content-type': STATIC[pathname].type});
@@ -97,14 +99,40 @@ export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens 
       return send(res, 200, {ok: true});
     }
     if (key === 'GET /api/me') return send(res, 200, {email: user.email, plan: user.plan});
+    if (key === 'DELETE /api/me') {
+      if (!limiter(`email:${user.email}`, 10)) throw new HttpError(429, 'too_many_attempts');
+      const {password} = await readJson(req);
+      if (chats.list(user.id).some(c => busy.has(c.id))) throw new HttpError(409, 'conversation_busy');
+      if (!await auth.deleteAccount(user.id, password)) throw new HttpError(403, 'wrong_password');
+      res.setHeader('set-cookie', cookie(req, '', 0));
+      return send(res, 200, {ok: true});
+    }
     if (key === 'GET /api/usage') return send(res, 200, ledger.usage(user.id, plan));
     if (key === 'GET /api/models') return send(res, 200, {models: await ai.models()});
     if (key === 'GET /api/export') {
       res.setHeader('content-disposition', 'attachment; filename="global-ai-platform-export.json"');
-      return send(res, 200, {exportedAt: new Date().toISOString(), email: user.email, conversations: chats.export(user.id)});
+      return send(res, 200, {exportedAt: new Date().toISOString(), email: user.email, conversations: chats.export(user.id),
+        files: knowledge.export(user.id)});
     }
     if (key === 'GET /api/conversations') return send(res, 200, {conversations: chats.list(user.id)});
     if (key === 'POST /api/conversations') return send(res, 201, chats.create(user.id));
+
+    if (key === 'GET /api/files') return send(res, 200, {files: knowledge.list(user.id)});
+    if (key === 'POST /api/files') {
+      const result = knowledge.add(user.id, searchParams.get('name'), await readBody(req, MAX_FILE_BYTES));
+      if (!result.ok) throw new HttpError(result.reason === 'file_exists' ? 409 : 400, result.reason);
+      return send(res, 201, result);
+    }
+    const file = /^\/api\/files\/([0-9a-f-]{36})(?:\/passages\/(\d{1,7}))?$/.exec(pathname);
+    if (file?.[2] && req.method === 'GET') {
+      const passage = knowledge.passage(user.id, file[1], Number(file[2]));
+      if (!passage) throw new HttpError(404, 'not_found');
+      return send(res, 200, passage);
+    }
+    if (file && !file[2] && req.method === 'DELETE') {
+      if (!knowledge.remove(user.id, file[1])) throw new HttpError(404, 'not_found');
+      return send(res, 200, {ok: true});
+    }
 
     const match = /^\/api\/conversations\/([0-9a-f-]{36})(\/messages)?$/.exec(pathname);
     if (match) {
@@ -122,9 +150,10 @@ export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens 
   }
 
   async function answer(req, res, user, plan, conversationId) {
-    const {requestId, content, model} = await readJson(req);
+    const {requestId, content, model, useFiles = false} = await readJson(req);
     if (typeof requestId !== 'string' || !/^[\w-]{8,100}$/.test(requestId)) throw new HttpError(400, 'invalid_request_id');
     if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
+    if (typeof useFiles !== 'boolean') throw new HttpError(400, 'invalid_request');
     if (estimateTokens(content) > maxQuestionTokens) throw new HttpError(413, 'message_too_long');
     if (!(await ai.models()).includes(model)) throw new HttpError(503, 'model_unavailable');
     if (busy.has(conversationId)) throw new HttpError(409, 'conversation_busy');
@@ -138,16 +167,26 @@ export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens 
       hold.resetsAt ? {resetsAt: hold.resetsAt} : {});
 
     busy.add(conversationId);
-    const disconnected = new AbortController();
-    const onClose = () => disconnected.abort();
+    // One plain controller: AbortSignal.any() and timeout() can be garbage collected before they fire.
+    const stop = new AbortController(), {signal} = stop;
+    let timedOut = false;
+    const onClose = () => stop.abort();
     res.on('close', onClose);
-    const signal = AbortSignal.any([disconnected.signal, AbortSignal.timeout(requestTimeoutMs)]);
-    let text = '', end = null, failure = null;
+    const timer = setTimeout(() => { timedOut = true; stop.abort(); }, requestTimeoutMs);
+    let text = '', end = null, failure = null, sources = null;
     try {
       ledger.markDispatched(user.id, requestId);
       res.writeHead(200, {'content-type': 'application/x-ndjson; charset=utf-8', 'x-accel-buffering': 'no'});
       res.flushHeaders();
-      const messages = buildContext({system: SYSTEM_PROMPT, history: conversation.messages, question: content, maxTokens: inputTokens});
+      // Files may fill at most half the input, and never push the question itself out.
+      const passages = useFiles ? knowledge.search(user.id, content, {
+        maxTokens: Math.min(inputTokens / 2, maxQuestionTokens - estimateTokens(content) - PASSAGE_PROMPT_TOKENS)}) : [];
+      if (useFiles) {
+        sources = passages.map(({documentId, name, position, startLine, endLine}) => ({documentId, name, position, startLine, endLine}));
+        res.write(JSON.stringify({type: 'sources', sources}) + '\n');
+      }
+      const messages = buildContext({system: SYSTEM_PROMPT, history: conversation.messages,
+        question: questionWithPassages(content, passages), maxTokens: inputTokens});
       try {
         for await (const part of ai.chat({model, messages, signal})) {
           if (part.done) end = part;
@@ -162,20 +201,21 @@ export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens 
       const keep = text.trim() && (end || signal.aborted);
       if (!keep) {
         ledger.cancel(user.id, requestId);
-        return finish(res, {type: 'error', error: signal.aborted && !disconnected.signal.aborted ? 'timeout'
+        return finish(res, {type: 'error', error: timedOut ? 'timeout'
           : failure ? 'model_failed' : 'empty_answer'});
       }
       const truncated = !end || end.finishReason === 'length';
       const saved = tx(db, () => {
         ledger.settle(user.id, requestId, {actualCostMicroUsd: 0,
           inputTokens: end?.inputTokens ?? null, outputTokens: end?.outputTokens ?? null});
-        return chats.addTurn(user.id, conversationId, {question: content, answer: text, model, truncated});
+        return chats.addTurn(user.id, conversationId, {question: content, answer: text, model, truncated, sources});
       });
       return finish(res, {type: 'done', truncated, title: saved?.title});
     } catch (error) {
       ledger.cancel(user.id, requestId);
       throw error;
     } finally {
+      clearTimeout(timer);
       res.off('close', onClose);
       busy.delete(conversationId);
     }
@@ -204,17 +244,22 @@ function finish(res, event) {
   if (!res.destroyed) res.end(JSON.stringify(event) + '\n');
 }
 
-async function readJson(req) {
-  if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new HttpError(415, 'json_required');
+async function readBody(req, limit) {
   const parts = [];
   let size = 0;
   for await (const part of req) {
     size += part.length;
-    if (size > MAX_BODY_BYTES) throw new HttpError(413, 'body_too_large');
+    if (size > limit) throw new HttpError(413, 'body_too_large');
     parts.push(part);
   }
+  return Buffer.concat(parts);
+}
+
+async function readJson(req) {
+  if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new HttpError(415, 'json_required');
+  const body = await readBody(req, MAX_BODY_BYTES);
   let value;
-  try { value = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { /* handled below */ }
+  try { value = JSON.parse(body.toString('utf8')); } catch { /* handled below */ }
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new HttpError(400, 'invalid_json');
   return value;
 }
