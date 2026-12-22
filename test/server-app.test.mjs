@@ -90,6 +90,7 @@ test('answers use the user\'s files, record sources, and say when nothing matche
   const used = await c.chat(id, 'What is the launch code?', {useFiles: true});
   const source = {documentId: file.id, name: '計画.md', position: 0, startLine: 1, endLine: 1, page: null};
   assert.deepEqual(used.lines[0], {type: 'sources', sources: [source]});
+  assert.equal(behaviour.requests[0].reasoning_effort, 'none'); // or it can use up the answer
   assert.match(behaviour.requests[0].messages.at(-1).content, /walnut[\s\S]*What is the launch code\?$/);
   await c.chat(id, 'Capital of Mongolia?', {useFiles: true});
   await c.chat(id, 'launch code?');

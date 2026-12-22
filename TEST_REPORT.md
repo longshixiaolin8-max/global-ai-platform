@@ -1,13 +1,52 @@
-# Test report — 2026-12-22 (0.19.0-alpha)
+# Test report — 2026-12-22 (0.20.0-alpha)
 
-Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured.
+Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 125 passed, 0 failed |
-| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 13 of 13 steps |
+| `npm test` | 146 passed, 0 failed |
+| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 14 of 14 steps |
+| `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 3 of 3 steps |
 | Ledger race: 4 processes, 160 attempts for 10 available holds (measured on 0.17) | exactly 10 approved |
 | Ledger reserve + settle on disk, account with 5,000 requests (measured on 0.16) | median 1.5 ms, p95 2.8 ms |
+
+## Sentence check in reports
+`node server/e2e/claims.mjs <model> final`, one run each. 48 sentences in several languages (26 true, 22 false), written by the developers.
+
+| Model | True sentences kept | False sentences caught | Time |
+| --- | --- | --- | --- |
+| Qwen 3.5 4B | 26 of 26 | 22 of 22 | 123 s |
+| Gemma 3 4B | 25 of 26 | 15 of 22 | 111 s |
+| Llama 3.2 3B | 12 of 26 | 19 of 22 | 43 s |
+
+Before figures such as "午後3時" and "15 Uhr" were treated as equal, Qwen kept 25 and Gemma 24. That change came from reading a real
+report, but it also fixed one sentence of this set.
+
+Two views averaged (the whole passage and its closest sentences) looked better on the 71 tuning sentences, but not on the final
+set (Qwen 25/26 and 22/22 either way; Gemma caught 16 instead of 15), so the simpler single question was kept.
+Before this version, reasoning models such as Qwen 3.5 confirmed nothing, because the answer was cut off during their reasoning.
+
+## Choice of skills
+`node server/e2e/skills.mjs <model> final`, one run each, 14 messages that need a skill and 8 that do not.
+
+| Model | Right skill | Right to use none | Time per message |
+| --- | --- | --- | --- |
+| Qwen 3.5 4B | 14 of 14 | 7 of 8 | 2.4 s |
+| Gemma 3 4B | 14 of 14 | 4 of 8 | 3.0 s |
+| Llama 3.2 3B | 9 of 14 | 5 of 8 | 2.0 s |
+
+The final set also influenced one decision: asking a second question lowered Qwen to 9 of 14, so it is now only used for models that need it.
+Size of the instructions: 675 tokens for all six built-in skills, 96 to 142 for one (**estimates**, not counted by a tokenizer).
+
+## Real reports
+Read by the developer, not scored. The files are the fixtures; the Japanese rules are the only source for working hours.
+
+| Request | Model | Result |
+| --- | --- | --- |
+| English, Japanese source | Qwen 3.5 4B | all sentences correct; two sections repeat each other; an unnecessary "may not cover this request" warning; 158 s |
+| Japanese | Qwen 3.5 4B | all sentences correct; one true sentence rejected and shown as a quote; 124 s |
+| Spanish, Japanese source | Qwen 3.5 4B | mostly correct; 5 true sentences rejected, 2 of the lost facts shown as Japanese quotes; 136 s. Three rejections were 18:00 or 12:00 style times, handled since then |
+| English | Llama 3.2 3B | wrong claim about the leave deadline passed the check; invented working hours were caught; mixed languages; 98 s |
 
 ## PDF
 Fixtures in `test/fixtures/pdf` cover Chromium and ReportLab output, two columns, a table, fonts that are not embedded,
@@ -34,22 +73,17 @@ questions and the search, so this is a regression check and not an independent b
 
 One question each in Spanish, German, Chinese, Korean, Thai, Arabic, Hindi and Russian finds its file (part of `npm test`).
 
-## Sentence check in reports, Llama 3.2 3B (measured on 0.18)
-`node server/e2e/claims.mjs llama3.2:3b`, one run. The developers wrote the sentences, in English and Japanese.
-The prompt was chosen using the first set, so the second set is the fairer number. Both are small.
+## Answers from files, Qwen 3.5 4B
+`node server/e2e/answers.mjs qwen3.5:4b 8`, one run, 11 questions.
 
-| Set | True sentences kept | False sentences caught |
-| --- | --- | --- |
-| Used to choose the prompt | 12 of 13 | 12 of 13 |
-| **Written afterwards** | **6 of 9** | **8 of 9** |
+| Measure | Result |
+| --- | --- |
+| Contains the expected keyword | 7 of 8 |
+| Cites the right file | 8 of 8 |
+| Says the files do not contain the answer | 2 of 3 |
 
-## Real reports, Llama 3.2 3B (measured on 0.18)
-Read by the developer, not scored. Each took 42 to 64 seconds on this CPU.
-- English and Japanese requests: mostly correct, with some sections empty because true sentences were rejected.
-- Wrong sentence that passed the check: "refer to the user manual" for error E4, which the file does not say.
-- Spanish request over a Japanese file: nothing about remote work or expenses could be confirmed.
-- Request the files cannot answer: a report was still written, and now carries a warning. On 19 request and
-  file pairs that warning question was right 15 times; all 4 errors missed related files.
+Both misses read as correct answers that the automatic scoring did not recognise ("3 営業日前" with a space, and "規定は見当たりません").
+With reasoning on, the first question failed after 30 s with no answer; with reasoning off it was right in 3 s. Chats now turn it off.
 
 ## Answers from files, Llama 3.2 3B (measured on 0.17)
 `node server/e2e/answers.mjs llama3.2:3b 8`, one run, 11 questions in 46 seconds.
@@ -66,6 +100,6 @@ quota hold. Cause: Node's `fetch` can lose an abort after a garbage collection. 
 `test/server-abort.test.mjs`, which failed before the fix and passes now.
 
 ## Not tested
-Reports from larger models or long files, a larger or independent question set, a native-speaker review of the Japanese interface, load with many users, power loss during a write, Safari and Firefox,
+Any real payment, Stripe's own test mode, any cloud AI, models above 4B, reports on long files, a larger or independent question set, a native-speaker review of the Japanese interface, load with many users, power loss during a write, Safari and Firefox,
 screen readers, Windows and macOS, HTTPS reverse proxy setup, independent security review,
 any comparison with competitors.

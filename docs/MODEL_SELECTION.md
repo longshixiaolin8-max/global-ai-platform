@@ -11,10 +11,13 @@ Measured on 2026-12-22 with Ollama 0.40.23 on 4 CPU cores. Same questions for ea
 
 | Final set | Qwen 3.5 4B | Gemma 3 4B | Llama 3.2 3B |
 | --- | --- | --- | --- |
-| True sentences kept | **25 of 26** | 24 of 26 | 12 of 26 |
+| True sentences kept | **26 of 26** | 25 of 26 | 12 of 26 |
 | False sentences caught | **22 of 22** | 15 of 22 | 19 of 22 |
 | Right skill chosen | **14 of 14** | **14 of 14** | 9 of 14 |
 | Correctly chose no skill | **7 of 8** | 4 of 8 | 5 of 8 |
+
+Answers from files were measured on 11 questions for two models: both used the expected words in 7 of 8 and cited the right
+file in 8 of 8. Gemma was not measured there.
 
 The app selects the best installed model from this table until the user picks another.
 Limits: the sets are small, written by the developers, and run once. Methods and limits were tuned on another set, but the

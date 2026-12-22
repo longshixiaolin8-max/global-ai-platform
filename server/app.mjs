@@ -310,8 +310,9 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
         // Files can change while a skill is chosen; the held amount must still cover the request.
         if (paid && cloud.maxCost(paid, messages) > maxCostMicroUsd) throw new Error('The request grew after its cost was held');
         if (paid && !ledger.markDispatched(user.id, requestId)) throw new Error('The hold for this request is gone');
+        // On an ordinary computer a reasoning model can spend the whole answer length on thinking.
         costMicroUsd = maxCostMicroUsd; // until the provider reports the real use
-        for await (const part of paid ? cloud.chat({model: paid, messages, signal}) : ai.chat({model, messages, signal})) {
+        for await (const part of paid ? cloud.chat({model: paid, messages, signal}) : ai.chat({model, messages, signal, thinking: false})) {
           if (part.done) end = part;
           else { text += part.text; res.write(JSON.stringify({type: 'delta', text: part.text}) + '\n'); }
         }

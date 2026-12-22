@@ -100,11 +100,11 @@
     },
     "report_sentence_check_final_set": {
       "qwen3.5:4b": {
-        "true_kept": "25/26",
+        "true_kept": "26/26",
         "false_caught": "22/22"
       },
       "gemma3:4b": {
-        "true_kept": "24/26",
+        "true_kept": "25/26",
         "false_caught": "15/22"
       },
       "llama3.2:3b": {
@@ -125,6 +125,11 @@
         "right_skill": "9/14",
         "right_none": "5/8"
       }
+    },
+    "answers_qwen3.5_4b": {
+      "keyword": "7/8",
+      "right_citation": "8/8",
+      "admits_missing": "2/3"
     }
   },
   "NextActions": [

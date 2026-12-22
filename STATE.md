@@ -52,4 +52,4 @@ Word files, text in scanned PDFs (OCR), long-term memory, deep research, GitHub 
 - `src/reservation-ledger.mjs`, `src/v15-usage-meter.js`, `src/model-router.mjs` and `src/v15-policy.js` overlap each other or `server/`. `scripts/*v14*` and `scripts/stage-reviewed-source.py` are obsolete. Remove them with the owner's agreement.
 - Sign-in rate limits are in memory, per process. Behind a reverse proxy all clients share one address limit.
 - Sign up reveals whether an email is registered; fixing that needs email verification.
-- Reasoning models show "Thinking…" while they reason, and can hit `MAX_ANSWER_TOKENS` before answering.
+- Local reasoning models are asked to answer without reasoning, because Qwen 3.5 spent its whole answer length on it. A model that cannot turn it off can still hit `MAX_ANSWER_TOKENS`. There is no setting yet for harder questions that would gain from it.

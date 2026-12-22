@@ -20,7 +20,7 @@ async function ask(question) {
   const passages = knowledge.search('u', question, {maxTokens: 1500});
   const started = performance.now();
   let text = '';
-  for await (const part of ai.chat({model, messages: [{role: 'user', content: questionWithPassages(question, passages)}]}))
+  for await (const part of ai.chat({model, thinking: false, messages: [{role: 'user', content: questionWithPassages(question, passages)}]}))
     text += part.text ?? '';
   return {text, passages, seconds: (performance.now() - started) / 1000};
 }

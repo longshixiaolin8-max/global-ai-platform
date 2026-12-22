@@ -4,6 +4,8 @@
 - Reports now quote the matching sentence from your file when the AI's own wording cannot be confirmed, so sections are rarely empty.
 - Reports work with reasoning models such as Qwen 3.5. Before, every sentence was rejected.
 - Numbers written as 50.000, 1.500,50 or 5万 are recognised as the same number.
+- Chats with local reasoning models answer directly instead of spending the whole answer on reasoning.
+- Times such as 18:00 and 6 p.m. are recognised as the same figure.
 - Added skills: six built in, plus your own. Only the skill in use is sent to the model. `SKILL.md` import and download.
 - The recommended model is now Qwen 3.5 4B, chosen by measurement, and it is preselected when installed.
 - Added the base for cloud models that only paying customers can use: signed Stripe events, prepaid credit with profit set aside first, and an operator command. Off by default, never used with real money.
