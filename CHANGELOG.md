@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0-alpha — 2026-12-22
+- Search by meaning: questions in other words or another language find the right passage. Uses the optional free model EmbeddingGemma on the same computer; without it, search works as before.
+- Passages that share words with a question but are about something else are no longer used.
+- Files are prepared in the background and wait while a chat is being answered. The Files window shows the progress.
+- Models that cannot chat are no longer listed for chat.
+- Databases from 0.16 to 0.20 upgrade automatically, and existing files are prepared too.
+
 ## 0.20.0-alpha — 2026-12-22
 - Reports now quote the matching sentence from your file when the AI's own wording cannot be confirmed, so sections are rarely empty.
 - Reports work with reasoning models such as Qwen 3.5. Before, every sentence was rejected.

@@ -37,7 +37,7 @@ server.listen(port, '127.0.0.1', async () => {
 
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, async () => {
   setTimeout(() => process.exit(1), 10_000).unref();
-  await server.stopReports();
+  await server.stopJobs();
   server.close(() => { db.close(); process.exit(0); });
   server.closeIdleConnections();
 });

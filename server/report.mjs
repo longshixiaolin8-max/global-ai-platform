@@ -179,9 +179,9 @@ function closestPassage(claim, passages) {
 // do not answer the section. Mixing their results put unrelated passages in front of the model, and a
 // small model then wrote about those. The heading's own words are the most reliable; the parts the
 // plan picked also work across languages, but are sometimes wrong.
-function* findPassages({search, locate}, {materials, question, heading}, maxTokens) {
+async function* findPassages({search, locate}, {materials, question, heading}, maxTokens) {
   const options = {limit: PASSAGES_PER_SECTION, maxTokens};
-  const byHeading = search(heading, options);
+  const byHeading = await search(heading, options);
   if (byHeading.length) yield byHeading;
   let budget = maxTokens;
   const picked = [];
@@ -194,7 +194,7 @@ function* findPassages({search, locate}, {materials, question, heading}, maxToke
     picked.push(passage);
   }
   if (picked.length) yield picked;
-  const byQuestion = search(question, options);
+  const byQuestion = await search(question, options);
   if (byQuestion.length) yield byQuestion;
 }
 
@@ -228,7 +228,7 @@ export async function writeReport({caller, topic, outline, search, locate, maxPa
       'If the passages have no facts for this section, write only NONE.', {maxTokens: 500});
     let passages = null, text, complete;
     const tried = new Set();
-    for (const found of findPassages({search, locate}, planned, maxPassageTokens)) {
+    for await (const found of findPassages({search, locate}, planned, maxPassageTokens)) {
       const key = found.map(p => `${p.documentId}:${p.position}`).sort().join();
       if (tried.has(key)) continue;
       tried.add(key);

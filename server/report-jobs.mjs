@@ -7,12 +7,12 @@ import {createCaller, outlineOf, reportMarkdown, writeReport} from './report.mjs
 export const REPORT_UNITS = 10;
 
 export class ReportJobs {
-  #db; #ai; #ledger; #knowledge; #timeoutMs; #maxInputTokens; #log;
+  #db; #ai; #ledger; #knowledge; #timeoutMs; #maxInputTokens; #log; #embeddings;
   #running = new Map(); // user id -> {id, controller, finished}
 
-  constructor({db, ai, ledger, knowledge, timeoutMs, maxInputTokens, log}) {
+  constructor({db, ai, ledger, knowledge, embeddings = null, timeoutMs, maxInputTokens, log}) {
     this.#db = db; this.#ai = ai; this.#ledger = ledger; this.#knowledge = knowledge;
-    this.#timeoutMs = timeoutMs; this.#maxInputTokens = maxInputTokens; this.#log = log;
+    this.#embeddings = embeddings; this.#timeoutMs = timeoutMs; this.#maxInputTokens = maxInputTokens; this.#log = log;
     // Only one server process runs jobs, so anything still "running" died with the last one.
     for (const {id, user_id: userId} of db.prepare("SELECT id, user_id FROM reports WHERE state='running'").all())
       this.#fail(userId, id, 'interrupted');
@@ -44,7 +44,8 @@ export class ReportJobs {
       const result = await writeReport({caller, topic,
         outline: outlineOf(files, Math.floor(this.#maxInputTokens / 2)),
         maxPassageTokens: Math.floor(this.#maxInputTokens / 2),
-        search: (question, options) => this.#knowledge.search(userId, question, options),
+        search: async (question, options) => this.#knowledge.search(userId, question,
+          {...options, vector: await this.#embeddings?.query(question, controller.signal)}),
         locate: ({name, line}) => this.#knowledge.passageAtLine(userId, name, line),
         onProgress: progress => saveProgress.run(JSON.stringify(progress), id)});
       controller.signal.throwIfAborted();

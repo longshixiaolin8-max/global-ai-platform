@@ -1,10 +1,10 @@
-# Test report — 2026-12-22 (0.20.0-alpha)
+# Test report — 2026-12-22 (0.21.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 146 passed, 0 failed |
+| `npm test` | 154 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 14 of 14 steps |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 3 of 3 steps |
 | Ledger race: 4 processes, 160 attempts for 10 available holds (measured on 0.17) | exactly 10 approved |
@@ -46,6 +46,8 @@ Read by the developer, not scored. The files are the fixtures; the Japanese rule
 | English, Japanese source | Qwen 3.5 4B | all sentences correct; two sections repeat each other; an unnecessary "may not cover this request" warning; 158 s |
 | Japanese | Qwen 3.5 4B | all sentences correct; one true sentence rejected and shown as a quote; 124 s |
 | Spanish, Japanese source | Qwen 3.5 4B | mostly correct; 5 true sentences rejected, 2 of the lost facts shown as Japanese quotes; 136 s. Three rejections were 18:00 or 12:00 style times, handled since then |
+| English, with search by meaning | Qwen 3.5 4B | all sentences correct; the coffee machine is covered twice; the same unnecessary warning; 141 s |
+| Spanish, with search by meaning | Qwen 3.5 4B | one mistranslation (core hours described as when flexible hours apply); 3 true sentences rejected; 98 s |
 | English | Llama 3.2 3B | wrong claim about the leave deadline passed the check; invented working hours were caught; mixed languages; 98 s |
 
 ## PDF
@@ -62,27 +64,37 @@ passwords and scans; they run in `npm test`. Further checks by hand, not in the 
 | Real report over 3 PDFs (27 pages), Llama 3.2 3B | 37 s, prices and notice period correct with pages 1 and 2. The delivery section stayed empty: three correct sentences were rejected |
 
 ## File search
-Set: `test/fixtures/knowledge/cases.json`, English and Japanese. The developers wrote both the
-questions and the search, so this is a regression check and not an independent benchmark.
+`node server/e2e/search.mjs final`, 58 passages in five languages. The developers wrote the files and questions. The final questions avoid the
+words of the files, and many are in another language. Methods and limits were chosen on a separate tuning set.
 
-| Group | Result |
-| --- | --- |
-| Questions using words from the file: right passage first | 15 of 15 |
-| Unrelated questions: nothing returned | 6 of 6 |
-| **Paraphrased questions: right passage in the top 4** | **1 of 6** |
+| Final set | Words only | Words and meaning |
+| --- | --- | --- |
+| Other words: right passage in the top 4 | 3 of 24 | **24 of 24** |
+| Other words: right passage first | 2 of 24 | **21 of 24** |
+| Unrelated questions: nothing returned | 8 of 16 | **14 of 16** |
+| Same words: right passage first (also used for tuning) | 15 of 15 | 15 of 15 |
+
+The final set was run once before the rule that drops shared words with a distant meaning was added; right answers in first place
+were 17 then. The rule and its limit come from the tuning set, but the final result is therefore not fully blind.
+The script prints 20 of 22 unrelated questions, because it adds 6 that were also used for tuning.
+On the tuning set: 2 → 23 of 24 in the top 4, and 18 → 21 of 22 unrelated. A question takes about 30 ms, and preparing the 58 passages 5 s.
+With 18,100 passages (19 MB of random text, artificial vectors) a search takes 89 ms instead of 6 ms, and the vectors 14 MB.
 
 One question each in Spanish, German, Chinese, Korean, Thai, Arabic, Hindi and Russian finds its file (part of `npm test`).
 
 ## Answers from files, Qwen 3.5 4B
-`node server/e2e/answers.mjs qwen3.5:4b 8`, one run, 11 questions.
+`node server/e2e/answers.mjs qwen3.5:4b 8`, one run with search by meaning, 17 questions.
 
 | Measure | Result |
 | --- | --- |
-| Contains the expected keyword | 7 of 8 |
-| Cites the right file | 8 of 8 |
-| Says the files do not contain the answer | 2 of 3 |
+| Same words: contains the expected keyword | 7 of 8 |
+| Same words: cites the right file | 7 of 8 |
+| Other words: contains the expected keyword | 6 of 6 |
+| Other words: cites the right file | 6 of 6 |
+| Says the files do not contain the answer | 3 of 3 |
 
-Both misses read as correct answers that the automatic scoring did not recognise ("3 営業日前" with a space, and "規定は見当たりません").
+The script first scored 6 of 8 and 5 of 6, because it did not accept "3 営業日" with a space. That is fixed in the script, and the two
+answers were counted again by hand. The remaining miss, about profit protection, is a wrong answer without a source.
 With reasoning on, the first question failed after 30 s with no answer; with reasoning off it was right in 3 s. Chats now turn it off.
 
 ## Answers from files, Llama 3.2 3B (measured on 0.17)

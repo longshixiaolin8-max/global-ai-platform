@@ -103,6 +103,11 @@ export const MIGRATIONS = [`
     created_at INTEGER NOT NULL
   ) STRICT;
   CREATE INDEX payments_by_customer ON payments(customer_id);
+`, `
+  -- Meaning of a passage, one signed byte per dimension. Missing rows are filled in the background.
+  CREATE TABLE passage_vectors (
+    passage_id INTEGER PRIMARY KEY REFERENCES passages(id) ON DELETE CASCADE, vector BLOB NOT NULL
+  ) STRICT;
 `];
 
 export function openDatabase(path = ':memory:') {

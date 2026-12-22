@@ -1,8 +1,9 @@
-// Search over the text of a user's own files. No embeddings model is needed: SQLite
-// full-text search ranks passages, and matching works across languages because
+// Search over the text of a user's own files. SQLite full-text search ranks passages by shared words;
 // text is split into terms here (words, or character pairs where a script has no spaces).
+// When a question vector is given (embeddings.mjs), passages with a similar meaning are found too.
 import {randomUUID} from 'node:crypto';
 import {tx} from './db.mjs';
+import {MIN_SIMILARITY, similarity, UNRELATED} from './embeddings.mjs';
 import {estimateTokens} from './local-ai.mjs';
 
 export const MAX_FILE_BYTES = 1024 * 1024;
@@ -13,6 +14,8 @@ const MAX_QUERY_TERMS = 64;
 // A passage must share this fraction of the question's terms, so that an unrelated
 // question returns nothing instead of the least bad match.
 const MIN_COVERAGE = 0.3;
+const CANDIDATES = 10; // from each kind of search, before they are merged
+const RANK_OFFSET = 60; // usual constant of reciprocal rank fusion; keeps one list from dominating
 
 const STOP_WORDS = new Set(('a about an and any are as at be been but by can could did do does for from get give had has have how i if in ' +
   'into is it its me my no not of on or our please should show so some tell than that the their them there these they this ' +
@@ -160,22 +163,19 @@ export class Knowledge {
   }
 
   /** Best passages first, within maxTokens. Empty when nothing is relevant enough. */
-  search(userId, question, {limit = 4, maxTokens = Infinity} = {}) {
-    const wanted = [...new Set(terms(question))].slice(0, MAX_QUERY_TERMS);
-    if (!wanted.length) return [];
-    const rows = this.#db.prepare(`SELECT d.id AS documentId, d.name, p.position, p.start_line AS startLine,
-        p.end_line AS endLine, p.content, p.page, passage_index.terms
-      FROM passage_index JOIN passages p ON p.id=passage_index.rowid JOIN documents d ON d.id=p.document_id
-      WHERE passage_index MATCH ? AND d.user_id=? ORDER BY bm25(passage_index), p.id LIMIT 40`)
-      .all(wanted.map(t => `"${t}"`).join(' OR '), userId);
-    // Pairs like "京の" help ranking but say little about the topic, so they do not count here.
-    const topical = wanted.filter(t => !/\p{Script=Hiragana}/u.test(t));
-    const required = topical.length ? topical : wanted;
+  search(userId, question, {limit = 4, maxTokens = Infinity, vector = null} = {}) {
+    // The scores of the two searches cannot be compared, so their ranks are added instead.
+    const merged = new Map();
+    const {near, unrelated} = vector ? this.#byMeaning(userId, vector) : {near: [], unrelated: new Set()};
+    for (const found of [this.#byWords(userId, question).filter(row => !unrelated.has(row.id)), near])
+      found.slice(0, vector ? CANDIDATES : undefined).forEach((row, rank) => {
+        const entry = merged.get(row.id) ?? {row, score: 0};
+        entry.score += 1 / (RANK_OFFSET + rank);
+        merged.set(row.id, entry);
+      });
     const result = [];
     let budget = maxTokens;
-    for (const {terms: indexed, ...row} of rows) {
-      const present = new Set(indexed.split(' '));
-      if (required.filter(t => present.has(t)).length / required.length < MIN_COVERAGE) continue;
+    for (const {row: {id, ...row}} of [...merged.values()].sort((a, b) => b.score - a.score)) {
       const cost = estimateTokens(row.content) + estimateTokens(row.name);
       if (cost > budget) continue;
       budget -= cost;
@@ -183,6 +183,36 @@ export class Knowledge {
       if (result.length === limit) break;
     }
     return result;
+  }
+
+  #byMeaning(userId, vector) {
+    const near = [], unrelated = new Set();
+    for (const {id, stored} of this.#db.prepare(`SELECT v.passage_id AS id, v.vector AS stored FROM documents d
+        JOIN passages p ON p.document_id=d.id JOIN passage_vectors v ON v.passage_id=p.id WHERE d.user_id=?`).iterate(userId)) {
+      const score = similarity(vector, new Int8Array(stored.buffer, stored.byteOffset, stored.length));
+      if (score >= MIN_SIMILARITY) near.push({id, score});
+      else if (score < UNRELATED) unrelated.add(id);
+    }
+    const read = this.#db.prepare(`SELECT p.id, d.id AS documentId, d.name, p.position, p.start_line AS startLine,
+      p.end_line AS endLine, p.content, p.page FROM passages p JOIN documents d ON d.id=p.document_id WHERE p.id=?`);
+    return {unrelated, near: near.sort((a, b) => b.score - a.score || a.id - b.id).slice(0, CANDIDATES).map(({id}) => read.get(id))};
+  }
+
+  #byWords(userId, question) {
+    const wanted = [...new Set(terms(question))].slice(0, MAX_QUERY_TERMS);
+    if (!wanted.length) return [];
+    const rows = this.#db.prepare(`SELECT p.id, d.id AS documentId, d.name, p.position, p.start_line AS startLine,
+        p.end_line AS endLine, p.content, p.page, passage_index.terms
+      FROM passage_index JOIN passages p ON p.id=passage_index.rowid JOIN documents d ON d.id=p.document_id
+      WHERE passage_index MATCH ? AND d.user_id=? ORDER BY bm25(passage_index), p.id LIMIT 40`)
+      .all(wanted.map(t => `"${t}"`).join(' OR '), userId);
+    // Pairs like "京の" help ranking but say little about the topic, so they do not count here.
+    const topical = wanted.filter(t => !/\p{Script=Hiragana}/u.test(t));
+    const required = topical.length ? topical : wanted;
+    return rows.filter(({terms: indexed}) => {
+      const present = new Set(indexed.split(' '));
+      return required.filter(t => present.has(t)).length / required.length >= MIN_COVERAGE;
+    }).map(({terms: _, ...row}) => row);
   }
 
   export(userId) {

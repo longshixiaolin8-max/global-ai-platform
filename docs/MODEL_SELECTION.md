@@ -30,6 +30,19 @@ two tasks, not general ability. Wrong answers on 0 of 22 false sentences still a
 Several pages say that Qwen 3.5 4B has the Apache 2.0 licence, for example [Modal](https://modal.com/library/qwen/qwen3-5-4b).
 We have not read the licence file itself; do that before selling a service with it.
 
+## Search by meaning: EmbeddingGemma
+Compared on 2026-12-22 with 24 tuning questions in several languages that avoid the words of the files, over 31 passages.
+
+| Model | Right passage first | In the top 4 | Time per question | Download |
+| --- | --- | --- | --- | --- |
+| **EmbeddingGemma 300M (Q8)** | **20** | 23 | **17 ms** | 0.33 GB |
+| Qwen3-Embedding 0.6B (F16) | 19 | 23 | 171 ms | 1.2 GB |
+| Granite Embedding 278M (F16) | 17 | 23 | 27 ms | 0.56 GB |
+
+It also separated related from unrelated questions most clearly. The files were tested as published on Docker Hub, not at equal
+precision. EmbeddingGemma has Google's Gemma terms, not an open-source licence; read them before selling a service with it.
+Granite is the fallback to consider if those terms do not fit.
+
 ## What research says, and what we use from it
 - **Small checkers can be enough.** [MiniCheck](https://arxiv.org/abs/2404.10774) (EMNLP 2024) reports GPT-4-level fact checking against documents from a 770M model at about 400 times lower cost. We check each sentence with the local model instead of paying a large one. We have not tested MiniCheck itself.
 - **Use an expensive model only when needed.** [FrugalGPT](https://arxiv.org/pdf/2305.05176) reports up to 98% lower cost, and [RouteLLM](https://lmsys.org/blog/2024-07-01-routellm/) over 40% lower cost than commercial routers at the same quality, on their own test sets. We do not expect those numbers here. What we use: free local models do choosing, searching and checking; cloud models only answer when the customer selects one.

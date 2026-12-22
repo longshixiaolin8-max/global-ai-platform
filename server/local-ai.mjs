@@ -4,6 +4,10 @@
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 // Ollama proxies "-cloud" models to a remote, account-metered service.
 const REMOTE_MODEL = /[:-]cloud$/i;
+// These only turn text into vectors, so they cannot answer in a chat.
+const EMBEDDING_MODEL = /embed|minilm|(?:^|[/-])bge-/i;
+// The one model whose match limit has been measured (embeddings.mjs).
+const SEARCH_MODEL = /^embeddinggemma(?::|$)/;
 const MAX_ANSWER_CHARS = 100_000;
 
 export class LocalAI {
@@ -18,8 +22,26 @@ export class LocalAI {
     this.#maxTokens = maxTokens;
   }
 
-  /** Returns [] when no local model server is running. */
-  async models() {
+  /** Models that can chat. Returns [] when no local model server is running. */
+  async models() { return (await this.#installed()).filter(id => !EMBEDDING_MODEL.test(id)); }
+
+  /** The installed model for search by meaning, or null. */
+  async embeddingModel() { return (await this.#installed()).find(id => SEARCH_MODEL.test(id)) ?? null; }
+
+  /** One vector for each input text. */
+  async embed({model, input, signal}) {
+    const response = await fetch(`${this.#base}/v1/embeddings`, {method: 'POST', redirect: 'error', signal,
+      headers: {'content-type': 'application/json'}, body: JSON.stringify({model, input})});
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`Local model server returned HTTP ${response.status} for embeddings`);
+    }
+    const {data} = await response.json();
+    if (!Array.isArray(data) || data.length !== input.length) throw new Error('Local model server returned the wrong number of vectors');
+    return data.toSorted((a, b) => a.index - b.index).map(d => d.embedding);
+  }
+
+  async #installed() {
     try {
       const response = await fetch(`${this.#base}/v1/models`, {redirect: 'error', signal: AbortSignal.timeout(3000)});
       if (!response.ok) return [];

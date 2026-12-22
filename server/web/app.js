@@ -252,7 +252,14 @@ document.addEventListener('keydown', event => {
 // ---- Files and account ----
 async function loadFiles() {
   const had = state.files.length > 0;
-  state.files = (await api('GET', '/api/files')).files;
+  clearTimeout(state.meaningPoll);
+  const {files, meaning} = await api('GET', '/api/files');
+  state.files = files;
+  $('meaning-command').hidden = meaning.available;
+  $('meaning').textContent = !meaning.available ? t('Search finds files by their words. To also find them by meaning and across languages, download this free model:')
+    : meaning.pending ? t('Preparing search by meaning: {0} passages left. You can already ask questions.', meaning.pending)
+      : t('Search finds files by words and by meaning, also across languages.');
+  if (meaning.available && meaning.pending && $('files').open) state.meaningPoll = setTimeout(() => loadFiles().catch(() => {}), 2000);
   const has = state.files.length > 0;
   $('use-files-label').hidden = !has;
   if (!has) $('use-files').checked = false;
@@ -270,7 +277,7 @@ async function loadFiles() {
     return item;
   }) : [element('li', 'hint', t('No files yet. Add some, then ask questions about them.'))]));
 }
-$('open-files').onclick = () => { toggleMenu(false); $('files-error').textContent = ''; $('files').showModal(); };
+$('open-files').onclick = () => { toggleMenu(false); $('files-error').textContent = ''; $('files').showModal(); loadFiles().catch(() => {}); };
 $('open-account').onclick = () => { toggleMenu(false); $('account-error').textContent = ''; $('account').showModal(); };
 for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close();
 $('add-files').onclick = () => $('file-input').click();

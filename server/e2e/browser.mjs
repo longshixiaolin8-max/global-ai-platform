@@ -109,6 +109,8 @@ try {
     {name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from([0x89, 0x50, 0, 0])}]);
   await page.getByText('photo.png: this file type is not supported').waitFor();
   await page.locator('#file-list').getByText('coffee-machine.txt').waitFor();
+  const installed = await page.locator('#meaning-command').isHidden(); // with embeddinggemma the preparation has to finish
+  await page.locator('#meaning').getByText(installed ? 'by words and by meaning' : 'download this free model').waitFor();
   await shot('7-files');
   await page.getByRole('button', {name: 'Close'}).click();
   assert.equal(await page.getByLabel('Use my files').isChecked(), true);

@@ -1,0 +1,69 @@
+{
+"note": "Written by the developers before measuring. Questions avoid the wording of the files. [question, file, text of the right passage]. 'final' is only for reporting.",
+"tuning": {
+"paraphrased": [
+["My suitcase never arrived. What will I be paid?", "travel-insurance.md", "1,500 USD"],
+["The espresso maker shows a fault code, what now?", "coffee-machine.txt", "water tank is empty"],
+["What is our monthly spend on coffee?", "coffee-machine.txt", "80 euros"],
+["Can I work from home every day?", "就業規則.md", "週3日まで"],
+["リモートワークは週に何回までOK？", "就業規則.md", "週3日まで"],
+["休みを取りたいときはいつまでに言えばいい？", "就業規則.md", "3営業日前"],
+["When do I get my security money back?", "home-lease.txt", "21 days"],
+["Can I keep a snake in the flat?", "home-lease.txt", "Reptiles"],
+["What happens if I pay my landlord late?", "home-lease.txt", "35 dollars"],
+["Who do I call about a dripping pipe?", "home-lease.txt", "Okafor"],
+["How do I stop vermin from visiting my organic waste pile?", "garden-notes.txt", "attract rats"],
+["What is the dark marking on my flowers?", "garden-notes.txt", "fungus"],
+["¿A qué hora puedo ir a entrenar el sábado?", "guia-gimnasio.md", "8:00 a 20:00"],
+["I hurt my knee. Can I pause my gym membership?", "guia-gimnasio.md", "tres meses"],
+["ジムをやめたいときはどうすればいい？", "guia-gimnasio.md", "antes del día 20"],
+["Wie lange kann ich eine Bestellung umtauschen?", "kundenservice.md", "30 Tagen"],
+["The zip on my jacket broke after a year. Can it be fixed?", "kundenservice.md", "Reißverschlüsse"],
+["会社のノートPCを電車に忘れた。まず何をする？", "パソコン利用規程.md", "1時間以内"],
+["I typed my login wrong too many times. When can I try again?", "パソコン利用規程.md", "30分間"],
+["辞めるときノートPCはどうする？", "パソコン利用規程.md", "総務へ返す"],
+["看完书晚了几天还，要付钱吗？", "图书馆指南.md", "两角"],
+["Can I bring a sandwich into the reading room?", "图书馆指南.md", "三楼休息区"],
+["図書館の本をなくしたらどうなる？", "图书馆指南.md", "一点五倍"],
+["¿Cuánto tiempo puedo quedarme con un libro prestado?", "图书馆指南.md", "二十一天"]
+],
+"unrelated": [
+"What is the capital of Mongolia?", "How do I bake sourdough bread?", "Who won the 1998 football world cup?", "Explain photosynthesis to a child",
+"富士山の高さは何メートルですか？", "おすすめの映画を教えてください", "Write a poem about the sea", "What is 17 times 23?",
+"¿Quién pintó Las Meninas?", "Wie funktioniert ein Vulkan?", "今天天气怎么样？", "How do I tie a tie?",
+"Which programming language should I learn first?", "昔話を一つ聞かせて", "Translate 'good morning' into French", "When was the telephone invented?"
+]},
+"final": {
+"paraphrased": [
+["I got sick abroad and need a hospital. Is there a maximum they pay?", "travel-insurance.md", "2,000,000 USD"],
+["I no longer feel like going on holiday. Do I get my money?", "travel-insurance.md", "Changing your mind"],
+["How often does the brewer need cleaning against limescale?", "coffee-machine.txt", "60 days"],
+["休憩時間はいつ？お昼に外出したい", "就業規則.md", "正午から1時間"],
+["Do unused holidays expire?", "就業規則.md", "翌年度"],
+["May my cousin live in my room while I travel for a month?", "home-lease.txt", "Subletting"],
+["Can I drill into the wall at midnight?", "home-lease.txt", "power tools"],
+["How early must I tell the owner that I am leaving?", "home-lease.txt", "60 days"],
+["部屋でペットを飼ってもいいですか？", "home-lease.txt", "small dog"],
+["When should I cut back my shrubs with thorns?", "garden-notes.txt", "late February"],
+["How do the amphibians make it through the cold months?", "garden-notes.txt", "frogs survive"],
+["My yard has brown empty spots. When do I sow again?", "garden-notes.txt", "Reseed"],
+["¿Hay descuento para jubilados?", "guia-gimnasio.md", "mayores de 65"],
+["Can I take a buddy along to work out?", "guia-gimnasio.md", "traer a un amigo"],
+["I left my headphones at the gym. How long do they keep them?", "guia-gimnasio.md", "quince días"],
+["Wann bekomme ich mein Geld zurück?", "kundenservice.md", "sieben Werktage"],
+["Do I have to pay for delivery if I buy a lot?", "kundenservice.md", "ab 60 Euro"],
+["プレゼント用の商品券はいつまで使えますか？", "kundenservice.md", "drei Jahre"],
+["自分で買ったアプリを仕事のPCに入れてもいい？", "パソコン利用規程.md", "導入できない"],
+["Why did the documents I left on my desktop disappear?", "パソコン利用規程.md", "毎週金曜"],
+["¿Puedo trabajar con el portátil de la empresa en un café?", "パソコン利用規程.md", "のぞき見防止"],
+["我想和同学一起学习，怎么订房间？", "图书馆指南.md", "提前一天预约"],
+["Is there anything for kids at the weekend?", "图书馆指南.md", "讲故事"],
+["Wie viele Bücher darf ich gleichzeitig ausleihen?", "图书馆指南.md", "八本书"]
+],
+"unrelated": [
+"Who discovered penicillin?", "What is the tallest building in the world?", "Tell me a joke about cats", "How far is the moon?",
+"日本の首相は誰ですか？", "ギターの弾き方を教えて", "俳句を作ってください", "What does the word serendipity mean?",
+"¿Cómo se hace una paella?", "Was ist die Hauptstadt von Australien?", "请介绍一下长城", "Solve x squared equals 49",
+"Who wrote Hamlet?", "How does a jet engine work?", "Recommend a good science fiction novel", "What time is it in Tokyo?"
+]}
+}

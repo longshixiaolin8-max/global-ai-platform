@@ -1,5 +1,8 @@
 // English text is the key, so a missing translation falls back to readable English.
 export const ja = {
+  'Search finds files by their words. To also find them by meaning and across languages, download this free model:': '今は言葉の一致で探しています。言い換えや別の言語でも見つけるには、次の無料モデルを入手してください：',
+  'Preparing search by meaning: {0} passages left. You can already ask questions.': '意味で探す準備をしています（残り{0}件）。質問は今すぐできます。',
+  'Search finds files by words and by meaning, also across languages.': '言葉の一致と意味の両方で探します。別の言語の資料も見つかります。',
   Credit: 'クレジット', 'Credit for cloud models': 'クラウドAI用のクレジット', 'Your credit:': '残高：', Subscribe: '申し込む', 'Manage or cancel': '契約の確認・解約',
   'This model runs at a cloud provider. This chat and any file passages it uses are sent there, and each message uses credit.': 'このモデルは外部のクラウドで動きます。このチャットと、使用するファイルの該当箇所が外部に送られ、メッセージごとにクレジットを使います。',
   'Models on this computer stay free. Cloud models are optional: each message takes its actual AI cost from your credit, and stops when the credit is used up. If you stop an answer, its highest possible cost is taken, because the provider does not report the real one.': 'このパソコン内のモデルは無料のままです。クラウドAIは任意です。メッセージごとに実際のAI費用を残高から引き、残高がなくなると止まります。回答を途中で止めた場合は、提供元から実費が通知されないため、想定される最大の費用を引きます。',

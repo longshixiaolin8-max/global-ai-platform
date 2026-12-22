@@ -3,6 +3,7 @@
 import {readFileSync, readdirSync} from 'node:fs';
 import {basename} from 'node:path';
 import {openDatabase} from '../db.mjs';
+import {Embeddings} from '../embeddings.mjs';
 import {Knowledge} from '../knowledge.mjs';
 import {Ledger} from '../ledger.mjs';
 import {LocalAI} from '../local-ai.mjs';
@@ -19,8 +20,11 @@ for (const path of (process.env.PDFS ?? '').split(':').filter(Boolean)) {
   const {pages, error} = await readPdf(readFileSync(path));
   console.log(basename(path), error ?? knowledge.addPages('u', basename(path), pages));
 }
-const jobs = new ReportJobs({db, knowledge, ledger: new Ledger(db), timeoutMs: 600_000, maxInputTokens: 3072, log: console.error,
-  ai: new LocalAI({url: process.env.LOCAL_AI_URL ?? 'http://127.0.0.1:11434', maxTokens: 1024})});
+const ai = new LocalAI({url: process.env.LOCAL_AI_URL ?? 'http://127.0.0.1:11434', maxTokens: 1024});
+const embeddings = new Embeddings({db, ai});
+embeddings.start(); // search by meaning is used when embeddinggemma is installed
+for (let s; (s = await embeddings.status('u')).available && s.pending;) await new Promise(r => setTimeout(r, 100));
+const jobs = new ReportJobs({db, knowledge, embeddings, ledger: new Ledger(db), timeoutMs: 600_000, maxInputTokens: 3072, log: console.error, ai});
 const started = Date.now();
 const {id} = jobs.start({id: 'u'}, {weeklyUnits: 100, monthlyUnits: 100, maxConcurrent: 2}, {topic: request, model});
 while (jobs.get('u', id).state === 'running') await new Promise(r => setTimeout(r, 100));

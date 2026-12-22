@@ -1,5 +1,5 @@
 {
-  "version": "0.20.0-alpha",
+  "version": "0.21.0-alpha",
   "updated": "2026-12-22",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
@@ -15,7 +15,8 @@
       "English and Japanese interface",
       "export",
       "skills with SKILL.md import and export",
-      "per-model skill choice"
+      "per-model skill choice",
+      "file search by meaning and across languages"
     ],
     "built_not_connected": [
       "src routing and benchmark modules"
@@ -48,7 +49,8 @@
     "main_application": "server/ (owner decision 2026-12-22)",
     "audience": "worldwide, English first (owner decision 2026-12-22)",
     "development_cost": "0 (owner decision 2026-12-22)",
-    "recommended_local_model": "qwen3.5:4b (docs/MODEL_SELECTION.md)"
+    "recommended_local_model": "qwen3.5:4b (docs/MODEL_SELECTION.md)",
+    "recommended_search_model": "embeddinggemma (docs/MODEL_SELECTION.md)"
   },
   "Question": [
     "Remove the obsolete V14 scripts and duplicate src modules?",
@@ -69,14 +71,15 @@
     "server/skills.mjs": "skills and their choice",
     "server/billing.mjs": "Stripe events to credit",
     "server/cloud-ai.mjs": "paid model client",
-    "server/operator.mjs": "spending switch and money report"
+    "server/operator.mjs": "spending switch and money report",
+    "server/embeddings.mjs": "search by meaning"
   },
   "Evidence": "TEST_REPORT.md",
   "Decisions": "STATE.md",
   "KnownDebt": "STATE.md",
   "Evaluation": {
     "unit_and_integration": {
-      "passed": 146,
+      "passed": 154,
       "failed": 0
     },
     "browser_steps": {
@@ -84,9 +87,15 @@
       "failed": 0
     },
     "search": {
-      "keyword_top1": "15/15",
-      "unrelated_rejected": "6/6",
-      "paraphrased_top4": "1/6"
+      "final_other_words_top4": {
+        "words": "3/24",
+        "words_and_meaning": "24/24"
+      },
+      "same_words_first": "15/15",
+      "final_unrelated_rejected": {
+        "words": "8/16",
+        "words_and_meaning": "14/16"
+      }
     },
     "answers_llama3.2_3b": {
       "keyword": "7/8",
@@ -128,12 +137,13 @@
     },
     "answers_qwen3.5_4b": {
       "keyword": "7/8",
-      "right_citation": "8/8",
-      "admits_missing": "2/3"
+      "right_citation": "7/8",
+      "other_words_keyword": "6/6",
+      "other_words_right_citation": "6/6",
+      "admits_missing": "3/3"
     }
   },
   "NextActions": [
-    "Meaning-based search with optional local embeddings",
     "Stripe test mode run (needs owner account)",
     "Summarise long chats",
     "Word files and OCR for scanned PDFs",

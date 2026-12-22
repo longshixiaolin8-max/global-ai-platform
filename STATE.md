@@ -1,4 +1,4 @@
-# State — 2026-12-22 (0.20.0-alpha)
+# State — 2026-12-22 (0.21.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -9,6 +9,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - Accounts: sign up, sign in, delete account.
 - Chat with a local model: streaming, stop, history, delete, export, weekly and monthly limits, desktop and mobile UI.
 - Files: upload PDF (20 MB, 1,000 pages) and text files, answers with source passages, view the passage, delete.
+- File search by words and by meaning, across languages, with the optional model EmbeddingGemma.
 - Reports from files: runs in the background, checks each sentence, quotes the file when the model's own wording is not confirmed, lists what was left out, warns when the files may not cover the request, Markdown download. Uses 10 messages; failed or cancelled reports use none.
 - Skills: six built in and the user's own, chosen by hand or automatically, `SKILL.md` import and download. Only the one in use is sent.
 - Interface in English and Japanese. File search in space-separated languages and in Chinese, Japanese, Korean and Thai.
@@ -29,7 +30,8 @@ Word files, text in scanned PDFs (OCR), long-term memory, deep research, GitHub 
 - **The recommended model is chosen by measurement**: `docs/MODEL_SELECTION.md`.
 - **Skills are chosen by name, then doubted only if needed.** Qwen chooses well alone and a second question makes it worse; Llama never answers "none", so it gets the second question. Each model is tried once to find out. Automatic choice is not the default because it adds 2 to 3 seconds on a CPU.
 - **Paid messages do not use the message quota**, and free messages never touch the credit.
-- **Keyword search first, no embeddings model.** It needs no download, works with any model server, and handles English and Japanese. Its measured weakness is paraphrased questions.
+- **Words and meaning, merged by rank.** Word search finds codes and names; meaning finds other wording and languages. EmbeddingGemma was the best and fastest of three models tried. Its two limits (0.42 to match, below 0.32 to veto shared words) were set on the tuning set and hold only for this model, so no other embedding model is used.
+- **Vectors are stored as one byte per dimension**: 768 bytes a passage, a quarter of the size, with the same results. They are compared one by one, which is fast enough at the storage limit for text with spaces.
 - **No match means no passages.** A passage must share 30% of the question's terms. The UI says when files were not used, and when an answer cites nothing.
 - **PDFs are read by `pdfjs-dist` in a separate process** that cannot write files or start programs, and is killed after 60 seconds. It can still use the network, which Node 22 cannot block. Only the text is kept, and sources name the page.
 - **Unreadable is better than wrong.** Letters a PDF gives no meaning for show as �, and a page missing more than 5% counts as unreadable. The user is told how many pages were not read.
@@ -48,7 +50,7 @@ Word files, text in scanned PDFs (OCR), long-term memory, deep research, GitHub 
 - Stopping a cloud answer costs its highest possible price, because the provider does not report the real use.
 - The skill saving is a token estimate, not a measured count. Long chats are cut from the oldest message, not summarised.
 - Japanese text was not reviewed by a second person. Other interface languages are not written yet.
-- Paraphrased questions often find nothing (see `TEST_REPORT.md`). Follow-ups like "tell me more" search only their own words.
+- Without EmbeddingGemma, questions in other words often find nothing. If the model server can hold only one model at a time, each question about files makes it swap models, which took over 10 seconds here. Follow-ups like "tell me more" search only their own words.
 - `src/reservation-ledger.mjs`, `src/v15-usage-meter.js`, `src/model-router.mjs` and `src/v15-policy.js` overlap each other or `server/`. `scripts/*v14*` and `scripts/stage-reviewed-source.py` are obsolete. Remove them with the owner's agreement.
 - Sign-in rate limits are in memory, per process. Behind a reverse proxy all clients share one address limit.
 - Sign up reveals whether an email is registered; fixing that needs email verification.

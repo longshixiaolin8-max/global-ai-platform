@@ -6,6 +6,7 @@ import {Auth} from './auth.mjs';
 import {ChatStore} from './chat-store.mjs';
 import {Ledger} from './ledger.mjs';
 import {Knowledge, MAX_FILE_BYTES, questionWithPassages} from './knowledge.mjs';
+import {Embeddings} from './embeddings.mjs';
 import {isPdf, MAX_PDF_BYTES, readPdf} from './pdf.mjs';
 import {ReportJobs} from './report-jobs.mjs';
 import {chooseSkill, formatSkill, parseSkill, Skills} from './skills.mjs';
@@ -47,10 +48,12 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
   const billing = billingOptions && new Billing({db, ledger, log, ...billingOptions});
   const busy = new Set();
+  const embeddings = new Embeddings({db, ai, log, busy: () => busy.size > 0});
+  embeddings.start(); // files added before the search model was installed
   const limiter = createLimiter(15 * 60_000);
   const inputTokens = contextTokens - maxAnswerTokens;
   if (inputTokens < 256) throw new Error('contextTokens must exceed maxAnswerTokens by at least 256');
-  const reports = new ReportJobs({db, ai, ledger, knowledge, timeoutMs: reportTimeoutMs, maxInputTokens: inputTokens, log});
+  const reports = new ReportJobs({db, ai, ledger, knowledge, embeddings, timeoutMs: reportTimeoutMs, maxInputTokens: inputTokens, log});
   const publicUrl = publicOrigin ? new URL(publicOrigin) : null;
 
   const server = createServer(async (req, res) => {
@@ -162,13 +165,14 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       return send(res, 200, {ok: true});
     }
 
-    if (key === 'GET /api/files') return send(res, 200, {files: knowledge.list(user.id)});
+    if (key === 'GET /api/files') return send(res, 200, {files: knowledge.list(user.id), meaning: await embeddings.status(user.id)});
     if (key === 'POST /api/files') {
       const name = searchParams.get('name');
       const bytes = await readBody(req, /\.pdf$/i.test(name ?? '') ? MAX_PDF_BYTES : MAX_FILE_BYTES);
       const result = isPdf(name, bytes) ? await addPdf(res, token, user, name, bytes)
         : bytes.length > MAX_FILE_BYTES ? {ok: false, reason: 'not_a_text_file'} : knowledge.add(user.id, name, bytes);
       if (!result.ok) throw new HttpError({file_exists: 409, server_busy: 503, pdf_not_installed: 503}[result.reason] ?? 400, result.reason);
+      embeddings.start();
       return send(res, 201, result);
     }
     const file = /^\/api\/files\/([0-9a-f-]{36})(?:\/passages\/(\d{1,7}))?$/.exec(pathname);
@@ -253,6 +257,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     if (estimateTokens(content) > maxQuestion) throw new HttpError(413, 'message_too_long');
     const localModels = await ai.models();
     if (!paid && !localModels.includes(model)) throw new HttpError(503, 'model_unavailable');
+    const vector = useFiles && knowledge.list(user.id).length ? await embeddings.query(content) : null;
     if (busy.has(conversationId)) throw new HttpError(409, 'conversation_busy');
     // Read after the awaits above so the context cannot miss a turn that just finished.
     const conversation = chats.get(user.id, conversationId);
@@ -269,7 +274,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     const context = s => {
       const system = withSkill(s);
       // Files may fill at most half the input, and never push the question itself out.
-      const passages = useFiles ? knowledge.search(user.id, content, {
+      const passages = useFiles ? knowledge.search(user.id, content, {vector,
         maxTokens: Math.min(maxInput / 2, maxInput - estimateTokens(system) - estimateTokens(content) - PASSAGE_PROMPT_TOKENS)}) : [];
       return {passages, messages: buildContext({system, history: conversation.messages,
         question: questionWithPassages(content, passages), maxTokens: maxInput})};
@@ -359,7 +364,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
   }
 
-  server.stopReports = () => reports.stopAll();
+  server.stopJobs = () => Promise.all([reports.stopAll(), embeddings.stop()]);
   return server;
 }
 
