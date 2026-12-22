@@ -1,0 +1,92 @@
+// SQLite storage. Every multi-step write goes through tx(), which takes the
+// database write lock up front so check-then-write is atomic across processes.
+import {DatabaseSync} from 'node:sqlite';
+import {chmodSync} from 'node:fs';
+
+const MIGRATIONS = [`
+  CREATE TABLE users (
+    id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
+    plan TEXT NOT NULL, created_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE sessions (
+    token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX sessions_by_user ON sessions(user_id);
+
+  CREATE TABLE conversations (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX conversations_by_user ON conversations(user_id, updated_at);
+  CREATE TABLE messages (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('user','assistant')),
+    content TEXT NOT NULL, model TEXT, truncated INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX messages_by_conversation ON messages(conversation_id, seq);
+
+  CREATE TABLE reservations (
+    account_id TEXT NOT NULL, request_id TEXT NOT NULL,
+    units INTEGER NOT NULL CHECK (units > 0),
+    max_cost_micro_usd INTEGER NOT NULL CHECK (max_cost_micro_usd >= 0),
+    actual_cost_micro_usd INTEGER CHECK (actual_cost_micro_usd >= 0),
+    state TEXT NOT NULL CHECK (state IN ('reserved','settled','cancelled')),
+    dispatched INTEGER NOT NULL DEFAULT 0,
+    input_tokens INTEGER, output_tokens INTEGER,
+    created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, closed_at INTEGER,
+    PRIMARY KEY (account_id, request_id)
+  ) STRICT;
+  CREATE INDEX reservations_by_account ON reservations(account_id, created_at);
+  CREATE INDEX reservations_by_time ON reservations(created_at);
+  CREATE INDEX reservations_open ON reservations(expires_at) WHERE state = 'reserved';
+  CREATE TABLE ledger_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('credit','clawback','usage')),
+    reference TEXT NOT NULL, amount_micro_usd INTEGER NOT NULL, created_at INTEGER NOT NULL,
+    UNIQUE (account_id, kind, reference)
+  ) STRICT;
+  CREATE TRIGGER ledger_no_update BEFORE UPDATE ON ledger_entries
+    BEGIN SELECT RAISE(ABORT, 'ledger entries are immutable'); END;
+  CREATE TRIGGER ledger_no_delete BEFORE DELETE ON ledger_entries
+    BEGIN SELECT RAISE(ABORT, 'ledger entries are immutable'); END;
+  CREATE TABLE spend_control (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    paid_enabled INTEGER NOT NULL, monthly_limit_micro_usd INTEGER NOT NULL
+  ) STRICT;
+  INSERT INTO spend_control VALUES (1, 0, 0);
+`];
+
+export function openDatabase(path = ':memory:') {
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA busy_timeout=10000; PRAGMA foreign_keys=ON;');
+  if (path !== ':memory:') {
+    chmodSync(path, 0o600);
+    db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');
+  }
+  tx(db, () => {
+    const version = db.prepare('PRAGMA user_version').get().user_version;
+    if (version > MIGRATIONS.length) throw new Error('Database was created by a newer version');
+    for (let i = version; i < MIGRATIONS.length; i++) {
+      db.exec(MIGRATIONS[i]);
+      db.exec(`PRAGMA user_version=${i + 1}`);
+    }
+  });
+  return db;
+}
+
+// Joins the current transaction when one is already open.
+export function tx(db, fn) {
+  if (db.isTransaction) return fn();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw error;
+  }
+}

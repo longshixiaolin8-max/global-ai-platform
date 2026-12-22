@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Global AI Platform</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/styles.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<main id="auth" hidden>
+  <form id="auth-form">
+    <img src="/icon.svg" alt="" width="40" height="40">
+    <h1 id="auth-title">Sign in</h1>
+    <label>Email <input name="email" type="email" autocomplete="username" required maxlength="254"></label>
+    <label>Password <input name="password" type="password" required maxlength="256" aria-describedby="password-hint"></label>
+    <p id="password-hint" class="hint" hidden>At least 12 characters.</p>
+    <p id="auth-error" class="error" role="alert"></p>
+    <button class="primary" id="auth-submit">Sign in</button>
+    <button type="button" class="link" id="auth-switch">Create an account</button>
+  </form>
+</main>
+
+<div id="workspace" hidden>
+  <aside id="sidebar" aria-label="Conversations">
+    <button id="new-chat" class="primary">New chat</button>
+    <nav><ul id="conversations"></ul></nav>
+    <section id="usage" aria-label="Usage">
+      <div><span>This week</span><span id="weekly-text"></span></div>
+      <progress id="weekly-bar" aria-label="Messages used this week"></progress>
+      <div><span>This month</span><span id="monthly-text"></span></div>
+      <progress id="monthly-bar" aria-label="Messages used this month"></progress>
+      <p id="resets" class="hint"></p>
+    </section>
+    <footer>
+      <span id="email"></span>
+      <a href="/api/export" download>Export chats</a>
+      <button id="sign-out" class="link">Sign out</button>
+    </footer>
+  </aside>
+  <button id="scrim" aria-label="Close conversations" tabindex="-1"></button>
+
+  <main id="chat">
+    <header>
+      <button id="menu" aria-label="Show conversations" aria-expanded="false" aria-controls="sidebar">☰</button>
+      <h1 id="title">New chat</h1>
+      <button id="delete-chat" class="link" hidden>Delete</button>
+    </header>
+    <div id="scroll" tabindex="0" aria-label="Messages">
+      <div id="empty">
+        <h2 id="empty-title"></h2>
+        <p id="empty-text"></p>
+        <pre id="empty-command" hidden><code>ollama pull phi4-mini</code></pre>
+        <button id="retry-models" hidden>Check again</button>
+      </div>
+      <ol id="messages"></ol>
+    </div>
+    <p id="notice" class="error" role="alert"></p>
+    <form id="composer">
+      <textarea id="input" rows="1" aria-label="Message" placeholder="Ask anything"></textarea>
+      <div>
+        <label class="model" id="model-label">Model <select id="model"></select></label>
+        <button id="send" class="primary">Send</button>
+        <button id="stop" type="button" hidden>Stop</button>
+      </div>
+    </form>
+    <p id="status" class="visually-hidden" role="status"></p>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,114 @@
+// Browser check against a REAL local model server. Not part of `node --test`.
+// Usage: node server/e2e/browser.mjs [screenshot-dir]   (needs Playwright and LOCAL_AI_URL or Ollama on :11434)
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+const {chromium} = createRequire(import.meta.url)('playwright');
+const shots = process.argv[2];
+const dir = mkdtempSync(join(tmpdir(), 'e2e-'));
+const PORT = 3987, base = `http://localhost:${PORT}`;
+const main = new URL('../main.mjs', import.meta.url).pathname;
+
+const boot = async env => {
+  const child = spawn(process.execPath, ['--no-warnings', main],
+    {env: {...process.env, PORT, DATABASE_PATH: join(dir, 'e2e.sqlite'), ...env}, stdio: ['ignore', 'ignore', 'inherit']});
+  for (let i = 0; i < 100; i++) {
+    if (await fetch(`${base}/healthz`).then(r => r.ok, () => false)) return child;
+    await new Promise(r => setTimeout(r, 50));
+  }
+  throw new Error('Server did not start');
+};
+const halt = child => new Promise(resolve => { child.once('exit', resolve); child.kill('SIGTERM'); });
+
+let server = await boot({LOCAL_AI_URL: 'http://127.0.0.1:9'});
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({viewport: {width: 1280, height: 800}, deviceScaleFactor: 2});
+  const problems = [];
+  page.on('pageerror', e => problems.push(e.message));
+  page.on('console', m => { if (m.type() === 'error' && !/status of (401|404)/.test(m.text())) problems.push(m.text()); });
+  const shot = name => shots && page.screenshot({path: join(shots, `${name}.png`)});
+  const answered = () => page.locator('#send').waitFor({state: 'visible', timeout: 120_000});
+  const step = name => console.log(`ok - ${name}`);
+
+  await page.goto(base);
+  await page.getByRole('button', {name: 'Create an account'}).click();
+  await page.getByLabel('Email').fill('e2e@example.com');
+  await page.getByLabel('Password').fill('correct horse battery');
+  await shot('1-sign-up');
+  await page.getByRole('button', {name: 'Create account'}).click();
+  await page.getByRole('heading', {name: 'Connect a local model'}).waitFor();
+  assert.equal(await page.locator('#send').isDisabled(), true);
+  await shot('2-no-model');
+  step('sign up, and a clear state when no model server runs');
+
+  await halt(server);
+  server = await boot({});
+  await page.getByRole('button', {name: 'Check again'}).click();
+  await page.getByRole('heading', {name: 'What are you working on?'}).waitFor();
+  step('session survives a server restart and the model is found');
+
+  await page.getByLabel('Message', {exact: true}).fill('Write a short Python function that adds two numbers.');
+  await page.keyboard.press('Enter');
+  await answered();
+  assert.equal(await page.locator('#notice').textContent(), '');
+  assert.ok((await page.locator('.assistant').innerText()).length > 20);
+  await page.getByText('1 / 200 messages').waitFor();
+  await shot('3-answer');
+  step('real model answers and usage is counted');
+
+  await page.getByLabel('Message', {exact: true}).fill('Write a very long story about the sea with many chapters.');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelectorAll('.assistant')[1]?.innerText.length > 80, null, {timeout: 120_000});
+  await page.getByRole('button', {name: 'Stop'}).click();
+  await page.getByText('Incomplete answer').waitFor();
+  step('stop keeps the partial answer');
+
+  await page.reload();
+  await page.locator('#conversations button').first().click();
+  await page.waitForFunction(() => document.querySelectorAll('.assistant').length === 2);
+  assert.equal(await page.getByText('Incomplete answer').count(), 1);
+  await page.getByText('2 / 200 messages').waitFor();
+  step('history survives reload');
+
+  await page.setViewportSize({width: 375, height: 740});
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.waitForTimeout(300);
+  await shot('4-mobile');
+  await page.getByRole('button', {name: 'Show conversations'}).click();
+  await page.waitForTimeout(300);
+  await shot('5-mobile-menu');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({width: 1280, height: 800});
+  await page.emulateMedia({colorScheme: 'dark'});
+  await shot('6-dark');
+  step('no horizontal overflow at 375px');
+
+  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByLabel('Message', {exact: true}).fill('Tell me a long tale of mountains.');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('.assistant')?.innerText.length > 40, null, {timeout: 120_000});
+  await page.getByRole('button', {name: 'Stop'}).click();
+  await page.locator('#conversations').getByText('Tell me a long tale').waitFor();
+  assert.equal(await page.locator('#title').textContent(), 'Tell me a long tale of mountains.');
+  await page.locator('#conversations button').nth(1).click();
+  await page.waitForFunction(() => document.querySelectorAll('.assistant').length === 2);
+  step('a stopped first message still names the chat');
+
+  page.once('dialog', d => d.accept());
+  await page.getByRole('button', {name: 'Delete', exact: true}).click();
+  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 1);
+  await page.getByRole('button', {name: 'Sign out'}).click();
+  await page.getByRole('heading', {name: 'Sign in'}).waitFor();
+  step('delete and sign out');
+  assert.deepEqual(problems, []);
+  step('no page or console errors');
+} finally {
+  await browser.close();
+  await halt(server);
+  rmSync(dir, {recursive: true, force: true});
+}

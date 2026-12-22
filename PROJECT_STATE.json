@@ -1,0 +1,72 @@
+{
+  "version": "0.16.0-alpha",
+  "updated": "2026-12-22",
+  "Goal": [
+    "Commercial AI workspace for the world market",
+    "Current: usable local-first chat with trustworthy usage and cost control"
+  ],
+  "State": {
+    "tested": [
+      "server chat app",
+      "accounts and sessions",
+      "quota ledger",
+      "export"
+    ],
+    "built_not_connected": [
+      "prepaid money ledger",
+      "src routing/profit/benchmark modules"
+    ],
+    "not_built": [
+      "RAG",
+      "memory",
+      "deep research",
+      "GitHub integration",
+      "coding agent",
+      "files",
+      "media",
+      "web automation",
+      "payments",
+      "account deletion"
+    ],
+    "production_ready": false
+  },
+  "Policy": {
+    "paid_api_calls": "disabled; owner approval required",
+    "model_hosts": "loopback only",
+    "money_unit": "micro-USD integers",
+    "merge_to_main": "owner decision"
+  },
+  "Question": [
+    "Where is the intact V14 source archive?",
+    "Is V14 still wanted, or should server/ become the main app?"
+  ],
+  "SubObjects": {
+    "server/ledger.mjs": "quota and spend",
+    "server/auth.mjs": "accounts",
+    "server/chat-store.mjs": "history",
+    "server/local-ai.mjs": "model client and context",
+    "server/app.mjs": "HTTP API",
+    "server/web": "UI"
+  },
+  "Evidence": "TEST_REPORT.md",
+  "Decisions": "STATE.md",
+  "KnownDebt": "STATE.md",
+  "Evaluation": {
+    "unit_and_integration": {
+      "passed": 89,
+      "failed": 0
+    },
+    "browser_steps": {
+      "passed": 9,
+      "failed": 0
+    },
+    "answer_quality": "not measured",
+    "competitor_comparison": "not measured"
+  },
+  "NextActions": [
+    "Import V14 or decide to drop it",
+    "Knowledge search with citations (SQLite full-text search)",
+    "Local model quality evaluation",
+    "Account deletion and password change"
+  ]
+}

@@ -1,0 +1,99 @@
+// Client for a model server on this machine (Ollama, llama.cpp, LM Studio and
+// others expose the same OpenAI-compatible API). Non-loopback addresses are
+// refused, so this code path cannot reach a billable cloud API.
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
+// Ollama proxies "-cloud" models to a remote, account-metered service.
+const REMOTE_MODEL = /[:-]cloud$/i;
+const MAX_ANSWER_CHARS = 100_000;
+
+export class LocalAI {
+  #base;
+  #maxTokens;
+  constructor({url, maxTokens}) {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' || !LOOPBACK.has(parsed.hostname) || parsed.username || parsed.password)
+      throw new Error('LOCAL_AI_URL must be a plain http:// loopback address');
+    this.#base = parsed.origin;
+    this.#maxTokens = maxTokens;
+  }
+
+  /** Returns [] when no local model server is running. */
+  async models() {
+    try {
+      const response = await fetch(`${this.#base}/v1/models`, {redirect: 'error', signal: AbortSignal.timeout(3000)});
+      if (!response.ok) return [];
+      const {data} = await response.json();
+      return (Array.isArray(data) ? data : []).map(m => m?.id)
+        .filter(id => typeof id === 'string' && id && !REMOTE_MODEL.test(id));
+    } catch { return []; }
+  }
+
+  /** Yields {text} pieces, then one {done, finishReason, inputTokens, outputTokens}. */
+  async *chat({model, messages, signal}) {
+    const response = await fetch(`${this.#base}/v1/chat/completions`, {
+      method: 'POST', redirect: 'error', signal,
+      headers: {'content-type': 'application/json'},
+      body: JSON.stringify({model, messages, stream: true, max_tokens: this.#maxTokens,
+        stream_options: {include_usage: true}}),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`Local model server returned HTTP ${response.status}`);
+    }
+    let finishReason = null, usage = null, length = 0;
+    for await (const data of sseData(response.body)) {
+      if (data === '[DONE]') break;
+      const chunk = JSON.parse(data);
+      if (chunk.error) throw new Error('Local model server reported an error');
+      usage = chunk.usage ?? usage;
+      const choice = chunk.choices?.[0];
+      finishReason = choice?.finish_reason ?? finishReason;
+      const text = choice?.delta?.content;
+      if (typeof text === 'string' && text) {
+        length += text.length;
+        yield {text};
+        if (length > MAX_ANSWER_CHARS) { finishReason = 'length'; break; }
+      }
+    }
+    // A stream that just stops is a crashed model server, not a finished answer.
+    if (!finishReason) throw new Error('Local model stream ended early');
+    const count = v => Number.isSafeInteger(v) && v >= 0 ? v : null;
+    yield {done: true, finishReason, inputTokens: count(usage?.prompt_tokens), outputTokens: count(usage?.completion_tokens)};
+  }
+}
+
+async function* sseData(body) {
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for await (const bytes of body) {
+    buffer += decoder.decode(bytes, {stream: true});
+    let end;
+    while ((end = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, end).trimEnd();
+      buffer = buffer.slice(end + 1);
+      if (line.startsWith('data:')) yield line.slice(5).trim();
+    }
+  }
+}
+
+/** Rough and deliberately high: ~4 ASCII chars per token, one token per other character. */
+export function estimateTokens(text) {
+  let ascii = 0, other = 0;
+  for (const c of text) c.codePointAt(0) < 128 ? ascii++ : other++;
+  return Math.ceil(ascii / 4) + other + 4;
+}
+
+/** Keeps the newest whole turns that fit, always including the new question. */
+export function buildContext({system, history, question, maxTokens}) {
+  let budget = maxTokens - estimateTokens(system) - estimateTokens(question);
+  let start = history.length;
+  while (start >= 2) {
+    const cost = estimateTokens(history[start - 1].content) + estimateTokens(history[start - 2].content);
+    if (cost > budget) break;
+    budget -= cost;
+    start -= 2;
+  }
+  return [{role: 'system', content: system},
+    ...history.slice(start).map(({role, content}) => ({role, content})),
+    {role: 'user', content: question}];
+}

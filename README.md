@@ -1,1 +1,49 @@
-# global-ai-platform
+# Global AI Platform
+
+An AI workspace that runs on your own computer. The current version is a private chat app
+for local models, with accounts, saved history, visible usage limits and data export.
+
+It makes no paid API calls: the server only talks to a model server on the same machine.
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 22.16 or newer and a local model server such as
+[Ollama](https://ollama.com). There is nothing to `npm install`.
+
+```bash
+ollama pull phi4-mini
+```
+
+```bash
+node server/main.mjs
+```
+
+Open http://localhost:3000 and create an account.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `3000` | Port on 127.0.0.1 |
+| `DATABASE_PATH` | `data/platform.sqlite` | Accounts, chats and the usage ledger |
+| `LOCAL_AI_URL` | `http://127.0.0.1:11434` | Any OpenAI-compatible server on this machine; other hosts are refused |
+| `CONTEXT_TOKENS` | `4096` | Context size your model server is set to |
+| `MAX_ANSWER_TOKENS` | `1024` | Longest answer |
+| `WEEKLY_MESSAGES` / `MONTHLY_MESSAGES` | `200` / `600` | Limits per account |
+| `PUBLIC_ORIGIN` | none | Your HTTPS address when behind a reverse proxy |
+
+## Test it
+
+```bash
+node --test test/*.test.mjs tests/*.test.js
+```
+
+The browser check needs Playwright and a running model server:
+
+```bash
+node server/e2e/browser.mjs
+```
+
+## Where things are
+
+- `server/` – the runnable app. `ledger.mjs` holds quota and prepaid-spend control.
+- `src/`, `docs/` – V15 policy modules and plans. `server/` uses `src/usage-periods.mjs`.
+- [STATE.md](STATE.md) – what works, what does not, and what is next. Start here to continue development.

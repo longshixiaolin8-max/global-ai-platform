@@ -1,0 +1,61 @@
+// Every query is scoped by user id: a foreign conversation id behaves like a missing one.
+import {randomUUID} from 'node:crypto';
+import {tx} from './db.mjs';
+
+export class ChatStore {
+  #db;
+  constructor(db) { this.#db = db; }
+
+  list(userId) {
+    return this.#db.prepare(`SELECT id, title, updated_at AS updatedAt FROM conversations
+      WHERE user_id=? ORDER BY updated_at DESC, id LIMIT 200`).all(userId);
+  }
+
+  create(userId, now = Date.now()) {
+    const conversation = {id: randomUUID(), title: 'New chat', updatedAt: now};
+    this.#db.prepare('INSERT INTO conversations VALUES (?,?,?,?,?)')
+      .run(conversation.id, userId, conversation.title, now, now);
+    return conversation;
+  }
+
+  get(userId, conversationId) {
+    const conversation = this.#db.prepare(`SELECT id, title, updated_at AS updatedAt FROM conversations
+      WHERE id=? AND user_id=?`).get(conversationId, userId);
+    if (!conversation) return null;
+    return {...conversation, messages: this.#db.prepare(`SELECT role, content, model, truncated,
+      created_at AS createdAt FROM messages WHERE conversation_id=? ORDER BY seq`).all(conversationId)
+      .map(m => ({...m, truncated: m.truncated === 1}))};
+  }
+
+  remove(userId, conversationId) {
+    return this.#db.prepare('DELETE FROM conversations WHERE id=? AND user_id=?')
+      .run(conversationId, userId).changes === 1;
+  }
+
+  /** Saves the question and answer together, so a failed generation leaves no orphan message. */
+  addTurn(userId, conversationId, {question, answer, model, truncated, now = Date.now()}) {
+    return tx(this.#db, () => {
+      const conversation = this.#db.prepare('SELECT title FROM conversations WHERE id=? AND user_id=?')
+        .get(conversationId, userId);
+      if (!conversation) return null;
+      const insert = this.#db.prepare(`INSERT INTO messages
+        (conversation_id,role,content,model,truncated,created_at) VALUES (?,?,?,?,?,?)`);
+      const first = !this.#db.prepare('SELECT 1 FROM messages WHERE conversation_id=? LIMIT 1').get(conversationId);
+      insert.run(conversationId, 'user', question, null, 0, now);
+      insert.run(conversationId, 'assistant', answer, model, truncated ? 1 : 0, now);
+      const title = first ? titleFrom(question) : conversation.title;
+      this.#db.prepare('UPDATE conversations SET title=?, updated_at=? WHERE id=?').run(title, now, conversationId);
+      return {title};
+    });
+  }
+
+  export(userId) {
+    return this.#db.prepare('SELECT id FROM conversations WHERE user_id=? ORDER BY created_at').all(userId)
+      .map(({id}) => this.get(userId, id));
+  }
+}
+
+function titleFrom(text) {
+  const characters = [...text.replace(/\s+/g, ' ').trim()];
+  return characters.length > 60 ? characters.slice(0, 59).join('') + '…' : characters.join('');
+}
