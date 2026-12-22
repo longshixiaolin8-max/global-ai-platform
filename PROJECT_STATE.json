@@ -1,5 +1,5 @@
 {
-  "version": "0.18.0-alpha",
+  "version": "0.19.0-alpha",
   "updated": "2026-12-22",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
@@ -10,7 +10,7 @@
       "local AI chat",
       "accounts and deletion",
       "quota ledger",
-      "text file search with sources",
+      "PDF and text file search with sources",
       "reports with per-sentence checks",
       "English and Japanese interface",
       "export"
@@ -20,7 +20,8 @@
       "src routing/profit/benchmark modules"
     ],
     "not_built": [
-      "PDF and Word files",
+      "Word files",
+      "OCR for scanned PDFs",
       "memory",
       "deep research",
       "GitHub integration",
@@ -53,18 +54,19 @@
     "server/knowledge.mjs": "file search",
     "server/report.mjs": "report writing and checks",
     "server/report-jobs.mjs": "background report jobs",
-    "server/web/i18n.js": "translations"
+    "server/web/i18n.js": "translations",
+    "server/pdf.mjs": "PDF text in a restricted process"
   },
   "Evidence": "TEST_REPORT.md",
   "Decisions": "STATE.md",
   "KnownDebt": "STATE.md",
   "Evaluation": {
     "unit_and_integration": {
-      "passed": 114,
+      "passed": 125,
       "failed": 0
     },
     "browser_steps": {
-      "passed": 12,
+      "passed": 13,
       "failed": 0
     },
     "search": {
@@ -92,7 +94,7 @@
   "NextActions": [
     "Report quality with a larger local model and more languages",
     "Meaning-based search with optional local embeddings",
-    "PDF text extraction",
+    "Word files and OCR for scanned PDFs",
     "Long-term memory",
     "Password change"
   ]

@@ -12,6 +12,7 @@ const shots = process.argv[2];
 const dir = mkdtempSync(join(tmpdir(), 'e2e-'));
 const PORT = 3987, base = `http://localhost:${PORT}`;
 const fixture = new URL('../../test/fixtures/knowledge/coffee-machine.txt', import.meta.url);
+const pdf = name => new URL(`../../test/fixtures/pdf/${name}`, import.meta.url).pathname;
 const main = new URL('../main.mjs', import.meta.url).pathname;
 
 const boot = async env => {
@@ -105,7 +106,7 @@ try {
   await page.getByText('No files yet').waitFor();
   await page.locator('#file-input').setInputFiles([{name: 'coffee-machine.txt', mimeType: 'text/plain', buffer: readFileSync(fixture)},
     {name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from([0x89, 0x50, 0, 0])}]);
-  await page.getByText('photo.png: this is not a text file').waitFor();
+  await page.getByText('photo.png: this file type is not supported').waitFor();
   await page.locator('#file-list').getByText('coffee-machine.txt').waitFor();
   await shot('7-files');
   await page.getByRole('button', {name: 'Close'}).click();
@@ -124,6 +125,22 @@ try {
   await answered();
   await page.getByText('Nothing in your files matched').waitFor();
   step('files: upload, refusal of images, sources, passage view, honest no-match');
+
+  await page.getByRole('button', {name: 'Files', exact: true}).click();
+  await page.getByLabel('Choose files').setInputFiles(['supplier-agreement.pdf', 'scanned.pdf', 'partly-scanned.pdf'].map(pdf));
+  await page.locator('#files-error').getByText('added, but 1 of 2 pages').waitFor();
+  assert.match(await page.locator('#files-error').innerText(), /scanned\.pdf: no text was found/);
+  await shot('17-pdf-files');
+  await page.locator('#files').getByRole('button', {name: 'Close'}).click();
+  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByLabel('Message', {exact: true}).fill('How many days of written notice end the supplier agreement?');
+  await page.keyboard.press('Enter');
+  await answered();
+  await shot('18-pdf-answer');
+  await page.locator('.sources').getByRole('button', {name: 'supplier-agreement.pdf, page 2'}).first().click();
+  await page.locator('#passage-text').getByText('ninety days of written notice').waitFor();
+  await page.locator('#passage').getByRole('button', {name: 'Close'}).click();
+  step('PDF: upload, scanned pages reported, answer cites the page');
 
   await page.getByRole('button', {name: 'New report'}).click();
   await page.getByLabel('What should the report cover?').fill('Explain how to look after the coffee machine and what error E4 means.');
@@ -167,7 +184,7 @@ try {
 
   page.once('dialog', d => d.accept());
   await page.getByRole('button', {name: 'Delete', exact: true}).click();
-  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 2);
+  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 3);
   await page.getByRole('button', {name: 'Sign out'}).click();
   await page.getByRole('heading', {name: 'Sign in'}).waitFor();
   const signIn = async () => {

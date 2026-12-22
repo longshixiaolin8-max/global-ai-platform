@@ -16,7 +16,14 @@ const ERRORS = {
   model_failed: 'The local model stopped before finishing. Nothing was counted. Send again to retry.',
   empty_answer: 'The model returned an empty answer. Nothing was counted. Try rephrasing your message.',
   file_exists: 'a file with this name is already here. Delete it first to replace it.',
-  not_a_text_file: 'this is not a text file. PDF and Word files are not supported yet.',
+  not_a_text_file: 'this file type is not supported. Use text files or PDF.',
+  pdf_password: 'this PDF needs a password. Save a copy without one, then add that.',
+  pdf_without_text: 'no text was found in this PDF. Scanned pages are pictures and cannot be read yet.',
+  pdf_unreadable: 'this PDF is damaged or cannot be read.',
+  pdf_too_large: 'this PDF has more than 1,000 pages or too much text. Split it first.',
+  pdf_too_complex: 'reading this PDF took too long. Split it and try again.',
+  pdf_not_installed: 'PDF support is not installed. Run “npm install” where the server is, then try again.',
+  server_busy: 'too many PDFs are being read. Try again in a moment.',
   empty_file: 'this file is empty.',
   file_storage_full: 'your file storage is full. Delete a file first.',
   invalid_file_name: 'the file name contains characters that are not allowed.',
@@ -232,11 +239,17 @@ $('file-input').onchange = async event => {
   const failures = [];
   $('add-files').disabled = true;
   for (const file of files) {
-    if (file.size > 1024 * 1024) { failures.push(`${file.name}: ${t('this file is larger than 1 MB.')}`); continue; }
-    try { await api('POST', `/api/files?name=${encodeURIComponent(file.name)}`, file); }
+    const megabytes = /\.pdf$/i.test(file.name) ? 20 : 1;
+    if (file.size > megabytes * 1024 * 1024) { failures.push(`${file.name}: ${t('this file is larger than {0} MB.', megabytes)}`); continue; }
+    $('files-status').textContent = t('Reading “{0}”…', file.name);
+    try {
+      const {pages, unreadPages} = await api('POST', `/api/files?name=${encodeURIComponent(file.name)}`, file);
+      if (unreadPages) failures.push(`${file.name}: ${t('added, but {0} of {1} pages have no readable text, so they will not be used.', unreadPages, pages)}`);
+    }
     catch (error) { failures.push(`${file.name}: ${message(error)}`); }
   }
   $('add-files').disabled = false;
+  $('files-status').textContent = '';
   $('files-error').textContent = failures.join('\n');
   await loadFiles().catch(() => {});
 };
@@ -253,14 +266,14 @@ async function openPassage({documentId, position, name}) {
   try {
     const passage = await api('GET', `/api/files/${documentId}/passages/${position}`);
     $('passage-title').textContent = passage.name;
-    $('passage-lines').textContent = lineRange(passage);
+    $('passage-lines').textContent = placeOf(passage);
     $('passage-text').textContent = passage.content.trim();
     $('passage').showModal();
   } catch (error) {
     notice(error.code === 'not_found' ? t('“{0}” has been deleted.', name) : message(error));
   }
 }
-const lineRange = ({startLine, endLine}) => startLine === endLine ? t('line {0}', startLine) : t('lines {0}–{1}', startLine, endLine);
+const placeOf = ({page, startLine, endLine}) => page ? t('page {0}', page) : startLine === endLine ? t('line {0}', startLine) : t('lines {0}–{1}', startLine, endLine);
 
 // ---- Reports ----
 const reportTitle = r => r.result?.title ?? r.topic;
@@ -361,7 +374,7 @@ function drawReport() {
       for (const n of claim.sources) {
         const cite = element('button', 'link cite', `[${n}]`);
         const source = result.sources[n - 1];
-        cite.setAttribute('aria-label', `[${n}] ${source.name}, ${lineRange(source)}`);
+        cite.setAttribute('aria-label', `[${n}] ${source.name}, ${placeOf(source)}`);
         cite.onclick = () => openPassage(source);
         paragraph.append(cite);
       }
@@ -378,7 +391,7 @@ function drawReport() {
   box.append(element('h3', '', t('Sources')));
   const list = element('ol');
   for (const source of result.sources) {
-    const item = element('li'), button = element('button', 'link', `${source.name}, ${lineRange(source)}`);
+    const item = element('li'), button = element('button', 'link', `${source.name}, ${placeOf(source)}`);
     button.onclick = () => openPassage(source);
     item.append(button);
     list.append(item);
@@ -518,7 +531,7 @@ function sourceList(content, sources) {
   box.append(t(cited.length ? 'Sources' : 'The answer cites no source. Passages it was given:'));
   const list = element('ul');
   for (const source of cited.length ? cited : numbered) {
-    const button = element('button', 'link', `[${source.number}] ${source.name}, ${lineRange(source)}`);
+    const button = element('button', 'link', `[${source.number}] ${source.name}, ${placeOf(source)}`);
     button.onclick = () => openPassage(source);
     const item = element('li');
     item.append(button);

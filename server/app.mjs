@@ -5,6 +5,7 @@ import {Auth} from './auth.mjs';
 import {ChatStore} from './chat-store.mjs';
 import {Ledger} from './ledger.mjs';
 import {Knowledge, MAX_FILE_BYTES, questionWithPassages} from './knowledge.mjs';
+import {isPdf, MAX_PDF_BYTES, readPdf} from './pdf.mjs';
 import {ReportJobs} from './report-jobs.mjs';
 import {buildContext, estimateTokens} from './local-ai.mjs';
 
@@ -123,8 +124,11 @@ export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens 
 
     if (key === 'GET /api/files') return send(res, 200, {files: knowledge.list(user.id)});
     if (key === 'POST /api/files') {
-      const result = knowledge.add(user.id, searchParams.get('name'), await readBody(req, MAX_FILE_BYTES));
-      if (!result.ok) throw new HttpError(result.reason === 'file_exists' ? 409 : 400, result.reason);
+      const name = searchParams.get('name');
+      const bytes = await readBody(req, /\.pdf$/i.test(name ?? '') ? MAX_PDF_BYTES : MAX_FILE_BYTES);
+      const result = isPdf(name, bytes) ? await addPdf(res, token, user, name, bytes)
+        : bytes.length > MAX_FILE_BYTES ? {ok: false, reason: 'not_a_text_file'} : knowledge.add(user.id, name, bytes);
+      if (!result.ok) throw new HttpError({file_exists: 409, server_busy: 503, pdf_not_installed: 503}[result.reason] ?? 400, result.reason);
       return send(res, 201, result);
     }
     const file = /^\/api\/files\/([0-9a-f-]{36})(?:\/passages\/(\d{1,7}))?$/.exec(pathname);
@@ -177,6 +181,18 @@ export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens 
     throw new HttpError(404, 'not_found');
   }
 
+  async function addPdf(res, token, user, name, bytes) {
+    const stop = new AbortController(), onClose = () => stop.abort();
+    res.on('close', onClose);
+    try {
+      const read = await readPdf(bytes, {signal: stop.signal});
+      if (read.error) return {ok: false, reason: read.error};
+      // The account may have been deleted while the PDF was being read.
+      if (!auth.user(token)) throw new HttpError(401, 'unauthenticated');
+      return knowledge.addPages(user.id, name, read.pages);
+    } finally { res.off('close', onClose); }
+  }
+
   async function answer(req, res, user, plan, conversationId) {
     const {requestId, content, model, useFiles = false} = await readJson(req);
     if (typeof requestId !== 'string' || !/^[\w-]{8,100}$/.test(requestId)) throw new HttpError(400, 'invalid_request_id');
@@ -210,7 +226,7 @@ export function createApp({db, ai, plans, contextTokens = 4096, maxAnswerTokens 
       const passages = useFiles ? knowledge.search(user.id, content, {
         maxTokens: Math.min(inputTokens / 2, maxQuestionTokens - estimateTokens(content) - PASSAGE_PROMPT_TOKENS)}) : [];
       if (useFiles) {
-        sources = passages.map(({documentId, name, position, startLine, endLine}) => ({documentId, name, position, startLine, endLine}));
+        sources = passages.map(({documentId, name, position, startLine, endLine, page}) => ({documentId, name, position, startLine, endLine, page}));
         res.write(JSON.stringify({type: 'sources', sources}) + '\n');
       }
       const messages = buildContext({system: SYSTEM_PROMPT, history: conversation.messages,

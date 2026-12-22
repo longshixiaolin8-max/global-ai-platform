@@ -78,8 +78,9 @@
 
 <dialog id="files" aria-labelledby="files-title">
   <h2 id="files-title">Files</h2>
-  <p class="hint">Text files such as .txt, .md, .csv or code, up to 1 MB each. They are stored on this computer.</p>
+  <p class="hint">PDF up to 20 MB, and text files such as .txt, .md, .csv or code up to 1 MB. Only the text of a PDF is kept, on this computer.</p>
   <ul id="file-list"></ul>
+  <p id="files-status" class="hint" role="status"></p>
   <p id="files-error" class="error" role="alert"></p>
   <input type="file" id="file-input" multiple hidden aria-label="Choose files">
   <div class="actions"><button id="add-files" class="primary">Add files</button><button data-close>Close</button></div>

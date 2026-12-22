@@ -155,8 +155,8 @@ export async function writeReport({caller, topic, outline, search, locate, maxPa
   const sourceNumber = passage => {
     let index = sources.findIndex(s => s.documentId === passage.documentId && s.position === passage.position);
     if (index < 0) {
-      const {documentId, name, position, startLine, endLine} = passage;
-      index = sources.push({documentId, name, position, startLine, endLine}) - 1;
+      const {documentId, name, position, startLine, endLine, page} = passage;
+      index = sources.push({documentId, name, position, startLine, endLine, page}) - 1;
     }
     return index + 1;
   };
@@ -228,7 +228,7 @@ export function reportMarkdown({title, offTopic, sections, sources, stats}, {top
   const rejected = sections.flatMap(s => s.rejected);
   if (rejected.length) out.push('## Left out', '', 'These sentences were written but could not be confirmed in the files.', '',
     ...rejected.map(r => `- ${r}`), '');
-  if (sources.length) out.push('## Sources', '', ...sources.map((s, i) => `${i + 1}. ${s.name}, lines ${s.startLine}–${s.endLine}`), '');
+  if (sources.length) out.push('## Sources', '', ...sources.map((s, i) => `${i + 1}. ${s.name}, ${s.page ? `page ${s.page}` : `lines ${s.startLine}–${s.endLine}`}`), '');
   out.push(`*Written and checked by ${model} on this computer. ${stats.modelCalls} model calls. AI checks can be wrong: verify important facts in the sources.*`, '');
   return out.join('\n');
 }

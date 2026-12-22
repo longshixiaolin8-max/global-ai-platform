@@ -1,4 +1,4 @@
-// Search over a user's own text files. No embeddings model is needed: SQLite
+// Search over the text of a user's own files. No embeddings model is needed: SQLite
 // full-text search ranks passages, and matching works across languages because
 // text is split into terms here (words, or character pairs where a script has no spaces).
 import {randomUUID} from 'node:crypto';
@@ -84,6 +84,8 @@ export function decodeText(bytes) {
   return null;
 }
 
+const validName = name => typeof name === 'string' && name.trim() && name.length <= 200 && !/[\p{Cc}/\\]/u.test(name);
+
 export class Knowledge {
   #db;
   constructor(db) { this.#db = db; }
@@ -94,26 +96,44 @@ export class Knowledge {
   }
 
   add(userId, name, bytes, now = Date.now()) {
-    if (typeof name !== 'string' || !name.trim() || name.length > 200 || /[\p{Cc}/\\]/u.test(name))
-      return {ok: false, reason: 'invalid_file_name'};
+    if (!validName(name)) return {ok: false, reason: 'invalid_file_name'};
     const text = decodeText(bytes);
     if (text === null) return {ok: false, reason: 'not_a_text_file'};
     if (!text.trim()) return {ok: false, reason: 'empty_file'};
-    const passages = splitPassages(text);
+    return this.#store(userId, name, splitPassages(text), now);
+  }
+
+  /** pages: the text of each page, '' where none could be read. Passages never cross a page. */
+  addPages(userId, name, pages, now = Date.now()) {
+    if (!validName(name)) return {ok: false, reason: 'invalid_file_name'};
+    const passages = [];
+    let line = 0; // lines keep counting across pages, so a line still names one place in the file
+    for (const [index, text] of pages.entries()) {
+      const found = splitPassages(text);
+      for (const p of found) passages.push({...p, startLine: p.startLine + line, endLine: p.endLine + line, page: index + 1});
+      line += found.at(-1)?.endLine ?? 0;
+    }
+    if (!passages.length) return {ok: false, reason: 'pdf_without_text'};
+    const stored = this.#store(userId, name, passages, now);
+    return stored.ok ? {...stored, pages: pages.length, unreadPages: pages.filter(p => !p).length} : stored;
+  }
+
+  #store(userId, name, passages, now) {
+    const characters = passages.reduce((sum, p) => sum + p.content.length, 0);
     return tx(this.#db, () => {
       const total = this.#db.prepare(`SELECT COUNT(*) AS files, COALESCE(SUM(characters),0) AS characters
         FROM documents WHERE user_id=?`).get(userId);
-      if (total.files >= MAX_FILES || total.characters + text.length > MAX_TOTAL_CHARS)
+      if (total.files >= MAX_FILES || total.characters + characters > MAX_TOTAL_CHARS)
         return {ok: false, reason: 'file_storage_full'};
       const id = randomUUID();
       const inserted = this.#db.prepare(`INSERT INTO documents VALUES (?,?,?,?,?)
-        ON CONFLICT(user_id, name) DO NOTHING`).run(id, userId, name.trim(), text.length, now);
+        ON CONFLICT(user_id, name) DO NOTHING`).run(id, userId, name.trim(), characters, now);
       if (!inserted.changes) return {ok: false, reason: 'file_exists'};
-      const passage = this.#db.prepare(`INSERT INTO passages (document_id,position,start_line,end_line,content)
-        VALUES (?,?,?,?,?)`);
+      const passage = this.#db.prepare(`INSERT INTO passages (document_id,position,start_line,end_line,content,page)
+        VALUES (?,?,?,?,?,?)`);
       const index = this.#db.prepare('INSERT INTO passage_index (rowid,terms) VALUES (?,?)');
       passages.forEach((p, position) => {
-        const {lastInsertRowid} = passage.run(id, position, p.startLine, p.endLine, p.content);
+        const {lastInsertRowid} = passage.run(id, position, p.startLine, p.endLine, p.content, p.page ?? null);
         // The file name is searchable too: "what does budget.csv say about…".
         index.run(lastInsertRowid, terms(`${name} ${p.content}`).join(' '));
       });
@@ -126,14 +146,14 @@ export class Knowledge {
   }
 
   passage(userId, documentId, position) {
-    return this.#db.prepare(`SELECT d.name, p.start_line AS startLine, p.end_line AS endLine, p.content
+    return this.#db.prepare(`SELECT d.name, p.start_line AS startLine, p.end_line AS endLine, p.content, p.page
       FROM passages p JOIN documents d ON d.id=p.document_id
       WHERE d.user_id=? AND d.id=? AND p.position=?`).get(userId, documentId, position) ?? null;
   }
 
   passageAtLine(userId, name, line) {
     return this.#db.prepare(`SELECT d.id AS documentId, d.name, p.position, p.start_line AS startLine,
-        p.end_line AS endLine, p.content
+        p.end_line AS endLine, p.content, p.page
       FROM passages p JOIN documents d ON d.id=p.document_id
       WHERE d.user_id=? AND d.name=? AND p.start_line<=? AND p.end_line>=? ORDER BY p.position LIMIT 1`)
       .get(userId, name, line, line) ?? null;
@@ -144,7 +164,7 @@ export class Knowledge {
     const wanted = [...new Set(terms(question))].slice(0, MAX_QUERY_TERMS);
     if (!wanted.length) return [];
     const rows = this.#db.prepare(`SELECT d.id AS documentId, d.name, p.position, p.start_line AS startLine,
-        p.end_line AS endLine, p.content, passage_index.terms
+        p.end_line AS endLine, p.content, p.page, passage_index.terms
       FROM passage_index JOIN passages p ON p.id=passage_index.rowid JOIN documents d ON d.id=p.document_id
       WHERE passage_index MATCH ? AND d.user_id=? ORDER BY bm25(passage_index), p.id LIMIT 40`)
       .all(wanted.map(t => `"${t}"`).join(' OR '), userId);

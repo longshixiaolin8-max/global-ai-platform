@@ -1,10 +1,12 @@
 // Writes real reports from the fixture files with a REAL local model and prints them for review.
-// Usage: node server/e2e/reports.mjs <model> [request]
+// Usage: node server/e2e/reports.mjs <model> [request]   (PDFS=a.pdf:b.pdf adds PDF files)
 import {readFileSync, readdirSync} from 'node:fs';
+import {basename} from 'node:path';
 import {openDatabase} from '../db.mjs';
 import {Knowledge} from '../knowledge.mjs';
 import {Ledger} from '../ledger.mjs';
 import {LocalAI} from '../local-ai.mjs';
+import {readPdf} from '../pdf.mjs';
 import {ReportJobs} from '../report-jobs.mjs';
 
 const [model, request = 'Write a guide for new employees: working hours, paid leave, remote work and the coffee machine.'] = process.argv.slice(2);
@@ -13,6 +15,10 @@ const db = openDatabase(), knowledge = new Knowledge(db), dir = new URL('../../t
 db.exec("INSERT INTO users VALUES ('u','u@example.com','x','free',0)");
 for (const name of readdirSync(dir).filter(n => !n.endsWith('.json')))
   knowledge.add('u', name, readFileSync(new URL(encodeURIComponent(name), dir)));
+for (const path of (process.env.PDFS ?? '').split(':').filter(Boolean)) {
+  const {pages, error} = await readPdf(readFileSync(path));
+  console.log(basename(path), error ?? knowledge.addPages('u', basename(path), pages));
+}
 const jobs = new ReportJobs({db, knowledge, ledger: new Ledger(db), timeoutMs: 600_000, maxInputTokens: 3072, log: console.error,
   ai: new LocalAI({url: process.env.LOCAL_AI_URL ?? 'http://127.0.0.1:11434', maxTokens: 1024})});
 const started = Date.now();

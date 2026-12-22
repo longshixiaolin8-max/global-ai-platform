@@ -83,6 +83,8 @@ export const MIGRATIONS = [`
     created_at INTEGER NOT NULL, finished_at INTEGER
   ) STRICT;
   CREATE INDEX reports_by_user ON reports(user_id, created_at);
+`, `
+  ALTER TABLE passages ADD COLUMN page INTEGER; -- NULL for files without pages
 `];
 
 export function openDatabase(path = ':memory:') {

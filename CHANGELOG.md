@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.0-alpha — 2026-12-22
+- Added PDF files. Answers and reports cite the page.
+- Wrapped lines, columns, simple tables, headings and right-to-left lines are put back in reading order.
+- Scanned, locked and damaged PDFs are refused with the reason, and pages that could not be read are counted.
+- `npm install` is now needed for PDF support.
+
 ## 0.18.0-alpha — 2026-12-22
 - Added reports from your files, with a source for every sentence and a list of the sentences that could not be confirmed.
 - Added a Japanese interface. English stays the default for other browsers.

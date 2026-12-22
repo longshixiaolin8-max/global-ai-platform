@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {createServer, request as httpRequest} from 'node:http';
 import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
@@ -86,7 +87,7 @@ test('answers use the user\'s files, record sources, and say when nothing matche
   const {id} = await c.json('POST', '/api/conversations');
 
   const used = await c.chat(id, 'What is the launch code?', {useFiles: true});
-  const source = {documentId: file.id, name: '計画.md', position: 0, startLine: 1, endLine: 1};
+  const source = {documentId: file.id, name: '計画.md', position: 0, startLine: 1, endLine: 1, page: null};
   assert.deepEqual(used.lines[0], {type: 'sources', sources: [source]});
   assert.match(behaviour.requests[0].messages.at(-1).content, /walnut[\s\S]*What is the launch code\?$/);
   await c.chat(id, 'Capital of Mongolia?', {useFiles: true});
@@ -116,6 +117,29 @@ test('a long question plus large files stays inside the model input limit', asyn
     assert.equal(r.last.type, 'done');
     const tokens = behaviour.requests.at(-1).messages.reduce((n, m) => n + estimateTokens(m.content), 0);
     assert.ok(tokens <= 4096 - 1024, `${tokens} tokens`);
+  }
+});
+
+test('PDF upload: stored by page, larger limit than text, clear refusals', async t => {
+  const {client} = await start(t);
+  const c = client();
+  await c.signUp();
+  const pdf = name => readFileSync(new URL(`./fixtures/pdf/${name}`, import.meta.url));
+  const upload = async (name, body) => {
+    const response = await fetch(`${c.base}/api/files?name=${encodeURIComponent(name)}`, {method: 'POST', headers: {origin: c.base, cookie: c.cookie()}, body});
+    return {status: response.status, ...await response.json()};
+  };
+  const added = await upload('agreement.pdf', pdf('supplier-agreement.pdf'));
+  assert.deepEqual([added.status, added.pages, added.unreadPages], [201, 2, 0]);
+  assert.equal((await c.json('GET', `/api/files/${added.id}/passages/1`)).page, 2);
+  assert.equal((await upload('part.pdf', pdf('partly-scanned.pdf'))).unreadPages, 1);
+  for (const [name, body, status, error] of [
+    ['agreement.pdf', pdf('supplier-agreement.pdf'), 409, 'file_exists'],
+    ['scan.pdf', pdf('scanned.pdf'), 400, 'pdf_without_text'], ['locked.pdf', pdf('password.pdf'), 400, 'pdf_password'],
+    ['fake.pdf', Buffer.alloc(2 * 1024 * 1024, 'a'), 400, 'not_a_text_file'], ['big.txt', Buffer.alloc(2 * 1024 * 1024, 'a'), 413, 'body_too_large'],
+  ]) {
+    const result = await upload(name, body);
+    assert.deepEqual([result.status, result.error], [status, error], name);
   }
 });
 

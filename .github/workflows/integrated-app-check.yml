@@ -21,6 +21,8 @@ jobs:
           if git ls-files | grep -E '^data/|\.(sqlite|db|gguf|safetensors)(-wal|-shm)?$'; then
             echo "::error::Data or model files must not be committed"; exit 1
           fi
+      - name: Install the PDF reader
+        run: npm ci
       - name: Run complete test suite
         run: npm test
       - name: Start the real server and use it

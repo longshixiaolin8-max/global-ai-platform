@@ -1,12 +1,17 @@
 {
   "name": "global-ai-platform",
-  "version": "0.18.0-alpha",
+  "version": "0.19.0-alpha",
   "private": true,
   "type": "module",
-  "engines": {"node": ">=22.16"},
+  "engines": {
+    "node": ">=22.16"
+  },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server/main.mjs",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.mjs tests/*.test.js",
     "test:browser": "node server/e2e/browser.mjs"
+  },
+  "dependencies": {
+    "pdfjs-dist": "6.5.438"
   }
 }
