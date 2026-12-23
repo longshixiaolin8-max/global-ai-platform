@@ -27,6 +27,12 @@ export class ChatStore {
       .map(m => ({...m, truncated: m.truncated === 1, sources: m.sources && JSON.parse(m.sources)}))};
   }
 
+  /** The messages as the model needs them, for a conversation that belongs to the user. */
+  history(userId, conversationId) {
+    return this.#db.prepare(`SELECT m.seq AS id, m.role, m.content FROM messages m JOIN conversations c ON c.id=m.conversation_id
+      WHERE c.id=? AND c.user_id=? ORDER BY m.seq`).all(conversationId, userId);
+  }
+
   remove(userId, conversationId) {
     return this.#db.prepare('DELETE FROM conversations WHERE id=? AND user_id=?')
       .run(conversationId, userId).changes === 1;

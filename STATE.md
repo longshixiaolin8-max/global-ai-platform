@@ -1,4 +1,4 @@
-# State — 2026-12-22 (0.21.0-alpha)
+# State — 2026-12-23 (0.22.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -8,6 +8,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 ## Works and was tested
 - Accounts: sign up, sign in, delete account.
 - Chat with a local model: streaming, stop, history, delete, export, weekly and monthly limits, desktop and mobile UI.
+- Long chats: the user's own older messages and matching older answers stay available to the model.
 - Files: upload PDF (20 MB, 1,000 pages) and text files, answers with source passages, view the passage, delete.
 - File search by words and by meaning, across languages, with the optional model EmbeddingGemma.
 - Reports from files: runs in the background, checks each sentence, quotes the file when the model's own wording is not confirmed, lists what was left out, warns when the files may not cover the request, Markdown download. Uses 10 messages; failed or cancelled reports use none.
@@ -31,6 +32,7 @@ Word files, text in scanned PDFs (OCR), long-term memory, deep research, GitHub 
 - **Skills are chosen by name, then doubted only if needed.** Qwen chooses well alone and a second question makes it worse; Llama never answers "none", so it gets the second question. Each model is tried once to find out. Automatic choice is not the default because it adds 2 to 3 seconds on a CPU.
 - **Paid messages do not use the message quota**, and free messages never touch the credit.
 - **Words and meaning, merged by rank.** Word search finds codes and names; meaning finds other wording and languages. EmbeddingGemma was the best and fastest of three models tried. Its two limits (0.42 to match, below 0.32 to veto shared words) were set on the tuning set and hold only for this model, so no other embedding model is used.
+- **Long chats are shortened without a summary.** Notes written by Qwen 3.5 4B took 225 seconds for one chat and pushed out the shop's name behind lines about general topics. The user's own messages were only about 16% of the text in our examples, so they are sent word for word and only older answers are left out. No step can invent anything, and it needs no extra model call.
 - **Vectors are stored as one byte per dimension**: 768 bytes a passage, a quarter of the size, with the same results. They are compared one by one, which is fast enough at the storage limit for text with spaces.
 - **No match means no passages.** A passage must share 30% of the question's terms. The UI says when files were not used, and when an answer cites nothing.
 - **PDFs are read by `pdfjs-dist` in a separate process** that cannot write files or start programs, and is killed after 60 seconds. It can still use the network, which Node 22 cannot block. Only the text is kept, and sources name the page.
@@ -48,8 +50,9 @@ Word files, text in scanned PDFs (OCR), long-term memory, deep research, GitHub 
 - PDF: page headers and footers are kept as text, and vertical Japanese text is not specially handled.
 - Reports from a 3B model leave out about half of the true sentences and sometimes confirm wrong ones. Qwen 3.5 4B is much better but slower.
 - Stopping a cloud answer costs its highest possible price, because the provider does not report the real use.
-- The skill saving is a token estimate, not a measured count. Long chats are cut from the oldest message, not summarised.
+- The skill saving is a token estimate, not a measured count.
 - Japanese text was not reviewed by a second person. Other interface languages are not written yet.
+- Very long chats: once the user's own messages fill a quarter of the input, the oldest are only found when they match the question. A request such as "list everything I told you" can then miss some. Without EmbeddingGemma they are matched by words only.
 - Without EmbeddingGemma, questions in other words often find nothing. If the model server can hold only one model at a time, each question about files makes it swap models, which took over 10 seconds here. Follow-ups like "tell me more" search only their own words.
 - `src/reservation-ledger.mjs`, `src/v15-usage-meter.js`, `src/model-router.mjs` and `src/v15-policy.js` overlap each other or `server/`. `scripts/*v14*` and `scripts/stage-reviewed-source.py` are obsolete. Remove them with the owner's agreement.
 - Sign-in rate limits are in memory, per process. Behind a reverse proxy all clients share one address limit.

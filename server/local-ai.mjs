@@ -137,18 +137,3 @@ export function estimateTokens(text) {
   for (const c of text) c.codePointAt(0) < 128 ? ascii++ : other++;
   return Math.ceil(ascii / 4) + other + 4;
 }
-
-/** Keeps the newest whole turns that fit, always including the new question. */
-export function buildContext({system, history, question, maxTokens}) {
-  let budget = maxTokens - estimateTokens(system) - estimateTokens(question);
-  let start = history.length;
-  while (start >= 2) {
-    const cost = estimateTokens(history[start - 1].content) + estimateTokens(history[start - 2].content);
-    if (cost > budget) break;
-    budget -= cost;
-    start -= 2;
-  }
-  return [{role: 'system', content: system},
-    ...history.slice(start).map(({role, content}) => ({role, content})),
-    {role: 'user', content: question}];
-}

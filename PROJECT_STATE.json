@@ -1,6 +1,6 @@
 {
-  "version": "0.21.0-alpha",
-  "updated": "2026-12-22",
+  "version": "0.22.0-alpha",
+  "updated": "2026-12-23",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
     "Current: finish real work from the user's files with checked sources"
@@ -16,7 +16,8 @@
       "export",
       "skills with SKILL.md import and export",
       "per-model skill choice",
-      "file search by meaning and across languages"
+      "file search by meaning and across languages",
+      "long chats keep the user's own messages"
     ],
     "built_not_connected": [
       "src routing and benchmark modules"
@@ -72,18 +73,19 @@
     "server/billing.mjs": "Stripe events to credit",
     "server/cloud-ai.mjs": "paid model client",
     "server/operator.mjs": "spending switch and money report",
-    "server/embeddings.mjs": "search by meaning"
+    "server/embeddings.mjs": "search by meaning",
+    "server/chat-memory.mjs": "what the model receives in long chats"
   },
   "Evidence": "TEST_REPORT.md",
   "Decisions": "STATE.md",
   "KnownDebt": "STATE.md",
   "Evaluation": {
     "unit_and_integration": {
-      "passed": 154,
+      "passed": 160,
       "failed": 0
     },
     "browser_steps": {
-      "passed": 14,
+      "passed": 15,
       "failed": 0
     },
     "search": {
@@ -141,11 +143,32 @@
       "other_words_keyword": "6/6",
       "other_words_right_citation": "6/6",
       "admits_missing": "3/3"
+    },
+    "long_chats_final": {
+      "said_by_user": {
+        "before": {
+          "qwen3.5:4b": "3/18",
+          "llama3.2:3b": "2/18"
+        },
+        "now": {
+          "qwen3.5:4b": "17/18",
+          "llama3.2:3b": "16/18"
+        }
+      },
+      "said_by_assistant": {
+        "before": {
+          "qwen3.5:4b": "2/4",
+          "llama3.2:3b": "1/4"
+        },
+        "now": {
+          "qwen3.5:4b": "3/4",
+          "llama3.2:3b": "4/4"
+        }
+      }
     }
   },
   "NextActions": [
     "Stripe test mode run (needs owner account)",
-    "Summarise long chats",
     "Word files and OCR for scanned PDFs",
     "Long-term memory",
     "Password change"

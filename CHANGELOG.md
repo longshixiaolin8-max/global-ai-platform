@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.0-alpha — 2026-12-23
+- Long chats no longer forget what you said. When a chat gets too long for the model, it still receives your own messages word for word, the newest turns, and the older answers that match your question. Only the other older answers are left out, and the chat says so.
+- The stored chat stays complete. No model rewrites it, so nothing is changed by a summary.
+- In long chats the beginning of the input stays the same for several turns, so the model has less to read again.
+- Databases from 0.16 to 0.21 upgrade automatically.
+
 ## 0.21.0-alpha — 2026-12-22
 - Search by meaning: questions in other words or another language find the right passage. Uses the optional free model EmbeddingGemma on the same computer; without it, search works as before.
 - Passages that share words with a question but are about something else are no longer used.

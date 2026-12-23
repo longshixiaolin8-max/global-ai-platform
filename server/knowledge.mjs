@@ -9,7 +9,7 @@ import {estimateTokens} from './local-ai.mjs';
 export const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_FILES = 100;
 const MAX_TOTAL_CHARS = 20_000_000;
-const PASSAGE_TOKENS = 300;
+export const PASSAGE_TOKENS = 300;
 const MAX_QUERY_TERMS = 64;
 // A passage must share this fraction of the question's terms, so that an unrelated
 // question returns nothing instead of the least bad match.

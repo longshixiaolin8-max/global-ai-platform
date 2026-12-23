@@ -10,7 +10,8 @@ import {Embeddings} from './embeddings.mjs';
 import {isPdf, MAX_PDF_BYTES, readPdf} from './pdf.mjs';
 import {ReportJobs} from './report-jobs.mjs';
 import {chooseSkill, formatSkill, parseSkill, Skills} from './skills.mjs';
-import {buildContext, estimateTokens} from './local-ai.mjs';
+import {buildContext, ChatMemory} from './chat-memory.mjs';
+import {estimateTokens} from './local-ai.mjs';
 
 const MAX_BODY_BYTES = 128 * 1024;
 const SYSTEM_PROMPT = 'You are a helpful assistant. Answer clearly and concisely in the language the user writes in. ' +
@@ -50,6 +51,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
   const busy = new Set();
   const embeddings = new Embeddings({db, ai, log, busy: () => busy.size > 0});
   embeddings.start(); // files added before the search model was installed
+  const memory = new ChatMemory({db, embeddings, log});
   const limiter = createLimiter(15 * 60_000);
   const inputTokens = contextTokens - maxAnswerTokens;
   if (inputTokens < 256) throw new Error('contextTokens must exceed maxAnswerTokens by at least 256');
@@ -257,7 +259,10 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     if (estimateTokens(content) > maxQuestion) throw new HttpError(413, 'message_too_long');
     const localModels = await ai.models();
     if (!paid && !localModels.includes(model)) throw new HttpError(503, 'model_unavailable');
-    const vector = useFiles && knowledge.list(user.id).length ? await embeddings.query(content) : null;
+    const history = chats.history(user.id, conversationId);
+    const isLong = history.reduce((sum, m) => sum + estimateTokens(m.content), estimateTokens(content)) > maxQuestion;
+    const vector = isLong || (useFiles && knowledge.list(user.id).length) ? await embeddings.query(content) : null;
+    const recall = isLong ? await memory.recall({messages: history, question: content, vector, maxTokens: maxInput}) : [];
     if (busy.has(conversationId)) throw new HttpError(409, 'conversation_busy');
     // Read after the awaits above so the context cannot miss a turn that just finished.
     const conversation = chats.get(user.id, conversationId);
@@ -276,7 +281,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       // Files may fill at most half the input, and never push the question itself out.
       const passages = useFiles ? knowledge.search(user.id, content, {vector,
         maxTokens: Math.min(maxInput / 2, maxInput - estimateTokens(system) - estimateTokens(content) - PASSAGE_PROMPT_TOKENS)}) : [];
-      return {passages, messages: buildContext({system, history: conversation.messages,
+      return {passages, messages: buildContext({system, recall, history: conversation.messages,
         question: questionWithPassages(content, passages), maxTokens: maxInput})};
     };
     const candidates = wanted === 'auto' && chooser ? skills.list(user.id).filter(skillFits) : [];
@@ -342,7 +347,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
         ledger.settle(user.id, requestId, usage);
         return chats.addTurn(user.id, conversationId, {question: content, answer: text, model: paid?.name ?? model, truncated, sources, skill: skill?.name ?? null});
       });
-      return finish(res, {type: 'done', truncated, title: saved?.title, ...(paid && {costMicroUsd})});
+      return finish(res, {type: 'done', truncated, title: saved?.title, ...(messages.length < conversation.messages.length + 2 && {shortened: true}), ...(paid && {costMicroUsd})});
     } catch (error) {
       ledger.cancel(user.id, requestId);
       throw error;

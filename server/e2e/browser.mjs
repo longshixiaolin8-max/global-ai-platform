@@ -6,6 +6,7 @@ import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 const shots = process.argv[2];
@@ -166,6 +167,24 @@ try {
   await shot('21-skill-answer');
   await page.locator('#skill').selectOption('');
   step('skills: create, use, shown with the answer');
+
+  // Two long chats are added to the open one, more than the model can take in.
+  const db = new DatabaseSync(join(dir, 'e2e.sqlite'));
+  const {id: chatId} = db.prepare('SELECT id FROM conversations ORDER BY updated_at DESC LIMIT 1').get();
+  const add = db.prepare("INSERT INTO messages (conversation_id,role,content,model,created_at) VALUES (?,?,?,NULL,0)");
+  for (const name of ['tuning-trip', 'tuning-cafe'])
+    for (const {role, content} of JSON.parse(readFileSync(new URL(`../../test/fixtures/long-chats/${name}.json`, import.meta.url))).messages) add.run(chatId, role, content);
+  db.close();
+  await page.reload();
+  await page.locator('#conversations button').first().click();
+  await page.locator('#skill').selectOption('');
+  await page.getByLabel('Use my files').uncheck();
+  await page.getByLabel('Message', {exact: true}).fill('What is the booking code for my train?');
+  await page.keyboard.press('Enter');
+  await answered();
+  await page.getByText('Long chat: some older answers were left out').waitFor();
+  await shot('19-long-chat');
+  step(`long chat: says that older answers were left out (answer: ${(await page.locator('.assistant').last().locator('p').first().innerText()).slice(0, 80)})`);
 
   await page.getByRole('button', {name: 'New report'}).click();
   await page.getByLabel('What should the report cover?').fill('Explain how to look after the coffee machine and what error E4 means.');

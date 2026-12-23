@@ -580,7 +580,7 @@ $('composer').onsubmit = async event => {
 
   const stopped = abort.signal.aborted;
   if (result || (stopped && text.trim())) {
-    follow(() => reply.replaceWith(answerItem({content: text, model: modelName, sources, skill, truncated: stopped || result.truncated})));
+    follow(() => reply.replaceWith(answerItem({content: text, model: modelName, sources, skill, shortened: result?.shortened, truncated: stopped || result.truncated})));
     if (result?.title) state.conversation.title = $('title').textContent = result.title;
   } else {
     // Nothing was saved: put the message back so it is not lost.
@@ -623,11 +623,12 @@ function follow(update) {
   if (pinned) box.scrollTop = box.scrollHeight;
 }
 
-function answerItem({content, model, truncated, sources, skill}) {
+function answerItem({content, model, truncated, sources, skill, shortened}) {
   const item = element('li', 'assistant');
   renderAnswer(item, content);
   if (sources) item.append(sourceList(content, sources));
-  const meta = element('div', 'meta', [model, skill && t('Skill: {0}', t(skill)), truncated && t('Incomplete answer')].filter(Boolean).join(' · '));
+  const meta = element('div', 'meta', [model, skill && t('Skill: {0}', t(skill)), truncated && t('Incomplete answer'),
+    shortened && t('Long chat: some older answers were left out')].filter(Boolean).join(' · '));
   const copy = element('button', 'link', t('Copy'));
   copy.onclick = async () => {
     try { await navigator.clipboard.writeText(content); copy.textContent = t('Copied'); }

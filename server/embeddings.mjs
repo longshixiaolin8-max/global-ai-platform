@@ -49,6 +49,20 @@ export class Embeddings {
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
   }
 
+  /** Yields [item, vector] for each {content}. Stops early after a while; the rest can be asked for next time. */
+  async *passages(items) {
+    const model = items.length ? await this.#ai.embeddingModel() : null;
+    if (!model) return;
+    const limit = new AbortController(), timer = setTimeout(() => limit.abort(), QUERY_TIMEOUT_MS);
+    try {
+      for (let i = 0; i < items.length; i += BATCH) {
+        const batch = items.slice(i, i + BATCH);
+        const vectors = await this.#ai.embed({model, signal: limit.signal, input: batch.map(({content}) => passageText({name: 'none', content}))});
+        for (const [n, item] of batch.entries()) yield [item, pack(vectors[n])];
+      }
+    } finally { clearTimeout(timer); }
+  }
+
   /** Prepares every passage that has no vector yet. Safe to call at any time. */
   start() {
     if (this.#stop.signal.aborted) return;

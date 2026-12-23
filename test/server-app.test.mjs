@@ -6,7 +6,7 @@ import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import {openDatabase} from '../server/db.mjs';
 import {createApp} from '../server/app.mjs';
-import {LocalAI, buildContext, estimateTokens} from '../server/local-ai.mjs';
+import {LocalAI, estimateTokens} from '../server/local-ai.mjs';
 
 const PASSWORD = 'correct horse battery';
 const listen = async server => { server.listen(0, '127.0.0.1'); await once(server, 'listening'); return `http://127.0.0.1:${server.address().port}`; };
@@ -370,9 +370,20 @@ test('the AI client refuses anything but a loopback server', () => {
     assert.throws(() => new LocalAI({url, maxTokens: 1}), /loopback/);
 });
 
-test('context keeps the newest whole turns within budget', () => {
-  const history = ['old question', 'old answer', 'new question', 'new answer'].map((content, i) => ({role: i % 2 ? 'assistant' : 'user', content}));
-  const cost = texts => texts.reduce((n, x) => n + estimateTokens(x), 0);
-  const maxTokens = cost(['s', 'q', 'new question', 'new answer']);
-  assert.deepEqual(buildContext({system: 's', history, question: 'q', maxTokens}).map(m => m.content), ['s', 'new question', 'new answer', 'q']);
+test('a long chat still knows what the user said first', async t => {
+  const {client, behaviour} = await start(t, {contextTokens: 1100, maxAnswerTokens: 100, plans: {free: {weeklyUnits: 50, monthlyUnits: 50, maxConcurrent: 2}}});
+  const c = client();
+  await c.signUp();
+  const {id} = await c.json('POST', '/api/conversations');
+  behaviour.reply = res => res.end(sse(delta('long answer '.repeat(80), 'stop'), '[DONE]'));
+  await c.chat(id, 'My sister is called Ingrid');
+  assert.equal((await c.chat(id, 'Question 0')).last.shortened, undefined);
+  let shortened;
+  for (let i = 1; i < 12; i++) ({last: {shortened}} = await c.chat(id, `Question ${i}`));
+  const {messages} = behaviour.requests.at(-1);
+  assert.match(messages[1].content, /- My sister is called Ingrid/);
+  assert.ok(messages.at(-1).content.endsWith('Question 11'));
+  assert.equal(shortened, true);
+  assert.ok(messages.reduce((n, m) => n + estimateTokens(m.content), 0) <= 1000);
+  assert.equal((await c.json('GET', `/api/conversations/${id}`)).messages.length, 26); // the stored chat is complete
 });

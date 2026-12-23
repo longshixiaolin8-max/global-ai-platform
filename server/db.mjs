@@ -108,6 +108,12 @@ export const MIGRATIONS = [`
   CREATE TABLE passage_vectors (
     passage_id INTEGER PRIMARY KEY REFERENCES passages(id) ON DELETE CASCADE, vector BLOB NOT NULL
   ) STRICT;
+`, `
+  -- The same for older parts of long chats, filled when a question first needs them.
+  CREATE TABLE message_vectors (
+    message_id INTEGER NOT NULL REFERENCES messages(seq) ON DELETE CASCADE, part INTEGER NOT NULL,
+    vector BLOB NOT NULL, PRIMARY KEY (message_id, part)
+  ) STRICT;
 `];
 
 export function openDatabase(path = ':memory:') {

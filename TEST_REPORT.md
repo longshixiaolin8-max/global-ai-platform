@@ -1,11 +1,11 @@
-# Test report — 2026-12-22 (0.21.0-alpha)
+# Test report — 2026-12-23 (0.22.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 154 passed, 0 failed |
-| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 14 of 14 steps |
+| `npm test` | 160 passed, 0 failed |
+| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 15 of 15 steps |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 3 of 3 steps |
 | Ledger race: 4 processes, 160 attempts for 10 available holds (measured on 0.17) | exactly 10 approved |
 | Ledger reserve + settle on disk, account with 5,000 requests (measured on 0.16) | median 1.5 ms, p95 2.8 ms |
@@ -62,6 +62,30 @@ passwords and scans; they run in `npm test`. Further checks by hand, not in the 
 | Thai | 127 of 133 search terms; missing letters shown as � |
 | Arabic, Hindi | refused as unreadable: the PDFs lack letter information |
 | Real report over 3 PDFs (27 pages), Llama 3.2 3B | 37 s, prices and notice period correct with pages 1 and 2. The delivery section stayed empty: three correct sentences were rejected |
+
+## Long chats
+`node server/e2e/long-chat.mjs <model> final`, one run each. Two chats of 16 turns (English and Spanish), about 2,200 tokens each, with a
+model input of 1,536 tokens; the default is 3,072. The developers wrote the chats and questions, including the assistant's answers.
+Facts are mentioned early and asked at the end; two of them change during the chat.
+
+| Final set, correct answers | Oldest turns cut off (before) | Now |
+| --- | --- | --- |
+| Said by the user, Qwen 3.5 4B | 3 of 18 | **17 of 18** |
+| Said by the user, Llama 3.2 3B | 2 of 18 | **16 of 18** |
+| Said by the assistant, Qwen 3.5 4B | 2 of 4 | 3 of 4 |
+| Said by the assistant, Llama 3.2 3B | 1 of 4 | 4 of 4 |
+
+Answers are scored by keyword and stop after 40 tokens, so a few of the "before" answers may be right by chance. Questions about things never mentioned got no
+invented answer (4 of 4 for both models, read by hand), although one Qwen reply wrongly added that the user had shared the information.
+Tuning set (English and Japanese), Qwen: 2 → 17 of 18, and 0 → 4 of 4, measured with up to 8 recalled parts.
+The final version recalls at most 4. The browser check had shown a wrong "not found" from Llama, and repeating three questions 8 times gave
+20 of 24 with 8 parts and 24 of 24 with 4. The "now" column was measured again with 4; with 8, Llama had 17 instead of 16.
+
+Summary by the model, tried on the Japanese tuning chat with Qwen: 225 s of writing, and the shop's name and seats were gone from
+the notes. Only that one version of the instructions was tried, so a better one may exist.
+
+Text that differs from the previous request and has to be read again, average per question once a chat is too long
+(**estimates** from the four chats, without recalled parts): 1,066 to 1,219 tokens before, 168 to 223 now.
 
 ## File search
 `node server/e2e/search.mjs final`, 58 passages in five languages. The developers wrote the files and questions. The final questions avoid the

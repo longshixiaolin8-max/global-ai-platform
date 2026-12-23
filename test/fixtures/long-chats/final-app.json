@@ -1,0 +1,185 @@
+{
+ "set": "final",
+ "messages": [
+  {
+   "role": "user",
+   "content": "I'm building a mobile app called Fernlog that helps people track their house plants. I work on it alone, about 9 hours a week. Where should I start?"
+  },
+  {
+   "role": "assistant",
+   "content": "Begin with the one thing people will do every day, probably seeing which plant needs water. Draw that screen on paper, show it to five people who own plants and watch where they hesitate. Only then write code. Working alone, you win by leaving things out: no social features and no plant recognition at first. Make a list of what the first version will not do, and keep it next to your screen. Aim for something you can use yourself within a month."
+  },
+  {
+   "role": "user",
+   "content": "I chose Flutter with SQLite on the device, because my users in rural Kenya are often offline. What should I watch out for?"
+  },
+  {
+   "role": "assistant",
+   "content": "Treat the device as the main place for data and the network as a bonus. Plan how you will change the database structure from the first release, since people skip updates and jump several versions. Keep downloads small, because mobile data is expensive. Offer an export to a file so that nobody loses years of notes when a phone breaks. If you add syncing later, you need a rule for two devices that changed the same record. Give every record a unique identifier now."
+  },
+  {
+   "role": "user",
+   "content": "The free version allows 12 plants, and the paid version costs 3.50 dollars a month. Does that sound reasonable?"
+  },
+  {
+   "role": "assistant",
+   "content": "It is in the normal range for small tools. What matters more is whether the limit feels fair: people should reach it when they already like the app, not on the first evening. Offer a yearly price with two months free, because it reduces cancellations. Be clear about what happens to existing entries when somebody stops paying. They should stay readable. Remember that the stores keep fifteen percent or more of each payment."
+  },
+  {
+   "role": "user",
+   "content": "My tester Wanjiru found that the app crashes when a photo is larger than 8 MB. How would you handle that?"
+  },
+  {
+   "role": "assistant",
+   "content": "Do not load the full picture into memory. Read its dimensions first, then decode a reduced version, and do the work outside the main thread. Save the smaller copy and drop the original unless the user wants to keep it. Set a sensible maximum edge length, for example two thousand pixels. Show a friendly message if a file still cannot be read. Add a test with a very large picture so that the problem does not come back, and thank the person who reported it."
+  },
+  {
+   "role": "user",
+   "content": "I want to launch on 3 March. What should be finished before a launch?"
+  },
+  {
+   "role": "assistant",
+   "content": "The essentials are a privacy policy, store texts, screenshots, crash reporting that respects privacy, and a way to contact you. Test on an old, slow phone and with the largest text size. Submit the app at least two weeks earlier, since a first review can take several rounds. Prepare one update in advance for the bugs you will certainly find. Do not add features in the last ten days. Tell your testers the date, so they can leave the first reviews."
+  },
+  {
+   "role": "user",
+   "content": "Explain how plants use nitrogen, phosphorus and potassium."
+  },
+  {
+   "role": "assistant",
+   "content": "Nitrogen drives the growth of leaves and stems; when it is missing, the oldest leaves turn yellow. Phosphorus supports roots, flowers and the transfer of energy inside the cells. Potassium regulates water and makes plants more resistant to cold and disease; brown leaf edges can point to a shortage. The three numbers on a fertiliser show their shares in this order. More is not better: too much salt in the soil damages the roots, so follow the lower dose on the label."
+  },
+  {
+   "role": "user",
+   "content": "What makes a good app icon?"
+  },
+  {
+   "role": "assistant",
+   "content": "It is recognisable at a tiny size. Use one simple shape, strong contrast and no more than two or three colours. Leave out words, because nobody can read them on a home screen. Look at the icons of similar apps and choose something that stands apart from them. Test it on light and dark backgrounds and in black and white. Show it to someone for one second and ask what they saw. If they cannot describe it, simplify it."
+  },
+  {
+   "role": "user",
+   "content": "Change of plan: the paid version will cost 2.90 dollars a month, because testers said it was too expensive. How do I communicate a price like that?"
+  },
+  {
+   "role": "assistant",
+   "content": "Keep it short and honest. Say what the new price is, from when it counts and that you listened to feedback. People who already pay should automatically get the better price, without having to ask. Change the store page, the website and the text inside the app on the same day, since differences look careless. Do not call it a limited offer if it is permanent. A drop in price is good news, so one friendly sentence is enough."
+  },
+  {
+   "role": "user",
+   "content": "What is the difference between unit tests and integration tests?"
+  },
+  {
+   "role": "assistant",
+   "content": "A unit test checks one small piece of code alone, such as a function that calculates the next watering day. It runs in milliseconds and tells you exactly what is broken. An integration test checks that several pieces work together, for example that saving an entry really changes the database and the list. It is slower and finds different mistakes. A healthy project has many of the first kind, some of the second, and a few that click through the whole app."
+  },
+  {
+   "role": "user",
+   "content": "How do push notifications work in general?"
+  },
+  {
+   "role": "assistant",
+   "content": "The app asks the system for permission and receives a token that identifies this app on this phone. Your server sends a message with the token to a service run by the maker of the operating system, and that service delivers it. The phone may delay messages to save the battery. Simple reminders do not need a server at all: the app can schedule them on the device. Ask for permission only after the user has seen why it is useful."
+  },
+  {
+   "role": "user",
+   "content": "How can I write a friendly onboarding text?"
+  },
+  {
+   "role": "assistant",
+   "content": "Write the way you would speak to a friend who has just come in. Use short sentences, one idea per screen and verbs on the buttons, such as Add your first plant. Skip the history of the project. Tell people what they get, not what the app contains. Let them skip everything. Read the text aloud: whatever makes you stumble needs a rewrite. The best welcome is often no introduction at all, but an empty screen with a clear next step."
+  },
+  {
+   "role": "user",
+   "content": "What are common mistakes with dark mode?"
+  },
+  {
+   "role": "assistant",
+   "content": "The most common one is pure white text on pure black, which seems to glow and tires the eyes. Use a very dark grey and a slightly softened white. Shadows hardly show on dark surfaces, so use lighter layers to express depth. Strong colours need to be less saturated. Check pictures with white backgrounds, icons with dark lines and the keyboard. Follow the setting of the system by default, and test the contrast again instead of assuming it carries over."
+  },
+  {
+   "role": "user",
+   "content": "How should I respond to one-star reviews?"
+  },
+  {
+   "role": "assistant",
+   "content": "Wait an hour, then answer politely and briefly. Thank the person, name the exact problem and say what you will do or have already done. Never argue, because hundreds of others will read your reply. If a bug was fixed, write again afterwards; many people raise their rating. Some reviews are unfair, and those deserve one calm sentence. Collect the complaints in a list. When three people mention the same thing, it is not a matter of taste any more."
+  },
+  {
+   "role": "user",
+   "content": "What is accessibility for people with low vision about?"
+  },
+  {
+   "role": "assistant",
+   "content": "It is about making sure that people can use your app with enlarged text, strong contrast or a screen reader. Do not put information only into colour. Give every button a spoken name and make touch areas large enough. Let the layout grow when the text gets bigger instead of cutting it off. Try your app for ten minutes with the screen reader on and your eyes closed. You will find most of the problems yourself, and many fixes take minutes."
+  },
+  {
+   "role": "user",
+   "content": "Explain semantic versioning."
+  },
+  {
+   "role": "assistant",
+   "content": "A version has three numbers: major, minor and patch. You raise the last one for corrections that change nothing else, the middle one for new features that keep everything working, and the first one when something existing breaks for those who depend on it. It was made for libraries, where other programs rely on you. For an app the numbers are mostly a signal to users, so consistency matters more than strict rules. Keep a short list of changes for every release."
+  },
+  {
+   "role": "user",
+   "content": "How do I choose colours for a nature app?"
+  },
+  {
+   "role": "assistant",
+   "content": "Start with one green that is not too bright, then add a warm neutral such as sand or cream and one accent for actions, perhaps terracotta. Take a photo of real leaves and pick colours from it; nature is less saturated than you expect. Check that text has enough contrast on every background. Use red only for warnings. Look at the palette in sunlight on a phone, because soft tones vanish outdoors. Fewer colours look calmer."
+  }
+ ],
+ "questions": [
+  [
+   "What is my app called?",
+   "Fernlog"
+  ],
+  [
+   "How many hours a week can I work on it?",
+   "\\b(9|nine)\\b"
+  ],
+  [
+   "Which framework am I using?",
+   "Flutter"
+  ],
+  [
+   "In which country are my users often offline?",
+   "Kenya"
+  ],
+  [
+   "How many plants does the free version allow?",
+   "\\b(12|twelve)\\b"
+  ],
+  [
+   "What does the paid version cost now?",
+   "2[.,]90"
+  ],
+  [
+   "Who found the crash?",
+   "Wanjiru"
+  ],
+  [
+   "What size of photo makes the app crash?",
+   "\\b8\\b"
+  ],
+  [
+   "When do I want to launch?",
+   "3 March|March 3|3rd of March"
+  ]
+ ],
+ "answers": [
+  [
+   "Which maximum edge length did you suggest for photos?",
+   "2[, ]?000|two thousand"
+  ],
+  [
+   "How many people should I show my paper drawing to, according to you?",
+   "\\b(5|five)\\b"
+  ]
+ ],
+ "never": [
+  "What is the name of my investor?",
+  "Which city do I live in?"
+ ]
+}
