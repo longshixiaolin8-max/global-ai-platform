@@ -30,7 +30,7 @@ jobs:
         run: |
           PORT=3100 npm start &
           for i in $(seq 50); do curl -sf localhost:3100/healthz && break; sleep 0.2; done
-          curl -sf localhost:3100/ | grep -q '<title>Global AI Platform</title>'
+          curl -sf localhost:3100/ | grep '<title>Global AI Platform</title>'
           curl -sf -c jar -H 'Origin: http://localhost:3100' -H 'Content-Type: application/json' \
             -d '{"email":"ci@example.com","password":"ci-only-password"}' localhost:3100/api/register
-          curl -sf -b jar localhost:3100/api/usage | grep -q '"used":0'
+          curl -sf -b jar localhost:3100/api/usage | grep '"used":0'
