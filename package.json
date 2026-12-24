@@ -1,6 +1,6 @@
 {
   "name": "global-ai-platform",
-  "version": "0.22.0-alpha",
+  "version": "0.23.0-alpha",
   "private": true,
   "type": "module",
   "engines": {
@@ -13,5 +13,11 @@
   },
   "dependencies": {
     "pdfjs-dist": "6.5.438"
+  },
+  "optionalDependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/jpn": "1.0.0",
+    "tesseract.js-core": "6.1.2"
   }
 }

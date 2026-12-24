@@ -1,6 +1,6 @@
 {
-  "version": "0.22.0-alpha",
-  "updated": "2026-12-23",
+  "version": "0.23.0-alpha",
+  "updated": "2026-12-24",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
     "Current: finish real work from the user's files with checked sources"
@@ -17,14 +17,14 @@
       "skills with SKILL.md import and export",
       "per-model skill choice",
       "file search by meaning and across languages",
-      "long chats keep the user's own messages"
+      "long chats keep the user's own messages",
+      "Word files",
+      "scanned pages and pictures of pages (OCR)"
     ],
     "built_not_connected": [
       "src routing and benchmark modules"
     ],
     "not_built": [
-      "Word files",
-      "OCR for scanned PDFs",
       "memory",
       "deep research",
       "GitHub integration",
@@ -74,7 +74,10 @@
     "server/cloud-ai.mjs": "paid model client",
     "server/operator.mjs": "spending switch and money report",
     "server/embeddings.mjs": "search by meaning",
-    "server/chat-memory.mjs": "what the model receives in long chats"
+    "server/chat-memory.mjs": "what the model receives in long chats",
+    "server/word.mjs": "Word text",
+    "server/ocr.mjs": "text from pictures in a restricted process",
+    "server/ocr-jobs.mjs": "background reading of scanned pages"
   },
   "Evidence": "TEST_REPORT.md",
   "Decisions": "STATE.md",

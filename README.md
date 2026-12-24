@@ -2,7 +2,7 @@
 
 An AI workspace that runs on your own computer, with free models.
 
-- **Answers from your files.** Ask about your PDF and text files, and open the exact passage behind an answer. It finds the right place even if you use other words or another language: 24 of 24 in our [test](TEST_REPORT.md), against 3 of 24 with word search alone.
+- **Answers from your files.** Ask about your PDF, Word and text files, and about scans and photos of pages, and open the exact passage behind an answer. It finds the right place even if you use other words or another language: 24 of 24 in our [test](TEST_REPORT.md), against 3 of 24 with word search alone.
 - **Long chats that remember.** When a chat gets too long for the model, your own messages stay available word for word, and older answers are found again when you ask about them.
 - **Reports you can check.** Every sentence is checked against your files. If the AI's wording cannot be confirmed, you get the matching sentence from the file as a quote instead, or it is left out and listed.
 - **Skills that take no space until used.** A skill teaches the AI one kind of task. Only the one in use is sent: 96 to 142 tokens instead of 675 for all six built-in skills, about 80% less (estimates). Skills are plain `SKILL.md` files you can write, import and download.
@@ -17,8 +17,8 @@ An operator can add [cloud models for paying customers](docs/PAID_AI.md); this h
 ## Run it
 
 You need [Node.js](https://nodejs.org) 22.16 or newer and a local model server such as
-[Ollama](https://ollama.com). `npm install` adds the PDF reader, the only dependency; without it
-everything except PDF files works.
+[Ollama](https://ollama.com). `npm install` adds the PDF reader and the reader for scanned pages (about 165 MB);
+without it, text and Word files still work.
 
 ```bash
 ollama pull qwen3.5:4b
@@ -38,6 +38,14 @@ npm start
 
 Open http://localhost:3000 and create an account. The second model is optional: it finds passages by meaning and
 needs about 0.7 GB of memory next to the chat model. Without it, search uses words only.
+
+Scanned pages are read in English and Japanese. For another language, add its data with the
+[Tesseract code](https://tesseract-ocr.github.io/tessdoc/Data-Files-in-different-versions.html), such as `deu`, `spa`, `chi_sim`, `ara` or `hin`,
+and restart. Repeat it after each `npm install`:
+
+```bash
+npm install --no-save @tesseract.js-data/deu@1.0.0
+```
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -98,6 +106,6 @@ node server/e2e/reports.mjs qwen3.5:4b
 
 ## Where things are
 
-- `server/` – the runnable app. `ledger.mjs` holds quota and prepaid-spend control; `knowledge.mjs` and `embeddings.mjs` search files; `chat-memory.mjs` decides what the model receives in long chats; `pdf.mjs` reads PDFs in a restricted process; `report.mjs` writes and checks reports; `skills.mjs` and `skills/` hold skills; `billing.mjs` and `cloud-ai.mjs` are the optional paid part; `web/i18n.js` holds translations.
+- `server/` – the runnable app. `ledger.mjs` holds quota and prepaid-spend control; `knowledge.mjs` and `embeddings.mjs` search files; `chat-memory.mjs` decides what the model receives in long chats; `pdf.mjs` and `ocr.mjs` read PDFs and scans in restricted processes; `word.mjs` reads Word files; `report.mjs` writes and checks reports; `skills.mjs` and `skills/` hold skills; `billing.mjs` and `cloud-ai.mjs` are the optional paid part; `web/i18n.js` holds translations.
 - `src/`, `docs/` – V15 policy modules and plans. `server/` uses `src/usage-periods.mjs` and `src/profit-policy.mjs`.
 - [STATE.md](STATE.md) – what works, what does not, and what is next. Start here to continue development.

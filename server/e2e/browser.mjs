@@ -14,6 +14,7 @@ const dir = mkdtempSync(join(tmpdir(), 'e2e-'));
 const PORT = 3987, base = `http://localhost:${PORT}`;
 const fixture = new URL('../../test/fixtures/knowledge/coffee-machine.txt', import.meta.url);
 const pdf = name => new URL(`../../test/fixtures/pdf/${name}`, import.meta.url).pathname;
+const fixtureFile = name => new URL(`../../test/fixtures/${name}`, import.meta.url).pathname;
 const main = new URL('../main.mjs', import.meta.url).pathname;
 
 const boot = async env => {
@@ -128,12 +129,11 @@ try {
   await page.keyboard.press('Enter');
   await answered();
   await page.getByText('Nothing in your files matched').waitFor();
-  step('files: upload, refusal of images, sources, passage view, honest no-match');
+  step('files: upload, refusal of a damaged picture, sources, passage view, honest no-match');
 
   await page.getByRole('button', {name: 'Files', exact: true}).click();
   await page.getByLabel('Choose files').setInputFiles(['supplier-agreement.pdf', 'scanned.pdf', 'partly-scanned.pdf'].map(pdf));
-  await page.locator('#files-error').getByText('added, but 1 of 2 pages').waitFor();
-  assert.match(await page.locator('#files-error').innerText(), /scanned\.pdf: no text was found/);
+  await page.locator('#file-list').getByText('supplier-agreement.pdf').waitFor();
   await shot('17-pdf-files');
   await page.locator('#files').getByRole('button', {name: 'Close'}).click();
   await page.getByRole('button', {name: 'New chat'}).click();
@@ -144,7 +144,28 @@ try {
   await page.locator('.sources').getByRole('button', {name: 'supplier-agreement.pdf, page 2'}).first().click();
   await page.locator('#passage-text').getByText('ninety days of written notice').waitFor();
   await page.locator('#passage').getByRole('button', {name: 'Close'}).click();
-  step('PDF: upload, scanned pages reported, answer cites the page');
+  step('PDF: upload, answer cites the page');
+
+  await page.getByRole('button', {name: 'Files', exact: true}).click();
+  await page.getByLabel('Choose files').setInputFiles([fixtureFile('word/rental-agreement.docx'), fixtureFile('scans/lease-photo.jpg')]);
+  await page.locator('#file-list').getByText('Reading pictures of pages').first().waitFor();
+  await page.locator('#file-list li', {hasText: 'lease-photo.jpg'}).getByText('Text was read from pictures').waitFor();
+  await page.waitForFunction(() => !document.querySelector('#file-list').textContent.includes('Reading pictures') && !document.querySelector('#meaning').textContent.includes('Preparing'));
+  await shot('22-word-and-scans');
+  await page.locator('#files').getByRole('button', {name: 'Close'}).click();
+  for (const [question, source, text] of [['How much is the fee when the 940 dollar rent arrives late?', 'lease-photo.jpg', 'fee of 35 dollars'],
+    ['What does a late payment cost for the studio at 780 euros a month?', 'rental-agreement.docx', 'costs 15 euros']]) {
+    await page.getByRole('button', {name: 'New chat'}).click();
+    await page.getByLabel('Message', {exact: true}).fill(question);
+    await page.keyboard.press('Enter');
+    await answered();
+    await page.locator('.sources').getByRole('button', {name: source}).first().click();
+    await page.locator('#passage-text').getByText(text).waitFor();
+    assert.equal(await page.locator('#passage-scanned').isVisible(), source.endsWith('.jpg'));
+    await shot(`23-${source.split('.')[1]}-source`);
+    await page.locator('#passage').getByRole('button', {name: 'Close'}).click();
+  }
+  step('Word file and photo of a page: read, cited, marked as read from a picture');
 
   await page.getByRole('button', {name: 'Skills', exact: true}).click();
   await page.getByText('A message carries at most').waitFor();
@@ -228,7 +249,7 @@ try {
 
   page.once('dialog', d => d.accept());
   await page.getByRole('button', {name: 'Delete', exact: true}).click();
-  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 4);
+  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 6);
   await page.getByRole('button', {name: 'Sign out'}).click();
   await page.getByRole('heading', {name: 'Sign in'}).waitFor();
   const signIn = async () => {

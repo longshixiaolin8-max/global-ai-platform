@@ -8,6 +8,9 @@ import {Ledger} from './ledger.mjs';
 import {Knowledge, MAX_FILE_BYTES, questionWithPassages} from './knowledge.mjs';
 import {Embeddings} from './embeddings.mjs';
 import {isPdf, MAX_PDF_BYTES, readPdf} from './pdf.mjs';
+import {isWord, MAX_WORD_BYTES, readWord} from './word.mjs';
+import {isPicture} from './ocr.mjs';
+import {OcrJobs} from './ocr-jobs.mjs';
 import {ReportJobs} from './report-jobs.mjs';
 import {chooseSkill, formatSkill, parseSkill, Skills} from './skills.mjs';
 import {buildContext, ChatMemory} from './chat-memory.mjs';
@@ -43,7 +46,7 @@ class HttpError extends Error {
  * plans: {free: {weeklyUnits, monthlyUnits, maxConcurrent}}; ai: LocalAI-compatible client.
  * cloud: CloudAI, and billing: {config, secret}. Both or neither: paid AI is only for paying customers.
  */
-export function createApp({db, ai, cloud = null, billing: billingOptions = null, plans, contextTokens = 4096, maxAnswerTokens = 1024,
+export function createApp({db, ai, cloud = null, billing: billingOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
   requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, publicOrigin = null, authLimit = 30, log = console.error}) {
   const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
@@ -51,6 +54,8 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
   const busy = new Set();
   const embeddings = new Embeddings({db, ai, log, busy: () => busy.size > 0});
   embeddings.start(); // files added before the search model was installed
+  const scans = new OcrJobs({db, knowledge, log, onText: () => embeddings.start(), ...ocr});
+  scans.start(); // pages that were waiting when the server stopped
   const memory = new ChatMemory({db, embeddings, log});
   const limiter = createLimiter(15 * 60_000);
   const inputTokens = contextTokens - maxAnswerTokens;
@@ -128,6 +133,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       if (!await auth.checkPassword(user.id, password)) throw new HttpError(403, 'wrong_password');
       await reports.stopFor(user.id);
       auth.deleteAccount(user.id);
+      scans.prune();
       res.setHeader('set-cookie', cookie(req, '', 0));
       return send(res, 200, {ok: true});
     }
@@ -167,14 +173,16 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       return send(res, 200, {ok: true});
     }
 
-    if (key === 'GET /api/files') return send(res, 200, {files: knowledge.list(user.id), meaning: await embeddings.status(user.id)});
+    if (key === 'GET /api/files') return send(res, 200, {files: withScans(user.id), meaning: await embeddings.status(user.id)});
     if (key === 'POST /api/files') {
       const name = searchParams.get('name');
-      const bytes = await readBody(req, /\.pdf$/i.test(name ?? '') ? MAX_PDF_BYTES : MAX_FILE_BYTES);
-      const result = isPdf(name, bytes) ? await addPdf(res, token, user, name, bytes)
+      const bytes = await readBody(req, /\.pdf$/i.test(name ?? '') ? MAX_PDF_BYTES : /\.(?:do[ct][xm]?|png|jpe?g)$/i.test(name ?? '') ? MAX_WORD_BYTES : MAX_FILE_BYTES);
+      const result = isPdf(name, bytes) ? await addPdf(res, token, user, name, bytes) : isWord(name, bytes) ? addWord(user, name, bytes)
+        : isPicture(bytes) ? store(user, name, [''], bytes)
         : bytes.length > MAX_FILE_BYTES ? {ok: false, reason: 'not_a_text_file'} : knowledge.add(user.id, name, bytes);
-      if (!result.ok) throw new HttpError({file_exists: 409, server_busy: 503, pdf_not_installed: 503}[result.reason] ?? 400, result.reason);
+      if (!result.ok) throw new HttpError({file_exists: 409, server_busy: 503, pdf_not_installed: 503, too_many_scans: 429}[result.reason] ?? 400, result.reason);
       embeddings.start();
+      scans.start();
       return send(res, 201, result);
     }
     const file = /^\/api\/files\/([0-9a-f-]{36})(?:\/passages\/(\d{1,7}))?$/.exec(pathname);
@@ -185,6 +193,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     }
     if (file && !file[2] && req.method === 'DELETE') {
       if (!knowledge.remove(user.id, file[1])) throw new HttpError(404, 'not_found');
+      scans.prune();
       return send(res, 200, {ok: true});
     }
 
@@ -235,6 +244,11 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       canBuy: paidEnabled && free >= billing.creditPerPayment};
   }
 
+  function addWord(user, name, bytes) {
+    const {text, error} = readWord(bytes);
+    return error ? {ok: false, reason: error} : knowledge.addText(user.id, name, text);
+  }
+
   async function addPdf(res, token, user, name, bytes) {
     const stop = new AbortController(), onClose = () => stop.abort();
     res.on('close', onClose);
@@ -243,8 +257,23 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       if (read.error) return {ok: false, reason: read.error};
       // The account may have been deleted while the PDF was being read.
       if (!auth.user(token)) throw new HttpError(401, 'unauthenticated');
-      return knowledge.addPages(user.id, name, read.pages);
+      return store(user, name, read.pages, bytes);
     } finally { res.off('close', onClose); }
+  }
+
+  // Pages without text are pictures; they are read in the background when that is installed.
+  function store(user, name, pages, bytes) {
+    const waiting = pages.flatMap((text, i) => text ? [] : [i + 1]);
+    if (!waiting.length) return knowledge.addPages(user.id, name, pages);
+    if (!scans.available) return isPicture(bytes) ? {ok: false, reason: 'ocr_not_installed'} : knowledge.addPages(user.id, name, pages);
+    if (scans.full(user.id)) return {ok: false, reason: 'too_many_scans'};
+    const stored = knowledge.addPages(user.id, name, pages, {onStored: id => scans.add(id, bytes, waiting)});
+    return stored.ok ? {ok: true, id: stored.id, pages: stored.pages, scannedPages: waiting.length} : stored;
+  }
+
+  function withScans(userId) {
+    const status = scans.status(userId);
+    return knowledge.list(userId).map(f => status.has(f.id) ? {...f, scan: status.get(f.id)} : f);
   }
 
   async function answer(req, res, user, plan, conversationId) {
@@ -369,7 +398,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
   }
 
-  server.stopJobs = () => Promise.all([reports.stopAll(), embeddings.stop()]);
+  server.stopJobs = () => Promise.all([reports.stopAll(), embeddings.stop(), scans.stop()]);
   return server;
 }
 

@@ -114,6 +114,13 @@ export const MIGRATIONS = [`
     message_id INTEGER NOT NULL REFERENCES messages(seq) ON DELETE CASCADE, part INTEGER NOT NULL,
     vector BLOB NOT NULL, PRIMARY KEY (message_id, part)
   ) STRICT;
+`, `
+  -- Pages that are pictures. The file is only kept until its waiting pages (a JSON list) are read.
+  CREATE TABLE scans (
+    document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+    file BLOB, waiting TEXT NOT NULL, total INTEGER NOT NULL, found INTEGER NOT NULL DEFAULT 0
+  ) STRICT;
+  ALTER TABLE passages ADD COLUMN scanned INTEGER NOT NULL DEFAULT 0;
 `];
 
 export function openDatabase(path = ':memory:') {

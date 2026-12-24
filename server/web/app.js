@@ -16,9 +16,16 @@ const ERRORS = {
   model_failed: 'The local model stopped before finishing. Nothing was counted. Send again to retry.',
   empty_answer: 'The model returned an empty answer. Nothing was counted. Try rephrasing your message.',
   file_exists: 'a file with this name is already here. Delete it first to replace it.',
-  not_a_text_file: 'this file type is not supported. Use text files or PDF.',
+  not_a_text_file: 'this file type is not supported. Use text, PDF, Word, PNG or JPEG files.',
+  ocr_not_installed: 'reading pictures is not installed. Run “npm install” where the server is, then try again.',
+  too_many_scans: 'ten of your files are still being read. Wait until some are done.',
+  word_password: 'this Word file needs a password. Save a copy without one, then add that.',
+  word_old_format: 'this is an old Word format. Open it in a word processor, save it as .docx, then add that.',
+  word_without_text: 'no text was found in this Word file.',
+  word_unreadable: 'this Word file is damaged or cannot be read.',
+  word_too_large: 'this Word file has too much text. Split it first.',
   pdf_password: 'this PDF needs a password. Save a copy without one, then add that.',
-  pdf_without_text: 'no text was found in this PDF. Scanned pages are pictures and cannot be read yet.',
+  pdf_without_text: 'no text was found in this PDF. Its pages are pictures, and reading those is not installed. Run “npm install” where the server is, then try again.',
   pdf_unreadable: 'this PDF is damaged or cannot be read.',
   pdf_too_large: 'this PDF has more than 1,000 pages or too much text. Split it first.',
   pdf_too_complex: 'reading this PDF took too long. Split it and try again.',
@@ -259,7 +266,7 @@ async function loadFiles() {
   $('meaning').textContent = !meaning.available ? t('Search finds files by their words. To also find them by meaning and across languages, download this free model:')
     : meaning.pending ? t('Preparing search by meaning: {0} passages left. You can already ask questions.', meaning.pending)
       : t('Search finds files by words and by meaning, also across languages.');
-  if (meaning.available && meaning.pending && $('files').open) state.meaningPoll = setTimeout(() => loadFiles().catch(() => {}), 2000);
+  if ((meaning.available && meaning.pending || files.some(f => f.scan?.waiting)) && $('files').open) state.meaningPoll = setTimeout(() => loadFiles().catch(() => {}), 2000);
   const has = state.files.length > 0;
   $('use-files-label').hidden = !has;
   if (!has) $('use-files').checked = false;
@@ -273,7 +280,11 @@ async function loadFiles() {
       try { await api('DELETE', `/api/files/${file.id}`); await loadFiles(); }
       catch (error) { $('files-error').textContent = message(error); }
     };
-    item.append(element('span', '', file.name), remove);
+    const label = element('span', '', file.name), {total, waiting, found} = file.scan ?? {};
+    if (total) label.append(element('small', 'hint', waiting ? t('Reading pictures of pages: {0} of {1} done. You can already ask about these.', total - waiting, total)
+      : found === total ? t('Text was read from pictures. It can contain mistakes.')
+        : t('{0} of {1} pictures of pages gave no reliable text, so they are not used.', total - found, total)));
+    item.append(label, remove);
     return item;
   }) : [element('li', 'hint', t('No files yet. Add some, then ask questions about them.'))]));
 }
@@ -287,7 +298,7 @@ $('file-input').onchange = async event => {
   const failures = [];
   $('add-files').disabled = true;
   for (const file of files) {
-    const megabytes = /\.pdf$/i.test(file.name) ? 20 : 1;
+    const megabytes = /\.(?:pdf|do[ct][xm]?|png|jpe?g)$/i.test(file.name) ? 20 : 1;
     if (file.size > megabytes * 1024 * 1024) { failures.push(`${file.name}: ${t('this file is larger than {0} MB.', megabytes)}`); continue; }
     $('files-status').textContent = t('Reading “{0}”…', file.name);
     try {
@@ -315,6 +326,7 @@ async function openPassage({documentId, position, name}) {
     const passage = await api('GET', `/api/files/${documentId}/passages/${position}`);
     $('passage-title').textContent = passage.name;
     $('passage-lines').textContent = placeOf(passage);
+    $('passage-scanned').hidden = !passage.scanned;
     $('passage-text').textContent = passage.content.trim();
     $('passage').showModal();
   } catch (error) {

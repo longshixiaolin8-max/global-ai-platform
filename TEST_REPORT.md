@@ -1,11 +1,11 @@
-# Test report — 2026-12-23 (0.22.0-alpha)
+# Test report — 2026-12-24 (0.23.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 160 passed, 0 failed |
-| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 15 of 15 steps |
+| `npm test` | 174 passed, 0 failed |
+| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 16 of 16 steps |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 3 of 3 steps |
 | Ledger race: 4 processes, 160 attempts for 10 available holds (measured on 0.17) | exactly 10 approved |
 | Ledger reserve + settle on disk, account with 5,000 requests (measured on 0.16) | median 1.5 ms, p95 2.8 ms |
@@ -60,8 +60,43 @@ passwords and scans; they run in `npm test`. Further checks by hand, not in the 
 | One of those 11, with wrong letter names in its font | returned nonsense and was **not** detected |
 | Same paragraph printed by Chromium: Hebrew | identical to the original |
 | Thai | 127 of 133 search terms; missing letters shown as � |
-| Arabic, Hindi | refused as unreadable: the PDFs lack letter information |
+| Arabic, Hindi | the PDFs lack letter information; read as pictures, see below |
 | Real report over 3 PDFs (27 pages), Llama 3.2 3B | 37 s, prices and notice period correct with pages 1 and 2. The delivery section stayed empty: three correct sentences were rejected |
+
+## Scanned pages
+`node server/e2e/scans.mjs final`. Known texts were drawn as pages, then turned, blurred, darkened and given grain by a program.
+**These are simulated scans and photos, not paper.** The final set is small (4 documents) and was not used
+for choosing limits. It was run twice: after the first run, a failing test led to a change in how results are chosen. The second run is shown; the
+only accuracy that changed was one Japanese scan, from 1.8% to 2.7%.
+"Photo" means a strong shadow, more grain and 160 dots per inch. One page at a time, 4 CPU cores.
+
+| Final set | Wrong characters | Numbers right | Time per page |
+| --- | --- | --- | --- |
+| Scan, English (2) | 0.0%, 0.0% | 22 of 22 | 1.0 to 1.5 s |
+| Scan, Japanese (2) | 2.7%, 2.3% | 11 of 11 | 2.4 to 3.4 s |
+| Photo, English (2) | 2.0%, **17.5%** | 18 of 22 | 2.4 to 2.7 s |
+| Photo, Japanese (2) | both refused as unreliable | – | 6.0 to 9.0 s |
+
+The 17.5% page was **not** refused: 3 of its 6 numbers were missing or wrong. This is why the app marks such text and asks to check the original.
+
+Languages, scan quality, on the tuning set (the right column was measured before that change). English and Japanese data are installed by default:
+
+| Page | Default data | With its own data added |
+| --- | --- | --- |
+| Spanish | 1.9% wrong characters | 0.2% |
+| German | 3.5% | 0.3% to 1.5% |
+| Chinese | refused | 1.5% |
+
+Arabic, Hindi and Thai pages drawn from a clean PDF: all search terms right (31, 29 and 101). With five languages installed, Japanese pages took 7 to 14 s
+(measured while other checks were running). Pages on their side or upside down, fax compression (CCITT), JPEG 2000 and a simple table were read correctly; an empty page and pure noise gave no text.
+
+## Word
+| Check | Result |
+| --- | --- |
+| 18 documents, most of this repository, converted by pandoc and saved again by LibreOffice (36 files) | 12,313 of 12,326 words that pandoc reads were found. Checked cases: a list number that continues where pandoc begins again, and a formula |
+| 47 sample files of the python-docx and mammoth projects | all 419 words of the files that both can read; 7 more hold only empty tables or pictures and are reported as without text |
+| Time | at most 27 ms a file |
+| Files made to use up memory, damaged, locked and old files | refused with the reason (in `npm test`) |
 
 ## Long chats
 `node server/e2e/long-chat.mjs <model> final`, one run each. Two chats of 16 turns (English and Spanish), about 2,200 tokens each, with a

@@ -102,12 +102,20 @@ export class Knowledge {
     if (!validName(name)) return {ok: false, reason: 'invalid_file_name'};
     const text = decodeText(bytes);
     if (text === null) return {ok: false, reason: 'not_a_text_file'};
+    return this.addText(userId, name, text, now);
+  }
+
+  addText(userId, name, text, now = Date.now()) {
+    if (!validName(name)) return {ok: false, reason: 'invalid_file_name'};
     if (!text.trim()) return {ok: false, reason: 'empty_file'};
     return this.#store(userId, name, splitPassages(text), now);
   }
 
-  /** pages: the text of each page, '' where none could be read. Passages never cross a page. */
-  addPages(userId, name, pages, now = Date.now()) {
+  /**
+   * pages: the text of each page, '' where none could be read. Passages never cross a page.
+   * onStored(id): called in the same transaction; with it, a file without any text yet is accepted.
+   */
+  addPages(userId, name, pages, {now = Date.now(), onStored = null} = {}) {
     if (!validName(name)) return {ok: false, reason: 'invalid_file_name'};
     const passages = [];
     let line = 0; // lines keep counting across pages, so a line still names one place in the file
@@ -116,12 +124,37 @@ export class Knowledge {
       for (const p of found) passages.push({...p, startLine: p.startLine + line, endLine: p.endLine + line, page: index + 1});
       line += found.at(-1)?.endLine ?? 0;
     }
-    if (!passages.length) return {ok: false, reason: 'pdf_without_text'};
-    const stored = this.#store(userId, name, passages, now);
+    if (!passages.length && !onStored) return {ok: false, reason: 'pdf_without_text'};
+    const stored = this.#store(userId, name, passages, now, onStored);
     return stored.ok ? {...stored, pages: pages.length, unreadPages: pages.filter(p => !p).length} : stored;
   }
 
-  #store(userId, name, passages, now) {
+  /** Adds the text read from a picture of a page at the end, so that earlier passages keep their places. */
+  append(documentId, text, page) {
+    const document = this.#db.prepare('SELECT user_id AS userId, name FROM documents WHERE id=?').get(documentId);
+    if (!document) return false;
+    const {characters} = this.#db.prepare('SELECT COALESCE(SUM(characters),0) AS characters FROM documents WHERE user_id=?').get(document.userId);
+    if (characters + text.length > MAX_TOTAL_CHARS) return false;
+    const last = this.#db.prepare(`SELECT COALESCE(MAX(position),-1) AS position, COALESCE(MAX(end_line),0) AS line
+      FROM passages WHERE document_id=?`).get(documentId);
+    this.#insert(documentId, document.name, splitPassages(text).map(p =>
+      ({...p, startLine: p.startLine + last.line, endLine: p.endLine + last.line, page, scanned: 1})), last.position + 1);
+    this.#db.prepare('UPDATE documents SET characters=characters+? WHERE id=?').run(text.length, documentId);
+    return true;
+  }
+
+  #insert(documentId, name, passages, from = 0) {
+    const passage = this.#db.prepare(`INSERT INTO passages (document_id,position,start_line,end_line,content,page,scanned)
+      VALUES (?,?,?,?,?,?,?)`);
+    const index = this.#db.prepare('INSERT INTO passage_index (rowid,terms) VALUES (?,?)');
+    passages.forEach((p, i) => {
+      const {lastInsertRowid} = passage.run(documentId, from + i, p.startLine, p.endLine, p.content, p.page ?? null, p.scanned ?? 0);
+      // The file name is searchable too: "what does budget.csv say about…".
+      index.run(lastInsertRowid, terms(`${name} ${p.content}`).join(' '));
+    });
+  }
+
+  #store(userId, name, passages, now, onStored = null) {
     const characters = passages.reduce((sum, p) => sum + p.content.length, 0);
     return tx(this.#db, () => {
       const total = this.#db.prepare(`SELECT COUNT(*) AS files, COALESCE(SUM(characters),0) AS characters
@@ -132,14 +165,8 @@ export class Knowledge {
       const inserted = this.#db.prepare(`INSERT INTO documents VALUES (?,?,?,?,?)
         ON CONFLICT(user_id, name) DO NOTHING`).run(id, userId, name.trim(), characters, now);
       if (!inserted.changes) return {ok: false, reason: 'file_exists'};
-      const passage = this.#db.prepare(`INSERT INTO passages (document_id,position,start_line,end_line,content,page)
-        VALUES (?,?,?,?,?,?)`);
-      const index = this.#db.prepare('INSERT INTO passage_index (rowid,terms) VALUES (?,?)');
-      passages.forEach((p, position) => {
-        const {lastInsertRowid} = passage.run(id, position, p.startLine, p.endLine, p.content, p.page ?? null);
-        // The file name is searchable too: "what does budget.csv say about…".
-        index.run(lastInsertRowid, terms(`${name} ${p.content}`).join(' '));
-      });
+      this.#insert(id, name, passages);
+      onStored?.(id);
       return {ok: true, id};
     });
   }
@@ -149,7 +176,7 @@ export class Knowledge {
   }
 
   passage(userId, documentId, position) {
-    return this.#db.prepare(`SELECT d.name, p.start_line AS startLine, p.end_line AS endLine, p.content, p.page
+    return this.#db.prepare(`SELECT d.name, p.start_line AS startLine, p.end_line AS endLine, p.content, p.page, p.scanned
       FROM passages p JOIN documents d ON d.id=p.document_id
       WHERE d.user_id=? AND d.id=? AND p.position=?`).get(userId, documentId, position) ?? null;
   }

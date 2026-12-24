@@ -1,4 +1,4 @@
-// Start with: node server/main.mjs   (Node 22.16 or newer, no npm install needed)
+// Start with: node server/main.mjs   (Node 22.16 or newer; npm install adds PDF and scan support)
 import {mkdirSync, readFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {openDatabase} from './db.mjs';

@@ -1,4 +1,4 @@
-# State — 2026-12-23 (0.22.0-alpha)
+# State — 2026-12-24 (0.23.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -9,7 +9,8 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - Accounts: sign up, sign in, delete account.
 - Chat with a local model: streaming, stop, history, delete, export, weekly and monthly limits, desktop and mobile UI.
 - Long chats: the user's own older messages and matching older answers stay available to the model.
-- Files: upload PDF (20 MB, 1,000 pages) and text files, answers with source passages, view the passage, delete.
+- Files: upload PDF (20 MB, 1,000 pages), Word (.docx) and text files, answers with source passages, view the passage, delete.
+- Scanned PDF pages, PNG and JPEG: read in the background on this computer, marked as read from a picture, unreliable pages left out.
 - File search by words and by meaning, across languages, with the optional model EmbeddingGemma.
 - Reports from files: runs in the background, checks each sentence, quotes the file when the model's own wording is not confirmed, lists what was left out, warns when the files may not cover the request, Markdown download. Uses 10 messages; failed or cancelled reports use none.
 - Skills: six built in and the user's own, chosen by hand or automatically, `SKILL.md` import and download. Only the one in use is sent.
@@ -23,7 +24,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - The routing and benchmark modules in `src/`.
 
 ## Not built
-Word files, text in scanned PDFs (OCR), long-term memory, deep research, GitHub and coding agents, images, audio, video, web automation, password change and reset, email verification.
+Long-term memory, deep research, GitHub and coding agents, images, audio, video, web automation, password change and reset, email verification.
 
 ## Decisions
 - **Only paying customers can cause a cloud AI cost** (owner, 2026-12-22), and development costs nothing. A cloud request needs the operator's configuration, the operator's `on` command and enough credit from the customer's own payments.
@@ -36,6 +37,10 @@ Word files, text in scanned PDFs (OCR), long-term memory, deep research, GitHub 
 - **Vectors are stored as one byte per dimension**: 768 bytes a passage, a quarter of the size, with the same results. They are compared one by one, which is fast enough at the storage limit for text with spaces.
 - **No match means no passages.** A passage must share 30% of the question's terms. The UI says when files were not used, and when an answer cites nothing.
 - **PDFs are read by `pdfjs-dist` in a separate process** that cannot write files or start programs, and is killed after 60 seconds. It can still use the network, which Node 22 cannot block. Only the text is kept, and sources name the page.
+- **OCR is Tesseract**, because it is free, runs on this computer without a GPU, has language data for most of the world, and all parts have permissive licences. It runs in a separate low-priority process like the PDF reader, but may load the native library that draws PDF pages.
+- **Doubtful pages are read in several ways and the best result is kept**: black or white decided per area, then per page, then without grain, then turned. Pages below a confidence of 78 are left out; on the tuning set, pages below it had 10% to 34% wrong characters.
+- **The scanned file is kept only until its pages are read**, so that a restart can continue.
+- **Word files are read by our own small parser** without a dependency. It keeps the clause numbers Word calculates, because contracts refer to them.
 - **Unreadable is better than wrong.** Letters a PDF gives no meaning for show as �, and a page missing more than 5% counts as unreadable. The user is told how many pages were not read.
 - **Chats store references to passages, not their text**, so deleting a file really removes its content. Answers that quoted it remain in the chat.
 - **SQLite with `BEGIN IMMEDIATE`** makes check-and-hold atomic across processes on one machine. Running on several machines needs a server database.
@@ -46,7 +51,10 @@ Word files, text in scanned PDFs (OCR), long-term memory, deep research, GitHub 
 - **Failed answers do not use quota.** Stopped answers with text do.
 
 ## Known debt
-- Arabic and Hindi PDFs printed from Chromium lack letter information and are refused; OCR would solve this. A PDF whose fonts name the wrong letters is not detected.
+- OCR: handwriting was not tested. Photos in bad light can lose lines or change numbers without being refused (see the test report). Only the text of finished pages is searched, and files wait in one queue for all users.
+- OCR data for other languages is installed by the operator, not chosen in the app. A page in a language without data is usually refused.
+- Word: headers, footers, comments and text inside pictures are not read, nor are formulas laid out. Old `.doc` files are refused.
+- Arabic and Hindi PDFs printed from Chromium lack letter information and need OCR data for their language. A PDF whose fonts name the wrong letters is not detected.
 - PDF: page headers and footers are kept as text, and vertical Japanese text is not specially handled.
 - Reports from a 3B model leave out about half of the true sentences and sometimes confirm wrong ones. Qwen 3.5 4B is much better but slower.
 - Stopping a cloud answer costs its highest possible price, because the provider does not report the real use.

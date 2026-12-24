@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.23.0-alpha — 2026-12-24
+- Word files (.docx): text, headings, clause numbers, tables and footnotes. Deleted and hidden text is left out.
+- Scanned PDF pages, PNG and JPEG files are read on this computer (OCR), in the background. Finished pages can be used at once, and reading continues after a restart. Sources say when text came from a picture.
+- Pages that cannot be read reliably are left out and counted instead of giving wrong answers.
+- English and Japanese are included; other languages can be added with one free package each.
+- Arabic and Hindi PDFs without letter information can now be read with their language package.
+- `npm install` adds about 125 MB for OCR. `npm install --omit=optional` leaves it out.
+- Databases from 0.16 to 0.22 upgrade automatically.
+
 ## 0.22.0-alpha — 2026-12-23
 - Long chats no longer forget what you said. When a chat gets too long for the model, it still receives your own messages word for word, the newest turns, and the older answers that match your question. Only the other older answers are left out, and the chat says so.
 - The stored chat stays complete. No model rewrites it, so nothing is changed by a summary.

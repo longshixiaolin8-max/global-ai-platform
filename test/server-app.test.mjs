@@ -123,7 +123,7 @@ test('a long question plus large files stays inside the model input limit', asyn
 });
 
 test('PDF upload: stored by page, larger limit than text, clear refusals', async t => {
-  const {client} = await start(t);
+  const {client} = await start(t, {ocr: {languages: () => []}});
   const c = client();
   await c.signUp();
   const pdf = name => readFileSync(new URL(`./fixtures/pdf/${name}`, import.meta.url));
