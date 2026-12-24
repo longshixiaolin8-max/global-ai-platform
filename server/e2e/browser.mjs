@@ -189,6 +189,31 @@ try {
   await page.locator('#skill').selectOption('');
   step('skills: create, use, shown with the answer');
 
+  // The small test model rarely suggests anything, so the suggestion itself is a stand-in here (see memory.mjs).
+  await page.route('**/api/memories/suggest', route => route.fulfill({json: {text: 'My sister is called Philippa.'}}), {times: 1});
+  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByLabel('Message', {exact: true}).fill('My sister is called Philippa. Say hello to her.');
+  await page.keyboard.press('Enter');
+  await answered();
+  await page.getByText('Remember this for all chats?').waitFor();
+  await shot('24-memory-suggestion');
+  await page.getByRole('button', {name: 'Remember', exact: true}).click();
+  await page.getByText('Saved to memory.').waitFor();
+  await page.getByRole('button', {name: 'Memory', exact: true}).click();
+  await page.getByLabel('Add a note').fill('I live in Lisbon.');
+  await page.locator('#memory-form').getByRole('button', {name: 'Save'}).click();
+  await page.locator('#memory-list').getByText('I live in Lisbon.').waitFor();
+  await shot('25-memory');
+  await page.getByRole('button', {name: 'Delete I live in Lisbon.'}).click();
+  await page.locator('#memory-list').getByText('I live in Lisbon.').waitFor({state: 'detached'});
+  await page.locator('#memory').getByRole('button', {name: 'Close'}).click();
+  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByLabel('Message', {exact: true}).fill("What is my sister's name?");
+  await page.keyboard.press('Enter');
+  await answered();
+  assert.match(await page.locator('.assistant').last().innerText(), /Philippa/);
+  step('memory: suggested, approved, listed, deleted, used in a new chat');
+
   // Two long chats are added to the open one, more than the model can take in.
   const db = new DatabaseSync(join(dir, 'e2e.sqlite'));
   const {id: chatId} = db.prepare('SELECT id FROM conversations ORDER BY updated_at DESC LIMIT 1').get();
@@ -237,7 +262,7 @@ try {
   await page.setViewportSize({width: 1280, height: 800});
   await page.getByRole('button', {name: 'アカウント', exact: true}).click();
   await page.getByLabel('言語').selectOption('en');
-  await page.locator('#conversations button').nth(1).click(); // the first is the haiku, which has no sources
+  await page.locator('#conversations button').nth(3).click(); // the newer three have no sources
   await page.locator('.sources').first().waitFor();
   step('Japanese interface');
 
@@ -249,7 +274,7 @@ try {
 
   page.once('dialog', d => d.accept());
   await page.getByRole('button', {name: 'Delete', exact: true}).click();
-  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 6);
+  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 8);
   await page.getByRole('button', {name: 'Sign out'}).click();
   await page.getByRole('heading', {name: 'Sign in'}).waitFor();
   const signIn = async () => {

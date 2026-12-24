@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.0-alpha — 2026-12-24
+- Memory: notes that every chat can use, such as "I am left-handed" or "always answer in bullet points". You can see, change, delete and export all of them, or switch memory off.
+- After an answer, the AI can point at a sentence you wrote and offer to remember it. Nothing is saved until you agree, and it never writes a note in its own words.
+- Databases from 0.16 to 0.23 upgrade automatically.
+
 ## 0.23.0-alpha — 2026-12-24
 - Word files (.docx): text, headings, clause numbers, tables and footnotes. Deleted and hidden text is left out.
 - Scanned PDF pages, PNG and JPEG files are read on this computer (OCR), in the background. Finished pages can be used at once, and reading continues after a restart. Sources say when text came from a picture.

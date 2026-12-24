@@ -14,6 +14,7 @@ import {OcrJobs} from './ocr-jobs.mjs';
 import {ReportJobs} from './report-jobs.mjs';
 import {chooseSkill, formatSkill, parseSkill, Skills} from './skills.mjs';
 import {buildContext, ChatMemory} from './chat-memory.mjs';
+import {MAX_MEMORY_TOKENS, Memories, suggestMemory} from './memories.mjs';
 import {estimateTokens} from './local-ai.mjs';
 
 const MAX_BODY_BYTES = 128 * 1024;
@@ -48,10 +49,10 @@ class HttpError extends Error {
  */
 export function createApp({db, ai, cloud = null, billing: billingOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
   requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, publicOrigin = null, authLimit = 30, log = console.error}) {
-  const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db);
+  const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
   const billing = billingOptions && new Billing({db, ledger, log, ...billingOptions});
-  const busy = new Set();
+  const busy = new Set(), suggesting = new Set();
   const embeddings = new Embeddings({db, ai, log, busy: () => busy.size > 0});
   embeddings.start(); // files added before the search model was installed
   const scans = new OcrJobs({db, knowledge, log, onText: () => embeddings.start(), ...ocr});
@@ -147,7 +148,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     if (key === 'GET /api/export') {
       res.setHeader('content-disposition', 'attachment; filename="global-ai-platform-export.json"');
       return send(res, 200, {exportedAt: new Date().toISOString(), email: user.email, conversations: chats.export(user.id),
-        files: knowledge.export(user.id), reports: reports.export(user.id), skills: skills.export(user.id)});
+        files: knowledge.export(user.id), reports: reports.export(user.id), skills: skills.export(user.id), memories: memories.export(user.id)});
     }
     if (key === 'GET /api/conversations') return send(res, 200, {conversations: chats.list(user.id)});
     if (key === 'POST /api/conversations') return send(res, 201, chats.create(user.id));
@@ -170,6 +171,20 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     }
     if (skill && !skill[2] && req.method === 'DELETE') {
       if (!skills.remove(user.id, skill[1])) throw new HttpError(404, 'not_found');
+      return send(res, 200, {ok: true});
+    }
+
+    if (key === 'GET /api/memories') return send(res, 200, {memories: memories.list(user.id),
+      usedTokens: memories.usedTokens(user.id), maxTokens: MAX_MEMORY_TOKENS});
+    if (key === 'POST /api/memories/suggest') return suggest(req, res, user);
+    const note = /^\/api\/memories\/([0-9a-f-]{36})$/.exec(pathname);
+    if (key === 'POST /api/memories' || (note && req.method === 'PUT')) {
+      const result = memories.save(user.id, (await readJson(req)).text, note?.[1] ?? null);
+      if (!result.ok) throw new HttpError({not_found: 404, memory_full: 409}[result.reason] ?? 400, result.reason);
+      return send(res, note ? 200 : 201, result);
+    }
+    if (note && req.method === 'DELETE') {
+      if (!memories.remove(user.id, note[1])) throw new HttpError(404, 'not_found');
       return send(res, 200, {ok: true});
     }
 
@@ -276,15 +291,40 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     return knowledge.list(userId).map(f => status.has(f.id) ? {...f, scan: status.get(f.id)} : f);
   }
 
+  // Only a local model reads the message for this, so it never costs money. It is a nicety: chats come first.
+  async function suggest(req, res, user) {
+    const {content, model} = await readJson(req);
+    if (typeof content !== 'string') throw new HttpError(400, 'invalid_request');
+    const none = () => send(res, 200, {text: null});
+    if (busy.size || suggesting.has(user.id) || !(await ai.models()).includes(model)) return none();
+    const stop = new AbortController(), onClose = () => stop.abort(), timer = setTimeout(onClose, 60_000);
+    suggesting.add(user.id);
+    res.on('close', onClose);
+    try {
+      const text = await suggestMemory({ai, model, signal: stop.signal, message: content});
+      return text && !memories.list(user.id).some(m => m.text === text) ? send(res, 200, {text}) : none();
+    } catch (error) {
+      if (!stop.signal.aborted) log(error);
+      if (!res.destroyed) none();
+    } finally {
+      clearTimeout(timer);
+      res.off('close', onClose);
+      suggesting.delete(user.id);
+    }
+  }
+
   async function answer(req, res, user, plan, conversationId) {
-    const {requestId, content, model, useFiles = false, skill: wanted = null} = await readJson(req);
+    const {requestId, content, model, useFiles = false, useMemory = false, skill: wanted = null} = await readJson(req);
     if (typeof requestId !== 'string' || !/^[\w-]{8,100}$/.test(requestId)) throw new HttpError(400, 'invalid_request_id');
     if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
-    if (typeof useFiles !== 'boolean') throw new HttpError(400, 'invalid_request');
+    if (typeof useFiles !== 'boolean' || typeof useMemory !== 'boolean') throw new HttpError(400, 'invalid_request');
     if (wanted !== null && typeof wanted !== 'string') throw new HttpError(400, 'invalid_request');
     const paid = cloud?.model(model) ?? null;
     const maxInput = paid ? paid.contextTokens - paid.maxAnswerTokens : inputTokens;
-    const maxQuestion = maxInput - estimateTokens(SYSTEM_PROMPT);
+    // Notes never push out the question itself.
+    const base = SYSTEM_PROMPT + (useMemory ? memories.prompt(user.id, Math.min(MAX_MEMORY_TOKENS + 60, maxInput / 5,
+      maxInput - estimateTokens(SYSTEM_PROMPT) - estimateTokens(content))) : '');
+    const maxQuestion = maxInput - estimateTokens(base);
     if (estimateTokens(content) > maxQuestion) throw new HttpError(413, 'message_too_long');
     const localModels = await ai.models();
     if (!paid && !localModels.includes(model)) throw new HttpError(503, 'model_unavailable');
@@ -304,7 +344,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
 
     // Choosing a skill must not cost money, so a local model does it even for a cloud answer.
     const chooser = paid ? MEASURED_MODELS.find(id => localModels.includes(id)) : model;
-    const withSkill = s => s ? `${SYSTEM_PROMPT}\n\nFollow these instructions for this task:\n${s.instructions}` : SYSTEM_PROMPT;
+    const withSkill = s => s ? `${base}\n\nFollow these instructions for this task:\n${s.instructions}` : base;
     const context = s => {
       const system = withSkill(s);
       // Files may fill at most half the input, and never push the question itself out.

@@ -121,6 +121,13 @@ export const MIGRATIONS = [`
     file BLOB, waiting TEXT NOT NULL, total INTEGER NOT NULL, found INTEGER NOT NULL DEFAULT 0
   ) STRICT;
   ALTER TABLE passages ADD COLUMN scanned INTEGER NOT NULL DEFAULT 0;
+`, `
+  -- Notes the user approved. They are sent with the user's messages.
+  CREATE TABLE memories (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    text TEXT NOT NULL, updated_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX memories_by_user ON memories(user_id);
 `];
 
 export function openDatabase(path = ':memory:') {

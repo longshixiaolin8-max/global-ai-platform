@@ -15,10 +15,14 @@ const {chromium} = createRequire(import.meta.url)('playwright');
 const folder = process.argv[2], SECRET = 'whsec_test';
 const listen = async s => { s.listen(0, '127.0.0.1'); await once(s, 'listening'); return `http://127.0.0.1:${s.address().port}`; };
 const events = (...e) => e.map(x => `data: ${typeof x === 'string' ? x : JSON.stringify(x)}\n\n`).join('');
-let calls = 0;
-const fake = createServer((req, res) => {
+let calls = 0; // to the cloud model; suggestions for the memory go to the local one
+const fake = createServer(async (req, res) => {
   if (req.url === '/v1/models') return res.end('{"data":[{"id":"local-model"}]}');
-  calls++;
+  let body = '';
+  for await (const part of req) body += part;
+  const {model} = JSON.parse(body);
+  assert.ok(['m', 'local-model'].includes(model));
+  if (model === 'm') calls++;
   res.end(events({choices: [{delta: {content: 'An answer from the stand-in.'}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: 900, completion_tokens: 400}}, '[DONE]'));
 });
 const url = await listen(fake), db = openDatabase(), ledger = new Ledger(db);
@@ -67,6 +71,8 @@ try {
   await ask();
   await page.getByText('An answer from the stand-in.').waitFor();
   assert.equal(calls, 1);
+  await page.waitForTimeout(500);
+  assert.equal(calls, 1); // the suggestion after the answer did not use the cloud
   await page.getByRole('button', {name: 'Credit', exact: true}).click();
   await page.locator('#billing-balance').getByText('$7.8971').waitFor(); // 7.90 - 900 x $1/M - 400 x $5/M
   await shot('24-after-payment');

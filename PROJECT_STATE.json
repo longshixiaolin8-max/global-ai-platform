@@ -1,5 +1,5 @@
 {
-  "version": "0.23.0-alpha",
+  "version": "0.24.0-alpha",
   "updated": "2026-12-24",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
@@ -19,13 +19,13 @@
       "file search by meaning and across languages",
       "long chats keep the user's own messages",
       "Word files",
-      "scanned pages and pictures of pages (OCR)"
+      "scanned pages and pictures of pages (OCR)",
+      "long-term memory approved by the user"
     ],
     "built_not_connected": [
       "src routing and benchmark modules"
     ],
     "not_built": [
-      "memory",
       "deep research",
       "GitHub integration",
       "coding agent",
@@ -77,7 +77,8 @@
     "server/chat-memory.mjs": "what the model receives in long chats",
     "server/word.mjs": "Word text",
     "server/ocr.mjs": "text from pictures in a restricted process",
-    "server/ocr-jobs.mjs": "background reading of scanned pages"
+    "server/ocr-jobs.mjs": "background reading of scanned pages",
+    "server/memories.mjs": "notes for all chats and their suggestions"
   },
   "Evidence": "TEST_REPORT.md",
   "Decisions": "STATE.md",

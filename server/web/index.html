@@ -40,6 +40,7 @@
     <footer>
       <span id="email"></span>
       <button id="open-files" class="link">Files</button>
+      <button id="open-memory" class="link">Memory</button>
       <button id="open-skills" class="link">Skills</button>
       <button id="open-billing" class="link" hidden>Credit</button>
       <button id="open-account" class="link">Account</button>
@@ -65,7 +66,7 @@
       <article id="report" hidden></article>
     </div>
     <p id="notice" class="error" role="alert"></p>
-    <p id="cloud-note" class="hint" hidden>This model runs at a cloud provider. This chat and any file passages it uses are sent there, and each message uses credit.</p>
+    <p id="cloud-note" class="hint" hidden>This model runs at a cloud provider. This chat, your saved memory and any file passages it uses are sent there, and each message uses credit.</p>
     <form id="composer">
       <textarea id="input" dir="auto" rows="1" aria-label="Message" placeholder="Ask anything"></textarea>
       <div>
@@ -90,6 +91,20 @@
   <p id="files-error" class="error" role="alert"></p>
   <input type="file" id="file-input" multiple hidden aria-label="Choose files">
   <div class="actions"><button id="add-files" class="primary">Add files</button><button data-close>Close</button></div>
+</dialog>
+
+<dialog id="memory" aria-labelledby="memory-title">
+  <h2 id="memory-title">Memory</h2>
+  <p class="hint">Things the AI should know in every chat. Only what you save here is remembered. Deleting a note does not change earlier chats.</p>
+  <label class="check"><input type="checkbox" id="use-memory"> Use memory in my chats</label>
+  <label class="check"><input type="checkbox" id="suggest-memory"> After an answer, suggest what to remember</label>
+  <ul id="memory-list"></ul>
+  <p id="memory-space" class="hint"></p>
+  <p id="memory-error" class="error" role="alert"></p>
+  <form id="memory-form">
+    <label><span id="memory-label">Add a note</span> <textarea name="text" dir="auto" rows="2" required maxlength="300"></textarea></label>
+    <div class="actions"><button class="primary">Save</button><button type="button" id="cancel-memory" hidden>Cancel</button><button type="button" data-close>Close</button></div>
+  </form>
 </dialog>
 
 <dialog id="skills" aria-labelledby="skills-title">

@@ -1,4 +1,4 @@
-# State — 2026-12-24 (0.23.0-alpha)
+# State — 2026-12-24 (0.24.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -9,6 +9,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - Accounts: sign up, sign in, delete account.
 - Chat with a local model: streaming, stop, history, delete, export, weekly and monthly limits, desktop and mobile UI.
 - Long chats: the user's own older messages and matching older answers stay available to the model.
+- Memory: notes the user approves, sent with every message; add, change, delete, export, switch off; suggestions after an answer.
 - Files: upload PDF (20 MB, 1,000 pages), Word (.docx) and text files, answers with source passages, view the passage, delete.
 - Scanned PDF pages, PNG and JPEG: read in the background on this computer, marked as read from a picture, unreliable pages left out.
 - File search by words and by meaning, across languages, with the optional model EmbeddingGemma.
@@ -24,7 +25,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - The routing and benchmark modules in `src/`.
 
 ## Not built
-Long-term memory, deep research, GitHub and coding agents, images, audio, video, web automation, password change and reset, email verification.
+Deep research, GitHub and coding agents, images, audio, video, web automation, password change and reset, email verification.
 
 ## Decisions
 - **Only paying customers can cause a cloud AI cost** (owner, 2026-12-22), and development costs nothing. A cloud request needs the operator's configuration, the operator's `on` command and enough credit from the customer's own payments.
@@ -33,6 +34,9 @@ Long-term memory, deep research, GitHub and coding agents, images, audio, video,
 - **Skills are chosen by name, then doubted only if needed.** Qwen chooses well alone and a second question makes it worse; Llama never answers "none", so it gets the second question. Each model is tried once to find out. Automatic choice is not the default because it adds 2 to 3 seconds on a CPU.
 - **Paid messages do not use the message quota**, and free messages never touch the credit.
 - **Words and meaning, merged by rank.** Word search finds codes and names; meaning finds other wording and languages. EmbeddingGemma was the best and fastest of three models tried. Its two limits (0.42 to match, below 0.32 to veto shared words) were set on the tuning set and hold only for this model, so no other embedding model is used.
+- **Only the user writes to memory.** The model picks the number of a sentence the user wrote; it cannot invent or reword a note. Choosing a number worked better than yes-or-no questions on the tuning set (9 of 10 facts found instead of 5).
+- **All notes are always sent**, up to about 400 tokens (an estimate). No search can then miss an allergy, and the user knows exactly what the model gets. More space would need a search that is measured first.
+- **Suggestions use only a local model**, after the answer, and stop when the next message is sent. They did not make the next answer slower in our test.
 - **Long chats are shortened without a summary.** Notes written by Qwen 3.5 4B took 225 seconds for one chat and pushed out the shop's name behind lines about general topics. The user's own messages were only about 16% of the text in our examples, so they are sent word for word and only older answers are left out. No step can invent anything, and it needs no extra model call.
 - **Vectors are stored as one byte per dimension**: 768 bytes a passage, a quarter of the size, with the same results. They are compared one by one, which is fast enough at the storage limit for text with spaces.
 - **No match means no passages.** A passage must share 30% of the question's terms. The UI says when files were not used, and when an answer cites nothing.
@@ -51,6 +55,7 @@ Long-term memory, deep research, GitHub and coding agents, images, audio, video,
 - **Failed answers do not use quota.** Stopped answers with text do.
 
 ## Known debt
+- Memory: Llama 3.2 3B almost never suggests a note, so with small models notes are added by hand. Gemma 3 4B offers a needless one in 4 of 14 messages. Similar or contradicting notes are not detected; the newest stands last. Reports do not use memory. The two memory switches are stored in the browser, not in the account.
 - OCR: handwriting was not tested. Photos in bad light can lose lines or change numbers without being refused (see the test report). Only the text of finished pages is searched, and files wait in one queue for all users.
 - OCR data for other languages is installed by the operator, not chosen in the app. A page in a language without data is usually refused.
 - Word: headers, footers, comments and text inside pictures are not read, nor are formulas laid out. Old `.doc` files are refused.

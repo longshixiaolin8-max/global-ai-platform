@@ -1,11 +1,11 @@
-# Test report — 2026-12-24 (0.23.0-alpha)
+# Test report — 2026-12-24 (0.24.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 174 passed, 0 failed |
-| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 16 of 16 steps |
+| `npm test` | 178 passed, 0 failed |
+| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 17 of 17 steps |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 3 of 3 steps |
 | Ledger race: 4 processes, 160 attempts for 10 available holds (measured on 0.17) | exactly 10 approved |
 | Ledger reserve + settle on disk, account with 5,000 requests (measured on 0.16) | median 1.5 ms, p95 2.8 ms |
@@ -97,6 +97,22 @@ Arabic, Hindi and Thai pages drawn from a clean PDF: all search terms right (31,
 | 47 sample files of the python-docx and mammoth projects | all 419 words of the files that both can read; 7 more hold only empty tables or pictures and are reported as without text |
 | Time | at most 27 ms a file |
 | Files made to use up memory, damaged, locked and old files | refused with the reason (in `npm test`) |
+
+## Memory
+`node server/e2e/memory.mjs <model> final`, one run each, in English, Japanese, Spanish, German and Chinese. The developers wrote the messages, notes and questions.
+10 of 24 messages contain a lasting fact or wish; 14 do not. Answers are checked by keywords.
+
+| Model | Facts offered to remember | Needless offers | Notes used when needed | Same, without notes | General questions right with notes |
+| --- | --- | --- | --- | --- | --- |
+| Qwen 3.5 4B | 9 of 10 | 2 of 14 | 8 of 8 | 3 of 8 | 12 of 12 |
+| Gemma 3 4B | 8 of 10 | 4 of 14 | 7 of 8 | 2 of 8 | 12 of 12 |
+| Llama 3.2 3B | 1 of 10 | 0 of 14 | 8 of 8 | 3 of 8 | 12 of 12 |
+
+The first wording of the notes made small models worse at **general** questions: Gemma answered 4 of 6 and Llama 5 of 6, against 6 of 6 without
+notes ("my notes don't include who wrote Hamlet"). The wording was changed on the tuning set, and the 12 general questions above are new. The 8 questions
+that need notes had been seen before.
+An offer takes about 2 seconds after the answer. The first word of the next answer came equally fast with and without an offer in between (Qwen 0.8 s, Llama 0.4 s, one try each).
+In the browser check the offer itself is a stand-in, because the small test model rarely makes one.
 
 ## Long chats
 `node server/e2e/long-chat.mjs <model> final`, one run each. Two chats of 16 turns (English and Spanish), about 2,200 tokens each, with a

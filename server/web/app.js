@@ -46,6 +46,9 @@ const ERRORS = {
   too_many_skills: 'You have 50 skills. Delete one first.',
   not_a_skill_file: 'This is not a SKILL.md file. It must start with a name and a description between lines of ---.',
   skill_not_found: 'This skill has been deleted. Choose another one.',
+  memory_full: 'Memory is full. Shorten or delete a note first.',
+  memory_too_long: 'A note can have at most 300 characters.',
+  memory_empty: 'Write something first.',
   no_files: 'Add files first. Reports are written only from your files.',
   nothing_confirmed: 'Nothing the model wrote could be confirmed in your files. Nothing was counted. Try a more specific request or a larger model.',
   interrupted: 'The server stopped while this report was being written. Nothing was counted.',
@@ -83,6 +86,7 @@ const api = async (...args) => (await request(...args)).json();
 // ---- Sign in ----
 function showAuth() {
   state.abort?.abort();
+  state.suggest?.abort();
   clearTimeout(state.poll);
   Object.assign(state, {conversation: null, conversations: [], reports: [], report: null});
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
@@ -124,7 +128,7 @@ async function start() {
   $('auth').hidden = true;
   $('workspace').hidden = false;
   open(null);
-  await Promise.all([loadBilling().then(loadModels), loadConversations(), loadUsage(), loadFiles(), loadReports(), loadSkills()]);
+  await Promise.all([loadBilling().then(loadModels), loadConversations(), loadUsage(), loadFiles(), loadReports(), loadSkills(), loadMemory()]);
   $('input').focus();
 }
 
@@ -406,6 +410,81 @@ $('skill-form').onsubmit = async event => {
   } catch (error) { $('skills-error').textContent = message(error); }
 };
 
+// ---- Memory ----
+const remembered = (name, fallback) => (localStorage.getItem(name) ?? fallback) === 'yes';
+for (const [id, fallback] of [['use-memory', 'yes'], ['suggest-memory', 'yes']]) {
+  $(id).checked = remembered(id, fallback);
+  $(id).onchange = () => localStorage.setItem(id, $(id).checked ? 'yes' : 'no');
+}
+async function loadMemory() {
+  const {memories, usedTokens, maxTokens} = await api('GET', '/api/memories');
+  $('memory-space').textContent = t('{0}% of the space is used. All notes are sent with each message.', Math.round(usedTokens / maxTokens * 100));
+  $('memory-list').replaceChildren(...(memories.length ? memories.map(note => {
+    const item = element('li');
+    const action = (label, run) => {
+      const button = element('button', 'link', t(label));
+      button.setAttribute('aria-label', `${t(label)} ${note.text}`);
+      button.onclick = run;
+      return button;
+    };
+    const text = element('span', '', note.text);
+    text.dir = 'auto';
+    item.append(text, action('Edit', () => editMemory(note.text, note.id)), action('Delete', async () => {
+      try { await api('DELETE', `/api/memories/${note.id}`); if (editingNote === note.id) editMemory(''); await loadMemory(); }
+      catch (error) { $('memory-error').textContent = message(error); }
+    }));
+    return item;
+  }) : [element('li', 'hint', t('Nothing is remembered yet.'))]));
+}
+let editingNote = null;
+function editMemory(text, id = null) {
+  editingNote = id;
+  $('memory-form').text.value = text;
+  $('memory-label').textContent = t(id ? 'Change the note' : 'Add a note');
+  $('cancel-memory').hidden = !id;
+  $('memory-error').textContent = '';
+  if (text) $('memory-form').text.focus();
+}
+function openMemory(text = '') {
+  toggleMenu(false);
+  $('memory').showModal();
+  editMemory(text);
+  loadMemory().catch(error => { $('memory-error').textContent = message(error); });
+}
+$('open-memory').onclick = () => openMemory();
+$('cancel-memory').onclick = () => editMemory('');
+$('memory-form').onsubmit = async event => {
+  event.preventDefault();
+  const text = event.target.text.value;
+  try {
+    await api(editingNote ? 'PUT' : 'POST', editingNote ? `/api/memories/${editingNote}` : '/api/memories', {text});
+    editMemory('');
+    await loadMemory();
+  } catch (error) { $('memory-error').textContent = message(error); }
+};
+
+// Asks only after the answer is complete, and gives way to the next message.
+async function suggestMemory(content, item) {
+  const model = isCloud() ? state.preferred : $('model').value;
+  if (!$('suggest-memory').checked || !$('use-memory').checked || !model) return;
+  const abort = state.suggest = new AbortController();
+  try {
+    const {text} = await api('POST', '/api/memories/suggest', {content, model}, abort.signal);
+    if (!text || abort.signal.aborted || !item.isConnected) return;
+    const box = element('div', 'suggestion'), close = () => box.remove();
+    const button = (label, run) => { const b = element('button', '', t(label)); b.onclick = run; return b; };
+    const quote = element('q', '', text), actions = element('div');
+    quote.dir = 'auto';
+    actions.append(button('Remember', async () => {
+      try { await api('POST', '/api/memories', {text}); await loadMemory(); box.replaceChildren(t('Saved to memory.')); }
+      catch (error) { notice(message(error)); }
+    }), button('Edit first', () => { close(); openMemory(text); }), button('No', close));
+    box.setAttribute('role', 'status');
+    box.append(element('span', '', t('Remember this for all chats?')), quote, actions);
+    follow(() => item.append(box));
+  } catch { /* a suggestion is optional */ }
+}
+
 // ---- Reports ----
 const reportTitle = r => r.result?.title ?? r.topic;
 
@@ -559,6 +638,7 @@ $('composer').onsubmit = async event => {
   event.preventDefault();
   const content = input.value.trim(), model = $('model').value, modelName = $('model').selectedOptions[0]?.text;
   if (!content || state.abort || !model) return;
+  state.suggest?.abort();
   const abort = state.abort = new AbortController();
   notice('');
   input.value = ''; resize();
@@ -572,14 +652,14 @@ $('composer').onsubmit = async event => {
   renderEmpty();
   $('scroll').scrollTop = $('scroll').scrollHeight;
 
-  let text = '', sources = null, skill = null, result = null, failure = null;
+  let text = '', answered = null, sources = null, skill = null, result = null, failure = null;
   try {
     if (!state.conversation) {
       state.conversation = await api('POST', '/api/conversations');
       $('delete-chat').hidden = false;
     }
     const response = await request('POST', `/api/conversations/${state.conversation.id}/messages`,
-      {requestId: crypto.randomUUID(), content, model, useFiles: $('use-files').checked, skill: $('skill').value || null}, abort.signal);
+      {requestId: crypto.randomUUID(), content, model, useFiles: $('use-files').checked, useMemory: $('use-memory').checked, skill: $('skill').value || null}, abort.signal);
     for await (const part of ndjson(response.body)) {
       if (part.type === 'delta') { text += part.text; follow(() => renderAnswer(reply, text)); }
       else if (part.type === 'skill') { skill = part.name; $('status').textContent = t('Using skill: {0}', t(skill)); }
@@ -592,7 +672,8 @@ $('composer').onsubmit = async event => {
 
   const stopped = abort.signal.aborted;
   if (result || (stopped && text.trim())) {
-    follow(() => reply.replaceWith(answerItem({content: text, model: modelName, sources, skill, shortened: result?.shortened, truncated: stopped || result.truncated})));
+    answered = answerItem({content: text, model: modelName, sources, skill, shortened: result?.shortened, truncated: stopped || result.truncated});
+    follow(() => reply.replaceWith(answered));
     if (result?.title) state.conversation.title = $('title').textContent = result.title;
   } else {
     // Nothing was saved: put the message back so it is not lost.
@@ -611,6 +692,7 @@ $('composer').onsubmit = async event => {
     await Promise.all([loadConversations(), loadUsage(), state.billing.available && loadBilling()]).catch(() => {});
     const current = state.conversations.find(c => c.id === state.conversation?.id);
     if (current) $('title').textContent = state.conversation.title = current.title;
+    if (result && !state.abort) suggestMemory(content, answered);
   }
 };
 
