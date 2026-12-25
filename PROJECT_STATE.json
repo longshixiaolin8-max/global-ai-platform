@@ -1,5 +1,5 @@
 {
-  "version": "0.24.0-alpha",
+  "version": "0.25.0-alpha",
   "updated": "2026-12-24",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
@@ -20,7 +20,8 @@
       "long chats keep the user's own messages",
       "Word files",
       "scanned pages and pictures of pages (OCR)",
-      "long-term memory approved by the user"
+      "long-term memory approved by the user",
+      "questions asked back before a task; skill names from plain instructions"
     ],
     "built_not_connected": [
       "src routing and benchmark modules"
@@ -78,7 +79,9 @@
     "server/word.mjs": "Word text",
     "server/ocr.mjs": "text from pictures in a restricted process",
     "server/ocr-jobs.mjs": "background reading of scanned pages",
-    "server/memories.mjs": "notes for all chats and their suggestions"
+    "server/memories.mjs": "notes for all chats and their suggestions",
+    "server/assist.mjs": "questions asked back, and names for skills",
+    "docs/EXPERIMENTS.md": "what was tried, what failed, what was learned"
   },
   "Evidence": "TEST_REPORT.md",
   "Decisions": "STATE.md",

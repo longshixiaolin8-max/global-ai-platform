@@ -121,7 +121,8 @@ async function nameSkill(caller, message, skills) {
   const {text} = await caller.call(`Message:\n<message>\n${message}\n</message>\n\n` +
     `Kinds of task:\n${skills.map(s => `- ${s.name}: ${s.description}`).join('\n')}\n` +
     '- None: anything else, such as questions, greetings or writing something new.\n\n' +
-    'Which kind of task is the message? Answer with the name only.', {maxTokens: 24});
+    // Without this, a message that is only the material, such as a recipe to convert, got no skill.
+    'The message can ask for the task, or be only the material for it. Which kind of task fits the message? Answer with the name only.', {maxTokens: 24});
   const answer = text.toLowerCase();
   return skills.filter(s => answer.includes(s.name.toLowerCase())).sort((a, b) => b.name.length - a.name.length)[0] ?? null;
 }

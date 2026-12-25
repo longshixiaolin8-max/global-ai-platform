@@ -62,6 +62,6 @@ export class ChatStore {
 }
 
 function titleFrom(text) {
-  const characters = [...text.replace(/\s+/g, ' ').trim()];
+  const characters = [...text.trim().split(/\n\s*\n/)[0].replace(/\s+/g, ' ').trim()];
   return characters.length > 60 ? characters.slice(0, 59).join('') + '…' : characters.join('');
 }

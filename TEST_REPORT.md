@@ -1,11 +1,11 @@
-# Test report — 2026-12-24 (0.24.0-alpha)
+# Test report — 2026-12-25 (0.25.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 178 passed, 0 failed |
-| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 17 of 17 steps |
+| `npm test` | 183 passed, 0 failed |
+| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 3 of 3 steps |
 | Ledger race: 4 processes, 160 attempts for 10 available holds (measured on 0.17) | exactly 10 approved |
 | Ledger reserve + settle on disk, account with 5,000 requests (measured on 0.16) | median 1.5 ms, p95 2.8 ms |
@@ -31,10 +31,13 @@ Before this version, reasoning models such as Qwen 3.5 confirmed nothing, becaus
 
 | Model | Right skill | Right to use none | Time per message |
 | --- | --- | --- | --- |
-| Qwen 3.5 4B | 14 of 14 | 7 of 8 | 2.4 s |
-| Gemma 3 4B | 14 of 14 | 4 of 8 | 3.0 s |
-| Llama 3.2 3B | 9 of 14 | 5 of 8 | 2.0 s |
+| Qwen 3.5 4B | 14 of 14 | 7 of 8 | 8.7 s |
+| Gemma 3 4B | 13 of 14 | 3 of 8 | 9.4 s |
+| Llama 3.2 3B | 8 of 14 | 6 of 8 | 5.6 s |
 
+The machine was slower on this day: the same check took 2.4, 3.0 and 2.0 seconds before (with a slightly shorter question to the model), and
+the first run of the browser check ran out of time in the report step.
+Before the change that also chooses a skill for a message that is only material, Gemma had 14 and 4, and Llama 9 and 5.
 The final set also influenced one decision: asking a second question lowered Qwen to 9 of 14, so it is now only used for models that need it.
 Size of the instructions: 675 tokens for all six built-in skills, 96 to 142 for one (**estimates**, not counted by a tokenizer).
 
@@ -97,6 +100,31 @@ Arabic, Hindi and Thai pages drawn from a clean PDF: all search terms right (31,
 | 47 sample files of the python-docx and mammoth projects | all 419 words of the files that both can read; 7 more hold only empty tables or pictures and are reported as without text |
 | Time | at most 27 ms a file |
 | Files made to use up memory, damaged, locked and old files | refused with the reason (in `npm test`) |
+
+## Questions asked back, and new skills
+`node server/e2e/assist.mjs <model> final`, one run each. 12 short requests in 6 languages that leave something out, and 10 skills written in a
+user's own words in 6 languages, each with a message that is only the material for it. Written by the developers.
+
+| Model | Requests with a useful question | Questions about something already said | Seconds | Own skill chosen for its message | Chosen for a general message |
+| --- | --- | --- | --- | --- | --- |
+| Qwen 3.5 4B | 10 of 12 | 1 of 34 | 20 | 10 of 10 | 0 of 10 |
+| Gemma 3 4B | 11 of 12 | 0 of 36 | 21 | 9 of 10 | 0 of 10 |
+| Llama 3.2 3B | 9 of 12 | 1 of 35 | 14 | 4 of 10 | 0 of 10 |
+
+Questions are checked by keywords, which is generous: read by hand, Qwen also asked how much time there is for a "30 minute" plan. Whether
+the final answers get better was **not** measured. An earlier Gemma run had one failure when the test machine ran out of memory; it was repeated.
+The skills set is new. The wording was changed after an earlier final set, which is now part of the tuning set (`docs/EXPERIMENTS.md`).
+
+## Popular prompting tricks
+`node server/e2e/tricks.mjs <model> tuning`: 16 generated questions about three lists of staff, with exactly checked answers.
+One run each on the **tuning** set, so these numbers guide our choice and are not a result to advertise.
+
+| Model | As now | Everything twice | Question before and after | Quote first |
+| --- | --- | --- | --- | --- |
+| Qwen 3.5 4B | 13 | 15 | not measured | not measured |
+| Llama 3.2 3B | 11 | 13 | 8 | 11 |
+
+None of these is switched on. Times are not compared, because the speed of the machine changed during the runs.
 
 ## Memory
 `node server/e2e/memory.mjs <model> final`, one run each, in English, Japanese, Spanish, German and Chinese. The developers wrote the messages, notes and questions.

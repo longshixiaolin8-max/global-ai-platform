@@ -34,6 +34,7 @@ const ERRORS = {
   empty_file: 'this file is empty.',
   file_storage_full: 'your file storage is full. Delete a file first.',
   invalid_file_name: 'the file name contains characters that are not allowed.',
+  same_password: 'The new password is the same as the current one.',
   wrong_password: 'That password is not correct.',
   timeout: 'The model took too long. Nothing was counted. Try a smaller model.',
   conversation_busy: 'This chat is still answering. Wait for it to finish.',
@@ -58,6 +59,8 @@ const ERRORS = {
   platform_limit: 'Cloud models have reached their limit for this month. Choose a model on this computer.',
   cloud_failed: 'The cloud model did not answer. No credit was used. Try again later.',
   cloud_failed_charged: 'The cloud model stopped before finishing. It may have been billed, so its highest possible cost was taken from your credit.',
+  assist_failed: 'The local model could not do this. Try again, or continue without it.',
+  assist_busy: 'The model is still working on your last request. Wait a moment, then try again.',
   offline: 'Cannot reach the server. Check that it is running, then try again.',
 };
 const message = error => {
@@ -230,6 +233,8 @@ function renderEmpty() {
   $('empty-command').hidden = $('retry-models').hidden = ready;
   $('model-label').hidden = !ready;
   $('send').disabled = !ready;
+  $('ask-first').hidden = $('describe').hidden = !state.models.length;
+  if ($('messages').children.length) $('ask-first').hidden = true; // later messages already have a context
 }
 
 $('new-chat').onclick = () => {
@@ -293,7 +298,7 @@ async function loadFiles() {
   }) : [element('li', 'hint', t('No files yet. Add some, then ask questions about them.'))]));
 }
 $('open-files').onclick = () => { toggleMenu(false); $('files-error').textContent = ''; $('files').showModal(); loadFiles().catch(() => {}); };
-$('open-account').onclick = () => { toggleMenu(false); $('account-error').textContent = ''; $('account').showModal(); };
+$('open-account').onclick = () => { toggleMenu(false); $('change-password').reset(); $('account-error').textContent = $('password-error').textContent = $('password-status').textContent = ''; $('account').showModal(); };
 for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close();
 $('add-files').onclick = () => $('file-input').click();
 $('file-input').onchange = async event => {
@@ -315,6 +320,18 @@ $('file-input').onchange = async event => {
   $('files-status').textContent = '';
   $('files-error').textContent = failures.join('\n');
   await loadFiles().catch(() => {});
+};
+$('change-password').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.target, button = form.querySelector('button');
+  button.disabled = true;
+  $('password-error').textContent = $('password-status').textContent = '';
+  try {
+    await api('POST', '/api/me/password', {password: form.password.value, newPassword: form.newPassword.value});
+    form.reset();
+    $('password-status').textContent = t('Password changed.');
+  } catch (error) { $('password-error').textContent = message(error); }
+  button.disabled = false;
 };
 $('delete-account').onsubmit = async event => {
   event.preventDefault();
@@ -377,11 +394,14 @@ function editSkill(skill) {
   editing = skill?.id ?? null;
   const form = $('skill-form');
   form.reset();
+  state.draft?.abort();
+  $('describe-status').textContent = '';
   for (const field of ['name', 'description', 'instructions']) form.elements[field].value = skill?.[field] ?? '';
   showSkillForm(true);
-  form.elements.name.focus();
+  form.elements.instructions.focus();
 }
 function showSkillForm(shown) {
+  if (!shown) state.draft?.abort();
   $('skill-form').hidden = !shown;
   $('skill-actions').hidden = $('skill-list').hidden = shown;
   $('skills-error').textContent = '';
@@ -408,6 +428,28 @@ $('skill-form').onsubmit = async event => {
     showSkillForm(false);
     await loadSkills();
   } catch (error) { $('skills-error').textContent = message(error); }
+};
+
+const localModel = () => isCloud() ? state.preferred : $('model').value;
+$('skills').addEventListener('close', () => state.draft?.abort());
+$('describe-skill').onclick = async () => {
+  const {name, description, instructions} = $('skill-form').elements, content = instructions.value.trim();
+  if (!content) return instructions.focus();
+  const abort = state.draft = new AbortController();
+  $('describe-skill').disabled = true;
+  $('skills-error').textContent = '';
+  $('describe-status').textContent = t('Reading your instructions…');
+  try {
+    const skill = await api('POST', '/api/assist/skill', {content, model: localModel()}, abort.signal);
+    if (abort.signal.aborted) return;
+    name.value = skill.name;
+    description.value = skill.description;
+    $('describe-status').textContent = t('Done. Check both fields, then save.');
+  } catch (error) {
+    if (abort.signal.aborted) return;
+    $('describe-status').textContent = '';
+    $('skills-error').textContent = message(error);
+  } finally { $('describe-skill').disabled = false; }
 };
 
 // ---- Memory ----
@@ -465,7 +507,7 @@ $('memory-form').onsubmit = async event => {
 
 // Asks only after the answer is complete, and gives way to the next message.
 async function suggestMemory(content, item) {
-  const model = isCloud() ? state.preferred : $('model').value;
+  const model = localModel();
   if (!$('suggest-memory').checked || !$('use-memory').checked || !model) return;
   const abort = state.suggest = new AbortController();
   try {
@@ -515,7 +557,7 @@ $('report-form').onsubmit = async event => {
   event.preventDefault();
   const form = event.target;
   try {
-    const {id} = await api('POST', '/api/reports', {topic: form.topic.value, model: isCloud() ? state.preferred : $('model').value});
+    const {id} = await api('POST', '/api/reports', {topic: form.topic.value, model: localModel()});
     form.reset();
     $('report-dialog').close();
     await Promise.all([loadReports(), loadUsage()]);
@@ -633,6 +675,61 @@ input.onkeydown = event => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); $('composer').requestSubmit(); }
 };
 $('stop').onclick = () => state.abort?.abort();
+
+// The model asks for what is missing, so nobody has to know how to write a good prompt.
+$('ask-first').onclick = async () => {
+  const content = input.value.trim();
+  if (!content) return input.focus();
+  if (state.abort) return;
+  state.suggest?.abort();
+  state.ask?.abort();
+  const abort = state.ask = new AbortController();
+  $('ask-questions').replaceChildren();
+  $('ask-error').textContent = '';
+  $('ask-send').hidden = true;
+  $('ask-status').textContent = t('Reading your request…');
+  $('ask').showModal();
+  try {
+    const {questions} = await api('POST', '/api/assist/questions', {content, model: localModel(), useMemory: $('use-memory').checked}, abort.signal);
+    if (abort.signal.aborted) return;
+    $('ask-status').textContent = t(questions.length ? 'Pick or write what fits, and leave the rest empty.' : 'Your request is clear. There is nothing to ask.');
+    $('ask-questions').replaceChildren(...questions.map(({question, options}) => {
+      const group = element('fieldset'), choices = element('div', 'choices'), own = element('input');
+      group.dataset.question = question;
+      const legend = element('legend', '', question);
+      legend.dir = 'auto';
+      choices.append(...options.map(option => {
+        const label = element('label'), box = element('input');
+        Object.assign(box, {type: 'checkbox', value: option});
+        label.dir = 'auto';
+        label.append(box, option);
+        return label;
+      }));
+      Object.assign(own, {maxLength: 500, placeholder: t('Your own answer'), dir: 'auto'});
+      own.setAttribute('aria-label', `${t('Your own answer')}: ${question}`);
+      group.append(legend, choices, own);
+      return group;
+    }));
+  } catch (error) {
+    if (abort.signal.aborted) return;
+    $('ask-status').textContent = '';
+    $('ask-error').textContent = message(error);
+  }
+  $('ask-send').hidden = false;
+  $('ask-send').textContent = t($('ask-questions').children.length ? 'Send with my answers' : 'Send');
+};
+$('ask').addEventListener('close', () => state.ask?.abort());
+$('ask-form').onsubmit = event => {
+  event.preventDefault();
+  const answers = [...$('ask-questions').children].flatMap(group => {
+    const given = [...group.querySelectorAll('input')].filter(i => i.type !== 'checkbox' || i.checked).map(i => i.value.trim()).filter(Boolean);
+    return given.length ? [`- ${group.dataset.question} ${given.join(', ')}`] : [];
+  });
+  // The answers become a plain part of the message, so the user can see exactly what was sent.
+  if (answers.length) { input.value = `${input.value.trim()}\n\n${answers.join('\n')}`; resize(); }
+  $('ask').close();
+  $('composer').requestSubmit();
+};
 
 $('composer').onsubmit = async event => {
   event.preventDefault();

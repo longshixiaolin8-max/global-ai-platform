@@ -63,14 +63,14 @@ export async function planReport({caller, topic, outline}) {
 // Small models drift into English unless the language is named. Where the script settles it, trust the script.
 const SCRIPT_LANGUAGES = [[/[\p{Script=Hiragana}\p{Script=Katakana}]/u, 'Japanese'], [/\p{Script=Hangul}/u, 'Korean'],
   [/\p{Script=Han}/u, 'Chinese'], [/\p{Script=Thai}/u, 'Thai'], [/\p{Script=Hebrew}/u, 'Hebrew'], [/\p{Script=Greek}/u, 'Greek']];
-async function detectLanguage(caller, topic) {
+export async function detectLanguage(caller, topic) {
   const byScript = SCRIPT_LANGUAGES.find(([script]) => script.test(topic));
   if (byScript) return byScript[1];
   // Asked on its own: inside the planning prompt, small models answer "English" for most requests.
   const {text} = await caller.call(`${topic}\n\nWhich language is the text above written in? Answer with the English name of the language only.`,
     {maxTokens: 8});
   const name = text.replace(/[.\s]+$/, '');
-  return /^[A-Za-z][A-Za-z ()-]{2,29}$/.test(name) ? name : 'the language of the report request';
+  return /^[A-Za-z][A-Za-z ()-]{2,29}$/.test(name) ? name : 'the language of the request';
 }
 
 const clean = text => text.replace(/[\r\n#]+/g, ' ').trim().slice(0, 150);

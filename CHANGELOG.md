@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.0-alpha — 2026-12-25
+- Ask me first: write one line, and the AI asks up to three questions with replies to pick from. Your answers become a visible part of the message, so a good result no longer needs a well-written prompt.
+- New skills need only your own words. "Fill in the rest for me" suggests the name and when to use the skill, and your instructions stay exactly as you wrote them.
+- Skills are also chosen when a message is only the material for them, such as a recipe to convert.
+- Change your password under Account. All other devices are signed out.
+- `docs/METHODS.md` lists known methods for good AI use with their sources, and what the app does with each. `docs/EXPERIMENTS.md` records what was tried, including failures.
+
 ## 0.24.0-alpha — 2026-12-24
 - Memory: notes that every chat can use, such as "I am left-handed" or "always answer in bullet points". You can see, change, delete and export all of them, or switch memory off.
 - After an answer, the AI can point at a sentence you wrote and offer to remember it. Nothing is saved until you agree, and it never writes a note in its own words.

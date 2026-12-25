@@ -6,6 +6,7 @@ import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import {openDatabase} from '../server/db.mjs';
 import {createApp} from '../server/app.mjs';
+import {Auth} from '../server/auth.mjs';
 import {LocalAI, estimateTokens} from '../server/local-ai.mjs';
 
 const PASSWORD = 'correct horse battery';
@@ -235,6 +236,32 @@ test('account deletion needs the password and removes personal data', async t =>
   for (const table of ['users', 'sessions', 'conversations', 'messages'])
     assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0);
   assert.equal((await client().json('POST', '/api/login', {email: 'gone@example.com', password: PASSWORD})).status, 401);
+});
+
+test('changing the password signs out all other sessions', async t => {
+  const {client} = await start(t);
+  const c = client(), other = client(), next = 'a new long passphrase';
+  await c.signUp('change@example.com');
+  assert.equal((await other.json('POST', '/api/login', {email: 'change@example.com', password: PASSWORD})).status, 200);
+  const change = (password, newPassword) => c.json('POST', '/api/me/password', {password, newPassword});
+  assert.equal((await change('wrong password!', next)).error, 'wrong_password');
+  assert.equal((await change(PASSWORD, 'short')).error, 'invalid_password');
+  assert.equal((await change(PASSWORD, PASSWORD)).error, 'same_password');
+  assert.equal((await other.json('GET', '/api/me')).status, 200); // nothing changed so far
+  assert.equal((await change(PASSWORD, next)).status, 200);
+  assert.equal((await c.json('GET', '/api/me')).status, 200);
+  assert.equal((await other.json('GET', '/api/me')).status, 401);
+  assert.equal((await other.json('POST', '/api/login', {email: 'change@example.com', password: PASSWORD})).status, 401);
+  assert.equal((await other.json('POST', '/api/login', {email: 'change@example.com', password: next})).status, 200);
+});
+
+test('a sign-in that is still being checked fails when the password changes meanwhile', async () => {
+  const db = openDatabase(), auth = new Auth(db);
+  const {userId} = await auth.register('race@example.com', PASSWORD);
+  assert.equal(await auth.login('race@example.com', PASSWORD), userId);
+  const late = auth.login('race@example.com', PASSWORD); // has read the old hash and is comparing
+  db.prepare('UPDATE users SET password_hash=?').run('scrypt$AAAA$AAAA');
+  assert.equal(await late, null);
 });
 
 test('one user cannot read, write or delete another user\'s conversation', async t => {

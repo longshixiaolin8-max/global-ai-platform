@@ -1,4 +1,4 @@
-# State — 2026-12-24 (0.24.0-alpha)
+# State — 2026-12-25 (0.25.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -6,15 +6,16 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 **The audience is everyone, worldwide** (owner, 2026-12-22): English first, with no feature tied to one country.
 
 ## Works and was tested
-- Accounts: sign up, sign in, delete account.
+- Accounts: sign up, sign in, change password (signs out all other devices), delete account.
 - Chat with a local model: streaming, stop, history, delete, export, weekly and monthly limits, desktop and mobile UI.
 - Long chats: the user's own older messages and matching older answers stay available to the model.
 - Memory: notes the user approves, sent with every message; add, change, delete, export, switch off; suggestions after an answer.
+- Ask me first: at the start of a chat, up to three questions with replies to pick from. Local model only, uses no messages.
 - Files: upload PDF (20 MB, 1,000 pages), Word (.docx) and text files, answers with source passages, view the passage, delete.
 - Scanned PDF pages, PNG and JPEG: read in the background on this computer, marked as read from a picture, unreliable pages left out.
 - File search by words and by meaning, across languages, with the optional model EmbeddingGemma.
 - Reports from files: runs in the background, checks each sentence, quotes the file when the model's own wording is not confirmed, lists what was left out, warns when the files may not cover the request, Markdown download. Uses 10 messages; failed or cancelled reports use none.
-- Skills: six built in and the user's own, chosen by hand or automatically, `SKILL.md` import and download. Only the one in use is sent.
+- Skills: six built in and the user's own, chosen by hand or automatically, `SKILL.md` import and download, name and description suggested from the user's instructions. Only the one in use is sent.
 - Interface in English and Japanese. File search in space-separated languages and in Chinese, Japanese, Korean and Thai.
 - `server/ledger.mjs`: durable, atomic quota and prepaid ledger. Quota is live in the app.
 
@@ -25,7 +26,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - The routing and benchmark modules in `src/`.
 
 ## Not built
-Deep research, GitHub and coding agents, images, audio, video, web automation, password change and reset, email verification.
+Deep research, GitHub and coding agents, images, audio, video, web automation, password reset, email verification.
 
 ## Decisions
 - **Only paying customers can cause a cloud AI cost** (owner, 2026-12-22), and development costs nothing. A cloud request needs the operator's configuration, the operator's `on` command and enough credit from the customer's own payments.
@@ -35,6 +36,9 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 - **Paid messages do not use the message quota**, and free messages never touch the credit.
 - **Words and meaning, merged by rank.** Word search finds codes and names; meaning finds other wording and languages. EmbeddingGemma was the best and fastest of three models tried. Its two limits (0.42 to match, below 0.32 to veto shared words) were set on the tuning set and hold only for this model, so no other embedding model is used.
 - **Only the user writes to memory.** The model picks the number of a sentence the user wrote; it cannot invent or reword a note. Choosing a number worked better than yes-or-no questions on the tuning set (9 of 10 facts found instead of 5).
+- **The user asks for questions; the model does not decide.** Research shows that models see unclear requests but rarely ask, and an uninvited question would delay clear requests by 15 to 20 seconds on a CPU.
+- **Instructions of a skill are never rewritten by a model.** Rewriting lost 7 of 32 wishes on the final set, such as opening hours.
+- **Changes to prompts follow `docs/EXPERIMENTS.md`**: one guess, a comparison on the tuning set, a new final set, and a record of failures.
 - **All notes are always sent**, up to about 400 tokens (an estimate). No search can then miss an allergy, and the user knows exactly what the model gets. More space would need a search that is measured first.
 - **Suggestions use only a local model**, after the answer, and stop when the next message is sent. They did not make the next answer slower in our test.
 - **Long chats are shortened without a summary.** Notes written by Qwen 3.5 4B took 225 seconds for one chat and pushed out the shop's name behind lines about general topics. The user's own messages were only about 16% of the text in our examples, so they are sent word for word and only older answers are left out. No step can invent anything, and it needs no extra model call.
@@ -56,6 +60,8 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 
 ## Known debt
 - Memory: Llama 3.2 3B almost never suggests a note, so with small models notes are added by hand. Gemma 3 4B offers a needless one in 4 of 14 messages. Similar or contradicting notes are not detected; the newest stands last. Reports do not use memory. The two memory switches are stored in the browser, not in the account.
+- Ask me first: only at the start of a chat, because it reads just the new message. It can offer made-up names or addresses as replies; the field for an own answer is meant for those. Questions take 14 to 21 seconds on 4 CPU cores.
+- The six built-in skills were never compared with no skill at all.
 - OCR: handwriting was not tested. Photos in bad light can lose lines or change numbers without being refused (see the test report). Only the text of finished pages is searched, and files wait in one queue for all users.
 - OCR data for other languages is installed by the operator, not chosen in the app. A page in a language without data is usually refused.
 - Word: headers, footers, comments and text inside pictures are not read, nor are formulas laid out. Old `.doc` files are refused.

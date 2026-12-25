@@ -73,6 +73,7 @@
         <label class="model" id="model-label">Model <select id="model"></select></label>
         <label class="model" id="skill-label">Skill <select id="skill"></select></label>
         <label id="use-files-label" hidden><input type="checkbox" id="use-files"> Use my files</label>
+        <button id="ask-first" type="button">Ask me first</button>
         <button id="send" class="primary">Send</button>
         <button id="stop" type="button" hidden>Stop</button>
       </div>
@@ -80,6 +81,16 @@
     <p id="status" class="visually-hidden" role="status"></p>
   </main>
 </div>
+
+<dialog id="ask" aria-labelledby="ask-title">
+  <h2 id="ask-title">A few questions first</h2>
+  <p id="ask-status" class="hint" role="status"></p>
+  <p id="ask-error" class="error" role="alert"></p>
+  <form id="ask-form">
+    <div id="ask-questions"></div>
+    <div class="actions"><button class="primary" id="ask-send">Send with my answers</button><button type="button" data-close>Close</button></div>
+  </form>
+</dialog>
 
 <dialog id="files" aria-labelledby="files-title">
   <h2 id="files-title">Files</h2>
@@ -115,9 +126,10 @@
   <p id="skills-error" class="error" role="alert"></p>
   <input type="file" id="skill-file" accept=".md,.txt" hidden aria-label="Choose a SKILL.md file">
   <form id="skill-form" hidden>
+    <label>Instructions, in your own words <textarea name="instructions" dir="auto" rows="7" required aria-describedby="describe-status"></textarea></label>
+    <div id="describe"><button type="button" id="describe-skill">Fill in the rest for me</button> <span id="describe-status" class="hint" role="status"></span></div>
     <label>Name <input name="name" dir="auto" required maxlength="64"></label>
     <label>When to use it <input name="description" dir="auto" required maxlength="300"></label>
-    <label>Instructions <textarea name="instructions" dir="auto" rows="7" required></textarea></label>
     <div class="actions"><button class="primary">Save skill</button><button type="button" id="cancel-skill">Cancel</button></div>
   </form>
   <div class="actions" id="skill-actions"><button id="new-skill" class="primary">New skill</button><button id="import-skill">Import SKILL.md</button><button data-close>Close</button></div>
@@ -156,6 +168,16 @@
   <h2 id="account-title">Account</h2>
   <label>Language <select id="language"><option value="en">English</option><option value="ja">日本語</option></select></label>
   <p><a href="/api/export" download>Export chats, files, reports and skills</a></p>
+  <form id="change-password">
+    <h3>Change password</h3>
+    <p class="hint">Signs you out on all other devices.</p>
+    <label>Current password <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+    <label>New password <input name="newPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="256" aria-describedby="new-password-hint"></label>
+    <p id="new-password-hint" class="hint">At least 12 characters.</p>
+    <p id="password-error" class="error" role="alert"></p>
+    <p id="password-status" class="hint" role="status"></p>
+    <div class="actions"><button>Change password</button></div>
+  </form>
   <form id="delete-account">
     <h3>Delete account</h3>
     <p class="hint">Permanently deletes your account, chats, files, reports and skills. Export first if you want a copy.</p>

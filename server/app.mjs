@@ -14,6 +14,7 @@ import {OcrJobs} from './ocr-jobs.mjs';
 import {ReportJobs} from './report-jobs.mjs';
 import {chooseSkill, formatSkill, parseSkill, Skills} from './skills.mjs';
 import {buildContext, ChatMemory} from './chat-memory.mjs';
+import {askBack, describeSkill} from './assist.mjs';
 import {MAX_MEMORY_TOKENS, Memories, suggestMemory} from './memories.mjs';
 import {estimateTokens} from './local-ai.mjs';
 
@@ -52,7 +53,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
   const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
   const billing = billingOptions && new Billing({db, ledger, log, ...billingOptions});
-  const busy = new Set(), suggesting = new Set();
+  const busy = new Set(), suggesting = new Set(), assisting = new Set();
   const embeddings = new Embeddings({db, ai, log, busy: () => busy.size > 0});
   embeddings.start(); // files added before the search model was installed
   const scans = new OcrJobs({db, knowledge, log, onText: () => embeddings.start(), ...ocr});
@@ -127,6 +128,13 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       return send(res, 200, {ok: true});
     }
     if (key === 'GET /api/me') return send(res, 200, {email: user.email, plan: user.plan});
+    if (key === 'POST /api/me/password') {
+      if (!limiter(`email:${user.email}`, 10)) throw new HttpError(429, 'too_many_attempts');
+      const {password, newPassword} = await readJson(req);
+      const result = await auth.changePassword(user.id, password, newPassword);
+      if (!result.ok) throw new HttpError(result.reason === 'wrong_password' ? 403 : 400, result.reason);
+      return startSession(req, res, user.id, 200);
+    }
     if (key === 'DELETE /api/me') {
       if (!limiter(`email:${user.email}`, 10)) throw new HttpError(429, 'too_many_attempts');
       const {password} = await readJson(req);
@@ -173,6 +181,8 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       if (!skills.remove(user.id, skill[1])) throw new HttpError(404, 'not_found');
       return send(res, 200, {ok: true});
     }
+
+    if (key === 'POST /api/assist/questions' || key === 'POST /api/assist/skill') return assist(req, res, user, pathname.endsWith('/skill'));
 
     if (key === 'GET /api/memories') return send(res, 200, {memories: memories.list(user.id),
       usedTokens: memories.usedTokens(user.id), maxTokens: MAX_MEMORY_TOKENS});
@@ -310,6 +320,34 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       clearTimeout(timer);
       res.off('close', onClose);
       suggesting.delete(user.id);
+    }
+  }
+
+  // Free help before the real work, so only a local model does it. The caller decides what to use of it.
+  async function assist(req, res, user, forSkill) {
+    const {content, model, useMemory = false} = await readJson(req);
+    if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
+    if (typeof useMemory !== 'boolean') throw new HttpError(400, 'invalid_request');
+    const notes = useMemory && !forSkill ? memories.list(user.id).map(m => m.text) : [];
+    // 1200: the instructions and the longest answer
+    if ([content, ...notes].reduce((sum, text) => sum + estimateTokens(text), 1200) > contextTokens) throw new HttpError(413, 'message_too_long');
+    if (!(await ai.models()).includes(model)) throw new HttpError(503, 'model_unavailable');
+    if (assisting.has(user.id)) throw new HttpError(409, 'assist_busy');
+    if (!limiter(`assist:${user.id}`, 60)) throw new HttpError(429, 'too_many_attempts');
+    const stop = new AbortController(), onClose = () => stop.abort(), timer = setTimeout(onClose, 120_000);
+    assisting.add(user.id);
+    res.on('close', onClose);
+    try {
+      return send(res, 200, forSkill ? await describeSkill({ai, model, signal: stop.signal, instructions: content})
+        : {questions: await askBack({ai, model, signal: stop.signal, request: content, notes})});
+    } catch (error) {
+      if (res.destroyed) return;
+      if (!stop.signal.aborted) log(error);
+      throw new HttpError(502, 'assist_failed');
+    } finally {
+      clearTimeout(timer);
+      res.off('close', onClose);
+      assisting.delete(user.id);
     }
   }
 

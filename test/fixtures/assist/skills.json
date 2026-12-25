@@ -1,0 +1,127 @@
+{
+ "note": "Instructions in the user's own words, and a message they are meant for. The skill must be chosen for that message among the built-in ones. Final set only for reporting.",
+ "tuning": [
+  [
+   "When I give you a recipe, change it to 2 people, use grams instead of cups, and put the shopping list first.",
+   "Pancakes for 6: 3 cups flour, 2 cups milk, 4 eggs, a pinch of salt. Mix and fry."
+  ],
+  [
+   "I sell candles on Etsy. Write product texts for me: at most 80 words, mention the scent and burn time, no exclamation marks.",
+   "New candle: lavender and honey, burns 45 hours, 24 dollars."
+  ],
+  [
+   "日報を書くとき、今日やったこと、困ったこと、明日の予定の3つに分けて、です・ます調で200文字以内にしてほしい。",
+   "今日は見積書を3件作成。システムが遅くて困った。明日は客先訪問。"
+  ],
+  [
+   "Corrige mis correos en inglés, explícame cada error en español y no cambies el tono.",
+   "Dear Mr Smith, I am writing for ask about the prices of yours products."
+  ],
+  [
+   "I teach 7 year olds. When I name an animal, give me three true facts, one question for the class, and no words longer than three syllables.",
+   "Octopus"
+  ],
+  [
+   "Turn my rough notes into a LinkedIn post. Start with a question, keep it under 120 words, end with exactly two hashtags.",
+   "had coffee with old colleague, talked about hiring, learned that good questions beat good CVs"
+  ],
+  [
+   "Check my invoices: compare the total with the sum of the lines, check that VAT is 20 percent, and list what is missing.",
+   "Invoice 204: 3 chairs at 50, 1 table at 200, VAT 70, total 420"
+  ],
+  [
+   "お客様からの質問に答える文を作って。最初にお礼を言って、専門用語は使わず、最後に営業時間が10時から18時だと書いて。",
+   "お客様から「この掃除機は水洗いできますか？」と聞かれました。"
+  ],
+  [
+   "英語の単語を渡したら、意味、発音のカタカナ、例文を2つ、覚え方を教えて。",
+   "ubiquitous"
+  ],
+  [
+   "Fasse Zeitungsartikel in drei Punkten zusammen, nenne immer die Quelle und das Datum, und schreibe auf Deutsch.",
+   "Berlin, 12. Mai, Tagesspiegel: Der Senat hat gestern ein neues Radwegenetz beschlossen. Bis 2030 sollen 200 Kilometer entstehen."
+  ],
+  [
+   "Quand je donne une liste de tâches, classe-les par urgence, estime la durée de chacune et propose un planning qui finit avant 17 heures.",
+   "Envoyer la facture, appeler le plombier, préparer la réunion de jeudi, acheter du pain"
+  ],
+  [
+   "When I paste a contract, list the notice period, the price increases and anything unusual, and say when a lawyer should look at it.",
+   "This agreement runs for 24 months. Either party may end it with 90 days' notice. Fees rise 7 percent each year. The supplier may assign this contract without consent."
+  ],
+  [
+   "I run a bakery. When I give you a cake, write a label with the name, the allergens in capital letters and a line about the taste.",
+   "Carrot cake with walnuts and cream cheese"
+  ],
+  [
+   "Make flashcards from my study notes: question on the left, answer on the right, at most 10 cards.",
+   "Photosynthesis happens in chloroplasts. Light reactions make ATP and NADPH. The Calvin cycle fixes CO2 into sugar."
+  ],
+  [
+   "Help me answer reviews of my hotel. Thank the guest, react to one concrete thing they said and never offer refunds.",
+   "\"Lovely breakfast, but our room faced the street and we could not sleep.\" 3 stars, Tom"
+  ],
+  [
+   "英語のメニューを渡したら、料理ごとに日本語の説明と辛さを5段階で書いて。",
+   "Tom yum soup, green curry, mango sticky rice"
+  ],
+  [
+   "俳句を送るので、季語を見つけて、良いところを1つ、直すところを1つ教えてください。",
+   "古池に落ち葉沈みて月ひとつ"
+  ],
+  [
+   "Ich schicke dir Zutaten, die ich zu Hause habe. Schlage drei Gerichte vor, die höchstens 30 Minuten dauern.",
+   "Kartoffeln, zwei Eier, Lauch, etwas Käse"
+  ],
+  [
+   "Cuando te mande los síntomas de una planta, dime la causa más probable y qué hacer esta semana.",
+   "Las hojas de mi monstera están amarillas y la tierra siempre está húmeda."
+  ],
+  [
+   "Turn error messages from my server into a ticket: title, likely cause, first thing to check.",
+   "ECONNREFUSED 10.0.0.12:5432 at TCPConnectWrap.afterConnect"
+  ]
+ ],
+ "final": [
+  [
+   "When I send a song title, list three similar songs from other countries and one sentence on why each fits.",
+   "Bohemian Rhapsody"
+  ],
+  [
+   "Rewrite property listings for my agency: warm tone, 60 to 90 words, always mention the nearest station.",
+   "2 bed flat, 64 m2, third floor, balcony, 5 min to Oxford Road station, 1,150 a month"
+  ],
+  [
+   "Turn spoken voice notes into a to-do list sorted by day, and mark anything about money with a star.",
+   "ok so tomorrow I need to call the bank, uh, Thursday pick up the suit, and pay the electricity before Friday"
+  ],
+  [
+   "子どもの作文を見て、良いところを2つほめてから、直すところを1つだけやさしく教えて。",
+   "きのう、ぼくはおじいちゃんとつりにいきました。さかなはつれなかったけど、たのしいでした。"
+  ],
+  [
+   "商品の仕様を渡すので、店頭用のポップを20文字以内で3案作ってください。",
+   "電気ケトル 1.0L 湯沸かし3分 自動オフ機能 ホワイト 3,980円"
+  ],
+  [
+   "Erkläre Behördenbriefe in einfacher Sprache und nenne am Ende die Frist und was ich tun muss.",
+   "Sehr geehrte Frau Keller, gemäß § 149 AO sind Sie verpflichtet, die Steuererklärung bis zum 31. Juli einzureichen."
+  ],
+  [
+   "Corrige les exercices de grammaire de mes élèves : note sur 10, puis une règle à revoir.",
+   "1. Les enfants mange une pomme. 2. Nous allons au cinéma hier. 3. Elle est contente."
+  ],
+  [
+   "Quando eu mandar uma lista de compras, organize por seção do supermercado e estime o preço total em reais.",
+   "leite, banana, sabão em pó, frango, pão, tomate, papel higiênico"
+  ],
+  [
+   "For each SQL query I paste, say in plain words what it returns and suggest one index.",
+   "SELECT c.name, COUNT(*) FROM orders o JOIN customers c ON c.id = o.customer_id GROUP BY c.name"
+  ],
+  [
+   "Give me a safety checklist for the lab chemical I name: storage, gloves, disposal.",
+   "acetone"
+  ]
+ ]
+}

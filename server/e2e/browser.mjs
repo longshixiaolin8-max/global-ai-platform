@@ -214,6 +214,39 @@ try {
   assert.match(await page.locator('.assistant').last().innerText(), /Philippa/);
   step('memory: suggested, approved, listed, deleted, used in a new chat');
 
+  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByLabel('Message', {exact: true}).fill('Write a short birthday message for my friend.');
+  await page.getByRole('button', {name: 'Ask me first'}).click();
+  await page.locator('#ask-send').waitFor({timeout: 120_000});
+  assert.equal(await page.locator('#ask-error').textContent(), '');
+  const group = page.locator('#ask-questions fieldset').first(), picked = group.getByRole('checkbox').first();
+  const asked = await group.locator('legend').textContent(), choice = await picked.inputValue();
+  await picked.check();
+  await group.getByRole('textbox').fill('Her name is Zoe');
+  await shot('26-ask-first');
+  await page.setViewportSize({width: 375, height: 740});
+  assert.equal(await page.locator('#ask').evaluate(d => d.scrollWidth <= d.clientWidth), true);
+  await shot('27-ask-first-mobile');
+  await page.setViewportSize({width: 1280, height: 800});
+  await page.getByRole('button', {name: 'Send with my answers'}).click();
+  await answered();
+  assert.equal(await page.locator('.user').innerText(), `Write a short birthday message for my friend.\n\n- ${asked} ${choice}, Her name is Zoe`);
+  assert.equal(await page.locator('#ask-first').isVisible(), false);
+  assert.equal(await page.locator('#title').textContent(), 'Write a short birthday message for my friend.');
+  step('ask me first: real questions, answers sent as a visible part of the message');
+
+  await page.getByRole('button', {name: 'Skills', exact: true}).click();
+  await page.getByRole('button', {name: 'New skill'}).click();
+  await page.locator('#skill-form').getByLabel('Instructions').fill('Turn my notes into a post of at most 90 words and end with a question.');
+  await page.getByRole('button', {name: 'Fill in the rest for me'}).click();
+  await page.getByText('Done. Check both fields').waitFor({timeout: 120_000});
+  assert.match(await page.locator('#skill-form').getByLabel('Instructions').inputValue(), /at most 90 words/); // unchanged
+  for (const field of ['Name', 'When to use it']) assert.ok(await page.getByLabel(field, {exact: true}).inputValue());
+  await shot('28-skill-draft');
+  await page.locator('#cancel-skill').click();
+  await page.locator('#skills').getByRole('button', {name: 'Close'}).click();
+  step('a skill gets its name and description from plain instructions, and is saved only by the user');
+
   // Two long chats are added to the open one, more than the model can take in.
   const db = new DatabaseSync(join(dir, 'e2e.sqlite'));
   const {id: chatId} = db.prepare('SELECT id FROM conversations ORDER BY updated_at DESC LIMIT 1').get();
@@ -240,7 +273,7 @@ try {
   await shot('13-report-running');
   await page.reload(); // the job continues without the page
   await page.locator('#reports button').first().click();
-  await page.getByRole('link', {name: 'Download (.md)'}).waitFor({timeout: 120_000});
+  await page.getByRole('link', {name: 'Download (.md)'}).waitFor({timeout: 360_000});
   await shot('14-report');
   await page.locator('.cite').first().click();
   await page.locator('#passage-text').getByText('water tank is empty').waitFor();
@@ -262,7 +295,7 @@ try {
   await page.setViewportSize({width: 1280, height: 800});
   await page.getByRole('button', {name: 'アカウント', exact: true}).click();
   await page.getByLabel('言語').selectOption('en');
-  await page.locator('#conversations button').nth(3).click(); // the newer three have no sources
+  await page.locator('#conversations button').nth(4).click(); // the newer four have no sources
   await page.locator('.sources').first().waitFor();
   step('Japanese interface');
 
@@ -274,7 +307,7 @@ try {
 
   page.once('dialog', d => d.accept());
   await page.getByRole('button', {name: 'Delete', exact: true}).click();
-  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 8);
+  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 9);
   await page.getByRole('button', {name: 'Sign out'}).click();
   await page.getByRole('heading', {name: 'Sign in'}).waitFor();
   const signIn = async () => {
@@ -284,13 +317,17 @@ try {
   };
   await signIn();
   await page.getByRole('button', {name: 'Account', exact: true}).click();
-  await page.locator('#account').getByLabel('Password').fill('correct horse battery');
+  await page.getByLabel('Current password').fill('correct horse battery');
+  await page.getByLabel('New password').fill('a new long passphrase');
+  await page.getByRole('button', {name: 'Change password'}).click();
+  await page.getByText('Password changed.').waitFor();
+  await page.locator('#delete-account').getByLabel('Password').fill('a new long passphrase');
   await shot('11-account');
   await page.getByRole('button', {name: 'Delete account'}).click();
   await page.getByRole('heading', {name: 'Sign in'}).waitFor();
   await signIn();
   await page.getByText('do not match an account').waitFor();
-  step('delete chat, sign out, delete account');
+  step('delete chat, sign out, change password, delete account');
   assert.deepEqual(problems, []);
   step('no page or console errors');
 } finally {

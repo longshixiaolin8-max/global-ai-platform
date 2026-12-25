@@ -1,5 +1,6 @@
 import {createHash, randomBytes, randomUUID, scrypt, timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
+import {tx} from './db.mjs';
 
 const scryptAsync = promisify(scrypt);
 const COST = {N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 * 1024};
@@ -26,8 +27,7 @@ export class Auth {
   async register(email, password, now = Date.now()) {
     const normalized = normalizeEmail(email);
     if (!normalized) return {ok: false, reason: 'invalid_email'};
-    if (typeof password !== 'string' || password.length < 12 || password.length > 256)
-      return {ok: false, reason: 'invalid_password'};
+    if (!allowed(password)) return {ok: false, reason: 'invalid_password'};
     const hash = await hashPassword(password);
     const userId = randomUUID();
     const result = this.#db.prepare(`INSERT INTO users (id,email,password_hash,plan,created_at)
@@ -42,12 +42,30 @@ export class Auth {
     // Do the same work for unknown addresses so timing does not reveal who has an account.
     dummyHash ??= hashPassword(randomBytes(16).toString('hex'));
     const valid = await verifyPassword(password, user ? user.password_hash : await dummyHash);
-    return user && valid ? user.id : null;
+    // The password may have been changed during the check; the old one must not open a new session then.
+    return user && valid && this.#hash(user.id) === user.password_hash ? user.id : null;
   }
 
+  #hash(userId) { return this.#db.prepare('SELECT password_hash FROM users WHERE id=?').get(userId)?.password_hash ?? null; }
+
   async checkPassword(userId, password) {
-    const user = this.#db.prepare('SELECT password_hash FROM users WHERE id=?').get(userId);
-    return Boolean(user) && typeof password === 'string' && password.length <= 256 && verifyPassword(password, user.password_hash);
+    const hash = this.#hash(userId);
+    return hash !== null && typeof password === 'string' && password.length <= 256 && verifyPassword(password, hash);
+  }
+
+  /** Signs out every device; the caller starts a new session for this one. */
+  async changePassword(userId, current, next) {
+    if (!allowed(next)) return {ok: false, reason: 'invalid_password'};
+    const before = this.#hash(userId);
+    if (!await this.checkPassword(userId, current)) return {ok: false, reason: 'wrong_password'};
+    if (current.normalize('NFKC') === next.normalize('NFKC')) return {ok: false, reason: 'same_password'};
+    const hash = await hashPassword(next);
+    return tx(this.#db, () => {
+      if (!this.#db.prepare('UPDATE users SET password_hash=? WHERE id=? AND password_hash=?').run(hash, userId, before).changes)
+        return {ok: false, reason: 'wrong_password'}; // changed elsewhere in the meantime
+      this.#db.prepare('DELETE FROM sessions WHERE user_id=?').run(userId);
+      return {ok: true};
+    });
   }
 
   /** Removes the account, chats, files and sessions. Ledger rows stay, tied only to a random id. */
@@ -73,6 +91,8 @@ export class Auth {
     if (token) this.#db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hashToken(token));
   }
 }
+
+const allowed = password => typeof password === 'string' && password.length >= 12 && password.length <= 256;
 
 function normalizeEmail(email) {
   if (typeof email !== 'string') return null;

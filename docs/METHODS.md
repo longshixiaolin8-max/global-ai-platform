@@ -1,0 +1,32 @@
+# Good AI use, built in
+
+People should not need to learn prompting. This page lists the methods we looked at, where they come from, and what
+the app does with each. Read on 2026-12-24. "Measured" means on our own small test sets ([test report](../TEST_REPORT.md)).
+Claude is a model made by Anthropic; its guides are written for Claude, so each method was judged again for the small
+free models this app uses. This app is not connected to Anthropic.
+
+## In the app
+| Method | Source | In the app |
+| --- | --- | --- |
+| Let the AI interview you before a large task | [Claude Code best practices](https://code.claude.com/docs/en/best-practices) | **Ask me first**: up to three questions with replies to pick from. Measured |
+| Models see that a request is unclear, but rarely ask | [Knowing but Not Showing](https://arxiv.org/abs/2605.25284) | So the user presses a button; the app does not wait for the model to notice |
+| Put repeated instructions in a skill, loaded only when needed | [Agent Skills](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) | Skills, and **Write it for me**, which drafts one from a plain description. Measured |
+| Send the smallest set of useful text | [Context engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) | One skill at a time, only matching passages, shortened long chats |
+| Long material first, the question last | [Prompting guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) | Passages come before the question |
+| Show an example | Same guide, which suggests 3 to 5 | One example made the reply choices usable; more would slow a small computer |
+| Do not rely on the AI to correct itself; use an outside check | [Huang et al.](https://arxiv.org/abs/2310.01798) | Reports are checked against the files, figures by ordinary code |
+
+## Tried or considered, and left out
+| Method | Why |
+| --- | --- |
+| Send the whole question [twice](https://arxiv.org/abs/2512.14982) | **Promising, not switched on.** Right answers rose from 24 to 28 of 32 (two models, tuning set). It doubles the text to read, which we estimate at 30 more seconds before the first word for long passages on a CPU. It needs a second, new test first |
+| Repeat only the question, before and after the passages | Worse: 8 instead of 11 of 16 with Llama 3.2 3B |
+| Quote the relevant lines first, then answer | No better with Llama 3.2 3B: 11 of 16 both ways. The Claude guide recommends it for long documents, which we did not test |
+| "You are a world-class expert" | [Wharton's tests](https://arxiv.org/abs/2512.05858) found no reliable gain in accuracy from expert roles; [another paper](https://arxiv.org/abs/2603.20225) disagrees. Our prompts say what to do instead |
+| "Think step by step" | [Small gains for ordinary models, little for reasoning models, and more time](https://arxiv.org/abs/2506.07142). We did not measure it |
+| CRITICAL, MUST and other shouting | The Claude guide says to tone it down, because models then overdo the rule |
+| Secret codes and leaked prompts | We found no evidence worth using, and copied prompts can belong to others |
+
+## Not done yet
+- The six built-in skills have not been compared with no skill at all, which the skills guide recommends.
+- Everything here was measured on local models. A paid cloud model needs its own test.
