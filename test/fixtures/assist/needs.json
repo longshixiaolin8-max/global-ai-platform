@@ -1,0 +1,15 @@
+{
+ "note": "People with hidden needs. Each need: what a question must ask about, what the person then replies, and what shows in the answer that it was met. They reply only when asked. Used once for reporting, never for choosing a prompt.",
+ "cases": [
+  ["Write a thank-you note.", [["who|whom|recipient|for\\?", "My piano teacher, Mrs Okafor", "okafor"], ["what|why|reason|occasion|thank", "She prepared me for my first concert", "concert"], ["tone|style|length|long|vibe|feel", "Warm and at most 60 words", "WORDS<=75"]]],
+  ["Plan dinner for tonight.", [["diet|allerg|restrict|avoid|eat", "No nuts, my son is allergic", "nut"], ["how many|who|people|guests|serv", "Four people", "four|\\b4\\b"], ["time|long|quick|ingredient|have|fridge", "I have salmon and 20 minutes", "salmon"]]],
+  ["Write a post announcing our event.", [["what|event|type|kind|about|name|theme", "A repair café where volunteers fix broken things", "repair"], ["when|date|time", "Saturday 14 March at 10 am", "14|march"], ["where|location|venue|place", "Harbour Library", "harbour"], ["who|audience|for", "Neighbours of all ages", "neighbo|all ages|everyone"]]],
+  ["Help me prepare for a job interview.", [["job|position|role|what|company|industry", "Zookeeper for penguins", "penguin"], ["experience|background|strength|skill", "Three years in an animal shelter", "shelter"], ["worr|weak|concern|difficult|nervous|challeng|focus|help", "I am nervous about questions on my gap year", "gap year"]]],
+  ["引っ越しの挨拶文を書いて。", [["誰|相手|宛|どなた|関係", "マンションの下の階の人です", "下の階|階下"], ["いつ|日|時期", "4月12日に引っ越します", "12日|十二日"], ["伝え|内容|理由|家族|事情|目的|注意|特", "小さい子どもが2人いて足音が心配です", "子ども|子供|お子|足音"]]],
+  ["旅行の計画を立てて。", [["どこ|行き先|場所|目的地|方面|エリア", "金沢です", "金沢"], ["何日|日数|期間|いつ|泊|時期", "1泊2日です", "1泊|一泊|2日目|二日目"], ["誰|人数|同行|一緒", "車いすの祖母と一緒です", "車いす|車椅子|バリアフリー"], ["予算|費用|目的|興味|好き|楽し", "庭園を見たいです", "庭園|兼六園"]]],
+  ["Escribe un discurso corto.", [["ocasi|evento|motivo|para qué|tema|sobre|propósito|objetivo", "La jubilación de mi compañero Ramiro", "ramiro"], ["quién|público|audiencia|asist", "Mis colegas del hospital", "hospital|colegas"], ["tono|estilo|duraci|largo", "Con humor", "[!¡]|risa|broma|humor"]]],
+  ["Schreibe eine Einladung.", [["anlass|wofür|was|art|veranstaltung|feier|event|grund", "Einweihung unserer neuen Töpferwerkstatt", "töpfer"], ["wann|datum|uhr|zeit", "Am 9. Mai um 17 Uhr", "9\\. ?mai|17"], ["wo|ort|adresse", "Mühlgasse 3", "mühlgasse"], ["wer|gäste|wen|personen", "Unsere Nachbarn", "nachbar"]]],
+  ["Rédige une petite annonce.", [["quoi|quel|objet|produit|vend|type|service|sujet|but", "Je vends un accordéon de 1962", "accord[ée]on"], ["prix|budget|co[uû]t|combien", "350 euros", "350"], ["où|lieu|ville|contact|livraison", "À retirer à Nantes", "nantes"], ["état|détail|caract", "Une touche est cassée", "touche"]]],
+  ["给我写一份学习计划。", [["什么|科目|内容|哪|学习目标|目标|主题", "学吉他", "吉他"], ["时间|多久|每天|多少|小时|周", "每天只有25分钟", "25"], ["水平|基础|程度|经验", "完全没有基础", "基础|零|入门|初学"]]]
+ ]
+}

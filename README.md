@@ -76,6 +76,11 @@ The paid flow, with stand-ins for Stripe and the cloud AI (nothing is paid):
 
 ```bash
 node server/e2e/paid.mjs
+```
+
+How answers look, on desktop and phone, with a stand-in for the model:
+
+```bash
 node server/e2e/answers.mjs
 ```
 
