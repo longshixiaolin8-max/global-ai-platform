@@ -163,6 +163,19 @@ function closeCode(text) {
   return open ? `${text}\n${open}` : text;
 }
 
+const COMPARED = {is: '=', 'is not': '≠', contains: '∋', '>=': '≥', '<=': '≤'};
+
+/** A calculation in words: {what, results, place}. For the box under an answer and for the downloaded chat. */
+export function calculationText(source, {t, placeOf}) {
+  const {calculation, column, forEach, filters, rows, all, value, skipped, groups, more} = source.calculation;
+  return {what: [column ? t(`{0}: ${calculation}`, column) : t('Number of rows'), forEach && t('for each “{0}”', forEach),
+    filters.map(f => `${f.column} ${COMPARED[f.compare] ?? f.compare} “${f.value}”`).join(', ')].filter(Boolean).join(' · '),
+  results: groups ? groups.map(g => `${g.name}: ${g.value}`) : [value], more: more ? t('and {0} more', more) : '',
+  place: [`${source.name}, ${placeOf(source)}`, t('{0} of {1} rows', rows, all), skipped && t('{0} rows without a value', skipped)].filter(Boolean).join(' · ')};
+}
+export const CALCULATED = 'Calculated by the app over the whole table, not by the AI';
+export const SAW_PART = 'This answer saw only some rows of a longer table. Do not rely on its sums, counts or comparisons.';
+
 /** One chat as a Markdown file: questions as quotes, answers as they were written. */
 export function chatMarkdown({title, messages}, {t, placeOf}) {
   let text = `# ${literal(title)}\n`;
@@ -170,7 +183,10 @@ export function chatMarkdown({title, messages}, {t, placeOf}) {
     if (m.role === 'user') { text += `${i ? '\n---\n' : ''}\n${m.content.trim().split('\n').map(line => `> ${line}`.trimEnd()).join('\n')}\n`; continue; }
     const cited = citedSources(m.content, m.sources ?? []).map(s => `[${s.number}] ${s.name}, ${placeOf(s)}`).join('; ');
     const about = [m.model, m.skill && t('Skill: {0}', t(m.skill)), m.truncated && t('Incomplete answer'), cited && `${t('Sources')}: ${cited}`];
-    text += `\n${closeCode(m.content.trim())}\n\n*${literal(about.filter(Boolean).join(' · '))}*\n`;
+    const source = m.sources?.find(s => s.calculation), found = source && calculationText(source, {t, placeOf});
+    const note = found ? [`${t(CALCULATED)}:`, literal(found.what), found.results.map(r => `- **${literal(r)}**`).join('\n'), literal(found.more), literal(found.place)]
+      : sawPartOfTable(m.sources ?? []) ? [t(SAW_PART)] : [];
+    text += `\n${closeCode(m.content.trim())}\n\n${note.filter(Boolean).map(part => `${part}\n\n`).join('')}*${literal(about.filter(Boolean).join(' · '))}*\n`;
   }
   return text;
 }

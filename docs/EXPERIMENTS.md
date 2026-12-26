@@ -29,15 +29,18 @@ The model fills in calculation, column, conditions and groups; the program does 
 - With a text field, Qwen twice wrote `}` instead of a number. Allowing numbers as well solved both cases.
 - The two last-check tables have now been read and are tuning tables from here on.
 
-## 0.39.0 (2026-12-26): hard questions, first look
-16 questions that need several steps (`server/e2e/hard-questions.mjs`), Qwen 3.5 4B, one run. One question was impossible as written (35 days in January) and was corrected, so 15 count.
+## 0.39.0 to 0.41.1 (2026-12-26): hard questions, "work step by step"
+16 questions that need several steps (`server/e2e/hard-questions.mjs`), Qwen 3.5 4B, two runs each.
 
-| Way | Right | Middle time for the whole answer |
-| --- | --- | --- |
-| As the app asks now | 9 of 15 | 39 s |
-| Told to work step by step and to check once | 12 of 15 | 75 s |
+| Way | Right | Middle time for the whole answer | Kept? |
+| --- | --- | --- | --- |
+| As the app asks now | 19 of 32 | 39 s | **Yes** |
+| Told to work step by step and to check once | 24 of 32 | 78 s | No |
 
-Not decided: three questions can be chance, one of the misses came from the date format that the test itself asks for, and answers take twice as long. A second run, the model's own reasoning, new questions and Llama are missing.
+- Three misses of the first way came from the test itself: it asks for dates and times in a fixed form, and the model then gave a date to a question about a name, and "02" for 2. Without them it is 22 against 24, which can be chance, for twice the wait.
+- The model already works step by step when a question needs it. Being told so made some answers so long that they were cut off.
+- 8 of the 13 misses are sums, dates and days of the week. A program does those without mistakes, as it does for tables since 0.40.0. That is the better next step.
+- Not measured yet: the model's own reasoning, other models.
 
 ## 0.36.0 (2026-12-26): follow-up questions about files
 "And how do I fix that?" was searched by its own words only. Tuning set: 12 that continue, 6 about something else.

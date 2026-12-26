@@ -62,6 +62,16 @@ test('a chat becomes one readable Markdown file', () => {
     '> More\n\nHalf\n\n*m:4b · Skill: Summarize · Incomplete answer*\n');
 });
 
+test('a downloaded chat keeps calculated results and the note about tables', () => {
+  const say = {t: (key, ...values) => key.replace(/\{(\d)\}/g, (_, i) => values[i]), placeOf: s => `sheet ${s.page}`};
+  const chat = source => chatMarkdown({title: 'x', messages: [{role: 'user', content: 'q'}, {role: 'assistant', content: 'A.', model: 'm', sources: [source]}]}, say);
+  const base = {name: 'a_b.xlsx', page: 1, rows: [4, 63]}, sum = {calculation: 'sum', column: 'Price', forEach: null, filters: [{column: 'Name', compare: 'is', value: '*Lan*'}], rows: 9, all: 60, skipped: 1, value: '436.5 EUR'};
+  assert.ok(chat({...base, calculation: sum}).includes('A.\n\nCalculated by the app over the whole table, not by the AI:\n\nPrice: sum · Name = “\\*Lan\\*”\n\n- **436.5 EUR**\n\na\\_b.xlsx, sheet 1 · 9 of 60 rows · 1 rows without a value\n\n*m*'));
+  const {value: _, ...groups} = {...sum, forEach: 'Name', filters: [], groups: [{name: 'A', value: '2'}, {name: 'B', value: '1'}], more: 3};
+  assert.ok(chat({...base, calculation: groups}).includes('for each “Name”\n\n- **A: 2**\n- **B: 1**\n\nand 3 more\n\n'));
+  assert.match(chat({...base, table: [4, 90]}), /A\.\n\nThis answer saw only some rows/);
+});
+
 test('an answer cut off inside code does not swallow the rest of the file', () => {
   const chat = content => chatMarkdown({title: 'x', messages: [{role: 'user', content: 'q'}, {role: 'assistant', content, model: 'm', sources: null, truncated: true}]}, {t: k => k, placeOf: () => ''});
   assert.match(chat('```js\nlet a'), /let a\n```\n\n\*m/);

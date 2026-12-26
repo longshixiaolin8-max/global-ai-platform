@@ -8,6 +8,7 @@ test('every interface text has a Japanese translation with the same placeholders
   const read = name => readFileSync(new URL(`../server/web/${name}`, import.meta.url), 'utf8');
   const body = read('index.html').replace(/[\s\S]*<body[^>]*>/, '');
   const keys = new Set([
+    ...[...read('markdown.js').matchAll(/\bt\('((?:[^'\\]|\\.)*)'|^export const [A-Z_]+ = '(.*)';$/gm)].map(m => m[1] ?? m[2]),
     ...[...read('app.js').matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map(m => m[1].replaceAll("\\'", "'")),
     ...body.replace(/<[^>]+>/g, '\n\0').split('\0').map(s => s.trim().replace(/\s+/g, ' ')),
     ...[...body.matchAll(/(?:aria-label|placeholder)="([^"]+)"/g)].map(m => m[1])]);

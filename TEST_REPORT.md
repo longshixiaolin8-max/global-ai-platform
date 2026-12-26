@@ -1,11 +1,11 @@
-# Test report — 2026-12-26 (0.41.0-alpha)
+# Test report — 2026-12-26 (0.41.1-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 228 passed, 0 failed |
+| `npm test` | 230 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.41.0-alpha, at the first attempt. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 3 of 3 steps |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 3 of 3 steps |
@@ -42,7 +42,7 @@ Does a model pick the right calculation? `node server/e2e/calculations.mjs <mode
 | Llama 3.2 3B | 9 of 16 | 5 | 6 of 18 | 6 | 6 |
 | Gemma 3 4B | not finished | at least 5 | not run | | |
 
-One of Qwen's two wrong ones was right but graded too strictly; the other counted the unpaid expenses by the wrong column. The missing result came from the format and was repaired afterwards; those questions were asked again, the whole set was not. Middle time to pick: 17 s with Qwen.
+One of Qwen's two wrong ones was right but graded too strictly; the other counted the unpaid expenses by the wrong column. The missing result came from the format and was repaired afterwards; those questions were asked again, the whole set was not. Middle time to pick: 17 s with Qwen. Since 0.41.1 the model is stopped as soon as it says that no calculation is needed: measured on a quiet machine 7.4 s instead of 13.7 s, for five such questions asked twice, all still right. With a calculation it is about 13 s: 7 s to read the question and the columns, 6 s to write the choice.
 Not tested: files saved by Microsoft Excel itself.
 
 ## CSV files

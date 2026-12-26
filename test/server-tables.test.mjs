@@ -58,6 +58,13 @@ test('rows with totals are left out, and rows after an empty line are kept', () 
   assert.deepEqual([tables[0].first, tables[0].last, value(tables[0], 'sum', 'Hours'), value(tables[0], 'count')], [2, 8, '16', '4']);
 });
 
+test('a question without a calculation does not wait for the rest of the choice', async () => {
+  let written = 0, stopped = false;
+  const ai = {async *chat() { try { for (const text of ['{"calculation"', ': "none"', ',"column":', '"Price"']) { written++; yield {text}; } yield {done: true, finishReason: 'stop'}; } finally { stopped = written < 4; } }};
+  assert.equal(await chooseCalculation({ai, model: 'm', question: 'Which repair was order 1047?', table: orders}), null);
+  assert.deepEqual([written, stopped], [2, true]);
+});
+
 test('a model can only choose from what is there', async () => {
   const seen = [], ai = {async *chat({messages, schema}) { seen.push({prompt: messages[0].content, schema}); yield {text: '{"calculation":"sum","column":"password_hash","filters":[],"forEach":"(none)"}'}; yield {done: true, finishReason: 'stop'}; }};
   await assert.rejects(chooseCalculation({ai, model: 'm', question: 'Total?', table: orders}));

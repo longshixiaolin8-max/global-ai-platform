@@ -1,5 +1,5 @@
 import {language, setLanguage, t, translatePage} from './i18n.js';
-import {chatMarkdown, citedSources, fileName, parseInline, parseMarkdown, sawPartOfTable} from './markdown.js';
+import {CALCULATED, calculationText, chatMarkdown, citedSources, fileName, parseInline, parseMarkdown, SAW_PART, sawPartOfTable} from './markdown.js';
 
 translatePage();
 const $ = id => document.getElementById(id);
@@ -486,7 +486,6 @@ async function openPassage({documentId, position, name, rows}) {
 }
 const isSlides = name => /\.p[po][ts][xm]?$/i.test(name);
 const isSheets = name => /\.xl[st][xmb]?$/i.test(name), isCsv = name => /\.[ct]sv$/i.test(name);
-const COMPARED = {is: '=', 'is not': '≠', contains: '∋', '>=': '≥', '<=': '≤'};
 const placeOf = ({name, page, startLine, endLine, rows}) => page ? isSlides(name) ? t('slide {0}', page) : isSheets(name) ? rows ? t('sheet {0}, rows {1}–{2}', page, ...rows) : t('sheet {0}', page) : isCsv(name) ? rows ? t('rows {0}–{1}', ...rows) : t('table') : t('page {0}', page) : startLine === endLine ? t('line {0}', startLine) : t('lines {0}–{1}', startLine, endLine);
 
 // ---- Skills ----
@@ -1018,7 +1017,7 @@ function answerItem({content, model, truncated, sources, skill, shortened}) {
   const calculated = sources?.find(s => s.calculation);
   if (calculated) item.append(calculationBox(calculated));
   if (sources) item.append(sourceList(content, sources));
-  if (sources && !calculated && sawPartOfTable(sources)) item.append(element('p', 'warning', t('This answer saw only some rows of a longer table. Do not rely on its sums, counts or comparisons.')));
+  if (sources && !calculated && sawPartOfTable(sources)) item.append(element('p', 'warning', t(SAW_PART)));
   const meta = element('div', 'meta', [model, skill && t('Skill: {0}', t(skill)), truncated && t('Incomplete answer'),
     shortened && t('Long chat: some older answers were left out')].filter(Boolean).join(' · '));
   meta.append(copyButton(content));
@@ -1027,19 +1026,16 @@ function answerItem({content, model, truncated, sources, skill, shortened}) {
 }
 
 /** The exact result and how it came about, so that a wrong choice by the AI can be seen. */
-function calculationBox({name, page, calculation: {calculation, column, forEach, filters, rows, all, value, skipped, groups, more}}) {
-  const box = element('div', 'calculation');
-  const what = column ? t(`{0}: ${calculation}`, column) : t('Number of rows');
-  const where = filters.map(f => `${f.column} ${COMPARED[f.compare] ?? f.compare} “${f.value}”`).join(', ');
-  box.append(element('p', 'hint', t('Calculated by the app over the whole table, not by the AI')),
-    element('p', '', [what, forEach && t('for each “{0}”', forEach), where].filter(Boolean).join(' · ')));
-  if (groups) {
+function calculationBox(source) {
+  const {what, results, more, place} = calculationText(source, {t, placeOf}), box = element('div', 'calculation');
+  box.append(element('p', 'hint', t(CALCULATED)), element('p', '', what));
+  if (source.calculation.groups) {
     const list = element('ol');
-    for (const g of groups) list.append(element('li', '', `${g.name}: ${g.value}`));
+    list.append(...results.map(text => element('li', '', text)));
     box.append(list);
-    if (more) box.append(element('p', 'hint', t('and {0} more', more)));
-  } else box.append(element('p', 'result', value));
-  box.append(element('p', 'hint', [isCsv(name) ? name : `${name}, ${t('sheet {0}', page)}`, t('{0} of {1} rows', rows, all), skipped && t('{0} rows without a value', skipped)].filter(Boolean).join(' · ')));
+    if (more) box.append(element('p', 'hint', more));
+  } else box.append(element('p', 'result', results[0]));
+  box.append(element('p', 'hint', place));
   return box;
 }
 

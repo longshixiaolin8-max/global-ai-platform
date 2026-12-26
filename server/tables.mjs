@@ -56,8 +56,8 @@ export async function chooseCalculation({ai, model, signal, question, earlier = 
     '"none" if the question only looks something up in a row, or is about something else.\n' +
     `- column: the column with the numbers or dates to calculate with; "${NONE}" for count.\n` +
     '- filters: conditions that the rows must meet, with values as they are written in the table. Empty if all rows count.\n' +
-    `- forEach: a column, if the question compares groups, such as which customer bought most or the total of each month; otherwise "${NONE}".`, schema, valid, 250);
-  return choice.calculation === 'none' ? null : {...choice, filters: choice.filters.map(f => ({...f, value: String(f.value)}))};
+    `- forEach: a column, if the question compares groups, such as which customer bought most or the total of each month; otherwise "${NONE}".`, schema, valid, 250, /"calculation"\s*:\s*"none"/); // the first field, so a look-up need not wait for the rest
+  return !choice || choice.calculation === 'none' ? null : {...choice, filters: choice.filters.map(f => ({...f, value: String(f.value)}))};
 }
 
 function describe({name, title, columns, rows}) {

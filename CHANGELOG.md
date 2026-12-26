@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.41.1-alpha — 2026-12-26
+- A question that only looks something up in a table waits about half as long before the answer starts (about 7 s instead of 14 s for this step on the test machine).
+- A downloaded chat contains calculated results, how they came about, and the note about tables that were seen only in part.
+
 ## 0.41.0-alpha — 2026-12-26
 - .csv and .tsv files are read as tables, like Excel sheets: every part names its columns, sources name the rows, and totals are calculated by the program. Delimiter, decimal sign, thousands and the order of day and month are worked out from the file; what stays unclear is kept as text.
 - Reports name the rows of Excel and CSV sources, and say so when they saw only some rows of a longer table.

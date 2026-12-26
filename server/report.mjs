@@ -21,19 +21,22 @@ const PLAN_SCHEMA = {type: 'object', required: ['title', 'sections'], additional
 /** Wraps the streaming client for whole answers and adds up what the report cost. */
 export function createCaller(ai, model, signal) {
   const stats = {modelCalls: 0, inputTokens: 0, outputTokens: 0};
-  const call = async (prompt, {maxTokens, schema, likelihoods} = {}) => {
+  const call = async (prompt, {maxTokens, schema, likelihoods, until} = {}) => {
     let text = '', end;
     stats.modelCalls++;
     for await (const part of ai.chat({model, signal, maxTokens, schema, likelihoods, thinking: false, temperature: 0, messages: [{role: 'user', content: prompt}]})) {
       if (part.done) end = part; else text += part.text;
+      if (until?.test(text)) return {text, stopped: true}; // leaving the loop also stops the model
     }
     stats.inputTokens += end.inputTokens ?? 0;
     stats.outputTokens += end.outputTokens ?? 0;
     return {text: text.trim(), complete: end.finishReason !== 'length', firstToken: end.firstToken ?? null};
   };
-  const json = async (prompt, schema, valid, maxTokens) => {
+  /** until: a pattern that settles the matter early; the result is then null. */
+  const json = async (prompt, schema, valid, maxTokens, until) => {
     for (let attempt = 0; attempt < 2; attempt++) {
-      const {text} = await call(prompt, {schema, maxTokens});
+      const {text, stopped} = await call(prompt, {schema, maxTokens, until});
+      if (stopped) return null;
       try {
         const value = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ''));
         if (valid(value)) return value;
