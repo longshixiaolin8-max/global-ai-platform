@@ -80,11 +80,35 @@ try {
   assert.deepEqual(outside, []);
   ok('hostile answers run nothing and load nothing');
 
+  await page.setViewportSize({width: 1100, height: 800});
+  await page.locator('#search').fill('kanazawa');
+  await page.getByText('1 chat found').waitFor();
+  assert.equal(await page.locator('#conversations li').count(), 1);
+  await page.locator('#conversations button').click();
+  await page.locator('#rename-chat').click();
+  await shot('rename');
+  await page.locator('#rename [name=title]').fill('My weekend');
+  await page.locator('#rename .primary').click();
+  await page.locator('#title', {hasText: 'My weekend'}).waitFor();
+  assert.match(await page.locator('#conversations').innerText(), /My weekend/);
+  await shot('search');
+  await page.locator('#search').fill('');
+  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 2);
+  await page.setViewportSize({width: 375, height: 800});
+  ok('search in chats and rename one');
+
   answer = await ask('Arabic');
   assert.equal(await answer.locator('ol').evaluate(n => getComputedStyle(n).direction), 'rtl');
   assert.equal(await answer.locator('table').evaluate(n => getComputedStyle(n).direction), 'rtl');
   await shot('answer-arabic');
   ok('right-to-left answers');
+  await page.setViewportSize({width: 1100, height: 800});
+  await page.locator('#search').fill('kanazawa');
+  await page.getByText('1 chat found').waitFor();
+  await page.locator('#sign-out').click();
+  await page.locator('#auth-form').waitFor();
+  assert.deepEqual([await page.locator('#search').inputValue(), await page.locator('#conversations li, #messages li').count()], ['', 0]);
+  ok('signing out clears the search, the list and the messages');
   assert.deepEqual(problems, []);
   ok('no page or console errors');
 } finally {

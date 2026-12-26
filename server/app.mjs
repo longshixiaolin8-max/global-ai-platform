@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {tx} from './db.mjs';
 import {Billing} from './billing.mjs';
 import {Auth} from './auth.mjs';
-import {ChatStore} from './chat-store.mjs';
+import {ChatStore, MAX_TITLE} from './chat-store.mjs';
 import {Ledger} from './ledger.mjs';
 import {Knowledge, MAX_FILE_BYTES, questionWithPassages} from './knowledge.mjs';
 import {Embeddings} from './embeddings.mjs';
@@ -138,7 +138,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     if (key === 'DELETE /api/me') {
       if (!limiter(`email:${user.email}`, 10)) throw new HttpError(429, 'too_many_attempts');
       const {password} = await readJson(req);
-      if (chats.list(user.id).some(c => busy.has(c.id))) throw new HttpError(409, 'conversation_busy');
+      if ([...busy].some(id => chats.get(user.id, id))) throw new HttpError(409, 'conversation_busy');
       if (!await auth.checkPassword(user.id, password)) throw new HttpError(403, 'wrong_password');
       await reports.stopFor(user.id);
       auth.deleteAccount(user.id);
@@ -160,6 +160,13 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     }
     if (key === 'GET /api/conversations') return send(res, 200, {conversations: chats.list(user.id)});
     if (key === 'POST /api/conversations') return send(res, 201, chats.create(user.id));
+    // POST keeps the words out of addresses, which servers and browsers like to log.
+    if (key === 'POST /api/conversations/search') {
+      const {query} = await readJson(req);
+      if (typeof query !== 'string' || !query.trim() || query.length > 200) throw new HttpError(400, 'invalid_query');
+      if (!limiter(`search:${user.id}`, 600)) throw new HttpError(429, 'too_many_attempts');
+      return send(res, 200, {conversations: await chats.search(user.id, query)});
+    }
 
     if (key === 'GET /api/skills') return send(res, 200, {
       skills: skills.list(user.id).map(s => ({...s, tokens: estimateTokens(s.instructions)}))});
@@ -252,6 +259,13 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       if (!conversation) throw new HttpError(404, 'not_found');
       if (match[2] && req.method === 'POST') return answer(req, res, user, plan, conversation.id);
       if (!match[2] && req.method === 'GET') return send(res, 200, conversation);
+      if (!match[2] && req.method === 'PUT') {
+        const {title} = await readJson(req);
+        const clean = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim() : '';
+        if (!clean || clean.length > MAX_TITLE) throw new HttpError(400, 'invalid_title');
+        chats.rename(user.id, conversation.id, clean);
+        return send(res, 200, {title: clean});
+      }
       if (!match[2] && req.method === 'DELETE') {
         if (busy.has(conversation.id)) throw new HttpError(409, 'conversation_busy');
         chats.remove(user.id, conversation.id);

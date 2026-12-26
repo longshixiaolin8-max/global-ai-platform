@@ -1,6 +1,10 @@
 // Every query is scoped by user id: a foreign conversation id behaves like a missing one.
 import {randomUUID} from 'node:crypto';
+import {setImmediate} from 'node:timers/promises';
 import {tx} from './db.mjs';
+
+const MAX_RESULTS = 50, AT_ONCE = 20;
+export const MAX_TITLE = 200;
 
 export class ChatStore {
   #db;
@@ -33,6 +37,34 @@ export class ChatStore {
       WHERE c.id=? AND c.user_id=? ORDER BY m.seq`).all(conversationId, userId);
   }
 
+  /**
+   * The newest chats in which one message, or the title, has every word. All chats are searched, not only
+   * the listed ones. Plain reading instead of an index: it finds parts of words in every script.
+   */
+  async search(userId, query) {
+    const words = [...new Set(plain(query).toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 10), results = [];
+    if (!words.length) return results;
+    const has = text => { const lower = text.toLowerCase(); return words.every(w => lower.includes(w)); };
+    const all = this.#db.prepare('SELECT id, title, updated_at AS updatedAt FROM conversations WHERE user_id=? ORDER BY updated_at DESC, id').all(userId);
+    const messages = this.#db.prepare('SELECT content FROM messages WHERE conversation_id=? ORDER BY seq');
+    for (const [i, chat] of all.entries()) {
+      if (i % AT_ONCE === AT_ONCE - 1) await setImmediate(); // lets other people's requests in between
+      let found = null;
+      for (const {content} of messages.iterate(chat.id)) {
+        const text = plain(content);
+        if (has(text)) { found = excerpt(text, words); break; }
+      }
+      if (found === null && !has(plain(chat.title))) continue;
+      results.push({...chat, excerpt: found});
+      if (results.length === MAX_RESULTS) break;
+    }
+    return results;
+  }
+
+  rename(userId, conversationId, title) {
+    return this.#db.prepare('UPDATE conversations SET title=? WHERE id=? AND user_id=?').run(title, conversationId, userId).changes === 1;
+  }
+
   remove(userId, conversationId) {
     return this.#db.prepare('DELETE FROM conversations WHERE id=? AND user_id=?')
       .run(conversationId, userId).changes === 1;
@@ -49,7 +81,7 @@ export class ChatStore {
       const first = !this.#db.prepare('SELECT 1 FROM messages WHERE conversation_id=? LIMIT 1').get(conversationId);
       insert.run(conversationId, 'user', question, null, 0, null, now, null);
       insert.run(conversationId, 'assistant', answer, model, truncated ? 1 : 0, sources && JSON.stringify(sources), now, skill);
-      const title = first ? titleFrom(question) : conversation.title;
+      const title = first && conversation.title === 'New chat' ? titleFrom(question) : conversation.title;
       this.#db.prepare('UPDATE conversations SET title=?, updated_at=? WHERE id=?').run(title, now, conversationId);
       return {title};
     });
@@ -59,6 +91,15 @@ export class ChatStore {
     return this.#db.prepare('SELECT id FROM conversations WHERE user_id=? ORDER BY created_at').all(userId)
       .map(({id}) => this.get(userId, id));
   }
+}
+
+// Full-width letters and digits count as the ordinary ones.
+const plain = text => text.normalize('NFKC');
+
+function excerpt(text, words) {
+  const at = Math.max(0, Math.min(...words.map(w => text.toLowerCase().indexOf(w)).filter(i => i >= 0)));
+  const start = Math.max(0, at - 30), cut = text.slice(start, start + 120).toWellFormed().replaceAll('\uFFFD', '').replace(/[#*`|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return `${start ? '…' : ''}${cut}${start + 120 < text.length ? '…' : ''}`;
 }
 
 function titleFrom(text) {

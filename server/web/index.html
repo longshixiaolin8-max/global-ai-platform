@@ -26,6 +26,8 @@
   <aside id="sidebar" aria-label="Conversations">
     <button id="new-chat" class="primary">New chat</button>
     <button id="new-report">New report</button>
+    <input id="search" type="search" placeholder="Search chats" aria-label="Search chats" maxlength="200" autocomplete="off" hidden>
+    <p id="search-status" class="hint" role="status" hidden></p>
     <nav>
       <div id="reports-group" hidden><h2>Reports</h2><ul id="reports"></ul></div>
       <div id="chats-group" hidden><h2>Chats</h2><ul id="conversations"></ul></div>
@@ -53,6 +55,7 @@
     <header>
       <button id="menu" aria-label="Show conversations" aria-expanded="false" aria-controls="sidebar">☰</button>
       <h1 id="title" dir="auto">New chat</h1>
+      <button id="rename-chat" class="link" hidden>Rename</button>
       <button id="delete-chat" class="link" hidden>Delete</button>
     </header>
     <div id="scroll" tabindex="0" aria-label="Messages">
@@ -89,6 +92,15 @@
   <form id="ask-form">
     <div id="ask-questions"></div>
     <div class="actions"><button class="primary" id="ask-send">Send with my answers</button><button type="button" data-close>Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="rename" aria-labelledby="rename-title">
+  <h2 id="rename-title">Rename chat</h2>
+  <form id="rename-form">
+    <label>Name <input name="title" required maxlength="200" dir="auto" autocomplete="off"></label>
+    <p id="rename-error" class="error" role="alert"></p>
+    <div class="actions"><button class="primary">Save</button><button type="button" data-close>Close</button></div>
   </form>
 </dialog>
 

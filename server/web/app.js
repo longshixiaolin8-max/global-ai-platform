@@ -60,6 +60,8 @@ const ERRORS = {
   platform_limit: 'Cloud models have reached their limit for this month. Choose a model on this computer.',
   cloud_failed: 'The cloud model did not answer. No credit was used. Try again later.',
   cloud_failed_charged: 'The cloud model stopped before finishing. It may have been billed, so its highest possible cost was taken from your credit.',
+  invalid_title: 'Enter a name of up to 200 characters.',
+  invalid_query: 'Enter up to 200 characters.',
   assist_failed: 'The local model could not do this. Try again, or continue without it.',
   assist_busy: 'The model is still working on your last request. Wait a moment, then try again.',
   offline: 'Cannot reach the server. Check that it is running, then try again.',
@@ -91,8 +93,17 @@ const api = async (...args) => (await request(...args)).json();
 function showAuth() {
   state.abort?.abort();
   state.suggest?.abort();
+  state.searching?.abort();
+  clearTimeout(state.typing);
   clearTimeout(state.poll);
-  Object.assign(state, {conversation: null, conversations: [], reports: [], report: null});
+  $('search').value = '';
+  $('search-status').hidden = true;
+  Object.assign(state, {found: null, conversation: null, conversations: [], reports: [], report: null});
+  // Nothing of this account may stay in the page for the next person.
+  for (const id of ['messages', 'report']) $(id).replaceChildren();
+  $('title').textContent = '';
+  renderConversations();
+  renderReports();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   $('workspace').hidden = true;
   $('auth').hidden = false;
@@ -190,9 +201,13 @@ async function loadUsage() {
 }
 
 function renderConversations() {
-  $('chats-group').hidden = !state.conversations.length;
-  $('conversations').replaceChildren(...state.conversations.map(({id, title}) => {
+  const {found} = state, shown = found ?? state.conversations;
+  $('search').hidden = !state.conversations.length && !found;
+  $('reports-group').classList.toggle('searching', Boolean(found));
+  $('chats-group').hidden = !shown.length;
+  $('conversations').replaceChildren(...shown.map(({id, title, excerpt}) => {
     const button = element('button', '', title === 'New chat' ? t(title) : title);
+    if (excerpt) button.append(element('span', 'excerpt', excerpt));
     if (id === state.conversation?.id) button.setAttribute('aria-current', 'true');
     button.onclick = () => openById(id);
     const item = element('li');
@@ -200,6 +215,46 @@ function renderConversations() {
     return item;
   }));
 }
+
+$('search').oninput = () => {
+  clearTimeout(state.typing);
+  state.searching?.abort();
+  const query = $('search').value.trim();
+  if (query) { state.typing = setTimeout(() => search(query), 250); return; }
+  state.found = null;
+  $('search-status').hidden = true;
+  renderConversations();
+};
+async function search(query) {
+  const abort = state.searching = new AbortController();
+  $('search-status').hidden = false;
+  try {
+    const {conversations} = await api('POST', '/api/conversations/search', {query}, abort.signal);
+    if (abort.signal.aborted) return;
+    state.found = conversations;
+    $('search-status').textContent = t(!conversations.length ? 'No chat has all of these words.' : conversations.length === 1 ? '1 chat found' : '{0} chats found', conversations.length);
+    renderConversations();
+  } catch (error) { if (!abort.signal.aborted) $('search-status').textContent = message(error); }
+}
+
+$('rename-chat').onclick = () => {
+  $('rename-error').textContent = '';
+  $('rename-form').elements.title.value = state.conversation.title === 'New chat' ? '' : state.conversation.title;
+  $('rename').showModal();
+  $('rename-form').elements.title.select();
+};
+$('rename-form').onsubmit = async event => {
+  event.preventDefault();
+  const {conversation} = state;
+  try {
+    const {title} = await api('PUT', `/api/conversations/${conversation.id}`, {title: event.target.elements.title.value});
+    conversation.title = title;
+    for (const list of [state.conversations, state.found ?? []]) for (const c of list) if (c.id === conversation.id) c.title = title;
+    if (state.conversation === conversation) $('title').textContent = title;
+    renderConversations();
+    $('rename').close();
+  } catch (error) { $('rename-error').textContent = message(error); }
+};
 
 async function openById(id) {
   if (state.abort) return notice(t(ERRORS.conversation_busy));
@@ -212,7 +267,7 @@ function open(conversation) {
   $('report').hidden = true;
   $('messages').hidden = $('composer').hidden = false;
   $('title').textContent = conversation?.title ?? t('New chat');
-  $('delete-chat').hidden = !conversation;
+  $('delete-chat').hidden = $('rename-chat').hidden = !conversation;
   $('messages').replaceChildren(...(conversation?.messages ?? []).map(m =>
     m.role === 'user' ? element('li', 'user', m.content) : answerItem(m)));
   notice('');
@@ -249,6 +304,7 @@ $('delete-chat').onclick = async () => {
   if (!confirm(t('Delete “{0}”? This cannot be undone.', report ? reportTitle(report) : conversation.title))) return;
   try {
     await api('DELETE', report ? `/api/reports/${report.id}` : `/api/conversations/${conversation.id}`);
+    if (state.found) state.found = state.found.filter(c => c.id !== conversation?.id);
     open(null);
     await (report ? loadReports() : loadConversations());
   } catch (error) { notice(message(error)); }
@@ -582,6 +638,7 @@ function drawReport() {
   $('messages').hidden = $('composer').hidden = $('empty').hidden = true;
   box.hidden = false;
   $('title').textContent = reportTitle(report);
+  $('rename-chat').hidden = true;
   $('delete-chat').hidden = report.state === 'running';
   renderReports();
   if (report.state === 'running') {
@@ -754,7 +811,7 @@ $('composer').onsubmit = async event => {
   try {
     if (!state.conversation) {
       state.conversation = await api('POST', '/api/conversations');
-      $('delete-chat').hidden = false;
+      $('delete-chat').hidden = $('rename-chat').hidden = false;
     }
     const response = await request('POST', `/api/conversations/${state.conversation.id}/messages`,
       {requestId: crypto.randomUUID(), content, model, useFiles: $('use-files').checked, useMemory: $('use-memory').checked, skill: $('skill').value || null}, abort.signal);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27.0-alpha — 2026-12-26
+- Search all your chats by words or parts of words, in any script, with a preview of the place found. Chats beyond the 200 newest can be opened again this way.
+- Rename a chat.
+- Fixed: after signing out, the hidden page still held the last account's chat list and messages until it was reloaded.
+
 ## 0.26.0-alpha — 2026-12-26
 - Answers are laid out: headings, numbered and nested lists, tables, quotes and code with its own copy button, on phones and in right-to-left languages too.
 - Links in answers show their real website next to the text. Pictures in answers are never loaded, because loading one would tell another server what is in the chat.

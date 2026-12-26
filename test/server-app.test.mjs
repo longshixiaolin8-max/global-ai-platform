@@ -414,3 +414,45 @@ test('a long chat still knows what the user said first', async t => {
   assert.ok(messages.reduce((n, m) => n + estimateTokens(m.content), 0) <= 1000);
   assert.equal((await c.json('GET', `/api/conversations/${id}`)).messages.length, 26); // the stored chat is complete
 });
+
+test('search finds words in any chat and script, and only in the user\'s own', async t => {
+  const {client, db} = await start(t);
+  const c = client(), other = client();
+  await c.signUp(); await other.signUp();
+  const user = db.prepare('SELECT user_id AS id FROM sessions ORDER BY rowid LIMIT 1').get().id;
+  const add = (title, content, at) => {
+    const id = randomUUID();
+    db.prepare('INSERT INTO conversations VALUES (?,?,?,?,?)').run(id, user, title, at, at);
+    db.prepare("INSERT INTO messages (conversation_id,role,content,created_at) VALUES (?,'user',?,?)").run(id, content, at);
+    return id;
+  };
+  const oldest = add('Trip', `${'x'.repeat(100)} We visit the ÉCOLE in Lyon. ${'y'.repeat(200)}`, 1);
+  add('旅行', '金沢の庭園を見たい。ＡＢＣホテル', 2);
+  for (let i = 0; i < 210; i++) add(`Note ${i}`, 'nothing special 100% sure', 10 + i);
+  const search = async (query, who = c) => (await who.json('POST', '/api/conversations/search', {query})).conversations;
+
+  const [hit, ...rest] = await search('lyon école');
+  assert.equal(hit.id, oldest, 'found although it is no longer in the list of 200');
+  assert.equal(rest.length, 0);
+  assert.match(hit.excerpt, /^….*ÉCOLE in Lyon.*…$/);
+  assert.equal((await search('庭園'))[0].title, '旅行');
+  assert.equal((await search('abcホテル')).length, 1);
+  assert.deepEqual((await search('trip'))[0].excerpt, null, 'a match in the title only');
+  assert.equal((await search('lyon kanazawa')).length, 0);
+  assert.equal((await search('_')).length, 0, 'signs have no special meaning');
+  assert.equal((await search('100%')).length, 50);
+  assert.deepEqual(await search('lyon', other), []);
+  for (const query of ['', '  ', 'x'.repeat(201), 5]) assert.equal((await c.json('POST', '/api/conversations/search', {query})).status, 400);
+});
+
+test('a chat can be renamed, and its first message does not undo it', async t => {
+  const {client} = await start(t);
+  const c = client(), other = client();
+  await c.signUp(); await other.signUp();
+  const {id} = await c.json('POST', '/api/conversations'), path = `/api/conversations/${id}`;
+  assert.deepEqual(await c.json('PUT', path, {title: '  My\n plan '}), {status: 200, title: 'My plan'});
+  assert.equal((await c.chat(id)).last.title, 'My plan');
+  assert.equal((await other.json('PUT', path, {title: 'Mine'})).status, 404);
+  for (const title of ['', ' ', 'x'.repeat(201), null]) assert.equal((await c.json('PUT', path, {title})).status, 400);
+  assert.equal((await c.json('GET', path)).title, 'My plan');
+});
