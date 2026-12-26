@@ -930,7 +930,7 @@ async function sendMessage(content, replaceLast = false) {
       $('delete-chat').hidden = $('rename-chat').hidden = $('save-chat').hidden = false;
     }
     const response = await request('POST', `/api/conversations/${state.conversation.id}/messages`,
-      {requestId: crypto.randomUUID(), content, model, useFiles: $('use-files').checked, skill: $('skill').value || null, replaceLast: Boolean(replaceLast)}, abort.signal);
+      {requestId: crypto.randomUUID(), content, model, useFiles: $('use-files').checked, skill: $('skill').value || null, replaceLast: Boolean(replaceLast), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone}, abort.signal);
     for await (const part of ndjson(response.body)) {
       if (part.type === 'delta') { wait.stop(); text += part.text; follow(() => renderAnswer(body, text)); }
       else if (part.type === 'skill') { skill = part.name; $('status').textContent = t('Using skill: {0}', t(skill)); }

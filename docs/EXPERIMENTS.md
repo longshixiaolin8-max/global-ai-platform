@@ -29,6 +29,23 @@ The model fills in calculation, column, conditions and groups; the program does 
 - With a text field, Qwen twice wrote `}` instead of a number. Allowing numbers as well solved both cases.
 - The two last-check tables have now been read and are tuning tables from here on.
 
+## 0.42.0 (2026-12-26): questions about dates
+The model did not know the date, and miscounted days. Now it is told the date, and the program adds the exact days for dates, amounts and weekdays in the question (`server/e2e/date-questions.mjs`; three sets of questions with a known answer).
+
+Where to put the facts, Llama 3.2 3B, two runs of 28 questions. Facts and today's date were given in every row:
+
+| Way | About dates | Other questions |
+| --- | --- | --- |
+| Above the question, "use it if it helps, do not count yourself" | 23 of 40 | 12 of 16 |
+| The same with "and do not mention it" | 24 of 40 | 11 of 16 |
+| Above, as "facts about the days in my question" without tags | 13 of 40 | 7 of 16 |
+| **Below the question, "if the answer is in it, copy it"** | **33 of 40** | 9 of 16 |
+
+- Several of the other questions had no facts to add, so their prompt was the same in every row: from 7 to 12 of 16 is partly chance. Two of the misses were real: with days only, Llama said that someone born 6 years earlier was "96" older. Years and months are now worked out as well.
+- Qwen was measured with the first two ways and with the last one, not with the third.
+- Being asked for "a date as YYYY-MM-DD", models wrote numbers and weekdays as dates too. That was the test's fault and the wording was changed.
+- The result on new questions is in `TEST_REPORT.md`. All three sets have been read and are tuning sets from here on.
+
 ## 0.39.0 to 0.41.1 (2026-12-26): hard questions, "work step by step"
 16 questions that need several steps (`server/e2e/hard-questions.mjs`), Qwen 3.5 4B, two runs each.
 
@@ -39,8 +56,8 @@ The model fills in calculation, column, conditions and groups; the program does 
 
 - Three misses of the first way came from the test itself: it asks for dates and times in a fixed form, and the model then gave a date to a question about a name, and "02" for 2. Without them it is 22 against 24, which can be chance, for twice the wait.
 - The model already works step by step when a question needs it. Being told so made some answers so long that they were cut off.
-- 8 of the 13 misses are sums, dates and days of the week. A program does those without mistakes, as it does for tables since 0.40.0. That is the better next step.
-- Not measured yet: the model's own reasoning, other models.
+- **Corrected in 0.42.0:** this said that 8 of the 13 misses were sums, dates and days of the week, which a program would get right. Reading the answers showed that the single sums were nearly all right. What went wrong was the plan (9 months instead of 6, a cheaper combination not considered) and counting days. A calculator would help little; exact dates do, see 0.42.0.
+- The model's own reasoning was stopped after two questions: both right, but about 5 minutes each, and both had used up 1,500 tokens of reasoning. Too slow for this machine. Other models were not measured.
 
 ## 0.36.0 (2026-12-26): follow-up questions about files
 "And how do I fix that?" was searched by its own words only. Tuning set: 12 that continue, 6 about something else.

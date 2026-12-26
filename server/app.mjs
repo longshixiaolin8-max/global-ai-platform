@@ -15,6 +15,7 @@ import {hasTables, isSheets, readSheets, rowsOf} from './sheets.mjs';
 import {calculateFor, CALCULATORS, withResult} from './tables.mjs';
 import {MAX_OFFICE_BYTES} from './office.mjs';
 import {isPicture} from './ocr.mjs';
+import {dateNotes, todayIn, todayLine, withDates} from './dates.mjs';
 import {OcrJobs} from './ocr-jobs.mjs';
 import {ReportJobs} from './report-jobs.mjs';
 import {chooseSkill, formatSkill, parseSkill, Skills} from './skills.mjs';
@@ -397,16 +398,17 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
   }
 
   async function answer(req, res, user, plan, conversationId) {
-    const {requestId, content, model, useFiles = false, skill: wanted = null, replaceLast = false} = await readJson(req);
+    const {requestId, content, model, useFiles = false, skill: wanted = null, replaceLast = false, timeZone = 'UTC'} = await readJson(req);
     if (typeof requestId !== 'string' || !/^[\w-]{8,100}$/.test(requestId)) throw new HttpError(400, 'invalid_request_id');
     if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
     if ([useFiles, replaceLast].some(v => typeof v !== 'boolean')) throw new HttpError(400, 'invalid_request');
     if (wanted !== null && typeof wanted !== 'string') throw new HttpError(400, 'invalid_request');
+    if (typeof timeZone !== 'string' || timeZone.length > 100) throw new HttpError(400, 'invalid_request');
     const paid = cloud?.model(model) ?? null;
     const maxInput = paid ? paid.contextTokens - paid.maxAnswerTokens : inputTokens;
     // Notes never push out the question itself.
-    const base = SYSTEM_PROMPT + memories.prompt(user.id, Math.min(MAX_MEMORY_TOKENS + 60, maxInput / 5,
-      maxInput - estimateTokens(SYSTEM_PROMPT) - estimateTokens(content)));
+    const today = todayIn(timeZone), about = SYSTEM_PROMPT + todayLine(today), base = about + memories.prompt(user.id, Math.min(MAX_MEMORY_TOKENS + 60, maxInput / 5,
+      maxInput - estimateTokens(about) - estimateTokens(content)));
     const maxQuestion = maxInput - estimateTokens(base);
     if (estimateTokens(content) > maxQuestion) throw new HttpError(413, 'message_too_long');
     const localModels = await ai.models();
@@ -435,15 +437,16 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     // Choosing a skill must not cost money, so a local model does it even for a cloud answer.
     const chooser = paid ? MEASURED_MODELS.find(id => localModels.includes(id)) : model;
     const withSkill = s => s ? `${base}\n\nFollow these instructions for this task:\n${s.instructions}` : base;
+    const notes = dateNotes(content, today), dateTokens = estimateTokens(withDates('', notes));
     const context = (s, result = null) => {
-      const system = withSkill(s);
+      const system = withSkill(s), dates = estimateTokens(system) + estimateTokens(content) + dateTokens <= maxInput ? notes : '';
       // Files may fill at most half the input, and never push the question itself out.
       let passages = useFiles ? knowledge.search(user.id, content, {vector, before: named,
-        maxTokens: Math.min(maxInput / 2, maxInput - estimateTokens(system) - estimateTokens(content) - PASSAGE_PROMPT_TOKENS) -
+        maxTokens: Math.min(maxInput / 2, maxInput - estimateTokens(system) - estimateTokens(content) - (dates && dateTokens) - PASSAGE_PROMPT_TOKENS) -
           (result ? estimateTokens(result.content) + estimateTokens(result.name) : 0)}) : [];
       if (result) passages = withResult(passages, result);
       return {passages, messages: buildContext({system, recall, history: conversation.messages,
-        question: questionWithPassages(content, passages), maxTokens: maxInput})};
+        question: withDates(questionWithPassages(content, passages), dates), maxTokens: maxInput})};
     };
     const candidates = wanted === 'auto' && chooser ? skills.list(user.id).filter(skillFits) : [];
     // Local answers cost nothing and only use the message quota. For a cloud answer the highest

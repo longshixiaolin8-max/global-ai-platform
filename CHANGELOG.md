@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.42.0-alpha — 2026-12-26
+- The AI knows today's date where the user is. Before, it said that it could not know, or guessed.
+- Questions such as "Which date is it in 45 days?", "How many days until 9 April?", "How old am I?" or "next Tuesday" get exact days, worked out by the program, in many languages.
+
 ## 0.41.1-alpha — 2026-12-26
 - A question that only looks something up in a table waits about half as long before the answer starts (this step took about 7 s on the test machine; before, 14 s, timed with one question).
 - A downloaded chat contains calculated results, how they came about, and the note about tables that were seen only in part.

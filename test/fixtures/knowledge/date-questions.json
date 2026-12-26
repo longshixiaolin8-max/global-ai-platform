@@ -1,0 +1,49 @@
+{
+ "note": "Written by the developers before measuring. [question, answer, kind]. Asked as if it were Saturday 26 December 2026. The kind 'today' cannot be answered without knowing the date; 'days' can; 'other' needs no calendar and must not get worse.",
+ "tuning": [
+  ["What day of the week is it today?", "Saturday", "today"],
+  ["Which date is it in 45 days?", "2027-02-09", "today"],
+  ["How many days are left until 14 March 2027?", "78", "today"],
+  ["My course starts next Wednesday. Which date is that?", "2026-12-30", "today"],
+  ["今日から3週間後の日付は？", "2027-01-16", "today"],
+  ["2026年12月26日は土曜日です。その100日後は何曜日ですか？", "(?:月曜|Monday|2027-04-05)", "days"],
+  ["The notice period is 45 days and starts the day after the letter arrives. The letter arrives on 20 January 2027. On which date does the notice period end (its last day)?", "2027-03-06", "days"],
+  ["Wie viele Tage liegen zwischen dem 3. März 2027 und dem 24. Dezember 2027?", "296", "days"],
+  ["On which day of the week does 4 July 2027 fall?", "Sunday", "days"],
+  ["I bought a laptop on 17 November 2026 with a 60-day return period. On which date does the 60th day after the purchase fall?", "2027-01-16", "days"],
+  ["A subscription costs 8 euros a month. How many euros do I pay in 2 years?", "192", "other"],
+  ["I may stay 90 days and have already used 35 days and 28 days. How many days are left?", "27", "other"],
+  ["A team of 4 people needs 6 days for a job. How many days do 3 people need at the same speed?", "8", "other"],
+  ["On 12 May 2025 I ran 5 km and on 19 May 2025 I ran 8 km. How many km did I run in total?", "13", "other"]
+ ],
+ "final": [
+  ["What year is it now?", "2026", "today"],
+  ["My visa ends in 90 days. On which date is that?", "2027-03-26", "today"],
+  ["How many days ago was 1 September 2026?", "116", "today"],
+  ["We meet on the coming Tuesday. Which date is that?", "2026-12-29", "today"],
+  ["¿Cuántos días faltan para el 5 de febrero de 2027?", "41", "today"],
+  ["2027年5月10日の50日前は何月何日ですか？", "2027-03-21", "days"],
+  ["The warranty is 18 months from 31 August 2026. On which date does it end, if a day that does not exist becomes the last day of that month?", "2028-02-29", "days"],
+  ["Quel jour de la semaine sera le 14 juillet 2027 ?", "(?:mercredi|Wednesday)", "days"],
+  ["A project runs from 8 February 2027 to 21 June 2027, both days included. How many days is that?", "134", "days"],
+  ["An invoice is dated 19 February 2027 and is due 30 days later. On which day of the week is it due?", "Sunday", "days"],
+  ["A nurse works 3 days a week, 8 hours a day. How many hours is that in 4 weeks?", "96", "other"],
+  ["Milk keeps for 7 days after opening and I use 200 ml a day. How many ml can I use before it goes bad?", "1400", "other"],
+  ["A plant grows 2 cm in 5 days. How many cm does it grow in 30 days?", "12", "other"],
+  ["Mia was born on 3 April 1990 and Leo on 3 April 1984. How many years older is Leo?", "6", "other"]
+ ],
+ "last": [
+  ["What was the date 10 days ago?", "2026-12-16", "today"],
+  ["My driving test is on 9 April 2027. How many days do I still have?", "104", "today"],
+  ["I was born on 17 June 1985. How old am I today, in years?", "41", "today"],
+  ["次の木曜日は何月何日ですか？", "2026-12-31", "today"],
+  ["Which date is 100 days after 14 November 2026?", "2027-02-22", "days"],
+  ["Auf welchen Wochentag fällt der 1. Mai 2027?", "(?:Samstag|Saturday)", "days"],
+  ["A lease starts on 1 October 2026 and runs for 8 months. On which date does the ninth month start?", "2027-06-01", "days"],
+  ["Combien de jours y a-t-il entre le 12 janvier 2027 et le 30 mars 2027 ?", "77", "days"],
+  ["I read 20 pages a day. How many pages do I read in 14 days?", "280", "other"],
+  ["A machine makes 50 parts in 2 hours. How many parts does it make in 8 hours?", "200", "other"],
+  ["I save 30 euros a month. After how many months do I have 210 euros?", "7", "other"],
+  ["Tom paid 40 euros on 3 March 2027 and 25 euros on 9 March 2027. How many euros did he pay in total?", "65", "other"]
+ ]
+}

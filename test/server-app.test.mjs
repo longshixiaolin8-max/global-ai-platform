@@ -7,6 +7,7 @@ import {randomUUID} from 'node:crypto';
 import {openDatabase} from '../server/db.mjs';
 import {addressGroup, createApp} from '../server/app.mjs';
 import {Auth} from '../server/auth.mjs';
+import {todayIn, todayLine} from '../server/dates.mjs';
 import {LocalAI, estimateTokens} from '../server/local-ai.mjs';
 
 const PASSWORD = 'correct horse battery';
@@ -72,6 +73,21 @@ test('sign up, chat, history, usage and export work end to end', async t => {
   assert.equal(JSON.stringify(exported).includes('scrypt'), false);
   assert.equal((await c.json('DELETE', `/api/conversations/${id}`)).status, 200);
   assert.equal((await c.json('GET', '/api/usage')).weekly.used, 2); // deleting chats does not refund quota
+});
+
+test('the model is told the date where the user is, and exact days, but the chat keeps the question as written', async t => {
+  const {client, behaviour} = await start(t);
+  const c = client();
+  await c.signUp();
+  const {id} = await c.json('POST', '/api/conversations'), today = todayIn('Pacific/Auckland');
+  await c.chat(id, 'Which date is it in 45 days?', {timeZone: 'Pacific/Auckland'});
+  const [system, user] = behaviour.requests[0].messages;
+  assert.ok(system.content.includes(todayLine(today)));
+  assert.match(user.content, /^Which date is it in 45 days\?\n\n<calendar>\n45 days after today: [^]*<\/calendar>\n/);
+  assert.equal((await c.json('GET', `/api/conversations/${id}`)).messages[0].content, 'Which date is it in 45 days?');
+  assert.equal((await c.chat(id, 'Hi', {timeZone: 5})).status, 400);
+  assert.equal((await c.chat(id, 'Hi', {timeZone: 'x'.repeat(101)})).status, 400);
+  assert.equal((await c.chat(id, 'Hi', {timeZone: 'No/Where'})).status, 200);
 });
 
 test('answers use the user\'s files, record sources, and say when nothing matched', async t => {
