@@ -1,4 +1,4 @@
-# State — 2026-12-26 (0.31.0-alpha)
+# State — 2026-12-26 (0.32.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -13,6 +13,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - Memory: notes the user approves, sent with every message; add, change, delete, export, switch off; suggestions after an answer.
 - Ask me first: at the start of a chat, up to three questions with replies to pick from. Local model only, uses no messages.
 - Files: upload PDF (20 MB, 1,000 pages), Word (.docx) and text files, answers with source passages, view the passage, delete.
+- While the model reads, the chat shows the passages found, which can be opened at once, and the seconds passed.
 - Scanned PDF pages, PNG and JPEG: read in the background on this computer, marked as read from a picture, unreliable pages left out.
 - File search by words and by meaning, across languages, with the optional model EmbeddingGemma.
 - Reports from files: runs in the background, checks each sentence, quotes the file when the model's own wording is not confirmed, lists what was left out, warns when the files may not cover the request, Markdown download. Uses 10 messages; failed or cancelled reports use none.

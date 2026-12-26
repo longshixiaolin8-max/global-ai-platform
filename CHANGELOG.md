@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.32.0-alpha — 2026-12-26
+- Questions about files: the passages found appear at once and can be opened while the model is still reading them. Before, the page only said "Thinking…", for about 20 seconds with Qwen 3.5 4B on 4 CPU cores.
+- Any wait longer than a few seconds shows how long it has taken.
+- For developers: `server/e2e/files.mjs` compares two ways to send ordinary questions about files. The first measurement is still running.
+
 ## 0.31.0-alpha — 2026-12-26
 - Fixed: behind an HTTPS proxy, all visitors shared one sign-in limit, so a few wrong passwords could lock out everybody. Each visitor now has their own, and invented addresses do not get around it.
 - For developers: `npm run check` says with one command whether a change may be pushed. `CLAUDE.md` and the `improve-app` skill hold the lessons so far for the next rounds.

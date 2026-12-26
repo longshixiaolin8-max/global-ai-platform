@@ -53,7 +53,7 @@ export const ja = {
   'What are you working on?': '今日は何をしますか？', 'Connect a local model': 'ローカルAIを接続してください',
   'Answers come from a model on this computer. Your messages stay here.': '回答はこのパソコン内のAIが作成します。メッセージが外部に送られることはありません。',
   'No model server was found on this computer. Install Ollama, then download a model:': 'このパソコンでAIサーバーが見つかりません。Ollamaをインストールし、モデルをダウンロードしてください。',
-  'Thinking…': '考えています…', Answering: '回答中', 'Answer complete': '回答が完了しました', Stopped: '停止しました',
+  'Thinking…': '考えています…', 'Reading what was found in your files…': '見つかった内容を読んでいます…', 'Found in your files:': 'ファイルで見つかった箇所：', '{0} s': '{0}秒', Answering: '回答中', 'Answer complete': '回答が完了しました', Stopped: '停止しました',
   'Incomplete answer': '途中までの回答', Sources: '出典',
   'The answer cites no source. Passages it was given:': '回答に出典の記載がありません。AIに渡した箇所：',
   'Nothing in your files matched, so this answer does not use them.': '該当する内容がファイルになかったため、この回答では使っていません。',

@@ -863,7 +863,9 @@ async function sendMessage(content, replaceLast = false) {
 
   const question = element('li', 'user', content);
   const reply = element('li', 'assistant');
-  reply.append(element('p', 'pending', t('Thinking…')));
+  const body = element('div', 'answer-text'), wait = waitingLine();
+  body.append(wait.line);
+  reply.append(body);
   for (const old of replaced) old.remove();
   $('messages').append(question, reply);
   renderEmpty();
@@ -878,14 +880,19 @@ async function sendMessage(content, replaceLast = false) {
     const response = await request('POST', `/api/conversations/${state.conversation.id}/messages`,
       {requestId: crypto.randomUUID(), content, model, useFiles: $('use-files').checked, useMemory: $('use-memory').checked, skill: $('skill').value || null, replaceLast: Boolean(replaceLast)}, abort.signal);
     for await (const part of ndjson(response.body)) {
-      if (part.type === 'delta') { text += part.text; follow(() => renderAnswer(reply, text)); }
+      if (part.type === 'delta') { wait.stop(); text += part.text; follow(() => renderAnswer(body, text)); }
       else if (part.type === 'skill') { skill = part.name; $('status').textContent = t('Using skill: {0}', t(skill)); }
-      else if (part.type === 'sources') sources = part.sources;
+      else if (part.type === 'sources') {
+        sources = part.sources;
+        // Reading them takes a small computer many seconds, so the person can look at them meanwhile.
+        if (sources.length) { wait.say('Reading what was found in your files…'); follow(() => reply.append(sourceBox('Found in your files:', sources))); }
+      }
       else if (part.type === 'error') throw Object.assign(new Error(part.error), {code: part.error});
       else result = part;
     }
     if (!result) throw Object.assign(new Error('offline'), {code: 'offline'});
   } catch (error) { failure = error; }
+  wait.stop();
 
   const stopped = abort.signal.aborted;
   if (result || (stopped && text.trim() && !replaceLast)) {
@@ -914,6 +921,20 @@ async function sendMessage(content, replaceLast = false) {
     if (current) $('title').textContent = state.conversation.title = current.title;
     if (result && !state.abort) suggestMemory(content, answered);
   }
+}
+
+/** Says what is going on until the first words arrive, with the seconds once it takes long. */
+function waitingLine() {
+  const line = element('p', 'pending'), label = element('span'), seconds = element('span'), started = Date.now();
+  seconds.setAttribute('aria-hidden', 'true'); // a screen reader should not count along
+  line.append(label, seconds);
+  const say = key => { label.textContent = t(key); };
+  say('Thinking…');
+  const timer = setInterval(() => {
+    const passed = Math.round((Date.now() - started) / 1000);
+    if (passed >= 3) seconds.textContent = ` ${t('{0} s', passed)}`;
+  }, 1000);
+  return {line, say, stop: () => clearInterval(timer)};
 }
 
 async function* ndjson(body) {
@@ -950,18 +971,17 @@ function answerItem({content, model, truncated, sources, skill, shortened}) {
 
 // Says plainly whether the answer cited the passages, was only given them, or had none.
 function sourceList(content, sources) {
-  const box = element('div', 'sources');
-  if (!sources.length) {
-    box.textContent = t('Nothing in your files matched, so this answer does not use them.');
-    return box;
-  }
+  if (!sources.length) return element('div', 'sources', t('Nothing in your files matched, so this answer does not use them.'));
   const numbers = new Set([...content.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)].flatMap(m => m[1].split(',').map(Number)));
   const numbered = sources.map((source, i) => ({...source, number: i + 1}));
   const cited = numbered.filter(s => numbers.has(s.number));
-  box.append(t(cited.length ? 'Sources' : 'The answer cites no source. Passages it was given:'));
-  const list = element('ul');
-  for (const source of cited.length ? cited : numbered) {
-    const button = element('button', 'link', `[${source.number}] ${source.name}, ${placeOf(source)}`);
+  return sourceBox(cited.length ? 'Sources' : 'The answer cites no source. Passages it was given:', cited.length ? cited : numbered);
+}
+
+function sourceBox(label, sources) {
+  const box = element('div', 'sources', t(label)), list = element('ul');
+  for (const [i, source] of sources.entries()) {
+    const button = element('button', 'link', `[${source.number ?? i + 1}] ${source.name}, ${placeOf(source)}`);
     button.onclick = () => openPassage(source);
     const item = element('li');
     item.append(button);

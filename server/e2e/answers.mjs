@@ -14,10 +14,11 @@ const ANSWERS = {
   Hostile: '<img src=x onerror="window.hacked=1"><script>window.hacked=1</script>\n\n![x](https://evil.example/p.png)\n\n[click](javascript:window.hacked=1)\n\n[https://bank.example](https://evil.example/?q=secret)',
   Arabic: '## خطة\n\n1. الوصول\n2. الغداء مع **الأصدقاء**\n\n| الوقت | المكان |\n|---|---|\n| 10:00 | الحديقة |',
 };
-let fail = false;
+let fail = false, hold = null;
 const ai = {models: async () => ['stand-in'], embeddingModel: async () => null,
   async *chat({messages, format}) {
     if (fail) throw new Error('stand-in failure');
+    await hold?.promise;
     const text = format ? '{}' : ANSWERS[messages.at(-1).content] ?? 'NONE';
     for (let i = 0; i < text.length; i += 7) yield {text: text.slice(i, i + 7)};
     yield {done: true, finishReason: 'stop'};
@@ -118,6 +119,37 @@ try {
   ok('try again, edit the last question, and keep both when it fails');
   await page.setViewportSize({width: 375, height: 800});
   ok('search in chats and rename one');
+
+  await page.setViewportSize({width: 1100, height: 800});
+  await page.locator('#file-input').setInputFiles({name: 'lease.txt', mimeType: 'text/plain', buffer: Buffer.from('The tenant must give 60 days of written notice.')});
+  await page.locator('#use-files-label').waitFor();
+  if (await page.locator('#files').evaluate(d => d.open)) await page.locator('#files [data-close]').first().click();
+  hold = Promise.withResolvers();
+  await page.evaluate(() => document.querySelector('#new-chat').click());
+  await page.locator('#input').fill('How many days of written notice?');
+  await page.locator('#send').click();
+  const waiting = page.locator('.assistant');
+  await waiting.getByText('Reading what was found in your files').waitFor();
+  assert.equal(await waiting.locator('.meta').count(), 0, 'the model has not answered yet');
+  await waiting.getByText(/\d+ s$/).waitFor();
+  await shot('waiting');
+  await waiting.getByRole('button', {name: /lease\.txt/}).click();
+  await page.locator('#passage-text', {hasText: '60 days'}).waitFor();
+  hold.resolve();
+  await waiting.locator('.meta').waitFor({state: 'attached'});
+  await page.locator('#passage [data-close]').click();
+  assert.equal(await waiting.getByText('Reading what was found').count(), 0);
+  assert.equal(await waiting.locator('.sources').count(), 1);
+  hold = Promise.withResolvers();
+  await page.getByRole('button', {name: 'Try again'}).click();
+  await waiting.getByText('Reading what was found in your files').waitFor();
+  await page.locator('#stop').click();
+  await waiting.locator('.meta').waitFor();
+  hold.resolve();
+  hold = null;
+  ok('while the model reads, the passages found can be opened, and stopping works');
+  await page.locator('#use-files').uncheck();
+  await page.setViewportSize({width: 375, height: 800});
 
   answer = await ask('Arabic');
   assert.equal(await answer.locator('ol').evaluate(n => getComputedStyle(n).direction), 'rtl');

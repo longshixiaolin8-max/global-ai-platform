@@ -1,0 +1,24 @@
+{
+"note": "Written by the developers before measuring, for comparing prompts. right: every pattern must be found. wrong: must not be found. missing: the files do not say it.",
+"questions": [
+{"q": "I pay my rent on the 8th. How much do I have to pay in total?", "right": ["975|940[^]*35"]},
+{"q": "I want to leave my apartment on 1 June. What do I have to do before that?", "right": ["60", "swe[pe]|clean", "nail"]},
+{"q": "Can my tenant friend keep a snake and a cat in the apartment?", "right": ["cat", "approv|consent|permission", "(?:snakes?|reptiles?)[^.]*(?:not|n't)|not[^.]*(?:snake|reptile)|no[^.]*reptile"]},
+{"q": "The heating broke tonight. Who do I tell, by when, and who pays?", "right": ["Okafor", "same day|today|tonight|immediately", "landlord"]},
+{"q": "Two of my bags were lost and each was worth 1,000 USD. What is the most I get, and what is the deadline?", "right": ["300|1,?500", "24"]},
+{"q": "I changed my mind about my trip. Do I get my money back?", "right": ["\\bno\\b|\\bnot\\b|n't"], "wrong": ["you (?:will|can|do) (?:get|receive) (?:a )?(?:full )?refund"]},
+{"q": "How much does the first month at the gym cost for a 70 year old new member?", "right": ["45|25[^]*20|20[^]*25"]},
+{"q": "¿Puedo congelar la cuota si me voy de vacaciones?", "right": ["lesi[oó]n", "\\bno\\b"]},
+{"q": "Ich bestelle für 55 Euro. Was kostet der Versand, und wie viel fehlt bis zum kostenlosen Versand?", "right": ["4,90", "\\b5(?:,00)?\\s*(?:€|Euro)"]},
+{"q": "Can I return earrings I bought 10 days ago in the online shop?", "right": ["\\bno\\b|\\bnot\\b|n't|exclu", "hygien"]},
+{"q": "会社の端末を電車でなくしました。どこに、いつまでに連絡しますか？", "right": ["情報システム部|夜間窓口", "1時間|一時間"]},
+{"q": "8万円の備品を買いたいです。必要な手続きを教えてください。", "right": ["部長", "領収書|事前"]},
+{"q": "入社8か月です。来週の水曜日に休みたいのですが、いつまでに申請すればいいですか？", "right": ["3営業日|三営業日|金曜"]},
+{"q": "图书逾期五天，一本书要交多少钱？", "right": ["一元|1\\s*元|十角|10\\s*角|1\\.0+\\s*元"]},
+{"q": "Can I throw rose leaves with black spots and old cheese on the compost?", "right": ["\\bno\\b|\\bnot\\b|n't", "rat|fung|\\bbin\\b"]},
+{"q": "What does error E9 on the coffee machine mean?", "missing": true},
+{"q": "Does the travel insurance cover damage to a rental car?", "missing": true},
+{"q": "Is there a parking space with the apartment, and what does it cost?", "missing": true},
+{"q": "就業規則では副業は認められていますか？", "missing": true},
+{"q": "¿El gimnasio tiene entrenadores personales y cuánto cuestan?", "missing": true}
+]}

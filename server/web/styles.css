@@ -67,7 +67,8 @@ li code, td code, th code { background: var(--panel); padding: 2px 5px; border-r
 .assistant .pending { color: var(--muted); }
 .assistant :is(h2, h3, h4, h5, h6) { margin: 20px 0 8px; font-size: 1.1rem; line-height: 1.35; }
 .assistant h2 { font-size: 1.25rem; }
-.assistant > :first-child { margin-top: 0; }
+.answer-text { display: contents; }
+.assistant > :first-child, .answer-text > :first-child { margin-top: 0; }
 .assistant ul, .assistant ol { margin: 0 0 12px; padding: 0; padding-inline-start: 24px; }
 .assistant li { margin-bottom: 4px; white-space: pre-wrap; }
 .assistant li > :is(ul, ol) { margin: 4px 0 0; }
