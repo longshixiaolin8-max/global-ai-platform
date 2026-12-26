@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.42.1-alpha — 2026-12-26
+- If you change the language in a chat, or ask about a file in another language, the AI answers in the language of your question. Before, Llama 3.2 3B went on in the old language in 10 of 24 tests of the first kind.
+
 ## 0.42.0-alpha — 2026-12-26
 - The AI knows today's date where the user is. Before, it said that it could not know, or guessed.
 - Questions such as "Which date is it in 45 days?", "How many days until 9 April?", "How old am I?" or "next Tuesday" get exact days, worked out by the program, in many languages.

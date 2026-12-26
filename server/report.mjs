@@ -4,6 +4,7 @@
 // The reader sees what was left out.
 import {estimateTokens} from './local-ai.mjs';
 import {terms} from './knowledge.mjs';
+import {SCRIPT_LANGUAGES} from './languages.mjs';
 import {hasTables, rowsOf} from './sheets.mjs';
 import {sawPartOfTable} from './web/markdown.js';
 
@@ -66,8 +67,6 @@ export async function planReport({caller, topic, outline}) {
 }
 
 // Small models drift into English unless the language is named. Where the script settles it, trust the script.
-const SCRIPT_LANGUAGES = [[/[\p{Script=Hiragana}\p{Script=Katakana}]/u, 'Japanese'], [/\p{Script=Hangul}/u, 'Korean'],
-  [/\p{Script=Han}/u, 'Chinese'], [/\p{Script=Thai}/u, 'Thai'], [/\p{Script=Hebrew}/u, 'Hebrew'], [/\p{Script=Greek}/u, 'Greek']];
 export async function detectLanguage(caller, topic) {
   const byScript = SCRIPT_LANGUAGES.find(([script]) => script.test(topic));
   if (byScript) return byScript[1];

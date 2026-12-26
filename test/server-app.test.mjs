@@ -90,6 +90,21 @@ test('the model is told the date where the user is, and exact days, but the chat
   assert.equal((await c.chat(id, 'Hi', {timeZone: 'No/Where'})).status, 200);
 });
 
+test('the model is told the language when the user changes it, but not against a wish or a skill', async t => {
+  const {client, behaviour} = await start(t, {plans: {free: {weeklyUnits: 9, monthlyUnits: 9, maxConcurrent: 2}}});
+  const c = client();
+  await c.signUp();
+  behaviour.reply = res => res.end(sse(delta('Das ist nicht mit dem Fahrrad zu machen.', 'stop'), '[DONE]'));
+  const ask = async (id, content, extra) => { await c.chat(id, content, extra); return behaviour.requests.at(-1).messages.at(-1).content; };
+  const {id} = await c.json('POST', '/api/conversations');
+  assert.equal(await ask(id, 'Wie ist das mit dem Fahrrad?'), 'Wie ist das mit dem Fahrrad?');
+  assert.equal(await ask(id, 'How do I clean my windows?'), 'How do I clean my windows?\n\n(Answer in English.)');
+  const {skills} = await c.json('GET', '/api/skills');
+  assert.equal(await ask(id, 'How do I clean my windows?', {skill: skills[0].id}), 'How do I clean my windows?');
+  await ask(id, 'Please answer in German from now on.');
+  assert.equal(await ask(id, 'How do I clean my windows?'), 'How do I clean my windows?');
+});
+
 test('answers use the user\'s files, record sources, and say when nothing matched', async t => {
   const {client, behaviour} = await start(t);
   const c = client(), other = client();

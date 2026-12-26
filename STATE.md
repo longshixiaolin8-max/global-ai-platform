@@ -1,4 +1,4 @@
-# State — 2026-12-26 (0.42.0-alpha)
+# State — 2026-12-26 (0.42.1-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -11,6 +11,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - Answers with headings, lists, tables, quotes, code and safe links; no HTML and no pictures from a model.
 - Long chats: the user's own older messages and matching older answers stay available to the model.
 - Dates: the model is told today's date where the user is. If the question names dates, a number of days, weeks, months or years, or a weekday, it also gets the exact days, worked out by the program (`server/dates.mjs`), without a wait for another model. Month and unit names of 22 languages, and Chinese, Japanese and Korean.
+- Answers in the language of the question, also when the chat before or the file is in another one: the program recognises the language and names it to the model (`server/languages.mjs`).
 - Memory: notes the user approves, sent with every message; add, change, delete, export, switch off for the whole account; suggestions after an answer.
 - Ask me first: at the start of a chat, up to three questions with replies to pick from. Local model only, uses no messages.
 - Files: upload PDF (20 MB, 1,000 pages), Word (.docx), PowerPoint (.pptx, by slide, with tables, charts and speaker notes), Excel (.xlsx, by sheet), .csv and .tsv (tables; totals, counts, averages and comparisons are worked out by the program over the whole table) and text files, answers with source passages, view the passage, delete. The next message can refer to the last answer ("and how do I fix that?"), with EmbeddingGemma installed.
@@ -64,7 +65,7 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 - **Failed answers do not use quota.** Stopped answers with text do.
 
 ## Known debt
-- Language: in a long chat whose last turns are Japanese, Llama 3.2 3B answered an English question in Japanese in 16 of 16 tries (found on 0.42.0, the same without the new date line). Qwen was not tried.
+- Language: Llama 3.2 3B often fails to translate or to answer in another language on request (final questions: 2 of 8 right, with and without this). The question's language is recognised for English, German, French, Spanish, Portuguese, Italian, Dutch, Swedish, Polish, Turkish, Indonesian and languages with their own script except Cyrillic and Arabic ones; for others nothing is added. Nor is anything added when a skill is used or a language was named earlier in the chat or in the notes.
 - Dates: written-out numbers ("in six weeks"), working days and holidays are not counted, and 03/04/2026 is left alone because it means two different days. The model can still misread the question, for example whether the first day counts. Dates found in files get only today's date, no counting. What the program worked out is not shown to the user. Reports do not know the date.
 - Memory: Llama 3.2 3B almost never suggests a note, so with small models notes are added by hand. Gemma 3 4B offers a needless one in 4 of 14 messages. Similar or contradicting notes are not detected; the newest stands last. Reports do not use memory.
 - Ask me first: only at the start of a chat, because it reads just the new message. It can offer made-up names or addresses as replies; the field for an own answer is meant for those. Questions take 14 to 21 seconds on 4 CPU cores.

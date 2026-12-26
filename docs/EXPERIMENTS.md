@@ -29,6 +29,20 @@ The model fills in calculation, column, conditions and groups; the program does 
 - With a text field, Qwen twice wrote `}` instead of a number. Allowing numbers as well solved both cases.
 - The two last-check tables have now been read and are tuning tables from here on.
 
+## 0.42.1 (2026-12-26): the language of the answer
+After two turns in one language, the user asks in another (`server/e2e/languages.mjs`). Llama 3.2 3B, tuning set, two runs:
+
+| Way | Changed in the chat | File in another language | Asked for a language | Nothing changes | Kept? |
+| --- | --- | --- | --- | --- | --- |
+| System prompt says "in the language the user writes in" (before) | 5 of 12 | 8 of 8 | 5 of 8 | 6 of 6 | |
+| Also "(Answer in the language of this question, unless it asks for another one.)" | 7 of 12 | 8 of 8 | 4 of 8 | 6 of 6 | No |
+| Also in the system prompt "The newest message decides the language …" | 8 of 12 | 8 of 8 | 4 of 8 | 6 of 6 | No |
+| **The program recognises the language: "(Answer in English.)"** | **12 of 12** | 8 of 8 | 3 of 8 | 6 of 6 | **Yes** |
+
+- A rule about languages in general is weak, the name of the language is strong. The same was found for reports.
+- "Asked for a language" had the same prompt in the first and the last row, so 5 against 3 is chance. It is low in both, and a task of its own.
+- The first grader took short Spanish and long German answers for wrong; the counts above are after reading them.
+
 ## 0.42.0 (2026-12-26): questions about dates
 The model did not know the date, and miscounted days. Now it is told the date, and the program adds the exact days for dates, amounts and weekdays in the question (`server/e2e/date-questions.mjs`; three sets of questions with a known answer).
 

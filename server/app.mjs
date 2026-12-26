@@ -15,6 +15,7 @@ import {hasTables, isSheets, readSheets, rowsOf} from './sheets.mjs';
 import {calculateFor, CALCULATORS, withResult} from './tables.mjs';
 import {MAX_OFFICE_BYTES} from './office.mjs';
 import {isPicture} from './ocr.mjs';
+import {withLanguage} from './languages.mjs';
 import {dateNotes, todayIn, todayLine, withDates} from './dates.mjs';
 import {OcrJobs} from './ocr-jobs.mjs';
 import {ReportJobs} from './report-jobs.mjs';
@@ -28,6 +29,7 @@ import {citedSources} from './web/markdown.js';
 const MAX_BODY_BYTES = 128 * 1024;
 const SYSTEM_PROMPT = 'You are a helpful assistant. Answer clearly and concisely in the language the user writes in. ' +
   'If you are not sure of something, say so.';
+const LANGUAGE_TOKENS = 15;
 const PASSAGE_PROMPT_TOKENS = 150; // wording and [n] labels added by questionWithPassages
 const REFUSED = {duplicate_request: 409, insufficient_credit: 402, paid_usage_disabled: 503, platform_limit: 503}; // others: 429
 const COOKIE = 'gap_session';
@@ -437,16 +439,18 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     // Choosing a skill must not cost money, so a local model does it even for a cloud answer.
     const chooser = paid ? MEASURED_MODELS.find(id => localModels.includes(id)) : model;
     const withSkill = s => s ? `${base}\n\nFollow these instructions for this task:\n${s.instructions}` : base;
+    const said = [base.slice(about.length), ...conversation.messages.filter(m => m.role === 'user').map(m => m.content)];
     const notes = dateNotes(content, today), dateTokens = estimateTokens(withDates('', notes));
     const context = (s, result = null) => {
       const system = withSkill(s), dates = estimateTokens(system) + estimateTokens(content) + dateTokens <= maxInput ? notes : '';
       // Files may fill at most half the input, and never push the question itself out.
       let passages = useFiles ? knowledge.search(user.id, content, {vector, before: named,
-        maxTokens: Math.min(maxInput / 2, maxInput - estimateTokens(system) - estimateTokens(content) - (dates && dateTokens) - PASSAGE_PROMPT_TOKENS) -
+        maxTokens: Math.min(maxInput / 2, maxInput - estimateTokens(system) - estimateTokens(content) - (dates && dateTokens) - PASSAGE_PROMPT_TOKENS - LANGUAGE_TOKENS) -
           (result ? estimateTokens(result.content) + estimateTokens(result.name) : 0)}) : [];
       if (result) passages = withResult(passages, result);
+      const asked = withDates(questionWithPassages(content, passages), dates);
       return {passages, messages: buildContext({system, recall, history: conversation.messages,
-        question: withDates(questionWithPassages(content, passages), dates), maxTokens: maxInput})};
+        question: s ? asked : withLanguage(asked, content, [last?.content, ...passages.map(p => p.content)], said), maxTokens: maxInput})}; // a skill says itself what to write
     };
     const candidates = wanted === 'auto' && chooser ? skills.list(user.id).filter(skillFits) : [];
     // Local answers cost nothing and only use the message quota. For a cloud answer the highest
