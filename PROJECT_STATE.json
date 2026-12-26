@@ -1,0 +1,193 @@
+{
+  "version": "0.38.0-alpha",
+  "updated": "2026-12-26",
+  "Goal": [
+    "Commercial AI workspace for everyone, worldwide",
+    "Current: finish real work from the user's files with checked sources"
+  ],
+  "State": {
+    "tested": [
+      "local AI chat",
+      "accounts and deletion",
+      "quota ledger",
+      "PDF and text file search with sources",
+      "reports with per-sentence checks",
+      "English and Japanese interface",
+      "export",
+      "skills with SKILL.md import and export",
+      "per-model skill choice",
+      "file search by meaning and across languages",
+      "long chats keep the user's own messages",
+      "Word files",
+      "scanned pages and pictures of pages (OCR)",
+      "long-term memory approved by the user",
+      "password change and recovery code",
+      "HTTPS reverse proxy on one computer",
+      "backup command",
+      "try again and edit the newest question",
+      "search in chats and renaming",
+      "formatted answers (tables, lists, code)",
+      "questions asked back before a task; skill names from plain instructions"
+    ],
+    "built_not_connected": [
+      "src routing and benchmark modules"
+    ],
+    "not_built": [
+      "deep research",
+      "GitHub integration",
+      "coding agent",
+      "media",
+      "web automation",
+      "password reset by email",
+      "Stripe test-mode run",
+      "real cloud provider"
+    ],
+    "production_ready": false,
+    "tested_with_stand_ins_only": [
+      "cloud models for paying customers",
+      "Stripe webhook",
+      "operator spending command"
+    ]
+  },
+  "Policy": {
+    "paid_api_calls": "only for customers with paid credit; off by default; owner approval required to turn on",
+    "model_hosts": "loopback only for local models; one https provider if configured",
+    "money_unit": "micro-USD integers",
+    "merge_to_main": "owner decision",
+    "main_application": "server/ (owner decision 2026-12-22)",
+    "audience": "worldwide, English first (owner decision 2026-12-22)",
+    "development_cost": "0 (owner decision 2026-12-22)",
+    "recommended_local_model": "qwen3.5:4b (docs/MODEL_SELECTION.md)",
+    "recommended_search_model": "embeddinggemma (docs/MODEL_SELECTION.md)"
+  },
+  "Question": [
+    "Remove the obsolete V14 scripts and duplicate src modules?",
+    "Use a Stripe test account to verify the payment flow?"
+  ],
+  "SubObjects": {
+    "server/ledger.mjs": "quota and spend",
+    "server/auth.mjs": "accounts",
+    "server/chat-store.mjs": "history",
+    "server/local-ai.mjs": "model client and context",
+    "server/app.mjs": "HTTP API",
+    "server/web": "UI",
+    "server/knowledge.mjs": "file search",
+    "server/report.mjs": "report writing and checks",
+    "server/report-jobs.mjs": "background report jobs",
+    "server/web/i18n.js": "translations",
+    "server/pdf.mjs": "PDF text in a restricted process",
+    "server/skills.mjs": "skills and their choice",
+    "server/billing.mjs": "Stripe events to credit",
+    "server/cloud-ai.mjs": "paid model client",
+    "server/operator.mjs": "spending switch and money report",
+    "server/embeddings.mjs": "search by meaning",
+    "server/chat-memory.mjs": "what the model receives in long chats",
+    "server/word.mjs": "Word text",
+    "server/ocr.mjs": "text from pictures in a restricted process",
+    "server/ocr-jobs.mjs": "background reading of scanned pages",
+    "server/memories.mjs": "notes for all chats and their suggestions",
+    "server/assist.mjs": "questions asked back, and names for skills",
+    "docs/EXPERIMENTS.md": "what was tried, what failed, what was learned"
+  },
+  "Evidence": "TEST_REPORT.md",
+  "Decisions": "STATE.md",
+  "KnownDebt": "STATE.md",
+  "Evaluation": {
+    "unit_and_integration": {
+      "passed": 160,
+      "failed": 0
+    },
+    "browser_steps": {
+      "passed": 15,
+      "failed": 0
+    },
+    "search": {
+      "final_other_words_top4": {
+        "words": "3/24",
+        "words_and_meaning": "24/24"
+      },
+      "same_words_first": "15/15",
+      "final_unrelated_rejected": {
+        "words": "8/16",
+        "words_and_meaning": "14/16"
+      }
+    },
+    "answers_llama3.2_3b": {
+      "keyword": "7/8",
+      "right_citation": "8/8",
+      "admits_missing": "3/3"
+    },
+    "competitor_comparison": "not measured",
+    "paid_browser_steps_with_stand_ins": {
+      "passed": 3,
+      "failed": 0
+    },
+    "report_sentence_check_final_set": {
+      "qwen3.5:4b": {
+        "true_kept": "26/26",
+        "false_caught": "22/22"
+      },
+      "gemma3:4b": {
+        "true_kept": "25/26",
+        "false_caught": "15/22"
+      },
+      "llama3.2:3b": {
+        "true_kept": "12/26",
+        "false_caught": "19/22"
+      }
+    },
+    "skill_choice_final_set": {
+      "qwen3.5:4b": {
+        "right_skill": "14/14",
+        "right_none": "7/8"
+      },
+      "gemma3:4b": {
+        "right_skill": "13/14",
+        "right_none": "3/8"
+      },
+      "llama3.2:3b": {
+        "right_skill": "8/14",
+        "right_none": "6/8"
+      }
+    },
+    "skill_effect_5_skills_2_runs": {
+      "qwen3.5:4b": {"without": "105/132", "with": "125/132"},
+      "llama3.2:3b": {"without": "97/132", "with": "115/132"}
+    },
+    "answers_qwen3.5_4b": {
+      "keyword": "7/8",
+      "right_citation": "7/8",
+      "other_words_keyword": "6/6",
+      "other_words_right_citation": "6/6",
+      "admits_missing": "3/3"
+    },
+    "long_chats_final": {
+      "said_by_user": {
+        "before": {
+          "qwen3.5:4b": "3/18",
+          "llama3.2:3b": "2/18"
+        },
+        "now": {
+          "qwen3.5:4b": "17/18",
+          "llama3.2:3b": "16/18"
+        }
+      },
+      "said_by_assistant": {
+        "before": {
+          "qwen3.5:4b": "2/4",
+          "llama3.2:3b": "1/4"
+        },
+        "now": {
+          "qwen3.5:4b": "3/4",
+          "llama3.2:3b": "4/4"
+        }
+      }
+    }
+  },
+  "NextActions": [
+    "Stripe test mode run (needs owner account)",
+    "Word files and OCR for scanned PDFs",
+    "Long-term memory",
+    "Password change"
+  ]
+}

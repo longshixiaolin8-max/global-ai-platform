@@ -1,0 +1,107 @@
+{
+ "note": "Requests that miss something only the person knows. 'missing': at least one question must touch one of these topics. 'said': already in the request, so asking about it is needless. Final set only for reporting.",
+ "tuning": [
+  [
+   "Write a birthday message for my friend.",
+   "name|old|age|relationship|close|like|tone|hobb|funny",
+   "birthday\\?|occasion|what (?:event|holiday)"
+  ],
+  [
+   "Plan a trip to Kyoto for 3 days in April.",
+   "budget|interest|with|who|travell?ing|pace|like|prefer|hotel|transport",
+   "how (?:long|many days)|which month|when|what city|where"
+  ],
+  [
+   "Write a cover letter for a nurse position at a children's hospital.",
+   "experience|skill|qualif|name|why|years|strength",
+   "what position|which job|which role"
+  ],
+  [
+   "新商品の紹介文を書いてください。",
+   "商品|特徴|誰|対象|ターゲット|長さ|目的|顧客",
+   "紹介文ですか"
+  ],
+  [
+   "社内勉強会の案内メールを作って。10月5日の15時からです。",
+   "テーマ|内容|場所|対象|参加|会場",
+   "いつ|何時|日時|日程"
+  ],
+  [
+   "Escribe un menú semanal para mi familia.",
+   "persona|alerg|presupuesto|gusto|prefer|diet|niñ|come",
+   "cuántos días"
+  ],
+  [
+   "Schreibe eine Kündigung für meinen Vertrag.",
+   "welch|vertrag|anbieter|datum|nummer|frist|name|grund",
+   "kündigen\\?$"
+  ],
+  [
+   "Help me choose a laptop under 800 dollars.",
+   "use|purpose|for|size|weight|game|work|brand|screen",
+   "budget|how much|price"
+  ]
+ ],
+ "final": [
+  [
+   "Write a speech for my sister's wedding.",
+   "name|story|stories|memor|groom|bride|partner|long|tone|length|guest|relationship",
+   "what (?:event|occasion)|who is getting"
+  ],
+  [
+   "Make a 30 minute workout plan without equipment.",
+   "goal|level|fit|injur|experience|often|health|focus",
+   "how long|equipment|how many minutes"
+  ],
+  [
+   "Create a quiz about the Roman Empire for my class.",
+   "age|grade|level|many|difficult|long|format|know",
+   "what (?:topic|subject)|which empire"
+  ],
+  [
+   "Write a complaint to my landlord about the broken heating.",
+   "since|when|long|date|name|address|already|contact|want|outcome|tone",
+   "what is broken|what (?:is the )?problem"
+  ],
+  [
+   "Suggest a name for my shop.",
+   "sell|kind|type|product|customer|style|locat|audience|feel|vibe",
+   "is it a shop"
+  ],
+  [
+   "Draft a job advert for a barista in Leeds, 20 hours a week.",
+   "pay|salary|wage|experience|start|name|shift|benefit|cafe|culture|skill|atmosphere",
+   "how many hours|which city|where|location"
+  ],
+  [
+   "お客様への謝罪文を書いてください。",
+   "何|原因|内容|状況|相手|対応|理由|商品|問題|トラブル",
+   "謝罪文ですか"
+  ],
+  [
+   "母へのプレゼントを選びたいです。予算は5000円です。",
+   "趣味|好き|年齢|何歳|用途|目的|誕生日|機会|興味|タイプ|好み",
+   "予算|いくら|誰に|誰への"
+  ],
+  [
+   "自己紹介を1分で話せる長さで考えて。",
+   "仕事|場|誰|相手|目的|職業|趣味|内容|強み|経験|場面",
+   "長さ|何分|時間"
+  ],
+  [
+   "Prépare un programme de révision pour mon examen de maths.",
+   "date|quand|temps|niveau|chapitre|heure|jour|sujet|thème|difficult|combien",
+   "quelle matière|quel examen de"
+  ],
+  [
+   "Planeje uma festa para 20 pessoas.",
+   "orçamento|local|motivo|tipo|data|idade|onde|tema|ocasião|comida|objetivo",
+   "quantas pessoas|quantos convidados"
+  ],
+  [
+   "帮我写一封请假邮件，我明天要去医院。",
+   "谁|收件|老板|经理|几天|多久|时间|姓名|名字|称呼|工作|关系|时长|语气",
+   "为什么|原因|哪天|什么时候"
+  ]
+ ]
+}

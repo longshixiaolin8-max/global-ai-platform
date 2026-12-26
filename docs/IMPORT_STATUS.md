@@ -1,3 +1,5 @@
+> **Superseded on 2026-12-22.** The owner chose `server/` as the main application, so the V14 import is no longer planned. Kept for history.
+
 # Import status and release gate
 
 This branch is a **staging branch**, not a deployable app. It inherits the V15

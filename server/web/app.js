@@ -1,0 +1,1132 @@
+import {language, setLanguage, t, translatePage} from './i18n.js';
+import {chatMarkdown, citedSources, fileName, parseInline, parseMarkdown} from './markdown.js';
+
+translatePage();
+const $ = id => document.getElementById(id);
+const state = {conversation: null, conversations: [], models: [], files: [], skills: [], reports: [], cloud: [], billing: {available: false}, report: null, poll: null, abort: null, registering: false};
+
+const ERRORS = {
+  invalid_email: 'Enter a valid email address.',
+  invalid_password: 'Use a password with at least 12 characters.',
+  email_taken: 'An account with this email already exists. Sign in instead.',
+  invalid_credentials: 'That email and password do not match an account.',
+  too_many_attempts: 'Too many attempts. Wait 15 minutes, then try again.',
+  message_too_long: 'This message is too long for the model. Shorten it and send again.',
+  body_too_large: 'This message is too long for the model. Shorten it and send again.',
+  model_unavailable: 'That model is not running. Start your local model server, then send again.',
+  model_failed: 'The local model stopped before finishing. Nothing was counted. Send again to retry.',
+  empty_answer: 'The model returned an empty answer. Nothing was counted. Try rephrasing your message.',
+  file_exists: 'a file with this name is already here. Delete it first to replace it.',
+  not_a_text_file: 'this file type is not supported. Use text, PDF, Word, PowerPoint, Excel, PNG or JPEG files.',
+  ocr_not_installed: 'reading pictures is not installed. Run “npm install” where the server is, then try again.',
+  too_many_scans: 'ten of your files are still being read. Wait until some are done.',
+  word_password: 'this Word file needs a password. Save a copy without one, then add that.',
+  word_old_format: 'this is an old Word format. Open it in a word processor, save it as .docx, then add that.',
+  word_without_text: 'no text was found in this Word file.',
+  word_unreadable: 'this Word file is damaged or cannot be read.',
+  word_too_large: 'this Word file has too much text. Split it first.',
+  slides_password: 'this PowerPoint file needs a password. Save a copy without one, then add that.',
+  slides_old_format: 'this is an old PowerPoint format. Open it in a presentation program, save it as .pptx, then add that.',
+  slides_without_text: 'no text was found in this PowerPoint file.',
+  slides_unreadable: 'this PowerPoint file is damaged or cannot be read.',
+  slides_too_large: 'this PowerPoint file has too many slides or too much text. Split it first.',
+  sheets_password: 'this Excel file needs a password. Save a copy without one, then add that.',
+  sheets_old_format: 'this Excel format (.xls or .xlsb) cannot be read. Open it in a spreadsheet program, save it as .xlsx, then add that.',
+  sheets_without_text: 'no filled cells were found in this Excel file.',
+  sheets_unreadable: 'this Excel file is damaged or cannot be read.',
+  sheets_too_large: 'this Excel file has too many cells. Keep the part you need and add that.',
+  pdf_password: 'this PDF needs a password. Save a copy without one, then add that.',
+  pdf_without_text: 'no text was found in this PDF. Its pages are pictures, and reading those is not installed. Run “npm install” where the server is, then try again.',
+  pdf_unreadable: 'this PDF is damaged or cannot be read.',
+  pdf_too_large: 'this PDF has more than 1,000 pages or too much text. Split it first.',
+  pdf_too_complex: 'reading this PDF took too long. Split it and try again.',
+  pdf_not_installed: 'PDF support is not installed. Run “npm install” where the server is, then try again.',
+  server_busy: 'too many PDFs are being read. Try again in a moment.',
+  empty_file: 'this file is empty.',
+  file_storage_full: 'your file storage is full. Delete a file first.',
+  invalid_file_name: 'the file name contains characters that are not allowed.',
+  invalid_recovery_code: 'This email and recovery code do not match.',
+  same_password: 'The new password is the same as the current one.',
+  wrong_password: 'That password is not correct.',
+  timeout: 'The model took too long. Nothing was counted. Try a smaller model.',
+  conversation_busy: 'This chat is still answering. Wait for it to finish.',
+  too_many_active_requests: 'Two requests are already in progress. Wait for one to finish.',
+  report_running: 'A report is already being written. Wait for it to finish or cancel it.',
+  skill_exists: 'A skill with this name already exists.',
+  skill_incomplete: 'A skill needs a name, a description and instructions.',
+  skill_invalid: 'The name or description is too long or contains line breaks.',
+  skill_too_long: 'The instructions are too long. Shorten them to about 500 words.',
+  too_many_skills: 'You have 50 skills. Delete one first.',
+  not_a_skill_file: 'This is not a SKILL.md file. It must start with a name and a description between lines of ---.',
+  skill_not_found: 'This skill has been deleted. Choose another one.',
+  memory_full: 'Memory is full. Shorten or delete a note first.',
+  memory_too_long: 'A note can have at most 300 characters.',
+  memory_empty: 'Write something first.',
+  no_files: 'Add files first. Reports are written only from your files.',
+  nothing_confirmed: 'Nothing the model wrote could be confirmed in your files. Nothing was counted. Try a more specific request or a larger model.',
+  interrupted: 'The server stopped while this report was being written. Nothing was counted.',
+  cancelled: 'You cancelled this report. Nothing was counted.',
+  insufficient_credit: 'You do not have enough credit for this message. Add credit, or choose a model on this computer.',
+  paid_usage_disabled: 'Cloud models are switched off at the moment. Choose a model on this computer.',
+  platform_limit: 'Cloud models have reached their limit for this month. Choose a model on this computer.',
+  cloud_failed: 'The cloud model did not answer. No credit was used. Try again later.',
+  cloud_failed_charged: 'The cloud model stopped before finishing. It may have been billed, so its highest possible cost was taken from your credit.',
+  invalid_title: 'Enter a name of up to 200 characters.',
+  invalid_query: 'Enter up to 200 characters.',
+  assist_failed: 'The local model could not do this. Try again, or continue without it.',
+  assist_busy: 'The model is still working on your last request. Wait a moment, then try again.',
+  offline: 'Cannot reach the server. Check that it is running, then try again.',
+};
+const message = error => {
+  if (/_quota_exceeded$/.test(error.code))
+    return t(`You have used all your messages for this ${error.code.startsWith('weekly') ? 'week' : 'month'}. More are available {0}.`, formatDate(error.resetsAt));
+  return t(ERRORS[error.code] ?? 'Something went wrong. Try again.');
+};
+const formatDate = iso => new Intl.DateTimeFormat(language, {dateStyle: 'medium', timeStyle: 'short'}).format(new Date(iso));
+
+async function request(method, path, body, signal) {
+  let response;
+  try {
+    response = await fetch(path, {method, signal, headers: body && !(body instanceof Blob) ? {'content-type': 'application/json'} : {},
+      body: body instanceof Blob ? body : body && JSON.stringify(body)});
+  } catch (cause) {
+    if (cause.name === 'AbortError') throw cause;
+    throw Object.assign(new Error('offline'), {code: 'offline'});
+  }
+  if (response.ok) return response;
+  const detail = await response.json().catch(() => ({}));
+  if (detail.error === 'unauthenticated') showAuth();
+  throw Object.assign(new Error(detail.error), {code: detail.error, resetsAt: detail.resetsAt});
+}
+const api = async (...args) => (await request(...args)).json();
+
+// ---- Sign in ----
+function showAuth() {
+  state.abort?.abort();
+  state.suggest?.abort();
+  state.searching?.abort();
+  clearTimeout(state.typing);
+  clearTimeout(state.poll);
+  $('search').value = '';
+  $('search-status').hidden = true;
+  Object.assign(state, {found: null, conversation: null, conversations: [], reports: [], report: null});
+  // Nothing of this account may stay in the page for the next person.
+  for (const id of ['messages', 'report']) $(id).replaceChildren();
+  $('title').textContent = '';
+  renderConversations();
+  renderReports();
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  $('workspace').hidden = true;
+  $('auth').hidden = false;
+  $('recovery-new').replaceChildren();
+  setAuthMode('login');
+}
+
+function setAuthMode(mode) {
+  state.authMode = mode;
+  const label = {login: 'Sign in', register: 'Create account', recover: 'Set a new password'}[mode], form = $('auth-form');
+  $('auth-title').textContent = $('auth-submit').textContent = t(label);
+  $('auth-switch').textContent = t({login: 'Create an account', register: 'I already have an account', recover: 'Back to sign in'}[mode]);
+  $('auth-forgot').hidden = mode !== 'login';
+  $('recover-hint').hidden = $('recovery-code').hidden = mode !== 'recover';
+  form.code.required = mode === 'recover';
+  form.code.value = '';
+  $('password-label').textContent = t(mode === 'recover' ? 'New password' : 'Password');
+  $('password-hint').hidden = mode === 'login';
+  form.password.autocomplete = mode === 'login' ? 'current-password' : 'new-password';
+  $('auth-error').textContent = '';
+}
+$('auth-switch').onclick = () => setAuthMode(state.authMode === 'login' ? 'register' : 'login');
+$('auth-forgot').onclick = () => { setAuthMode('recover'); $('auth-form').password.value = ''; };
+$('auth-form').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.target;
+  $('auth-submit').disabled = true;
+  $('auth-error').textContent = '';
+  try {
+    const recovering = state.authMode === 'recover', email = form.email.value, password = form.password.value;
+    if (recovering) await api('POST', '/api/recover', {email, code: form.code.value, newPassword: password});
+    else await api('POST', state.authMode === 'register' ? '/api/register' : '/api/login', {email, password});
+    form.reset();
+    await start();
+    if (recovering) notice(t('Your new password is set, and the recovery code is used up. Create a new one under Account.'));
+  } catch (error) { $('auth-error').textContent = message(error); }
+  $('auth-submit').disabled = false;
+};
+$('sign-out').onclick = async () => {
+  try { await api('POST', '/api/logout'); showAuth(); } catch (error) { notice(message(error)); }
+};
+
+// ---- Workspace ----
+async function start() {
+  const me = await api('GET', '/api/me');
+  $('email').textContent = me.email;
+  showRecoveryState(me.hasRecoveryCode);
+  $('auth').hidden = true;
+  $('workspace').hidden = false;
+  open(null);
+  await Promise.all([loadBilling().then(loadModels), loadConversations(), loadUsage(), loadFiles(), loadReports(), loadSkills(), loadMemory()]);
+  $('input').focus();
+}
+
+async function loadModels() {
+  const {models, preferred, cloud} = await api('GET', '/api/models');
+  Object.assign(state, {models, preferred: preferred ?? models[0], cloud: cloud.map(m => m.id)});
+  const previous = [$('model').value, localStorage.getItem('model'), preferred].find(id => id && [...models, ...state.cloud].includes(id));
+  const local = models.map(id => new Option(id, id));
+  if (cloud.length) {
+    const group = (label, options) => { const g = document.createElement('optgroup'); g.label = label; g.append(...options); return g; };
+    $('model').replaceChildren(...(local.length ? [group(t('On this computer (free)'), local)] : []),
+      group(t('Cloud (uses credit)'), cloud.map(({id, name}) => new Option(name, id))));
+  } else $('model').replaceChildren(...local);
+  if (previous) $('model').value = previous;
+  renderEmpty();
+}
+const isCloud = () => state.cloud.includes($('model').value);
+$('model').onchange = () => { localStorage.setItem('model', $('model').value); renderEmpty(); };
+
+async function loadBilling() {
+  const billing = state.billing = await api('GET', '/api/billing');
+  $('open-billing').hidden = $('cancel-first').hidden = !billing.available;
+  if (!billing.available) return;
+  const usd = (value, digits = 2) => new Intl.NumberFormat(language, {style: 'currency', currency: 'USD', maximumFractionDigits: digits}).format(value);
+  $('billing-balance').textContent = usd(billing.balanceMicroUsd / 1e6, 4);
+  $('billing-offer').textContent = t('{0} a month adds {1} of credit for AI use. The rest covers payment fees, tax, hosting, support and our margin.',
+    usd(billing.priceCents / 100), usd(billing.creditMicroUsd / 1e6));
+  $('billing-buy').href = billing.paymentLink;
+  $('billing-portal').href = billing.portalLink;
+  $('billing-buy').hidden = !billing.canBuy;
+  $('billing-closed').hidden = billing.canBuy;
+}
+$('open-billing').onclick = async () => {
+  toggleMenu(false);
+  try { await loadBilling(); $('billing').showModal(); } catch (error) { notice(message(error)); }
+};
+// Back from Stripe's page: show the new balance without a reload.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && $('billing').open) loadBilling().catch(() => {}); });
+$('retry-models').onclick = () => loadModels().catch(error => notice(message(error)));
+
+async function loadConversations() {
+  state.conversations = (await api('GET', '/api/conversations')).conversations;
+  renderConversations();
+}
+
+async function loadUsage() {
+  const usage = await api('GET', '/api/usage');
+  for (const window of ['weekly', 'monthly']) {
+    const {used, limit} = usage[window];
+    $(`${window}-text`).textContent = t('{0} / {1} messages', used, limit);
+    $(`${window}-bar`).max = limit;
+    $(`${window}-bar`).value = used;
+  }
+  $('resets').textContent = t('Week resets {0}', formatDate(usage.weekly.resetsAt));
+}
+
+function renderConversations() {
+  const {found} = state, shown = found ?? state.conversations;
+  $('search').hidden = !state.conversations.length && !found;
+  $('reports-group').classList.toggle('searching', Boolean(found));
+  $('chats-group').hidden = !shown.length;
+  $('conversations').replaceChildren(...shown.map(({id, title, excerpt}) => {
+    const button = element('button', '', title === 'New chat' ? t(title) : title);
+    if (excerpt) button.append(element('span', 'excerpt', excerpt));
+    if (id === state.conversation?.id) button.setAttribute('aria-current', 'true');
+    button.onclick = () => openById(id);
+    const item = element('li');
+    item.append(button);
+    return item;
+  }));
+}
+
+$('search').oninput = () => {
+  clearTimeout(state.typing);
+  state.searching?.abort();
+  const query = $('search').value.trim();
+  if (query) { state.typing = setTimeout(() => search(query), 250); return; }
+  state.found = null;
+  $('search-status').hidden = true;
+  renderConversations();
+};
+async function search(query) {
+  const abort = state.searching = new AbortController();
+  $('search-status').hidden = false;
+  try {
+    const {conversations} = await api('POST', '/api/conversations/search', {query}, abort.signal);
+    if (abort.signal.aborted) return;
+    state.found = conversations;
+    $('search-status').textContent = t(!conversations.length ? 'No chat has all of these words.' : conversations.length === 1 ? '1 chat found' : '{0} chats found', conversations.length);
+    renderConversations();
+  } catch (error) { if (!abort.signal.aborted) $('search-status').textContent = message(error); }
+}
+
+$('chat-actions').addEventListener('click', () => { if ($('chat-actions').matches(':popover-open')) $('chat-actions').hidePopover(); });
+$('rename-chat').onclick = () => {
+  $('rename-error').textContent = '';
+  $('rename-form').elements.title.value = state.conversation.title === 'New chat' ? '' : state.conversation.title;
+  $('rename').showModal();
+  $('rename-form').elements.title.select();
+};
+$('rename-form').onsubmit = async event => {
+  event.preventDefault();
+  const {conversation} = state;
+  try {
+    const {title} = await api('PUT', `/api/conversations/${conversation.id}`, {title: event.target.elements.title.value});
+    conversation.title = title;
+    for (const list of [state.conversations, state.found ?? []]) for (const c of list) if (c.id === conversation.id) c.title = title;
+    if (state.conversation === conversation) $('title').textContent = title;
+    renderConversations();
+    $('rename').close();
+  } catch (error) { $('rename-error').textContent = message(error); }
+};
+
+async function openById(id) {
+  if (state.abort) return notice(t(ERRORS.conversation_busy));
+  try { open(await api('GET', `/api/conversations/${id}`)); } catch (error) { notice(message(error)); }
+}
+
+function open(conversation) {
+  clearTimeout(state.poll);
+  setEditing(null);
+  Object.assign(state, {conversation, report: null});
+  $('report').hidden = true;
+  $('messages').hidden = $('composer').hidden = false;
+  $('title').textContent = conversation?.title ?? t('New chat');
+  $('delete-chat').hidden = $('rename-chat').hidden = $('save-chat').hidden = !conversation;
+  $('messages').replaceChildren(...(conversation?.messages ?? []).map(m =>
+    m.role === 'user' ? element('li', 'user', m.content) : answerItem(m)));
+  showLastActions();
+  notice('');
+  renderEmpty();
+  renderConversations();
+  renderReports();
+  toggleMenu(false);
+  $('scroll').scrollTop = $('scroll').scrollHeight;
+}
+
+function renderEmpty() {
+  const ready = state.models.length + state.cloud.length > 0;
+  $('cloud-note').hidden = !isCloud() || Boolean(state.report);
+  $('empty').hidden = Boolean(state.report) || $('messages').children.length > 0;
+  $('empty-title').textContent = t(ready ? 'What are you working on?' : 'Connect a local model');
+  $('empty-text').textContent = t(isCloud() ? 'Answers come from a cloud model.' : ready
+    ? 'Answers come from a model on this computer. Your messages stay here.'
+    : 'No model server was found on this computer. Install Ollama, then download a model:');
+  $('empty-command').hidden = $('retry-models').hidden = ready;
+  $('model-label').hidden = !ready;
+  $('send').disabled = !ready;
+  $('ask-first').hidden = $('describe').hidden = !state.models.length;
+  if ($('messages').children.length) $('ask-first').hidden = true; // later messages already have a context
+}
+
+$('new-chat').onclick = () => {
+  if (state.abort) return notice(t(ERRORS.conversation_busy));
+  open(null);
+  $('input').focus();
+};
+$('save-chat').onclick = async () => {
+  if (state.abort) return notice(t(ERRORS.conversation_busy));
+  try {
+    const chat = await api('GET', `/api/conversations/${state.conversation.id}`), link = element('a');
+    link.href = URL.createObjectURL(new Blob([chatMarkdown(chat, {t, placeOf})], {type: 'text/markdown'}));
+    link.download = fileName(chat.title);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  } catch (error) { notice(message(error)); }
+};
+$('delete-chat').onclick = async () => {
+  if (state.abort) return notice(t(ERRORS.conversation_busy));
+  const {report, conversation} = state;
+  if (!confirm(t('Delete “{0}”? This cannot be undone.', report ? reportTitle(report) : conversation.title))) return;
+  try {
+    await api('DELETE', report ? `/api/reports/${report.id}` : `/api/conversations/${conversation.id}`);
+    if (state.found) state.found = state.found.filter(c => c.id !== conversation?.id);
+    open(null);
+    await (report ? loadReports() : loadConversations());
+  } catch (error) { notice(message(error)); }
+};
+
+function toggleMenu(show) {
+  document.body.classList.toggle('menu-open', show);
+  $('menu').setAttribute('aria-expanded', String(show));
+}
+$('menu').onclick = () => { toggleMenu(true); $('new-chat').focus(); };
+$('language').value = language;
+$('language').onchange = event => setLanguage(event.target.value);
+$('scrim').onclick = () => toggleMenu(false);
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && document.body.classList.contains('menu-open')) { toggleMenu(false); $('menu').focus(); }
+});
+
+// ---- Files and account ----
+async function loadFiles() {
+  const had = state.files.length > 0;
+  clearTimeout(state.meaningPoll);
+  const {files, meaning} = await api('GET', '/api/files');
+  state.files = files;
+  $('meaning-command').hidden = meaning.available;
+  $('meaning').textContent = !meaning.available ? t('Search finds files by their words. To also find them by meaning and across languages, download this free model:')
+    : meaning.pending ? t('Preparing search by meaning: {0} passages left. You can already ask questions.', meaning.pending)
+      : t('Search finds files by words and by meaning, also across languages.');
+  if ((meaning.available && meaning.pending || files.some(f => f.scan?.waiting)) && $('files').open) state.meaningPoll = setTimeout(() => loadFiles().catch(() => {}), 2000);
+  const has = state.files.length > 0;
+  $('use-files-label').hidden = !has;
+  if (!has) $('use-files').checked = false;
+  else if (!had) $('use-files').checked = true;
+  $('file-list').replaceChildren(...(has ? state.files.map(file => {
+    const item = element('li');
+    const remove = element('button', 'link', t('Delete'));
+    remove.setAttribute('aria-label', `${t('Delete')} ${file.name}`);
+    remove.onclick = async () => {
+      if (!confirm(t('Delete “{0}”? This cannot be undone.', file.name))) return;
+      try { await api('DELETE', `/api/files/${file.id}`); await loadFiles(); }
+      catch (error) { $('files-error').textContent = message(error); }
+    };
+    const label = element('span', '', file.name), {total, waiting, found} = file.scan ?? {};
+    if (total) label.append(element('small', 'hint', waiting ? t('Reading pictures of pages: {0} of {1} done. You can already ask about these.', total - waiting, total)
+      : found === total ? t('Text was read from pictures. It can contain mistakes.')
+        : t('{0} of {1} pictures of pages gave no reliable text, so they are not used.', total - found, total)));
+    item.append(label, remove);
+    return item;
+  }) : [element('li', 'hint', t('No files yet. Add some, then ask questions about them.'))]));
+}
+$('open-files').onclick = () => { toggleMenu(false); $('files-error').textContent = ''; $('files').showModal(); loadFiles().catch(() => {}); };
+$('open-account').onclick = () => { toggleMenu(false); $('change-password').reset(); $('account-error').textContent = $('password-error').textContent = $('password-status').textContent = $('recovery-error').textContent = ''; $('recovery').reset(); $('recovery-new').replaceChildren(); $('account').showModal(); };
+for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close();
+$('add-files').onclick = () => $('file-input').click();
+$('file-input').onchange = async event => {
+  const files = [...event.target.files];
+  event.target.value = '';
+  const failures = [];
+  $('add-files').disabled = true;
+  for (const file of files) {
+    const megabytes = /\.(?:pdf|do[ct][xm]?|p[po][ts][xm]?|xl[st][xmb]?|png|jpe?g)$/i.test(file.name) ? 20 : 1;
+    if (file.size > megabytes * 1024 * 1024) { failures.push(`${file.name}: ${t('this file is larger than {0} MB.', megabytes)}`); continue; }
+    $('files-status').textContent = t('Reading “{0}”…', file.name);
+    try {
+      const {pages, unreadPages} = await api('POST', `/api/files?name=${encodeURIComponent(file.name)}`, file);
+      if (unreadPages && isSheets(file.name)) continue; // an empty sheet is normal
+      if (unreadPages && isSlides(file.name)) failures.push(`${file.name}: ${t('added. {0} of {1} slides have no text, for example only a picture.', unreadPages, pages)}`);
+      else if (unreadPages) failures.push(`${file.name}: ${t('added, but {0} of {1} pages have no readable text, so they will not be used.', unreadPages, pages)}`);
+    }
+    catch (error) { failures.push(`${file.name}: ${message(error)}`); }
+  }
+  $('add-files').disabled = false;
+  $('files-status').textContent = '';
+  $('files-error').textContent = failures.join('\n');
+  await loadFiles().catch(() => {});
+};
+function showRecoveryState(exists) {
+  $('recovery-state').textContent = t(exists ? 'You have a recovery code. A new one replaces it.'
+    : 'If you forget your password, this code lets you set a new one. Without it, the account cannot be opened again.');
+}
+$('recovery').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.target, button = form.querySelector('button');
+  button.disabled = true;
+  $('recovery-error').textContent = '';
+  $('recovery-new').replaceChildren();
+  try {
+    const {code} = await api('POST', '/api/me/recovery', {password: form.password.value});
+    form.reset();
+    showRecoveryState(true);
+    $('recovery-new').append(element('p', '', t('Write this down or save it in a password manager. It is shown only once and works once.')),
+      element('code', 'recovery', code), ' ', copyButton(code));
+  } catch (error) { $('recovery-error').textContent = message(error); }
+  button.disabled = false;
+};
+$('change-password').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.target, button = form.querySelector('button');
+  button.disabled = true;
+  $('password-error').textContent = $('password-status').textContent = '';
+  try {
+    await api('POST', '/api/me/password', {password: form.password.value, newPassword: form.newPassword.value});
+    form.reset();
+    $('password-status').textContent = t('Password changed.');
+  } catch (error) { $('password-error').textContent = message(error); }
+  button.disabled = false;
+};
+$('delete-account').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.target;
+  try {
+    await api('DELETE', '/api/me', {password: form.password.value});
+    form.reset();
+    showAuth();
+  } catch (error) { $('account-error').textContent = message(error); }
+};
+/** Office files: lines with tabs are the rows of a table. Elsewhere, for example in code, a tab is only space. */
+function withTables(name, text) {
+  if (!/\.(?:do[ct]|p[po][ts]|xl[st])[xmb]?$/i.test(name)) return [text];
+  return text.split(/((?:^|(?<=\n))[^\n]*\t[^\n]*(?:\n[^\n]*\t[^\n]*)*\n?)/).filter(Boolean).map(part => {
+    if (!part.includes('\t')) return part;
+    const rows = part.replace(/\n$/, '').split('\n').map(line => line.split('\t')), columns = Math.max(...rows.map(r => r.length));
+    const box = element('div', 'table'), table = element('table');
+    table.append(...rows.map(cells => {
+      const row = element('tr');
+      row.append(...Array.from({length: columns}, (_, i) => element('td', '', cells[i] ?? '')));
+      return row;
+    }));
+    box.append(table);
+    return box;
+  });
+}
+
+async function openPassage({documentId, position, name}) {
+  try {
+    const passage = await api('GET', `/api/files/${documentId}/passages/${position}`);
+    $('passage-title').textContent = passage.name;
+    $('passage-lines').textContent = placeOf(passage);
+    $('passage-scanned').hidden = !passage.scanned;
+    $('passage-text').replaceChildren(...withTables(passage.name, passage.content.trim()));
+    $('passage').showModal();
+  } catch (error) {
+    notice(error.code === 'not_found' ? t('“{0}” has been deleted.', name) : message(error));
+  }
+}
+const isSlides = name => /\.p[po][ts][xm]?$/i.test(name);
+const isSheets = name => /\.xl[st][xmb]?$/i.test(name);
+const placeOf = ({name, page, startLine, endLine}) => page ? isSlides(name) ? t('slide {0}', page) : isSheets(name) ? t('sheet {0}', page) : t('page {0}', page) : startLine === endLine ? t('line {0}', startLine) : t('lines {0}–{1}', startLine, endLine);
+
+// ---- Skills ----
+const skillName = ({name, builtIn}) => builtIn ? t(name) : name;
+async function loadSkills() {
+  state.skills = (await api('GET', '/api/skills')).skills;
+  const previous = $('skill').value || localStorage.getItem('skill') || 'none';
+  $('skill').replaceChildren(new Option(t('None'), ''), new Option(t('Automatic'), 'auto'),
+    ...state.skills.map(s => new Option(skillName(s), s.id)));
+  $('skill').value = previous === 'none' ? '' : previous;
+  if ($('skill').selectedIndex < 0) $('skill').value = '';
+  const total = state.skills.reduce((n, s) => n + s.tokens, 0), largest = Math.max(...state.skills.map(s => s.tokens));
+  $('skills-saving').textContent = t('All {0} skills together are about {1} tokens. A message carries at most {2} of them.', state.skills.length, total, largest);
+  $('skill-list').replaceChildren(...state.skills.map(skill => {
+    const item = element('li'), text = element('span'), name = element('strong', '', skillName(skill));
+    text.append(name, element('br'), skill.builtIn ? t(skill.description) : skill.description);
+    const action = (label, run) => {
+      const button = element('button', 'link', t(label));
+      button.setAttribute('aria-label', `${t(label)} ${skillName(skill)}`);
+      button.onclick = run;
+      return button;
+    };
+    const download = element('a', '', t('Download'));
+    download.href = `/api/skills/${skill.id}.md`;
+    download.setAttribute('download', '');
+    download.setAttribute('aria-label', `${t('Download')} ${skillName(skill)}`);
+    item.append(text, download, ...(skill.builtIn ? [action('Copy and edit', () => editSkill({...skill, id: null, name: `${skillName(skill)} 2`}))]
+      : [action('Edit', () => editSkill(skill)), action('Delete', async () => {
+        if (!confirm(t('Delete “{0}”? This cannot be undone.', skill.name))) return;
+        try { await api('DELETE', `/api/skills/${skill.id}`); await loadSkills(); }
+        catch (error) { $('skills-error').textContent = message(error); }
+      })]));
+    return item;
+  }));
+}
+let editing = null;
+function editSkill(skill) {
+  editing = skill?.id ?? null;
+  const form = $('skill-form');
+  form.reset();
+  state.draft?.abort();
+  $('describe-status').textContent = '';
+  for (const field of ['name', 'description', 'instructions']) form.elements[field].value = skill?.[field] ?? '';
+  showSkillForm(true);
+  form.elements.instructions.focus();
+}
+function showSkillForm(shown) {
+  if (!shown) state.draft?.abort();
+  $('skill-form').hidden = !shown;
+  $('skill-actions').hidden = $('skill-list').hidden = shown;
+  $('skills-error').textContent = '';
+}
+$('skill').onchange = () => localStorage.setItem('skill', $('skill').value || 'none');
+$('open-skills').onclick = () => { toggleMenu(false); showSkillForm(false); $('skills').showModal(); };
+$('new-skill').onclick = () => editSkill(null);
+$('cancel-skill').onclick = () => showSkillForm(false);
+$('import-skill').onclick = () => $('skill-file').click();
+$('skill-file').onchange = async event => {
+  const [file] = event.target.files;
+  event.target.value = '';
+  if (!file) return;
+  $('skills-error').textContent = '';
+  try { await api('POST', '/api/skills', {markdown: await file.text()}); await loadSkills(); }
+  catch (error) { $('skills-error').textContent = message(error); }
+};
+$('skill-form').onsubmit = async event => {
+  event.preventDefault();
+  const {name, description, instructions} = event.target.elements;
+  try {
+    await api(editing ? 'PUT' : 'POST', editing ? `/api/skills/${editing}` : '/api/skills',
+      {name: name.value, description: description.value, instructions: instructions.value});
+    showSkillForm(false);
+    await loadSkills();
+  } catch (error) { $('skills-error').textContent = message(error); }
+};
+
+const localModel = () => isCloud() ? state.preferred : $('model').value;
+$('skills').addEventListener('close', () => state.draft?.abort());
+$('describe-skill').onclick = async () => {
+  const {name, description, instructions} = $('skill-form').elements, content = instructions.value.trim();
+  if (!content) return instructions.focus();
+  const abort = state.draft = new AbortController();
+  $('describe-skill').disabled = true;
+  $('skills-error').textContent = '';
+  $('describe-status').textContent = t('Reading your instructions…');
+  try {
+    const skill = await api('POST', '/api/assist/skill', {content, model: localModel()}, abort.signal);
+    if (abort.signal.aborted) return;
+    name.value = skill.name;
+    description.value = skill.description;
+    $('describe-status').textContent = t('Done. Check both fields, then save.');
+  } catch (error) {
+    if (abort.signal.aborted) return;
+    $('describe-status').textContent = '';
+    $('skills-error').textContent = message(error);
+  } finally { $('describe-skill').disabled = false; }
+};
+
+// ---- Memory ----
+const SWITCHES = {use: 'use-memory', suggest: 'suggest-memory'}; // stored in the account, so they hold on every device
+for (const [name, id] of Object.entries(SWITCHES)) $(id).onchange = async () => {
+  $(id).disabled = true;
+  $('memory-error').textContent = '';
+  try { await api('PUT', '/api/memories/settings', {[name]: $(id).checked}); }
+  catch (error) { $(id).checked = !$(id).checked; $('memory-error').textContent = message(error); }
+  finally { $(id).disabled = false; $(id).focus(); }
+};
+async function loadMemory() {
+  // Up to 0.32 the browser kept these. Someone who switched memory off must not find it on again.
+  for (const [name, id] of Object.entries(SWITCHES)) {
+    if (localStorage.getItem(id) === 'no') await api('PUT', '/api/memories/settings', {[name]: false});
+    localStorage.removeItem(id);
+  }
+  const {memories, usedTokens, maxTokens, ...settings} = await api('GET', '/api/memories');
+  for (const [name, id] of Object.entries(SWITCHES)) $(id).checked = settings[name];
+  $('memory-space').textContent = t('{0}% of the space is used. All notes are sent with each message.', Math.round(usedTokens / maxTokens * 100));
+  $('memory-list').replaceChildren(...(memories.length ? memories.map(note => {
+    const item = element('li');
+    const action = (label, run) => {
+      const button = element('button', 'link', t(label));
+      button.setAttribute('aria-label', `${t(label)} ${note.text}`);
+      button.onclick = run;
+      return button;
+    };
+    const text = element('span', '', note.text);
+    text.dir = 'auto';
+    item.append(text, action('Edit', () => editMemory(note.text, note.id)), action('Delete', async () => {
+      try { await api('DELETE', `/api/memories/${note.id}`); if (editingNote === note.id) editMemory(''); await loadMemory(); }
+      catch (error) { $('memory-error').textContent = message(error); }
+    }));
+    return item;
+  }) : [element('li', 'hint', t('Nothing is remembered yet.'))]));
+}
+let editingNote = null;
+function editMemory(text, id = null) {
+  editingNote = id;
+  $('memory-form').text.value = text;
+  $('memory-label').textContent = t(id ? 'Change the note' : 'Add a note');
+  $('cancel-memory').hidden = !id;
+  $('memory-error').textContent = '';
+  if (text) $('memory-form').text.focus();
+}
+function openMemory(text = '') {
+  toggleMenu(false);
+  $('memory').showModal();
+  editMemory(text);
+  loadMemory().catch(error => { $('memory-error').textContent = message(error); });
+}
+$('open-memory').onclick = () => openMemory();
+$('cancel-memory').onclick = () => editMemory('');
+$('memory-form').onsubmit = async event => {
+  event.preventDefault();
+  const text = event.target.text.value;
+  try {
+    await api(editingNote ? 'PUT' : 'POST', editingNote ? `/api/memories/${editingNote}` : '/api/memories', {text});
+    editMemory('');
+    await loadMemory();
+  } catch (error) { $('memory-error').textContent = message(error); }
+};
+
+// Asks only after the answer is complete, and gives way to the next message.
+async function suggestMemory(content, item) {
+  const model = localModel();
+  if (!$('suggest-memory').checked || !$('use-memory').checked || !model) return;
+  const abort = state.suggest = new AbortController();
+  try {
+    const {text} = await api('POST', '/api/memories/suggest', {content, model}, abort.signal);
+    if (!text || abort.signal.aborted || !item.isConnected) return;
+    const box = element('div', 'suggestion'), close = () => box.remove();
+    const button = (label, run) => { const b = element('button', '', t(label)); b.onclick = run; return b; };
+    const quote = element('q', '', text), actions = element('div');
+    quote.dir = 'auto';
+    actions.append(button('Remember', async () => {
+      try { await api('POST', '/api/memories', {text}); await loadMemory(); box.replaceChildren(t('Saved to memory.')); }
+      catch (error) { notice(message(error)); }
+    }), button('Edit first', () => { close(); openMemory(text); }), button('No', close));
+    box.setAttribute('role', 'status');
+    box.append(element('span', '', t('Remember this for all chats?')), quote, actions);
+    follow(() => item.append(box));
+  } catch { /* a suggestion is optional */ }
+}
+
+// ---- Reports ----
+const reportTitle = r => r.result?.title ?? r.topic;
+
+async function loadReports() {
+  state.reports = (await api('GET', '/api/reports')).reports;
+  renderReports();
+}
+
+function renderReports() {
+  $('reports-group').hidden = !state.reports.length;
+  $('reports').replaceChildren(...state.reports.map(({id, topic, state: status}) => {
+    const button = element('button', '', status === 'running' ? `⏳ ${topic}` : topic);
+    if (id === state.report?.id) button.setAttribute('aria-current', 'true');
+    button.onclick = () => showReport(id);
+    const item = element('li');
+    item.append(button);
+    return item;
+  }));
+}
+
+$('new-report').onclick = () => {
+  toggleMenu(false);
+  if (!state.files.length) { $('open-files').click(); $('files-error').textContent = t(ERRORS.no_files); return; }
+  $('report-error').textContent = '';
+  $('report-dialog').showModal();
+};
+$('report-form').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.target;
+  try {
+    const {id} = await api('POST', '/api/reports', {topic: form.topic.value, model: localModel()});
+    form.reset();
+    $('report-dialog').close();
+    await Promise.all([loadReports(), loadUsage()]);
+    await showReport(id);
+  } catch (error) { $('report-error').textContent = message(error); }
+};
+
+async function showReport(id) {
+  if (state.abort) return notice(t(ERRORS.conversation_busy));
+  try {
+    const report = await api('GET', `/api/reports/${id}`);
+    open(null);
+    state.report = report;
+    drawReport();
+    $('scroll').scrollTop = 0;
+  } catch (error) { notice(message(error)); }
+}
+
+function drawReport() {
+  const {report} = state, {result} = report, box = $('report');
+  $('messages').hidden = $('composer').hidden = $('empty').hidden = true;
+  box.hidden = false;
+  $('title').textContent = reportTitle(report);
+  $('rename-chat').hidden = $('save-chat').hidden = true;
+  $('delete-chat').hidden = report.state === 'running';
+  renderReports();
+  if (report.state === 'running') {
+    const {step, heading, done = 0, total} = report.progress ?? {step: 'planning'};
+    const status = element('p', '', step === 'planning' ? t('Planning sections')
+      : step === 'writing' ? t('Writing “{0}”', heading) : t('Checking “{0}” against your files', heading));
+    status.setAttribute('role', 'status');
+    const bar = element('progress');
+    bar.setAttribute('aria-label', t('Reports'));
+    if (total) { bar.max = total; bar.value = done + (step === 'checking' ? 0.5 : 0); }
+    const cancel = element('button', '', t('Cancel report'));
+    cancel.onclick = async () => {
+      cancel.disabled = true;
+      try { await api('DELETE', `/api/reports/${report.id}`); await refreshReport(report.id); }
+      catch (error) { notice(message(error)); }
+    };
+    box.replaceChildren(element('h2', '', report.topic), status, bar,
+      element('p', 'hint', total ? t('Section {0} of {1}', done + 1, total) : ''), cancel);
+    state.poll = setTimeout(() => refreshReport(report.id), 1500);
+    return;
+  }
+  if (report.state === 'failed') {
+    const retry = element('button', '', t('Try again'));
+    retry.onclick = () => { $('new-report').click(); $('report-form').topic.value = report.topic; };
+    box.replaceChildren(element('h2', '', report.topic), element('p', 'error', message({code: report.error})), retry);
+    return;
+  }
+  const rejected = result.sections.flatMap(s => s.rejected);
+  const shown = result.sections.flatMap(s => s.claims), quotes = shown.filter(c => c.quote).length;
+  const meta = element('div', 'meta', t('{0} sentences confirmed, {1} quoted from your files, {2} left out', shown.length - quotes, quotes, rejected.length));
+  const download = element('a', '', t('Download (.md)'));
+  download.href = `/api/reports/${report.id}.md`;
+  download.setAttribute('download', '');
+  meta.append(download);
+  box.replaceChildren(element('h2', '', result.title), meta);
+  if (result.offTopic) box.append(element('p', 'warning', t('Your files may not cover this request. Check that this report answers it.')));
+  for (const section of result.sections) {
+    box.append(element('h3', '', section.heading));
+    if (!section.claims.length) box.append(element('p', 'hint', t(section.repeated ? 'What your files say about this is already written above.' : section.rejected.length
+      ? 'Nothing written for this section could be confirmed. See “Left out” below.' : 'Nothing in your files matched this section.')));
+    for (const claim of section.claims) {
+      const paragraph = claim.quote ? element('blockquote', '', `“${claim.text}”`) : element('p', '', claim.text);
+      for (const n of claim.sources) {
+        const cite = element('button', 'link cite', `[${n}]`);
+        const source = result.sources[n - 1];
+        cite.setAttribute('aria-label', `[${n}] ${source.name}, ${placeOf(source)}`);
+        cite.onclick = () => openPassage(source);
+        paragraph.append(cite);
+      }
+      box.append(paragraph);
+    }
+  }
+  if (rejected.length) {
+    const details = element('details'), list = element('ul');
+    list.append(...rejected.map(text => element('li', '', text)));
+    details.append(element('summary', '', `${t('Left out')} (${rejected.length})`),
+      element('p', 'hint', t('These sentences were written but could not be confirmed in your files.')), list);
+    box.append(details);
+  }
+  box.append(element('h3', '', t('Sources')));
+  const list = element('ol');
+  for (const source of result.sources) {
+    const item = element('li'), button = element('button', 'link', `${source.name}, ${placeOf(source)}`);
+    button.onclick = () => openPassage(source);
+    item.append(button);
+    list.append(item);
+  }
+  box.append(list, element('p', 'hint', t('AI checks can be wrong. Verify important facts in the sources.')));
+}
+
+async function refreshReport(id) {
+  clearTimeout(state.poll);
+  try {
+    const report = await api('GET', `/api/reports/${id}`);
+    if (state.report?.id !== id) return;
+    state.report = report;
+    drawReport();
+    if (report.state !== 'running') await Promise.all([loadReports(), loadUsage()]);
+  } catch (error) {
+    if (state.report?.id !== id) return;
+    notice(message(error));
+    if (error.code === 'offline') state.poll = setTimeout(() => refreshReport(id), 5000);
+  }
+}
+
+// ---- Chat ----
+const input = $('input');
+const resize = () => { input.style.height = 'auto'; input.style.height = `${input.scrollHeight}px`; };
+input.oninput = resize;
+input.onkeydown = event => {
+  // isComposing: Enter confirms an IME candidate (Japanese, Chinese, Korean) and must not send.
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); $('composer').requestSubmit(); }
+};
+$('stop').onclick = () => state.abort?.abort();
+
+// The model asks for what is missing, so nobody has to know how to write a good prompt.
+$('ask-first').onclick = async () => {
+  const content = input.value.trim();
+  if (!content) return input.focus();
+  if (state.abort) return;
+  state.suggest?.abort();
+  state.ask?.abort();
+  const abort = state.ask = new AbortController();
+  $('ask-questions').replaceChildren();
+  $('ask-error').textContent = '';
+  $('ask-send').hidden = true;
+  $('ask-status').textContent = t('Reading your request…');
+  $('ask').showModal();
+  try {
+    const {questions} = await api('POST', '/api/assist/questions', {content, model: localModel()}, abort.signal);
+    if (abort.signal.aborted) return;
+    $('ask-status').textContent = t(questions.length ? 'Pick or write what fits, and leave the rest empty.' : 'Your request is clear. There is nothing to ask.');
+    $('ask-questions').replaceChildren(...questions.map(({question, options}) => {
+      const group = element('fieldset'), choices = element('div', 'choices'), own = element('input');
+      group.dataset.question = question;
+      const legend = element('legend', '', question);
+      legend.dir = 'auto';
+      choices.append(...options.map(option => {
+        const label = element('label'), box = element('input');
+        Object.assign(box, {type: 'checkbox', value: option});
+        label.dir = 'auto';
+        label.append(box, option);
+        return label;
+      }));
+      Object.assign(own, {maxLength: 500, placeholder: t('Your own answer'), dir: 'auto'});
+      own.setAttribute('aria-label', `${t('Your own answer')}: ${question}`);
+      group.append(legend, choices, own);
+      return group;
+    }));
+  } catch (error) {
+    if (abort.signal.aborted) return;
+    $('ask-status').textContent = '';
+    $('ask-error').textContent = message(error);
+  }
+  $('ask-send').hidden = false;
+  $('ask-send').textContent = t($('ask-questions').children.length ? 'Send with my answers' : 'Send');
+};
+$('ask').addEventListener('close', () => state.ask?.abort());
+$('ask-form').onsubmit = event => {
+  event.preventDefault();
+  const answers = [...$('ask-questions').children].flatMap(group => {
+    const given = [...group.querySelectorAll('input')].filter(i => i.type !== 'checkbox' || i.checked).map(i => i.value.trim()).filter(Boolean);
+    return given.length ? [`- ${group.dataset.question} ${given.join(', ')}`] : [];
+  });
+  // The answers become a plain part of the message, so the user can see exactly what was sent.
+  if (answers.length) { input.value = `${input.value.trim()}\n\n${answers.join('\n')}`; resize(); }
+  $('ask').close();
+  $('composer').requestSubmit();
+};
+
+$('composer').onsubmit = event => { event.preventDefault(); sendMessage(input.value.trim(), state.editing); };
+
+/** Puts the newest question back into the composer; null leaves that state again. */
+function setEditing(question) {
+  if (question !== null && !state.editing) state.unsent = input.value;
+  if (question === null && !state.editing) return;
+  state.editing = question !== null;
+  input.value = question ?? state.unsent;
+  $('editing').hidden = question === null;
+  resize();
+}
+$('cancel-edit').onclick = () => { setEditing(null); input.focus(); };
+
+// Only the newest answer can be made again; older ones have messages that build on them.
+function showLastActions() {
+  for (const old of document.querySelectorAll('.last-actions')) old.remove();
+  const [question, answer] = [...$('messages').children].slice(-2), meta = answer?.querySelector('.meta');
+  if (state.abort || !meta || !question.classList.contains('user')) return;
+  const box = element('span', 'last-actions'), content = question.textContent;
+  const action = (label, run) => { const button = element('button', 'link', t(label)); button.onclick = run; box.append(button); };
+  action('Try again', () => { setEditing(null); sendMessage(content, true); });
+  action('Edit question', () => { setEditing(content); input.focus(); });
+  meta.append(box);
+}
+
+/** replaceLast: in place of the newest question and answer, which stay if this fails. */
+async function sendMessage(content, replaceLast = false) {
+  const model = $('model').value, modelName = $('model').selectedOptions[0]?.text;
+  if (!content || state.abort || !model) return;
+  state.suggest?.abort();
+  const abort = state.abort = new AbortController();
+  notice('');
+  const wasEditing = state.editing, replaced = replaceLast ? [...$('messages').children].slice(-2) : [];
+  if (wasEditing) setEditing(null);
+  else if (!replaceLast) { input.value = ''; resize(); }
+  showLastActions();
+  $('send').hidden = true; $('stop').hidden = false;
+  $('status').textContent = t('Answering');
+
+  const question = element('li', 'user', content);
+  const reply = element('li', 'assistant');
+  const body = element('div', 'answer-text'), wait = waitingLine();
+  body.append(wait.line);
+  reply.append(body);
+  for (const old of replaced) old.remove();
+  $('messages').append(question, reply);
+  renderEmpty();
+  $('scroll').scrollTop = $('scroll').scrollHeight;
+
+  let text = '', answered = null, sources = null, skill = null, result = null, failure = null;
+  try {
+    if (!state.conversation) {
+      state.conversation = await api('POST', '/api/conversations');
+      $('delete-chat').hidden = $('rename-chat').hidden = $('save-chat').hidden = false;
+    }
+    const response = await request('POST', `/api/conversations/${state.conversation.id}/messages`,
+      {requestId: crypto.randomUUID(), content, model, useFiles: $('use-files').checked, skill: $('skill').value || null, replaceLast: Boolean(replaceLast)}, abort.signal);
+    for await (const part of ndjson(response.body)) {
+      if (part.type === 'delta') { wait.stop(); text += part.text; follow(() => renderAnswer(body, text)); }
+      else if (part.type === 'skill') { skill = part.name; $('status').textContent = t('Using skill: {0}', t(skill)); }
+      else if (part.type === 'sources') {
+        sources = part.sources;
+        // Reading them takes a small computer many seconds, so the person can look at them meanwhile.
+        if (sources.length) { wait.say('Reading what was found in your files…'); follow(() => reply.append(sourceBox('Found in your files:', sources))); }
+      }
+      else if (part.type === 'error') throw Object.assign(new Error(part.error), {code: part.error});
+      else result = part;
+    }
+    if (!result) throw Object.assign(new Error('offline'), {code: 'offline'});
+  } catch (error) { failure = error; }
+  wait.stop();
+
+  const stopped = abort.signal.aborted;
+  if (result || (stopped && text.trim() && !replaceLast)) {
+    answered = answerItem({content: text, model: modelName, sources, skill, shortened: result?.shortened, truncated: stopped || result.truncated});
+    follow(() => reply.replaceWith(answered));
+    if (result?.title) state.conversation.title = $('title').textContent = result.title;
+  } else {
+    // Nothing was saved: put the message back so it is not lost.
+    question.remove(); reply.remove();
+    $('messages').append(...replaced);
+    if (wasEditing) setEditing(content);
+    else if (!replaceLast && !input.value) { input.value = content; resize(); }
+    if (!stopped) notice(message(failure));
+  }
+  state.abort = null;
+  $('send').hidden = false; $('stop').hidden = true;
+  showLastActions();
+  $('status').textContent = t(result ? 'Answer complete' : 'Stopped');
+  renderEmpty();
+  if (!$('workspace').hidden) {
+    input.focus();
+    // After a stop the server saves the partial answer once it notices the disconnect.
+    if (stopped) await new Promise(resolve => setTimeout(resolve, 300));
+    await Promise.all([loadConversations(), loadUsage(), state.billing.available && loadBilling()]).catch(() => {});
+    const current = state.conversations.find(c => c.id === state.conversation?.id);
+    if (current) $('title').textContent = state.conversation.title = current.title;
+    if (result && !state.abort) suggestMemory(content, answered);
+  }
+}
+
+/** Says what is going on until the first words arrive, with the seconds once it takes long. */
+function waitingLine() {
+  const line = element('p', 'pending'), label = element('span'), seconds = element('span'), started = Date.now();
+  seconds.setAttribute('aria-hidden', 'true'); // a screen reader should not count along
+  line.append(label, seconds);
+  const say = key => { label.textContent = t(key); };
+  say('Thinking…');
+  const timer = setInterval(() => {
+    const passed = Math.round((Date.now() - started) / 1000);
+    if (passed >= 3) seconds.textContent = ` ${t('{0} s', passed)}`;
+  }, 1000);
+  return {line, say, stop: () => clearInterval(timer)};
+}
+
+async function* ndjson(body) {
+  const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) return;
+    buffer += value;
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
+    for (const line of lines) if (line) yield JSON.parse(line);
+  }
+}
+
+/** Keeps the view pinned to the end unless the reader has scrolled up. */
+function follow(update) {
+  const box = $('scroll');
+  const pinned = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  update();
+  if (pinned) box.scrollTop = box.scrollHeight;
+}
+
+function answerItem({content, model, truncated, sources, skill, shortened}) {
+  const item = element('li', 'assistant');
+  renderAnswer(item, content);
+  if (sources) item.append(sourceList(content, sources));
+  const meta = element('div', 'meta', [model, skill && t('Skill: {0}', t(skill)), truncated && t('Incomplete answer'),
+    shortened && t('Long chat: some older answers were left out')].filter(Boolean).join(' · '));
+  meta.append(copyButton(content));
+  item.append(meta);
+  return item;
+}
+
+// Says plainly whether the answer cited the passages, was only given them, or had none.
+function sourceList(content, sources) {
+  if (!sources.length) return element('div', 'sources', t('Nothing in your files matched, so this answer does not use them.'));
+  const cited = citedSources(content, sources);
+  return sourceBox(cited.length ? 'Sources' : 'The answer cites no source. Passages it was given:', cited.length ? cited : sources);
+}
+
+function sourceBox(label, sources) {
+  const box = element('div', 'sources', t(label)), list = element('ul');
+  for (const [i, source] of sources.entries()) {
+    const button = element('button', 'link', `[${source.number ?? i + 1}] ${source.name}, ${placeOf(source)}`);
+    button.onclick = () => openPassage(source);
+    const item = element('li');
+    item.append(button);
+    list.append(item);
+  }
+  box.append(list);
+  return box;
+}
+
+// Model output is untrusted: it only ever becomes text nodes and links to websites, never HTML or pictures.
+function renderAnswer(target, text) {
+  const blocks = parseMarkdown(text), top = Math.min(...blocks.filter(b => b.type === 'heading').map(b => b.level));
+  // The title of the chat is h1. Screen readers jump by level, so an answer begins at h2 whatever sign it begins with.
+  target.replaceChildren(...blocks.map(b => renderBlock(b.type === 'heading' ? {...b, level: b.level - top + 1} : b)));
+}
+
+function renderBlock(block) {
+  const {type} = block;
+  if (type === 'heading') return withInline(element(`h${Math.min(block.level + 1, 6)}`), block.text);
+  if (type === 'paragraph') return withInline(element('p'), block.text);
+  if (type === 'rule') return element('hr');
+  if (type === 'quote') {
+    const quote = element('blockquote');
+    quote.append(...block.children.map(renderBlock));
+    return quote;
+  }
+  if (type === 'code') {
+    const box = element('div', 'code'), pre = element('pre');
+    pre.tabIndex = 0; // so that the keyboard can scroll it
+    pre.append(element('code', '', block.text));
+    box.append(copyButton(block.text), pre);
+    return box;
+  }
+  if (type === 'list') {
+    const list = element(block.ordered ? 'ol' : 'ul');
+    list.dir = 'auto'; // the items follow the list, so that numbers and text stay on the same side
+    if (block.ordered && block.start !== 1) list.start = block.start;
+    list.append(...block.items.map(item => {
+      const node = withInline(element('li'), item.text);
+      node.removeAttribute('dir');
+      node.append(...item.children.map(renderBlock));
+      return node;
+    }));
+    return list;
+  }
+  const box = element('div', 'table'), table = element('table'), head = element('thead'), body = element('tbody');
+  const row = (tag, texts) => {
+    const tr = element('tr');
+    tr.append(...texts.map(text => withInline(element(tag), text)));
+    return tr;
+  };
+  box.tabIndex = 0;
+  box.dir = 'auto'; // the columns run the way the text does
+  head.append(row('th', block.head));
+  body.append(...block.rows.map(texts => row('td', texts)));
+  table.append(head, body);
+  box.append(table);
+  return box;
+}
+
+function withInline(node, text) {
+  const nodes = parts => parts.flatMap(part => {
+    if (part.type === 'text') return part.text;
+    if (part.type === 'code') return element('code', '', part.text);
+    if (part.type === 'link') {
+      const link = element('a', '', part.text), {hostname} = new URL(part.url);
+      Object.assign(link, {href: part.url, target: '_blank', rel: 'noopener noreferrer nofollow', title: part.url});
+      // The text of a link can claim anything, so the real website is always visible.
+      return part.text.includes(hostname) && part.url.startsWith(part.text) ? link : [link, ` (${hostname})`];
+    }
+    const wrapped = element(part.type);
+    wrapped.append(...nodes(part.children));
+    return wrapped;
+  });
+  node.append(...nodes(parseInline(text)));
+  return node;
+}
+
+function copyButton(text) {
+  const copy = element('button', 'link', t('Copy'));
+  copy.type = 'button';
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(text); copy.textContent = t('Copied'); }
+    catch { copy.textContent = t('Copy failed'); }
+  };
+  return copy;
+}
+
+function element(tag, className = '', text = '') {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  // Lets the browser pick left-to-right or right-to-left from the text itself.
+  if (/^(p|li|blockquote|h[1-6]|button|span|summary)$/.test(tag)) node.dir = 'auto';
+  if (text) node.textContent = text;
+  return node;
+}
+function notice(text) { $('notice').textContent = text; }
+
+start().catch(error => { if (error.code !== 'unauthenticated') { showAuth(); $('auth-error').textContent = message(error); } });

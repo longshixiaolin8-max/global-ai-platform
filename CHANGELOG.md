@@ -1,0 +1,140 @@
+# Changelog
+
+## 0.38.0-alpha — 2026-12-26
+- Excel files (.xlsx) can be added. Dates, percentages, currencies and units are read the way they are shown, and results of formulas are used. No new package is needed.
+- A long table is kept in parts that each repeat the names of the columns and say which rows of how many they hold, so the model knows what a figure means.
+- The window behind a source shows tables from Word, PowerPoint and Excel as tables.
+
+## 0.37.0-alpha — 2026-12-26
+- PowerPoint files (.pptx) can be added. Titles, text, tables, SmartArt, the numbers behind charts and speaker notes are read, and an answer names the slide it comes from. No new package is needed.
+- Files with a password, the old .ppt format, damaged files and slides without text each get a clear message.
+
+## 0.36.0-alpha — 2026-12-26
+- Follow-up questions about files work. After an answer from a file, "And how do I fix that?" or "いつまでに？" now still gets the passage that answer came from. Before, only the words of the new message were searched, which mostly found something else. Right answers on our own 18 follow-ups: Qwen 15 instead of 5, Llama 12 instead of 4. Needs EmbeddingGemma.
+- A question that stands on its own, or is about something else, is searched as before.
+
+## 0.35.1-alpha — 2026-12-26
+- Reports say each thing once. A small model repeated the same fact in several sections; ordinary code now leaves out a sentence when an earlier one already says all of it. One different word, figure or "not" is enough to keep it.
+- A section whose facts are all written above says so. Before, it would have said that the files have nothing about it.
+- Lines of the request such as "Section: …" and the word "NONE" no longer appear as sentences of a report.
+
+## 0.35.0-alpha — 2026-12-26
+- The built-in skills were compared with no skill for the first time. Five are clearly better together: 125 instead of 105 of 132 checks with Qwen, 115 instead of 97 with Llama.
+- Email replies: the skill was rewritten. It writes as the other person less often, no longer adds a list of gaps, and is ready sooner (15 instead of 42 seconds with Qwen on 4 CPU cores).
+- Removed: the code review skill. Four versions were no better than simply asking, and made the wait longer. Code can be checked as before by asking for it.
+
+## 0.34.1-alpha — 2026-12-26
+- Phone: the text of a skill or note has the whole width; it was squeezed into a column of three or four characters.
+- The links at the foot of the menu have room between them. In Japanese they were 2 pixels apart.
+- "New report" without any files says why inside the window that opens. The reason was hidden behind it.
+
+## 0.34.0-alpha — 2026-12-26
+- One chat can be downloaded as a Markdown file that reads well anywhere, with the sources of each answer and the name of the chat as file name.
+- On a phone, the actions for a chat are behind "⋯", so its title can be read.
+- Decided against sending the passages from files twice to Qwen (`docs/EXPERIMENTS.md`).
+
+## 0.33.0-alpha — 2026-12-26
+- Fixed: switching memory off held only for one browser. On a phone the notes were still sent, and another person at the same computer got the choice of the one before. The switches now belong to the account, and the server obeys them whatever a page asks for. A choice made earlier is carried over.
+- The export of an account includes the two switches.
+
+## 0.32.0-alpha — 2026-12-26
+- Questions about files: the passages found appear at once and can be opened while the model is still reading them. Before, the page only said "Thinking…", for about 20 seconds with Qwen 3.5 4B on 4 CPU cores.
+- Any wait longer than a few seconds shows how long it has taken.
+- For developers: `server/e2e/files.mjs` compares two ways to send ordinary questions about files.
+
+## 0.31.0-alpha — 2026-12-26
+- Fixed: behind an HTTPS proxy, all visitors shared one sign-in limit, so a few wrong passwords could lock out everybody. Each visitor now has their own, and invented addresses do not get around it.
+- For developers: `npm run check` says with one command whether a change may be pushed. `CLAUDE.md` and the `improve-app` skill hold the lessons so far for the next rounds.
+- `docs/PUBLISHING.md` describes HTTPS, backups and what is still open before a launch. Nothing has been published.
+
+## 0.30.0-alpha — 2026-12-26
+- Operators can copy the whole database while the server runs: `node server/operator.mjs backup <file>`. The copy is checked before it counts.
+- Screen readers: headings in answers now follow the title of the chat without a gap.
+
+## 0.29.0-alpha — 2026-12-26
+- Forgot your password? Create a recovery code under Account and keep it somewhere safe. It sets a new password once and signs out all devices. No email is needed.
+- Databases from earlier versions upgrade automatically.
+
+## 0.28.0-alpha — 2026-12-26
+- Try again: get a new answer to your newest question, also with another model or skill.
+- Edit question: change your newest message. The old question and answer stay if the new try fails or is stopped.
+
+## 0.27.0-alpha — 2026-12-26
+- Search all your chats by words or parts of words, in any script, with a preview of the place found. Chats beyond the 200 newest can be opened again this way.
+- Rename a chat.
+- Fixed: after signing out, the hidden page still held the last account's chat list and messages until it was reloaded.
+
+## 0.26.0-alpha — 2026-12-26
+- Answers are laid out: headings, numbered and nested lists, tables, quotes and code with its own copy button, on phones and in right-to-left languages too.
+- Links in answers show their real website next to the text. Pictures in answers are never loaded, because loading one would tell another server what is in the chat.
+
+## 0.25.0-alpha — 2026-12-25
+- Ask me first: write one line, and the AI asks up to three questions with replies to pick from. Your answers become a visible part of the message, so a good result no longer needs a well-written prompt.
+- New skills need only your own words. "Fill in the rest for me" suggests the name and when to use the skill, and your instructions stay exactly as you wrote them.
+- Skills are also chosen when a message is only the material for them, such as a recipe to convert.
+- Change your password under Account. All other devices are signed out.
+- `docs/METHODS.md` lists known methods for good AI use with their sources, and what the app does with each. `docs/EXPERIMENTS.md` records what was tried, including failures.
+
+## 0.24.0-alpha — 2026-12-24
+- Memory: notes that every chat can use, such as "I am left-handed" or "always answer in bullet points". You can see, change, delete and export all of them, or switch memory off.
+- After an answer, the AI can point at a sentence you wrote and offer to remember it. Nothing is saved until you agree, and it never writes a note in its own words.
+- Databases from 0.16 to 0.23 upgrade automatically.
+
+## 0.23.0-alpha — 2026-12-24
+- Word files (.docx): text, headings, clause numbers, tables and footnotes. Deleted and hidden text is left out.
+- Scanned PDF pages, PNG and JPEG files are read on this computer (OCR), in the background. Finished pages can be used at once, and reading continues after a restart. Sources say when text came from a picture.
+- Pages that cannot be read reliably are left out and counted instead of giving wrong answers.
+- English and Japanese are included; other languages can be added with one free package each.
+- Arabic and Hindi PDFs without letter information can now be read with their language package.
+- `npm install` adds about 125 MB for OCR. `npm install --omit=optional` leaves it out.
+- Databases from 0.16 to 0.22 upgrade automatically.
+
+## 0.22.0-alpha — 2026-12-23
+- Long chats no longer forget what you said. When a chat gets too long for the model, it still receives your own messages word for word, the newest turns, and the older answers that match your question. Only the other older answers are left out, and the chat says so.
+- The stored chat stays complete. No model rewrites it, so nothing is changed by a summary.
+- In long chats the beginning of the input stays the same for several turns, so the model has less to read again.
+- Databases from 0.16 to 0.21 upgrade automatically.
+
+## 0.21.0-alpha — 2026-12-22
+- Search by meaning: questions in other words or another language find the right passage. Uses the optional free model EmbeddingGemma on the same computer; without it, search works as before.
+- Passages that share words with a question but are about something else are no longer used.
+- Files are prepared in the background and wait while a chat is being answered. The Files window shows the progress.
+- Models that cannot chat are no longer listed for chat.
+- Databases from 0.16 to 0.20 upgrade automatically, and existing files are prepared too.
+
+## 0.20.0-alpha — 2026-12-22
+- Reports now quote the matching sentence from your file when the AI's own wording cannot be confirmed, so sections are rarely empty.
+- Reports work with reasoning models such as Qwen 3.5. Before, every sentence was rejected.
+- Numbers written as 50.000, 1.500,50 or 5万 are recognised as the same number.
+- Chats with local reasoning models answer directly instead of spending the whole answer on reasoning.
+- Times such as 18:00 and 6 p.m. are recognised as the same figure.
+- Added skills: six built in, plus your own. Only the skill in use is sent to the model. `SKILL.md` import and download.
+- The recommended model is now Qwen 3.5 4B, chosen by measurement, and it is preselected when installed.
+- Added the base for cloud models that only paying customers can use: signed Stripe events, prepaid credit with profit set aside first, and an operator command. Off by default, never used with real money.
+- Databases from 0.16 to 0.19 upgrade automatically.
+
+## 0.19.0-alpha — 2026-12-22
+- Added PDF files. Answers and reports cite the page.
+- Wrapped lines, columns, simple tables, headings and right-to-left lines are put back in reading order.
+- Scanned, locked and damaged PDFs are refused with the reason, and pages that could not be read are counted.
+- `npm install` is now needed for PDF support.
+
+## 0.18.0-alpha — 2026-12-22
+- Added reports from your files, with a source for every sentence and a list of the sentences that could not be confirmed.
+- Added a Japanese interface. English stays the default for other browsers.
+- File search now also handles Korean and Thai, and text that mixes scripts.
+- Right-to-left text is displayed in the right direction.
+- Databases from 0.16 and 0.17 upgrade automatically.
+
+## 0.17.0-alpha — 2026-12-22
+- Added file search: answers can use your text files and link to the passages they were given.
+- Added account deletion. Export now includes files.
+- `server/` is now the main application. The CI job that waited for the V14 import now tests and starts the real app.
+- Fixed Stop sometimes leaving the model running and losing the partial answer.
+- Databases from 0.16 upgrade automatically.
+
+## 0.16.0-alpha — 2026-12-22
+- Added a runnable local AI chat app in `server/`.
+- Added a durable, atomic quota and prepaid ledger.
+- Fixed the failing usage meter test: it expected the original event to vanish after a conflicting replay was rejected. The meter was correct.
+- Ignored `data/`, so SQLite `-wal` and `-shm` files cannot be committed.

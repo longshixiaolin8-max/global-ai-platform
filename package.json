@@ -1,0 +1,24 @@
+{
+  "name": "global-ai-platform",
+  "version": "0.38.0-alpha",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/main.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.mjs tests/*.test.js",
+    "check": "node server/e2e/check.mjs",
+    "test:browser": "node server/e2e/browser.mjs"
+  },
+  "dependencies": {
+    "pdfjs-dist": "6.5.438"
+  },
+  "optionalDependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/jpn": "1.0.0",
+    "tesseract.js-core": "6.1.2"
+  }
+}

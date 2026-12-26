@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Global AI Platform</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/styles.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<main id="auth" hidden>
+  <form id="auth-form">
+    <img src="/icon.svg" alt="" width="40" height="40">
+    <h1 id="auth-title">Sign in</h1>
+    <label>Email <input name="email" type="email" autocomplete="username" required maxlength="254"></label>
+    <p id="recover-hint" class="hint" hidden>Enter the recovery code you created under Account. Without one, the password cannot be reset, because this app sends no email.</p>
+    <label id="recovery-code" hidden>Recovery code <input name="code" maxlength="100" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <label><span id="password-label">Password</span> <input name="password" type="password" required maxlength="256" aria-describedby="password-hint"></label>
+    <p id="password-hint" class="hint" hidden>At least 12 characters.</p>
+    <p id="auth-error" class="error" role="alert"></p>
+    <button class="primary" id="auth-submit">Sign in</button>
+    <button type="button" class="link" id="auth-switch">Create an account</button>
+    <button type="button" class="link" id="auth-forgot">Forgot your password?</button>
+  </form>
+</main>
+
+<div id="workspace" hidden>
+  <aside id="sidebar" aria-label="Conversations">
+    <button id="new-chat" class="primary">New chat</button>
+    <button id="new-report">New report</button>
+    <input id="search" type="search" placeholder="Search chats" aria-label="Search chats" maxlength="200" autocomplete="off" hidden>
+    <p id="search-status" class="hint" role="status" hidden></p>
+    <nav>
+      <div id="reports-group" hidden><h2>Reports</h2><ul id="reports"></ul></div>
+      <div id="chats-group" hidden><h2>Chats</h2><ul id="conversations"></ul></div>
+    </nav>
+    <section id="usage" aria-label="Usage">
+      <div><span>This week</span><span id="weekly-text"></span></div>
+      <progress id="weekly-bar" aria-label="Messages used this week"></progress>
+      <div><span>This month</span><span id="monthly-text"></span></div>
+      <progress id="monthly-bar" aria-label="Messages used this month"></progress>
+      <p id="resets" class="hint"></p>
+    </section>
+    <footer>
+      <span id="email"></span>
+      <button id="open-files" class="link">Files</button>
+      <button id="open-memory" class="link">Memory</button>
+      <button id="open-skills" class="link">Skills</button>
+      <button id="open-billing" class="link" hidden>Credit</button>
+      <button id="open-account" class="link">Account</button>
+      <button id="sign-out" class="link">Sign out</button>
+    </footer>
+  </aside>
+  <button id="scrim" aria-label="Close conversations" tabindex="-1"></button>
+
+  <main id="chat">
+    <header>
+      <button id="menu" aria-label="Show conversations" aria-expanded="false" aria-controls="sidebar">☰</button>
+      <h1 id="title" dir="auto">New chat</h1>
+      <button id="more" popovertarget="chat-actions" aria-label="More actions">⋯</button>
+      <div id="chat-actions" popover>
+        <button id="rename-chat" class="link" hidden>Rename</button>
+        <button id="save-chat" class="link" hidden>Download</button>
+        <button id="delete-chat" class="link" hidden>Delete</button>
+      </div>
+    </header>
+    <div id="scroll" tabindex="0" aria-label="Messages">
+      <div id="empty">
+        <h2 id="empty-title"></h2>
+        <p id="empty-text"></p>
+        <pre id="empty-command" hidden><code>ollama pull qwen3.5:4b</code></pre>
+        <button id="retry-models" hidden>Check again</button>
+      </div>
+      <ol id="messages"></ol>
+      <article id="report" hidden></article>
+    </div>
+    <p id="notice" class="error" role="alert"></p>
+    <p id="cloud-note" class="hint" hidden>This model runs at a cloud provider. This chat, your saved memory and any file passages it uses are sent there, and each message uses credit.</p>
+    <p id="editing" class="hint" hidden>You are changing your last message. Its answer will be replaced. <button type="button" class="link" id="cancel-edit">Cancel</button></p>
+    <form id="composer">
+      <textarea id="input" dir="auto" rows="1" aria-label="Message" placeholder="Ask anything"></textarea>
+      <div>
+        <label class="model" id="model-label">Model <select id="model"></select></label>
+        <label class="model" id="skill-label">Skill <select id="skill"></select></label>
+        <label id="use-files-label" hidden><input type="checkbox" id="use-files"> Use my files</label>
+        <button id="ask-first" type="button">Ask me first</button>
+        <button id="send" class="primary">Send</button>
+        <button id="stop" type="button" hidden>Stop</button>
+      </div>
+    </form>
+    <p id="status" class="visually-hidden" role="status"></p>
+  </main>
+</div>
+
+<dialog id="ask" aria-labelledby="ask-title">
+  <h2 id="ask-title">A few questions first</h2>
+  <p id="ask-status" class="hint" role="status"></p>
+  <p id="ask-error" class="error" role="alert"></p>
+  <form id="ask-form">
+    <div id="ask-questions"></div>
+    <div class="actions"><button class="primary" id="ask-send">Send with my answers</button><button type="button" data-close>Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="rename" aria-labelledby="rename-title">
+  <h2 id="rename-title">Rename chat</h2>
+  <form id="rename-form">
+    <label>Name <input name="title" required maxlength="200" dir="auto" autocomplete="off"></label>
+    <p id="rename-error" class="error" role="alert"></p>
+    <div class="actions"><button class="primary">Save</button><button type="button" data-close>Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="files" aria-labelledby="files-title">
+  <h2 id="files-title">Files</h2>
+  <p class="hint">PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), PNG and JPEG up to 20 MB, and text files such as .txt, .md, .csv or code up to 1 MB. Only the text is kept, on this computer. Scans and photos of pages are read in the background, then deleted. An answer sees only parts of a long table, so check sums and counts in the file itself.</p>
+  <p id="meaning" class="hint"></p>
+  <pre id="meaning-command" hidden><code>ollama pull embeddinggemma</code></pre>
+  <ul id="file-list"></ul>
+  <p id="files-status" class="hint" role="status"></p>
+  <p id="files-error" class="error" role="alert"></p>
+  <input type="file" id="file-input" multiple hidden aria-label="Choose files">
+  <div class="actions"><button id="add-files" class="primary">Add files</button><button data-close>Close</button></div>
+</dialog>
+
+<dialog id="memory" aria-labelledby="memory-title">
+  <h2 id="memory-title">Memory</h2>
+  <p class="hint">Things the AI should know in every chat. Only what you save here is remembered. Deleting a note does not change earlier chats.</p>
+  <label class="check"><input type="checkbox" id="use-memory"> Use memory in my chats</label>
+  <label class="check"><input type="checkbox" id="suggest-memory"> After an answer, suggest what to remember</label>
+  <ul id="memory-list"></ul>
+  <p id="memory-space" class="hint"></p>
+  <p id="memory-error" class="error" role="alert"></p>
+  <form id="memory-form">
+    <label><span id="memory-label">Add a note</span> <textarea name="text" dir="auto" rows="2" required maxlength="300"></textarea></label>
+    <div class="actions"><button class="primary">Save</button><button type="button" id="cancel-memory" hidden>Cancel</button><button type="button" data-close>Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="skills" aria-labelledby="skills-title">
+  <h2 id="skills-title">Skills</h2>
+  <p class="hint">A skill tells the AI how to do one kind of task. Only the skill in use is sent, so the others take no space. Automatic choice adds a moment per message and works best with models of 4B or more.</p>
+  <p id="skills-saving" class="hint"></p>
+  <ul id="skill-list"></ul>
+  <p id="skills-error" class="error" role="alert"></p>
+  <input type="file" id="skill-file" accept=".md,.txt" hidden aria-label="Choose a SKILL.md file">
+  <form id="skill-form" hidden>
+    <label>Instructions, in your own words <textarea name="instructions" dir="auto" rows="7" required aria-describedby="describe-status"></textarea></label>
+    <div id="describe"><button type="button" id="describe-skill">Fill in the rest for me</button> <span id="describe-status" class="hint" role="status"></span></div>
+    <label>Name <input name="name" dir="auto" required maxlength="64"></label>
+    <label>When to use it <input name="description" dir="auto" required maxlength="300"></label>
+    <div class="actions"><button class="primary">Save skill</button><button type="button" id="cancel-skill">Cancel</button></div>
+  </form>
+  <div class="actions" id="skill-actions"><button id="new-skill" class="primary">New skill</button><button id="import-skill">Import SKILL.md</button><button data-close>Close</button></div>
+</dialog>
+
+<dialog id="report-dialog" aria-labelledby="report-dialog-title">
+  <h2 id="report-dialog-title">New report</h2>
+  <form id="report-form">
+    <p class="hint">The report uses all your files. Every sentence is checked against them, and unconfirmed sentences are left out.</p>
+    <label>What should the report cover? <textarea name="topic" dir="auto" rows="4" required maxlength="2000"></textarea></label>
+    <p class="hint">Uses 10 messages. You can close this page while it runs.</p>
+    <p id="report-error" class="error" role="alert"></p>
+    <div class="actions"><button class="primary">Start report</button><button type="button" data-close>Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="passage" aria-labelledby="passage-title">
+  <h2 id="passage-title"></h2>
+  <p id="passage-lines" class="hint"></p>
+  <p id="passage-scanned" class="hint" hidden>This text was read from a picture and can contain mistakes. Check important details in the original.</p>
+  <pre id="passage-text" dir="auto" tabindex="0"></pre>
+  <div class="actions"><button data-close>Close</button></div>
+</dialog>
+
+<dialog id="billing" aria-labelledby="billing-title">
+  <h2 id="billing-title">Credit for cloud models</h2>
+  <p>Your credit: <strong id="billing-balance"></strong></p>
+  <p class="hint">Models on this computer stay free. Cloud models are optional: each message takes its actual AI cost from your credit, and stops when the credit is used up. If you stop an answer, its highest possible cost is taken, because the provider does not report the real one.</p>
+  <p id="billing-offer"></p>
+  <p class="hint">You pay on Stripe's page. This app never sees your card. New credit appears once Stripe confirms the payment.</p>
+  <p id="billing-closed" class="hint" hidden>Credit is not on sale at the moment.</p>
+  <div class="actions"><a id="billing-buy" class="button primary" target="_blank" rel="noopener">Subscribe</a><a id="billing-portal" class="button" target="_blank" rel="noopener">Manage or cancel</a><button data-close>Close</button></div>
+</dialog>
+
+<dialog id="account" aria-labelledby="account-title">
+  <h2 id="account-title">Account</h2>
+  <label>Language <select id="language"><option value="en">English</option><option value="ja">日本語</option></select></label>
+  <p><a href="/api/export" download>Export chats, files, reports and skills</a></p>
+  <form id="change-password">
+    <h3>Change password</h3>
+    <p class="hint">Signs you out on all other devices.</p>
+    <label>Current password <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+    <label>New password <input name="newPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="256" aria-describedby="new-password-hint"></label>
+    <p id="new-password-hint" class="hint">At least 12 characters.</p>
+    <p id="password-error" class="error" role="alert"></p>
+    <p id="password-status" class="hint" role="status"></p>
+    <div class="actions"><button>Change password</button></div>
+  </form>
+  <form id="recovery">
+    <h3>Recovery code</h3>
+    <p class="hint" id="recovery-state"></p>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+    <p id="recovery-error" class="error" role="alert"></p>
+    <div id="recovery-new" role="status"></div>
+    <div class="actions"><button>Create a code</button></div>
+  </form>
+  <form id="delete-account">
+    <h3>Delete account</h3>
+    <p class="hint">Permanently deletes your account, chats, files, reports and skills. Export first if you want a copy.</p>
+    <p id="cancel-first" class="hint" hidden>Cancel a paid subscription first, under Credit. Unused credit is lost.</p>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+    <p id="account-error" class="error" role="alert"></p>
+    <div class="actions"><button class="danger">Delete account</button><button type="button" data-close>Close</button></div>
+  </form>
+</dialog>
+</body>
+</html>

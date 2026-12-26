@@ -1,0 +1,280 @@
+# Test report — 2026-12-26 (0.38.0-alpha)
+
+Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
+
+| Check | Result |
+| --- | --- |
+| `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
+| `npm test` | 217 passed, 0 failed |
+| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.35.0-alpha, at the first attempt. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
+| `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 3 of 3 steps |
+| `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 3 of 3 steps |
+| axe-core (WCAG 2.2 A and AA, and best practices), 11 screens and dialogs, light on desktop and dark on a phone | 0 violations. Automatic checks find only some problems; nobody has tested with a screen reader |
+| `node server/e2e/answers.mjs`, a stand-in for the model | 16 of 16 steps: PowerPoint and Excel files, menu, skills and reports without files on a phone, chat download, memory switches on two devices, passages shown while waiting, recovery code, try again and edit, chat search and rename, layout, phone width, right-to-left, hostile links, scripts and pictures |
+| Ledger race: 4 processes, 160 attempts for 10 available holds (measured on 0.17) | exactly 10 approved |
+| Ledger reserve + settle on disk, account with 5,000 requests (measured on 0.16) | median 1.5 ms, p95 2.8 ms |
+
+## PowerPoint files
+Two real files, one made with python-pptx and one saved by LibreOffice, are read exactly as expected: titles, levels, a table, a chart, speaker notes, Japanese.
+SmartArt, percentages and hostile files were tested with small hand-made files. Not tested: files saved by Microsoft PowerPoint itself, and answers of a real model about slides.
+
+## Excel files
+Two real files, one made with openpyxl and one saved by LibreOffice, are read exactly as expected: dates, currency, percentages, formulas, merged cells, two tables on one sheet, Japanese.
+A made-up sheet with 50,000 rows and five columns (1.3 MB) took 1.8 s to read, while a model was running on the same 4 cores. The server answers nobody else during that time.
+Not tested: files saved by Microsoft Excel itself, and answers of a real model about tables.
+
+## Follow-up questions about files
+`node server/e2e/follow-ups.mjs <model> <file>`, through the app's own search with EmbeddingGemma, one run each. Questions written by the developers. The last check (`SET=final`) was used once.
+
+| | Qwen 3.5 4B before | now | Llama 3.2 3B before | now |
+| --- | --- | --- | --- | --- |
+| Continue the last answer, tuning | 3 of 12 | 9 of 12 | 1 of 12 | 7 of 12 |
+| Continue the last answer, last check | 2 of 6 | 6 of 6 | 3 of 6 | 5 of 6 |
+| About something else, another file or another part of it, both sets | 28 of 29 | 28 of 29 | 26 of 29 | 26 of 29 |
+
+`node server/e2e/follow-gate.mjs`: a message counts as standing on its own from a likeness of 0.50 to some passage. 16 of 18 follow-ups are recognised.
+88 of 937 pairs of a complete question and an unrelated earlier passage are taken for follow-ups too. They get that passage in addition to their own.
+Not tested: long files with many similar passages, and chats of several follow-ups in a row.
+
+## Sentence check in reports
+`node server/e2e/claims.mjs <model> final`, one run each. 48 sentences in several languages (26 true, 22 false), written by the developers.
+
+| Model | True sentences kept | False sentences caught | Time |
+| --- | --- | --- | --- |
+| Qwen 3.5 4B | 26 of 26 | 22 of 22 | 123 s |
+| Gemma 3 4B | 25 of 26 | 15 of 22 | 111 s |
+| Llama 3.2 3B | 12 of 26 | 19 of 22 | 43 s |
+
+Before figures such as "午後3時" and "15 Uhr" were treated as equal, Qwen kept 25 and Gemma 24. That change came from reading a real
+report, but it also fixed one sentence of this set.
+
+Two views averaged (the whole passage and its closest sentences) looked better on the 71 tuning sentences, but not on the final
+set (Qwen 25/26 and 22/22 either way; Gemma caught 16 instead of 15), so the simpler single question was kept.
+Before this version, reasoning models such as Qwen 3.5 confirmed nothing, because the answer was cut off during their reasoning.
+
+## Choice of skills
+`node server/e2e/skills.mjs <model> final`, one run each, 14 messages that need a skill and 8 that do not.
+
+| Model | Right skill | Right to use none | Time per message |
+| --- | --- | --- | --- |
+| Qwen 3.5 4B | 14 of 14 | 7 of 8 | 8.7 s |
+| Gemma 3 4B | 13 of 14 | 3 of 8 | 9.4 s |
+| Llama 3.2 3B | 8 of 14 | 6 of 8 | 5.6 s |
+
+The machine was slower on this day: the same check took 2.4, 3.0 and 2.0 seconds before (with a slightly shorter question to the model), and
+the first run of the browser check ran out of time in the report step.
+Before the change that also chooses a skill for a message that is only material, Gemma had 14 and 4, and Llama 9 and 5.
+The final set also influenced one decision: asking a second question lowered Qwen to 9 of 14, so it is now only used for models that need it.
+These numbers were measured with six built-in skills, before code review was removed in 0.35.0. With five they were not measured again.
+Size of the instructions: 628 tokens for all five built-in skills, 96 to 206 for one (**estimates**, not counted by a tokenizer).
+
+## What the built-in skills change
+`node server/e2e/skill-effect.mjs <model> <results file> 2`: 13 tasks in English, Japanese and German, two runs each, 132 checks by ordinary code.
+
+| Model | Without a skill | With the skill |
+| --- | --- | --- |
+| Qwen 3.5 4B | 105 | 125 |
+| Llama 3.2 3B | 97 | 115 |
+
+Without the checks that ask for just what a skill demands: 105 and 116 of 122 (Qwen), 96 and 106 (Llama). The wording of the email skill was
+chosen on these tasks; on 3 new ones Qwen had 33 of 38 both ways. All tasks were written by the developers. Details and failures: `docs/EXPERIMENTS.md`.
+
+## Real reports
+Read by the developer, not scored. The files are the fixtures; the Japanese rules are the only source for working hours.
+
+| Request | Model | Result |
+| --- | --- | --- |
+| English, Japanese source | Qwen 3.5 4B | all sentences correct; two sections repeat each other; an unnecessary "may not cover this request" warning; 158 s |
+| Japanese | Qwen 3.5 4B | all sentences correct; one true sentence rejected and shown as a quote; 124 s |
+| Spanish, Japanese source | Qwen 3.5 4B | mostly correct; 5 true sentences rejected, 2 of the lost facts shown as Japanese quotes; 136 s. Three rejections were 18:00 or 12:00 style times, handled since then |
+| English, with search by meaning | Qwen 3.5 4B | all sentences correct; the coffee machine is covered twice; the same unnecessary warning; 141 s |
+| Spanish, with search by meaning | Qwen 3.5 4B | one mistranslation (core hours described as when flexible hours apply); 3 true sentences rejected; 98 s |
+| English | Llama 3.2 3B | wrong claim about the leave deadline passed the check; invented working hours were caught; mixed languages; 98 s |
+
+## PDF
+Fixtures in `test/fixtures/pdf` cover Chromium and ReportLab output, two columns, a table, fonts that are not embedded,
+passwords and scans; they run in `npm test`. Further checks by hand, not in the repository:
+
+| Check | Result |
+| --- | --- |
+| 14 test PDFs from the pdf.js project | 2 damaged files refused, 1 with no text, 11 returned text. A 14-page two-column paper took 0.4 s |
+| One of those 11, with wrong letter names in its font | returned nonsense and was **not** detected |
+| Same paragraph printed by Chromium: Hebrew | identical to the original |
+| Thai | 127 of 133 search terms; missing letters shown as � |
+| Arabic, Hindi | the PDFs lack letter information; read as pictures, see below |
+| Real report over 3 PDFs (27 pages), Llama 3.2 3B | 37 s, prices and notice period correct with pages 1 and 2. The delivery section stayed empty: three correct sentences were rejected |
+
+## Scanned pages
+`node server/e2e/scans.mjs final`. Known texts were drawn as pages, then turned, blurred, darkened and given grain by a program.
+**These are simulated scans and photos, not paper.** The final set is small (4 documents) and was not used
+for choosing limits. It was run twice: after the first run, a failing test led to a change in how results are chosen. The second run is shown; the
+only accuracy that changed was one Japanese scan, from 1.8% to 2.7%.
+"Photo" means a strong shadow, more grain and 160 dots per inch. One page at a time, 4 CPU cores.
+
+| Final set | Wrong characters | Numbers right | Time per page |
+| --- | --- | --- | --- |
+| Scan, English (2) | 0.0%, 0.0% | 22 of 22 | 1.0 to 1.5 s |
+| Scan, Japanese (2) | 2.7%, 2.3% | 11 of 11 | 2.4 to 3.4 s |
+| Photo, English (2) | 2.0%, **17.5%** | 18 of 22 | 2.4 to 2.7 s |
+| Photo, Japanese (2) | both refused as unreliable | – | 6.0 to 9.0 s |
+
+The 17.5% page was **not** refused: 3 of its 6 numbers were missing or wrong. This is why the app marks such text and asks to check the original.
+
+Languages, scan quality, on the tuning set (the right column was measured before that change). English and Japanese data are installed by default:
+
+| Page | Default data | With its own data added |
+| --- | --- | --- |
+| Spanish | 1.9% wrong characters | 0.2% |
+| German | 3.5% | 0.3% to 1.5% |
+| Chinese | refused | 1.5% |
+
+Arabic, Hindi and Thai pages drawn from a clean PDF: all search terms right (31, 29 and 101). With five languages installed, Japanese pages took 7 to 14 s
+(measured while other checks were running). Pages on their side or upside down, fax compression (CCITT), JPEG 2000 and a simple table were read correctly; an empty page and pure noise gave no text.
+
+## Word
+| Check | Result |
+| --- | --- |
+| 18 documents, most of this repository, converted by pandoc and saved again by LibreOffice (36 files) | 12,313 of 12,326 words that pandoc reads were found. Checked cases: a list number that continues where pandoc begins again, and a formula |
+| 47 sample files of the python-docx and mammoth projects | all 419 words of the files that both can read; 7 more hold only empty tables or pictures and are reported as without text |
+| Time | at most 27 ms a file |
+| Files made to use up memory, damaged, locked and old files | refused with the reason (in `npm test`) |
+
+## Questions asked back, and new skills
+`node server/e2e/assist.mjs <model> final`, one run each. 12 short requests in 6 languages that leave something out, and 10 skills written in a
+user's own words in 6 languages, each with a message that is only the material for it. Written by the developers.
+
+| Model | Requests with a useful question | Questions about something already said | Seconds | Own skill chosen for its message | Chosen for a general message |
+| --- | --- | --- | --- | --- | --- |
+| Qwen 3.5 4B | 10 of 12 | 1 of 34 | 20 | 10 of 10 | 0 of 10 |
+| Gemma 3 4B | 11 of 12 | 0 of 36 | 21 | 9 of 10 | 0 of 10 |
+| Llama 3.2 3B | 9 of 12 | 1 of 35 | 14 | 4 of 10 | 0 of 10 |
+
+Questions are checked by keywords, which is generous: read by hand, Qwen also asked how much time there is for a "30 minute" plan. Whether
+the final answers get better is the next section. An earlier Gemma run had one failure when the test machine ran out of memory; it was repeated.
+The skills set is new. The wording was changed after an earlier final set, which is now part of the tuning set (`docs/EXPERIMENTS.md`).
+
+## Do the questions lead to better answers?
+`node server/e2e/needs.mjs <model>`, one run each: 10 short requests in 6 languages from scripted people with 34 needs they did not mention,
+such as a nut allergy. They tell a need only when a question asks about it. Needs that show in the answer, checked by keywords:
+
+| Model | Asked about | Met without questions | Met with questions |
+| --- | --- | --- | --- |
+| Qwen 3.5 4B | 20 of 34 | 2 of 34 | 21 of 34 |
+| Llama 3.2 3B | 19 of 34 | 4 of 34 | 21 of 34 |
+
+The left number has to be low, because nobody can guess an unmentioned need. The result is that the questions bring out more than half of
+them and the answers use them. Real people may skip questions or answer differently; that was not measured. Answers still
+have gaps such as "[Your name]" (6 of 10 with Qwen, 5 of 10 with Llama). Qwen asked only one question for "Schreibe eine Einladung" and
+missed what, when and where.
+
+## Popular prompting tricks
+`node server/e2e/tricks.mjs <model> tuning`: 16 generated questions about three lists of staff, with exactly checked answers.
+One run each on the **tuning** set, so these numbers guide our choice and are not a result to advertise.
+
+| Model | As now | Everything twice | Question before and after | Quote first |
+| --- | --- | --- | --- | --- |
+| Qwen 3.5 4B | 13 | 15 | not measured | not measured |
+| Llama 3.2 3B | 11 | 13 | 8 | 11 |
+
+The best one was repeated once on the **final** set, 16 new questions of the same kind:
+
+| Model | As now | Everything twice |
+| --- | --- | --- |
+| Qwen 3.5 4B | 13 | 16 |
+| Llama 3.2 3B | 12 | 11 |
+
+Over both sets that is 26 → 31 of 32 for Qwen and 23 → 24 of 32 for Llama. None of these is switched on. Times are not compared, because the
+speed of the machine changed during the runs; reading the text a second time does cost time.
+
+## Memory
+`node server/e2e/memory.mjs <model> final`, one run each, in English, Japanese, Spanish, German and Chinese. The developers wrote the messages, notes and questions.
+10 of 24 messages contain a lasting fact or wish; 14 do not. Answers are checked by keywords.
+
+| Model | Facts offered to remember | Needless offers | Notes used when needed | Same, without notes | General questions right with notes |
+| --- | --- | --- | --- | --- | --- |
+| Qwen 3.5 4B | 9 of 10 | 2 of 14 | 8 of 8 | 3 of 8 | 12 of 12 |
+| Gemma 3 4B | 8 of 10 | 4 of 14 | 7 of 8 | 2 of 8 | 12 of 12 |
+| Llama 3.2 3B | 1 of 10 | 0 of 14 | 8 of 8 | 3 of 8 | 12 of 12 |
+
+The first wording of the notes made small models worse at **general** questions: Gemma answered 4 of 6 and Llama 5 of 6, against 6 of 6 without
+notes ("my notes don't include who wrote Hamlet"). The wording was changed on the tuning set, and the 12 general questions above are new. The 8 questions
+that need notes had been seen before.
+An offer takes about 2 seconds after the answer. The first word of the next answer came equally fast with and without an offer in between (Qwen 0.8 s, Llama 0.4 s, one try each).
+In the browser check the offer itself is a stand-in, because the small test model rarely makes one.
+
+## Long chats
+`node server/e2e/long-chat.mjs <model> final`, one run each. Two chats of 16 turns (English and Spanish), about 2,200 tokens each, with a
+model input of 1,536 tokens; the default is 3,072. The developers wrote the chats and questions, including the assistant's answers.
+Facts are mentioned early and asked at the end; two of them change during the chat.
+
+| Final set, correct answers | Oldest turns cut off (before) | Now |
+| --- | --- | --- |
+| Said by the user, Qwen 3.5 4B | 3 of 18 | **17 of 18** |
+| Said by the user, Llama 3.2 3B | 2 of 18 | **16 of 18** |
+| Said by the assistant, Qwen 3.5 4B | 2 of 4 | 3 of 4 |
+| Said by the assistant, Llama 3.2 3B | 1 of 4 | 4 of 4 |
+
+Answers are scored by keyword and stop after 40 tokens, so a few of the "before" answers may be right by chance. Questions about things never mentioned got no
+invented answer (4 of 4 for both models, read by hand), although one Qwen reply wrongly added that the user had shared the information.
+Tuning set (English and Japanese), Qwen: 2 → 17 of 18, and 0 → 4 of 4, measured with up to 8 recalled parts.
+The final version recalls at most 4. The browser check had shown a wrong "not found" from Llama, and repeating three questions 8 times gave
+20 of 24 with 8 parts and 24 of 24 with 4. The "now" column was measured again with 4; with 8, Llama had 17 instead of 16.
+
+Summary by the model, tried on the Japanese tuning chat with Qwen: 225 s of writing, and the shop's name and seats were gone from
+the notes. Only that one version of the instructions was tried, so a better one may exist.
+
+Text that differs from the previous request and has to be read again, average per question once a chat is too long
+(**estimates** from the four chats, without recalled parts): 1,066 to 1,219 tokens before, 168 to 223 now.
+
+## File search
+`node server/e2e/search.mjs final`, 58 passages in five languages. The developers wrote the files and questions. The final questions avoid the
+words of the files, and many are in another language. Methods and limits were chosen on a separate tuning set.
+
+| Final set | Words only | Words and meaning |
+| --- | --- | --- |
+| Other words: right passage in the top 4 | 3 of 24 | **24 of 24** |
+| Other words: right passage first | 2 of 24 | **21 of 24** |
+| Unrelated questions: nothing returned | 8 of 16 | **14 of 16** |
+| Same words: right passage first (also used for tuning) | 15 of 15 | 15 of 15 |
+
+The final set was run once before the rule that drops shared words with a distant meaning was added; right answers in first place
+were 17 then. The rule and its limit come from the tuning set, but the final result is therefore not fully blind.
+The script prints 20 of 22 unrelated questions, because it adds 6 that were also used for tuning.
+On the tuning set: 2 → 23 of 24 in the top 4, and 18 → 21 of 22 unrelated. A question takes about 30 ms, and preparing the 58 passages 5 s.
+With 18,100 passages (19 MB of random text, artificial vectors) a search takes 89 ms instead of 6 ms, and the vectors 14 MB.
+
+One question each in Spanish, German, Chinese, Korean, Thai, Arabic, Hindi and Russian finds its file (part of `npm test`).
+
+## Answers from files, Qwen 3.5 4B
+`node server/e2e/answers.mjs qwen3.5:4b 8`, one run with search by meaning, 17 questions.
+
+| Measure | Result |
+| --- | --- |
+| Same words: contains the expected keyword | 7 of 8 |
+| Same words: cites the right file | 7 of 8 |
+| Other words: contains the expected keyword | 6 of 6 |
+| Other words: cites the right file | 6 of 6 |
+| Says the files do not contain the answer | 3 of 3 |
+
+The script first scored 6 of 8 and 5 of 6, because it did not accept "3 営業日" with a space. That is fixed in the script, and the two
+answers were counted again by hand. The remaining miss, about profit protection, is a wrong answer without a source.
+With reasoning on, the first question failed after 30 s with no answer; with reasoning off it was right in 3 s. Chats now turn it off.
+
+## Answers from files, Llama 3.2 3B (measured on 0.17)
+`node server/e2e/answers.mjs llama3.2:3b 8`, one run, 11 questions in 46 seconds.
+
+| Measure | Result |
+| --- | --- |
+| Contains the expected keyword | 7 of 8 |
+| Cites the right file | 8 of 8 |
+| Says the files do not contain the answer | 3 of 3 |
+
+## Bug found by the browser check
+Stop sometimes left the model running: the partial answer was not saved and the request kept its
+quota hold. Cause: Node's `fetch` can lose an abort after a garbage collection. Reproduced in
+`test/server-abort.test.mjs`, which failed before the fix and passes now.
+
+## Not tested
+Any real payment, Stripe's own test mode, any cloud AI, models above 4B, reports on long files, a larger or independent question set, a native-speaker review of the Japanese interface, load with many users, power loss during a write, Safari and Firefox,
+screen readers, Windows and macOS, HTTPS reverse proxy setup, independent security review,
+any comparison with competitors.

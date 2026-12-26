@@ -1,0 +1,586 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createServer, request as httpRequest} from 'node:http';
+import {once} from 'node:events';
+import {randomUUID} from 'node:crypto';
+import {openDatabase} from '../server/db.mjs';
+import {addressGroup, createApp} from '../server/app.mjs';
+import {Auth} from '../server/auth.mjs';
+import {LocalAI, estimateTokens} from '../server/local-ai.mjs';
+
+const PASSWORD = 'correct horse battery';
+const listen = async server => { server.listen(0, '127.0.0.1'); await once(server, 'listening'); return `http://127.0.0.1:${server.address().port}`; };
+const sse = (...chunks) => chunks.map(c => `data: ${typeof c === 'string' ? c : JSON.stringify(c)}\n\n`).join('');
+const delta = (content, finish_reason = null) => ({choices: [{delta: {content}, finish_reason}]});
+
+// A stand-in for Ollama. `behaviour.reply(res, body)` controls each answer.
+async function start(t, options = {}) {
+  const behaviour = {requests: [], reply: res => res.end(sse(delta('Hel'), delta('lo', 'stop'),
+    {choices: [], usage: {prompt_tokens: 7, completion_tokens: 2}}, '[DONE]'))};
+  const model = createServer(async (req, res) => {
+    if (req.url === '/v1/models') return res.end(JSON.stringify({data: [{id: 'tiny'}, {id: 'big:120b-cloud'}, ...(behaviour.vector ? [{id: 'embeddinggemma'}] : [])]}));
+    let raw = ''; for await (const part of req) raw += part;
+    if (req.url === '/v1/embeddings') return res.end(JSON.stringify({data: JSON.parse(raw).input.map((text, index) => ({index, embedding: behaviour.vector(text)}))}));
+    behaviour.requests.push(JSON.parse(raw));
+    behaviour.reply(res, behaviour.requests.at(-1));
+  });
+  const db = openDatabase();
+  const app = createApp({db, ai: new LocalAI({url: await listen(model), maxTokens: 100}), log: () => {},
+    plans: {free: {weeklyUnits: 3, monthlyUnits: 5, maxConcurrent: 2}}, ...options});
+  const base = await listen(app);
+  t.after(() => { for (const s of [app, model]) { s.closeAllConnections(); s.close(); } });
+
+  const client = () => {
+    let cookie = '';
+    const call = async (method, path, body, {headers = {}, signal} = {}) => {
+      const response = await fetch(base + path, {method, signal, body: body && JSON.stringify(body),
+        headers: {origin: base, cookie, ...(body ? {'content-type': 'application/json'} : {}), ...headers}});
+      const set = response.headers.get('set-cookie');
+      if (set) cookie = set.split(';')[0];
+      return response;
+    };
+    const json = async (...args) => { const r = await call(...args); return {status: r.status, ...await r.json()}; };
+    const signUp = (email = `${randomUUID()}@example.com`) => json('POST', '/api/register', {email, password: PASSWORD});
+    const chat = async (id, content = 'Hi', extra = {}) => {
+      const r = await call('POST', `/api/conversations/${id}/messages`, {requestId: randomUUID(), content, model: 'tiny', ...extra});
+      const lines = (await r.text()).trim().split('\n').map(l => JSON.parse(l));
+      return {status: r.status, last: lines.at(-1), lines};
+    };
+    return {base, call, json, signUp, chat, cookie: () => cookie};
+  };
+  return {base, db, behaviour, client};
+}
+
+test('sign up, chat, history, usage and export work end to end', async t => {
+  const {client, behaviour} = await start(t);
+  const c = client();
+  assert.equal((await c.signUp('User@Example.com')).status, 201);
+  assert.equal((await c.json('GET', '/api/me')).email, 'user@example.com');
+  assert.equal((await c.json('GET', '/api/models')).preferred, null);
+  assert.deepEqual((await c.json('GET', '/api/models')).models, ['tiny']); // metered cloud model hidden
+  const {id} = await c.json('POST', '/api/conversations');
+  const first = await c.chat(id, 'Say hello');
+  assert.deepEqual(first.lines, [{type: 'delta', text: 'Hel'}, {type: 'delta', text: 'lo'},
+    {type: 'done', truncated: false, title: 'Say hello'}]);
+  await c.chat(id, 'Again');
+  assert.deepEqual(behaviour.requests[1].messages.slice(1).map(m => m.content), ['Say hello', 'Hello', 'Again']);
+  const usage = await c.json('GET', '/api/usage');
+  assert.deepEqual([usage.weekly.used, usage.weekly.inputTokens, usage.weekly.outputTokens], [2, 14, 4]);
+  const exported = await c.json('GET', '/api/export');
+  assert.equal(exported.conversations[0].messages.length, 4);
+  assert.equal(JSON.stringify(exported).includes('scrypt'), false);
+  assert.equal((await c.json('DELETE', `/api/conversations/${id}`)).status, 200);
+  assert.equal((await c.json('GET', '/api/usage')).weekly.used, 2); // deleting chats does not refund quota
+});
+
+test('answers use the user\'s files, record sources, and say when nothing matched', async t => {
+  const {client, behaviour} = await start(t);
+  const c = client(), other = client();
+  await c.signUp(); await other.signUp();
+  const fetchUpload = async (who, name, body) => {
+    const r = await fetch(`${who.base}/api/files?name=${encodeURIComponent(name)}`,
+      {method: 'POST', body, headers: {origin: who.base, cookie: who.cookie()}});
+    return {status: r.status, ...await r.json()};
+  };
+  const file = await fetchUpload(c, '計画.md', 'The launch code is walnut.');
+  assert.equal(file.status, 201);
+  assert.equal((await fetchUpload(c, '計画.md', 'x')).error, 'file_exists');
+  assert.equal((await fetchUpload(c, 'big.txt', 'x'.repeat(1024 * 1024 + 1))).status, 413);
+  const {id} = await c.json('POST', '/api/conversations');
+
+  const used = await c.chat(id, 'What is the launch code?', {useFiles: true});
+  const source = {documentId: file.id, name: '計画.md', position: 0, startLine: 1, endLine: 1, page: null};
+  assert.deepEqual(used.lines[0], {type: 'sources', sources: [source]});
+  assert.equal(behaviour.requests[0].reasoning_effort, 'none'); // or it can use up the answer
+  assert.match(behaviour.requests[0].messages.at(-1).content, /walnut[\s\S]*What is the launch code\?$/);
+  await c.chat(id, 'Capital of Mongolia?', {useFiles: true});
+  await c.chat(id, 'launch code?');
+  assert.equal(behaviour.requests[2].messages.at(-1).content, 'launch code?');
+  const {messages} = await c.json('GET', `/api/conversations/${id}`);
+  assert.equal(messages[0].content, 'What is the launch code?'); // the passages are not stored in the chat
+  assert.deepEqual([1, 3, 5].map(i => messages[i].sources), [[source], [], null]);
+
+  assert.equal((await c.json('GET', `/api/files/${file.id}/passages/0`)).content, 'The launch code is walnut.');
+  for (const [method, path] of [['GET', `/api/files/${file.id}/passages/0`], ['DELETE', `/api/files/${file.id}`]])
+    assert.equal((await other.json(method, path)).status, 404);
+  assert.deepEqual((await c.json('GET', '/api/export')).files, [{name: '計画.md', content: 'The launch code is walnut.'}]);
+  assert.equal((await c.json('DELETE', `/api/files/${file.id}`)).status, 200);
+  assert.equal((await c.json('GET', `/api/files/${file.id}/passages/0`)).status, 404);
+});
+
+test('the next message about a file still gets the passage the answer named', async t => {
+  const {client, behaviour} = await start(t, {plans: {free: {weeklyUnits: 9, monthlyUnits: 9, maxConcurrent: 2}}});
+  behaviour.vector = text => /tank|E4/.test(text) ? [1, 0, 0] : /fix/.test(text) ? [0.35, 0, 0.94] : [0, 1, 0];
+  const c = client();
+  await c.signUp();
+  for (const [name, body] of [['coffee.txt', 'The tank is empty: refill it.'], ['garden.txt', 'Roses need sun.']])
+    await fetch(`${c.base}/api/files?name=${name}`, {method: 'POST', body, headers: {origin: c.base, cookie: c.cookie()}});
+  for (let i = 0; i < 300 && (await c.json('GET', '/api/files')).meaning.pending; i++) await new Promise(r => setTimeout(r, 5));
+  const ask = async (id, content, extra) => (await c.chat(id, content, {useFiles: true, ...extra})).lines[0].sources?.map(s => s.name);
+  const says = text => { behaviour.reply = res => res.end(sse(delta(text, 'stop'), '[DONE]')); };
+
+  const {id} = await c.json('POST', '/api/conversations');
+  says('The tank is empty [1].');
+  assert.deepEqual(await ask(id, 'What does E4 mean?'), ['coffee.txt']);
+  assert.deepEqual(await ask(id, 'How do I fix it?'), ['coffee.txt']);
+  assert.match(behaviour.requests.at(-1).messages.at(-1).content, /refill it[\s\S]*How do I fix it\?$/);
+  assert.deepEqual(await ask(id, 'How do I fix it?', {replaceLast: true}), ['coffee.txt']);
+  const other = await c.json('POST', '/api/conversations');
+  says('I do not know.'); // names no passage
+  await ask(other.id, 'What does E4 mean?');
+  assert.deepEqual(await ask(other.id, 'How do I fix it?'), []);
+});
+
+test('a long question plus large files stays inside the model input limit', async t => {
+  const {client, behaviour} = await start(t);
+  const c = client();
+  await c.signUp();
+  await fetch(`${c.base}/api/files?name=a.txt`, {method: 'POST', headers: {origin: c.base, cookie: c.cookie()},
+    body: 'walnut harvest report line\n'.repeat(2000)});
+  const {id} = await c.json('POST', '/api/conversations');
+  for (const words of [3, 1200, 1500]) {
+    const r = await c.chat(id, 'walnut '.repeat(words), {useFiles: true});
+    assert.equal(r.last.type, 'done');
+    const tokens = behaviour.requests.at(-1).messages.reduce((n, m) => n + estimateTokens(m.content), 0);
+    assert.ok(tokens <= 4096 - 1024, `${tokens} tokens`);
+  }
+});
+
+test('PDF, PowerPoint and Excel upload: stored by page, larger limit than text, clear refusals', async t => {
+  const {client} = await start(t, {ocr: {languages: () => []}});
+  const c = client();
+  await c.signUp();
+  const pdf = name => readFileSync(new URL(`./fixtures/pdf/${name}`, import.meta.url));
+  const upload = async (name, body) => {
+    const response = await fetch(`${c.base}/api/files?name=${encodeURIComponent(name)}`, {method: 'POST', headers: {origin: c.base, cookie: c.cookie()}, body});
+    return {status: response.status, ...await response.json()};
+  };
+  const added = await upload('agreement.pdf', pdf('supplier-agreement.pdf'));
+  assert.deepEqual([added.status, added.pages, added.unreadPages], [201, 2, 0]);
+  assert.equal((await c.json('GET', `/api/files/${added.id}/passages/1`)).page, 2);
+  assert.equal((await upload('part.pdf', pdf('partly-scanned.pdf'))).unreadPages, 1);
+  const slides = await upload('plan.pptx', readFileSync(new URL('./fixtures/slides/cafe-plan.pptx', import.meta.url)));
+  assert.deepEqual([slides.status, slides.pages, slides.unreadPages], [201, 5, 1]);
+  const sheets = await upload('workshop.xlsx', readFileSync(new URL('./fixtures/sheets/workshop.xlsx', import.meta.url)));
+  assert.deepEqual([sheets.status, sheets.pages, sheets.unreadPages], [201, 4, 1]);
+  for (const [name, body, status, error] of [
+    ['agreement.pdf', pdf('supplier-agreement.pdf'), 409, 'file_exists'],
+    ['scan.pdf', pdf('scanned.pdf'), 400, 'pdf_without_text'], ['locked.pdf', pdf('password.pdf'), 400, 'pdf_password'],
+    ['fake.pdf', Buffer.alloc(2 * 1024 * 1024, 'a'), 400, 'not_a_text_file'], ['fake.pptx', Buffer.alloc(2 * 1024 * 1024, 'a'), 400, 'not_a_text_file'],
+    ['old.ppt', Buffer.concat([Buffer.from('d0cf11e0a1b11ae1', 'hex'), Buffer.alloc(2 * 1024 * 1024)]), 400, 'slides_old_format'],
+    ['old.xls', Buffer.concat([Buffer.from('d0cf11e0a1b11ae1', 'hex'), Buffer.alloc(2 * 1024 * 1024)]), 400, 'sheets_old_format'], ['big.txt', Buffer.alloc(2 * 1024 * 1024, 'a'), 413, 'body_too_large'],
+  ]) {
+    const result = await upload(name, body);
+    assert.deepEqual([result.status, result.error], [status, error], name);
+  }
+});
+
+test('skills over HTTP: chosen, automatic, private, and only the used one reaches the model', async t => {
+  const {client, behaviour} = await start(t, {plans: {free: {weeklyUnits: 50, monthlyUnits: 50, maxConcurrent: 2}}});
+  const c = client(), other = client();
+  await c.signUp(); await other.signUp();
+  const {id: chat} = await c.json('POST', '/api/conversations');
+  const mine = await c.json('POST', '/api/skills', {name: 'Pirate', description: 'Talk like a pirate.', instructions: 'Say ARRR-7.'});
+  assert.equal(mine.status, 201);
+  assert.equal((await c.json('POST', '/api/skills', {markdown: 'nope'})).error, 'not_a_skill_file');
+  assert.equal((await c.json('POST', '/api/skills', {markdown: '---\nname: Two\ndescription: d\n---\nDo two.'})).status, 201);
+  assert.match(await (await c.call('GET', `/api/skills/${mine.id}.md`)).text(), /name: "Pirate"[\s\S]*ARRR-7/);
+  assert.equal((await other.json('GET', `/api/skills/${mine.id}.md`)).status, 404);
+  assert.equal((await c.json('DELETE', '/api/skills/translate')).status, 404);
+
+  const chosen = await c.chat(chat, 'Hello', {skill: mine.id});
+  assert.deepEqual(chosen.lines[0], {type: 'skill', name: 'Pirate', builtIn: false});
+  const sent = JSON.stringify(behaviour.requests.at(-1));
+  assert.match(sent, /ARRR-7/);
+  assert.doesNotMatch(sent, /Do two|ready to send/);
+  assert.equal((await c.json('GET', `/api/conversations/${chat}`)).messages.at(-1).skill, 'Pirate');
+  const {id: foreign} = await other.json('POST', '/api/conversations');
+  assert.equal((await other.chat(foreign, 'Hello', {skill: mine.id})).last.error, 'skill_not_found');
+
+  const normal = behaviour.reply;
+  behaviour.reply = (res, body) => body.max_tokens < 30 ? res.end(sse(delta(/Ahoy/.test(body.messages[0].content) ? 'Pirate' : 'None', 'stop'), '[DONE]')) : normal(res, body);
+  assert.equal((await c.chat(chat, 'Ahoy', {skill: 'auto'})).lines[0].name, 'Pirate');
+  behaviour.reply = (res, body) => { if (body.max_tokens < 30) { res.writeHead(500); res.end(); } else normal(res, body); };
+  const failed = await c.chat(chat, 'Ahoy', {skill: 'auto'}); // the choice fails, the answer still comes
+  assert.deepEqual([failed.lines[0].type, failed.last.type], ['delta', 'done']);
+  assert.equal((await c.json('GET', '/api/usage')).weekly.used, 3);
+  assert.equal((await c.json('GET', '/api/export')).skills.length, 2);
+});
+
+test('a server that refuses the optional fields is asked again without them', async t => {
+  const {behaviour} = await start(t);
+  const requests = behaviour.requests, normal = behaviour.reply;
+  behaviour.reply = (res, body) => { if (body.reasoning_effort || body.logprobs) { res.writeHead(400); res.end('{}'); } else normal(res, body); };
+  const server = createServer(async (req, res) => { let raw = ''; for await (const part of req) raw += part; requests.push(JSON.parse(raw)); behaviour.reply(res, requests.at(-1)); });
+  const ai = new LocalAI({url: await listen(server), maxTokens: 10});
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  for (let i = 0; i < 2; i++) {
+    let text = '';
+    for await (const part of ai.chat({model: 'tiny', messages: [], thinking: false, likelihoods: true})) text += part.text ?? '';
+    assert.equal(text, 'Hello');
+  }
+  assert.deepEqual(requests.map(r => r.reasoning_effort ?? null), ['none', null, null]);
+});
+
+test('reports over HTTP: start, read, download, privacy, and account deletion while running', async t => {
+  const {client, behaviour, db} = await start(t, {plans: {free: {weeklyUnits: 50, monthlyUnits: 50, maxConcurrent: 2}}});
+  const c = client(), other = client();
+  await c.signUp(); await other.signUp();
+  const ask = {topic: 'Launch summary', model: 'tiny'};
+  assert.equal((await c.json('POST', '/api/reports', ask)).error, 'no_files');
+  await fetch(`${c.base}/api/files?name=a.txt`, {method: 'POST', headers: {origin: c.base, cookie: c.cookie()}, body: 'The launch code is walnut.'});
+  assert.equal((await c.json('POST', '/api/reports', {...ask, topic: ' '})).status, 400);
+  assert.equal((await c.json('POST', '/api/reports', {...ask, model: 'nope'})).error, 'model_unavailable');
+  const scripted = (res, {messages: [{content}]}) => res.end(sse(delta(
+    content.startsWith('Plan a') ? JSON.stringify({title: 'Launch', sections: [{heading: 'Code', materials: [1], question: 'launch code'}]})
+      : content.startsWith('Text:') ? 'Yes' : 'The launch code is walnut [1].', 'stop'), '[DONE]'));
+  behaviour.reply = scripted;
+  const {id} = await c.json('POST', '/api/reports', ask);
+  let report;
+  do { await new Promise(r => setTimeout(r, 10)); report = await c.json('GET', `/api/reports/${id}`); } while (report.state === 'running');
+  assert.equal(report.result.sections[0].claims[0].text, 'The launch code is walnut.');
+  const file = await c.call('GET', `/api/reports/${id}.md`);
+  assert.match(file.headers.get('content-disposition'), /attachment/);
+  assert.match(await file.text(), /^# Launch/);
+  for (const path of [`/api/reports/${id}`, `/api/reports/${id}.md`]) assert.equal((await other.json('GET', path)).status, 404);
+  assert.equal((await other.json('DELETE', `/api/reports/${id}`)).status, 404);
+  assert.equal((await c.json('GET', '/api/export')).reports.length, 1);
+
+  behaviour.reply = () => {}; // hangs
+  await c.json('POST', '/api/reports', ask);
+  assert.equal((await c.json('POST', '/api/reports', ask)).error, 'report_running');
+  assert.equal((await c.json('DELETE', '/api/me', {password: PASSWORD})).status, 200);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM reports').get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM reservations WHERE state='reserved'").get().n, 0);
+});
+
+test('account deletion needs the password and removes personal data', async t => {
+  const {client, db} = await start(t);
+  const c = client();
+  await c.signUp('gone@example.com');
+  const {id} = await c.json('POST', '/api/conversations');
+  await c.chat(id);
+  assert.equal((await c.json('DELETE', '/api/me', {password: 'wrong password!'})).error, 'wrong_password');
+  assert.equal((await c.json('DELETE', '/api/me', {password: PASSWORD})).status, 200);
+  for (const table of ['users', 'sessions', 'conversations', 'messages'])
+    assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0);
+  assert.equal((await client().json('POST', '/api/login', {email: 'gone@example.com', password: PASSWORD})).status, 401);
+});
+
+test('changing the password signs out all other sessions', async t => {
+  const {client} = await start(t);
+  const c = client(), other = client(), next = 'a new long passphrase';
+  await c.signUp('change@example.com');
+  assert.equal((await other.json('POST', '/api/login', {email: 'change@example.com', password: PASSWORD})).status, 200);
+  const change = (password, newPassword) => c.json('POST', '/api/me/password', {password, newPassword});
+  assert.equal((await change('wrong password!', next)).error, 'wrong_password');
+  assert.equal((await change(PASSWORD, 'short')).error, 'invalid_password');
+  assert.equal((await change(PASSWORD, PASSWORD)).error, 'same_password');
+  assert.equal((await other.json('GET', '/api/me')).status, 200); // nothing changed so far
+  assert.equal((await change(PASSWORD, next)).status, 200);
+  assert.equal((await c.json('GET', '/api/me')).status, 200);
+  assert.equal((await other.json('GET', '/api/me')).status, 401);
+  assert.equal((await other.json('POST', '/api/login', {email: 'change@example.com', password: PASSWORD})).status, 401);
+  assert.equal((await other.json('POST', '/api/login', {email: 'change@example.com', password: next})).status, 200);
+});
+
+test('a sign-in that is still being checked fails when the password changes meanwhile', async () => {
+  const db = openDatabase(), auth = new Auth(db);
+  const {userId} = await auth.register('race@example.com', PASSWORD);
+  assert.equal(await auth.login('race@example.com', PASSWORD), userId);
+  const late = auth.login('race@example.com', PASSWORD); // has read the old hash and is comparing
+  db.prepare('UPDATE users SET password_hash=?').run('scrypt$AAAA$AAAA');
+  assert.equal(await late, null);
+});
+
+test('one user cannot read, write or delete another user\'s conversation', async t => {
+  const {client} = await start(t);
+  const alice = client(), bob = client();
+  await alice.signUp(); await bob.signUp();
+  const {id} = await alice.json('POST', '/api/conversations');
+  await alice.chat(id, 'secret');
+  assert.equal((await bob.json('GET', `/api/conversations/${id}`)).status, 404);
+  assert.equal((await bob.json('DELETE', `/api/conversations/${id}`)).status, 404);
+  assert.equal((await bob.chat(id)).status, 404);
+  assert.deepEqual((await bob.json('GET', '/api/conversations')).conversations, []);
+  assert.deepEqual((await bob.json('GET', '/api/export')).conversations, []);
+});
+
+test('authentication: every API needs a session, logout revokes it, secrets are hashed at rest', async t => {
+  const {client, db} = await start(t);
+  const c = client();
+  for (const path of ['/api/me', '/api/usage', '/api/models', '/api/export', '/api/conversations'])
+    assert.equal((await c.json('GET', path)).status, 401);
+  await c.signUp('a@example.com');
+  assert.equal((await client().signUp('A@example.com')).error, 'email_taken');
+  assert.equal((await client().json('POST', '/api/login', {email: 'a@example.com', password: 'wrong password!'})).status, 401);
+  assert.equal((await client().json('POST', '/api/login', {email: 'nobody@example.com', password: PASSWORD})).status, 401);
+  assert.equal((await client().json('POST', '/api/register', {email: 'b@example.com', password: 'short'})).error, 'invalid_password');
+  const token = c.cookie().split('=')[1];
+  assert.notEqual(db.prepare('SELECT token_hash AS h FROM sessions').get().h, token);
+  const old = c.cookie();
+  await c.json('POST', '/api/logout');
+  assert.equal((await client().json('GET', '/api/me', null, {headers: {cookie: old}})).status, 401);
+  assert.equal((await c.json('POST', '/api/login', {email: 'A@example.com ', password: PASSWORD})).status, 200);
+});
+
+test('login attempts are limited per account', async t => {
+  const {client} = await start(t);
+  const c = client();
+  await c.signUp('a@example.com');
+  for (let i = 0; i < 10; i++) await client().json('POST', '/api/login', {email: 'a@example.com', password: 'wrong password!'});
+  assert.equal((await client().json('POST', '/api/login', {email: 'a@example.com', password: PASSWORD})).status, 429);
+});
+
+test('cross-site requests and unknown hosts are refused', async t => {
+  const {client, base} = await start(t);
+  const c = client();
+  await c.signUp();
+  assert.equal((await c.json('POST', '/api/conversations', null, {headers: {origin: 'https://evil.example'}})).error, 'bad_origin');
+  const status = await new Promise((resolve, reject) => {
+    const {port} = new URL(base);
+    httpRequest({host: '127.0.0.1', port, path: '/', headers: {host: `evil.example:${port}`}}, r => { r.resume(); resolve(r.statusCode); })
+      .on('error', reject).end();
+  });
+  assert.equal(status, 421);
+  const page = await c.call('GET', '/');
+  assert.match(page.headers.get('content-security-policy'), /script-src 'self'/);
+  assert.equal((await c.call('GET', '/../db.mjs')).status, 404);
+});
+
+test('quota is enforced and failures do not consume it', async t => {
+  const {client, behaviour} = await start(t);
+  const c = client();
+  await c.signUp();
+  const {id} = await c.json('POST', '/api/conversations');
+  const good = behaviour.reply;
+  for (const [reply, error] of [
+    [res => { res.statusCode = 500; res.end('{}'); }, 'model_failed'],
+    [res => res.end(sse(delta('partial'))), 'model_failed'], // stream dies mid-answer
+    [res => res.end(sse(delta('', 'stop'), '[DONE]')), 'empty_answer'],
+  ]) {
+    behaviour.reply = reply;
+    assert.deepEqual((await c.chat(id)).last, {type: 'error', error});
+  }
+  assert.equal((await c.json('GET', '/api/usage')).weekly.used, 0);
+  assert.equal((await c.json('GET', `/api/conversations/${id}`)).messages.length, 0);
+  behaviour.reply = good;
+  for (let i = 0; i < 3; i++) assert.equal((await c.chat(id)).last.type, 'done');
+  const blocked = await c.chat(id);
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.last.error, 'weekly_quota_exceeded');
+  assert.equal(behaviour.requests.length, 6); // the blocked request never reached the model
+});
+
+test('stopping keeps the partial answer, cancels the model call and frees the chat', async t => {
+  const {client, behaviour} = await start(t);
+  const c = client();
+  await c.signUp();
+  const {id} = await c.json('POST', '/api/conversations');
+  let upstreamClosed;
+  const closed = new Promise(resolve => { upstreamClosed = resolve; });
+  behaviour.reply = res => { res.on('close', upstreamClosed); res.write(sse(delta('partial answer'))); };
+  const abort = new AbortController();
+  const response = await c.call('POST', `/api/conversations/${id}/messages`,
+    {requestId: randomUUID(), content: 'Long one', model: 'tiny'}, {signal: abort.signal});
+  await response.body.getReader().read();
+  assert.equal((await c.chat(id)).last.error, 'conversation_busy');
+  assert.equal((await c.json('DELETE', `/api/conversations/${id}`)).status, 409);
+  abort.abort();
+  await closed;
+  let saved;
+  for (let i = 0; i < 50 && !saved?.messages.length; i++) {
+    await new Promise(r => setTimeout(r, 20));
+    saved = await c.json('GET', `/api/conversations/${id}`);
+  }
+  assert.deepEqual(saved.messages.map(m => [m.content, m.truncated]), [['Long one', false], ['partial answer', true]]);
+  assert.equal((await c.json('GET', '/api/usage')).weekly.used, 1);
+});
+
+test('timeout without any output reports an error and releases quota', async t => {
+  const {client, behaviour} = await start(t, {requestTimeoutMs: 100});
+  const c = client();
+  await c.signUp();
+  const {id} = await c.json('POST', '/api/conversations');
+  behaviour.reply = () => {};
+  assert.equal((await c.chat(id)).last.error, 'timeout');
+  assert.equal((await c.json('GET', '/api/usage')).weekly.used, 0);
+});
+
+test('input validation, unknown models and replayed request ids', async t => {
+  const {client, behaviour} = await start(t);
+  const c = client();
+  await c.signUp();
+  const {id} = await c.json('POST', '/api/conversations');
+  assert.equal((await c.chat(id, '  ')).status, 400);
+  assert.equal((await c.chat(id, '長'.repeat(4000))).last.error, 'message_too_long');
+  assert.equal((await c.chat(id, 'x'.repeat(200_000))).last.error, 'body_too_large');
+  assert.equal((await c.chat(id, 'Hi', {model: 'big:120b-cloud'})).last.error, 'model_unavailable');
+  assert.equal((await c.chat(id, 'Hi', {requestId: 'same-request'})).status, 200);
+  assert.equal((await c.chat(id, 'Hi', {requestId: 'same-request'})).last.error, 'duplicate_request');
+  assert.equal(behaviour.requests.length, 1);
+});
+
+test('the AI client refuses anything but a loopback server', () => {
+  for (const url of ['https://api.openai.com', 'http://example.com', 'http://127.0.0.1.evil.example', 'http://user:pw@localhost', 'http://10.0.0.5:11434'])
+    assert.throws(() => new LocalAI({url, maxTokens: 1}), /loopback/);
+});
+
+test('a long chat still knows what the user said first', async t => {
+  const {client, behaviour} = await start(t, {contextTokens: 1100, maxAnswerTokens: 100, plans: {free: {weeklyUnits: 50, monthlyUnits: 50, maxConcurrent: 2}}});
+  const c = client();
+  await c.signUp();
+  const {id} = await c.json('POST', '/api/conversations');
+  behaviour.reply = res => res.end(sse(delta('long answer '.repeat(80), 'stop'), '[DONE]'));
+  await c.chat(id, 'My sister is called Ingrid');
+  assert.equal((await c.chat(id, 'Question 0')).last.shortened, undefined);
+  let shortened;
+  for (let i = 1; i < 12; i++) ({last: {shortened}} = await c.chat(id, `Question ${i}`));
+  const {messages} = behaviour.requests.at(-1);
+  assert.match(messages[1].content, /- My sister is called Ingrid/);
+  assert.ok(messages.at(-1).content.endsWith('Question 11'));
+  assert.equal(shortened, true);
+  assert.ok(messages.reduce((n, m) => n + estimateTokens(m.content), 0) <= 1000);
+  assert.equal((await c.json('GET', `/api/conversations/${id}`)).messages.length, 26); // the stored chat is complete
+});
+
+test('search finds words in any chat and script, and only in the user\'s own', async t => {
+  const {client, db} = await start(t);
+  const c = client(), other = client();
+  await c.signUp(); await other.signUp();
+  const user = db.prepare('SELECT user_id AS id FROM sessions ORDER BY rowid LIMIT 1').get().id;
+  const add = (title, content, at) => {
+    const id = randomUUID();
+    db.prepare('INSERT INTO conversations VALUES (?,?,?,?,?)').run(id, user, title, at, at);
+    db.prepare("INSERT INTO messages (conversation_id,role,content,created_at) VALUES (?,'user',?,?)").run(id, content, at);
+    return id;
+  };
+  const oldest = add('Trip', `${'x'.repeat(100)} We visit the ÉCOLE in Lyon. ${'y'.repeat(200)}`, 1);
+  add('旅行', '金沢の庭園を見たい。ＡＢＣホテル', 2);
+  for (let i = 0; i < 210; i++) add(`Note ${i}`, 'nothing special 100% sure', 10 + i);
+  const search = async (query, who = c) => (await who.json('POST', '/api/conversations/search', {query})).conversations;
+
+  const [hit, ...rest] = await search('lyon école');
+  assert.equal(hit.id, oldest, 'found although it is no longer in the list of 200');
+  assert.equal(rest.length, 0);
+  assert.match(hit.excerpt, /^….*ÉCOLE in Lyon.*…$/);
+  assert.equal((await search('庭園'))[0].title, '旅行');
+  assert.equal((await search('abcホテル')).length, 1);
+  assert.deepEqual((await search('trip'))[0].excerpt, null, 'a match in the title only');
+  assert.equal((await search('lyon kanazawa')).length, 0);
+  assert.equal((await search('_')).length, 0, 'signs have no special meaning');
+  assert.equal((await search('100%')).length, 50);
+  assert.deepEqual(await search('lyon', other), []);
+  for (const query of ['', '  ', 'x'.repeat(201), 5]) assert.equal((await c.json('POST', '/api/conversations/search', {query})).status, 400);
+});
+
+test('a chat can be renamed, and its first message does not undo it', async t => {
+  const {client} = await start(t);
+  const c = client(), other = client();
+  await c.signUp(); await other.signUp();
+  const {id} = await c.json('POST', '/api/conversations'), path = `/api/conversations/${id}`;
+  assert.deepEqual(await c.json('PUT', path, {title: '  My\n plan '}), {status: 200, title: 'My plan'});
+  assert.equal((await c.chat(id)).last.title, 'My plan');
+  assert.equal((await other.json('PUT', path, {title: 'Mine'})).status, 404);
+  for (const title of ['', ' ', 'x'.repeat(201), null]) assert.equal((await c.json('PUT', path, {title})).status, 400);
+  assert.equal((await c.json('GET', path)).title, 'My plan');
+});
+
+test('the newest question and answer can be replaced, and stay when that fails', async t => {
+  const {client, behaviour} = await start(t, {plans: {free: {weeklyUnits: 20, monthlyUnits: 20, maxConcurrent: 2}}});
+  const c = client();
+  await c.signUp();
+  const {id} = await c.json('POST', '/api/conversations'), path = `/api/conversations/${id}`;
+  assert.equal((await c.chat(id, 'Hi', {replaceLast: true})).status, 400, 'nothing to replace yet');
+  await c.chat(id, 'First');
+  assert.equal((await c.chat(id, 'Better first', {replaceLast: true})).last.title, 'Better first');
+  await c.chat(id, 'Second');
+  await c.chat(id, 'Better second', {replaceLast: true});
+  assert.deepEqual(behaviour.requests.at(-1).messages.slice(1).map(m => m.content), ['Better first', 'Hello', 'Better second']);
+  const saved = async () => (await c.json('GET', path)).messages.map(m => m.content);
+  assert.deepEqual(await saved(), ['Better first', 'Hello', 'Better second', 'Hello']);
+
+  behaviour.reply = res => { res.write(sse(delta('Half'))); setTimeout(() => res.destroy(), 20); };
+  assert.equal((await c.chat(id, 'Third try', {replaceLast: true})).last.type, 'error');
+  behaviour.reply = res => { res.write(sse(delta('Half an answer'))); }; // the user stops it
+  const stop = new AbortController();
+  const response = await c.call('POST', `${path}/messages`, {requestId: randomUUID(), content: 'Fourth', model: 'tiny', replaceLast: true}, {signal: stop.signal});
+  await response.body.getReader().read();
+  stop.abort();
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.deepEqual(await saved(), ['Better first', 'Hello', 'Better second', 'Hello']);
+  assert.equal((await c.json('GET', '/api/usage')).weekly.used, 4, 'failed and stopped tries are free');
+  assert.equal((await c.chat(id, 'x', {replaceLast: 'yes'})).status, 400);
+
+  behaviour.reply = res => res.end(sse(delta('New', 'stop'), '[DONE]'));
+  await c.json('PUT', path, {title: 'Mine'});
+  const only = await c.json('POST', '/api/conversations');
+  await c.chat(only.id, 'One');
+  await c.json('PUT', `/api/conversations/${only.id}`, {title: 'Mine'});
+  assert.equal((await c.chat(only.id, 'Two', {replaceLast: true})).last.title, 'Mine', 'a name the user gave stays');
+});
+
+test('a recovery code replaces a forgotten password once', async t => {
+  const {client, db} = await start(t, {authLimit: 100});
+  const c = client(), stranger = client(), email = 'lost@example.com', next = 'another long password';
+  await c.signUp(email);
+  await stranger.signUp('other@example.com');
+  assert.equal((await c.json('GET', '/api/me')).hasRecoveryCode, false);
+  assert.equal((await c.json('POST', '/api/me/recovery', {password: 'not my password'})).status, 403);
+  const make = async () => (await c.json('POST', '/api/me/recovery', {password: PASSWORD})).code;
+  const old = await make(), code = await make();
+  assert.match(code, /^([A-HJ-NP-Z2-9]{5}-){4}[A-HJ-NP-Z2-9]{5}$/);
+  assert.equal((await c.json('GET', '/api/me')).hasRecoveryCode, true);
+  assert.ok(!JSON.stringify(db.prepare('SELECT * FROM users').all()).includes(code.replaceAll('-', '')), 'only a hash is stored');
+
+  const phone = client();
+  const recover = (email, code, newPassword = next) => phone.json('POST', '/api/recover', {email, code, newPassword});
+  for (const [mail, typed] of [[email, old], [email, ''], [email, null], ['other@example.com', code], ['other@example.com', ''], ['nobody@example.com', code], [null, code]]) {
+    const {status, error} = await recover(mail, typed);
+    assert.deepEqual([status, error], [401, 'invalid_recovery_code']);
+  }
+  assert.equal((await recover(email, code, 'short')).status, 400);
+  assert.equal((await recover(' LOST@example.com', ` ${code.toLowerCase().replaceAll('-', ' ')} `)).status, 200);
+  assert.equal((await phone.json('GET', '/api/me')).hasRecoveryCode, false);
+  assert.equal((await c.json('GET', '/api/me')).status, 401, 'every other device is signed out');
+  assert.equal((await recover(email, code)).status, 401, 'the code works once');
+  assert.equal((await client().json('POST', '/api/login', {email, password: next})).status, 200);
+  assert.equal((await client().json('POST', '/api/login', {email, password: PASSWORD})).status, 401);
+});
+
+test('guessing recovery codes is limited', async t => {
+  const {client} = await start(t, {authLimit: 100});
+  const c = client();
+  const statuses = [];
+  for (let i = 0; i < 11; i++) statuses.push((await c.json('POST', '/api/recover', {email: 'a@example.com', code: 'x', newPassword: PASSWORD})).status);
+  assert.deepEqual([statuses[9], statuses[10]], [401, 429]);
+});
+
+test('behind a reverse proxy each visitor has an own sign-in limit that cannot be dodged', async t => {
+  const {base} = await start(t, {authLimit: 3, publicOrigin: 'https://ai.example'});
+  const tryFrom = forwarded => new Promise((resolve, reject) => {
+    const body = JSON.stringify({email: `${randomUUID()}@example.com`, password: 'wrong wrong wrong'});
+    const req = httpRequest(`${base}/api/login`, {method: 'POST', headers: {host: 'ai.example', origin: 'https://ai.example', 'content-type': 'application/json',
+      'content-length': Buffer.byteLength(body), ...(forwarded && {'x-forwarded-for': forwarded})}}, res => { res.resume(); resolve(res.statusCode); });
+    req.on('error', reject);
+    req.end(body);
+  });
+  for (let i = 0; i < 3; i++) assert.equal(await tryFrom('203.0.113.7'), 401);
+  assert.equal(await tryFrom('203.0.113.7'), 429);
+  assert.equal(await tryFrom('198.51.100.1, 203.0.113.7'), 429, 'an invented address in front changes nothing');
+  assert.equal(await tryFrom('203.0.113.8'), 401, 'other visitors are not affected');
+  for (let i = 0; i < 3; i++) assert.equal(await tryFrom(`2001:db8:1:2::${i + 1}`), 401);
+  assert.equal(await tryFrom('2001:db8:1:2:ffff::1'), 429, 'the same network');
+  assert.equal(await tryFrom('not an address'), 401);
+  assert.equal(await tryFrom(null), 401);
+});
+
+test('without a proxy the header is ignored, and addresses are grouped', async t => {
+  const {base} = await start(t, {authLimit: 1});
+  const login = i => fetch(`${base}/api/login`, {method: 'POST', headers: {origin: base, 'content-type': 'application/json', 'x-forwarded-for': `203.0.113.${i}`},
+    body: JSON.stringify({email: 'a@example.com', password: 'wrong wrong wrong'})}).then(r => r.status);
+  assert.deepEqual([await login(1), await login(2)], [401, 429]);
+  assert.deepEqual(['203.0.113.7', '::ffff:203.0.113.7', '::1', '2001:0DB8:0:1::5', '2001:db8:0:1:2:3:4:5', 'fe80::1%eth0', undefined].map(addressGroup),
+    ['203.0.113.7', '203.0.113.7', '0:0:0:0::/64', '2001:db8:0:1::/64', '2001:db8:0:1::/64', 'fe80:0:0:0::/64', undefined]);
+});

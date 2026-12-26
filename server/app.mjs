@@ -1,0 +1,602 @@
+import {isIP, isIPv6} from 'node:net';
+import {createServer} from 'node:http';
+import {readFileSync} from 'node:fs';
+import {tx} from './db.mjs';
+import {Billing} from './billing.mjs';
+import {Auth} from './auth.mjs';
+import {ChatStore, MAX_TITLE} from './chat-store.mjs';
+import {Ledger} from './ledger.mjs';
+import {Knowledge, MAX_FILE_BYTES, questionWithPassages} from './knowledge.mjs';
+import {Embeddings} from './embeddings.mjs';
+import {isPdf, MAX_PDF_BYTES, readPdf} from './pdf.mjs';
+import {isWord, readWord} from './word.mjs';
+import {isSlides, readSlides} from './slides.mjs';
+import {isSheets, readSheets} from './sheets.mjs';
+import {MAX_OFFICE_BYTES} from './office.mjs';
+import {isPicture} from './ocr.mjs';
+import {OcrJobs} from './ocr-jobs.mjs';
+import {ReportJobs} from './report-jobs.mjs';
+import {chooseSkill, formatSkill, parseSkill, Skills} from './skills.mjs';
+import {buildContext, ChatMemory} from './chat-memory.mjs';
+import {askBack, describeSkill} from './assist.mjs';
+import {MAX_MEMORY_TOKENS, Memories, suggestMemory} from './memories.mjs';
+import {estimateTokens} from './local-ai.mjs';
+import {citedSources} from './web/markdown.js';
+
+const MAX_BODY_BYTES = 128 * 1024;
+const SYSTEM_PROMPT = 'You are a helpful assistant. Answer clearly and concisely in the language the user writes in. ' +
+  'If you are not sure of something, say so.';
+const PASSAGE_PROMPT_TOKENS = 150; // wording and [n] labels added by questionWithPassages
+const REFUSED = {duplicate_request: 409, insufficient_credit: 402, paid_usage_disabled: 503, platform_limit: 503}; // others: 429
+const COOKIE = 'gap_session';
+// Best first by our own measurements (docs/MODEL_SELECTION.md). Only decides which installed model is
+// selected until the user picks one.
+const MEASURED_MODELS = ['qwen3.5:4b', 'gemma3:4b', 'llama3.2:3b'];
+const STATIC = Object.fromEntries([
+  ['/', 'index.html', 'text/html'], ['/app.js', 'app.js', 'text/javascript'],
+  ['/i18n.js', 'i18n.js', 'text/javascript'], ['/markdown.js', 'markdown.js', 'text/javascript'], ['/styles.css', 'styles.css', 'text/css'], ['/icon.svg', 'icon.svg', 'image/svg+xml'],
+].map(([path, file, type]) => [path, {type: `${type}; charset=utf-8`,
+  body: readFileSync(new URL(`./web/${file}`, import.meta.url))}]));
+const SECURITY_HEADERS = {
+  'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; " +
+    "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+  'cross-origin-opener-policy': 'same-origin', 'cross-origin-resource-policy': 'same-origin',
+  'cache-control': 'no-store',
+};
+
+class HttpError extends Error {
+  constructor(status, reason, extra = {}) { super(reason); Object.assign(this, {status, reason, extra}); }
+}
+
+/**
+ * plans: {free: {weeklyUnits, monthlyUnits, maxConcurrent}}; ai: LocalAI-compatible client.
+ * cloud: CloudAI, and billing: {config, secret}. Both or neither: paid AI is only for paying customers.
+ */
+export function createApp({db, ai, cloud = null, billing: billingOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
+  requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, publicOrigin = null, authLimit = 30, log = console.error}) {
+  const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db);
+  if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
+  const billing = billingOptions && new Billing({db, ledger, log, ...billingOptions});
+  const busy = new Set(), suggesting = new Set(), assisting = new Set();
+  const embeddings = new Embeddings({db, ai, log, busy: () => busy.size > 0});
+  embeddings.start(); // files added before the search model was installed
+  const scans = new OcrJobs({db, knowledge, log, onText: () => embeddings.start(), ...ocr});
+  scans.start(); // pages that were waiting when the server stopped
+  const memory = new ChatMemory({db, embeddings, log});
+  const limiter = createLimiter(15 * 60_000);
+  const inputTokens = contextTokens - maxAnswerTokens;
+  if (inputTokens < 256) throw new Error('contextTokens must exceed maxAnswerTokens by at least 256');
+  const reports = new ReportJobs({db, ai, ledger, knowledge, embeddings, timeoutMs: reportTimeoutMs, maxInputTokens: inputTokens, log});
+  const publicUrl = publicOrigin ? new URL(publicOrigin) : null;
+
+  const server = createServer(async (req, res) => {
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
+    try {
+      await route(req, res);
+    } catch (error) {
+      if (!(error instanceof HttpError)) log(error);
+      const known = error instanceof HttpError ? error : new HttpError(500, 'internal_error');
+      if (res.headersSent) res.destroy();
+      else send(res, known.status, {error: known.reason, ...known.extra});
+    }
+  });
+  server.requestTimeout = 30_000;
+
+  function origins() {
+    const {port} = server.address();
+    return [`http://127.0.0.1:${port}`, `http://localhost:${port}`, ...(publicUrl ? [publicUrl.origin] : [])];
+  }
+
+  async function route(req, res) {
+    const allowed = origins();
+    // Exact Host match stops DNS rebinding from reaching this loopback server.
+    if (!allowed.some(o => new URL(o).host === req.headers.host)) throw new HttpError(421, 'unknown_host');
+    const {pathname, searchParams} = new URL(req.url, 'http://internal');
+    const key = `${req.method} ${pathname}`;
+    if (req.method === 'GET' && Object.hasOwn(STATIC, pathname)) {
+      res.writeHead(200, {'content-type': STATIC[pathname].type});
+      return res.end(STATIC[pathname].body);
+    }
+    if (key === 'GET /healthz') return send(res, 200, {ok: true});
+    if (billing && key === 'POST /api/webhooks/stripe') { // proven by its signature, not by an origin or session
+      const status = billing.receive(req.headers['stripe-signature'], await readBody(req, 512 * 1024));
+      return send(res, status, {ok: status === 200});
+    }
+    if (req.method !== 'GET' && !allowed.includes(req.headers.origin)) throw new HttpError(403, 'bad_origin');
+
+    if (key === 'POST /api/register' || key === 'POST /api/login') {
+      if (!limiter(`ip:${clientAddress(req)}`, authLimit)) throw new HttpError(429, 'too_many_attempts');
+      const {email, password} = await readJson(req);
+      if (key === 'POST /api/login') {
+        if (!limiter(`email:${String(email).trim().toLowerCase().slice(0, 254)}`, 10))
+          throw new HttpError(429, 'too_many_attempts');
+        const userId = await auth.login(email, password);
+        if (!userId) throw new HttpError(401, 'invalid_credentials');
+        return startSession(req, res, userId, 200);
+      }
+      const result = await auth.register(email, password);
+      if (!result.ok) throw new HttpError(result.reason === 'email_taken' ? 409 : 400, result.reason);
+      return startSession(req, res, result.userId, 201);
+    }
+
+    if (key === 'POST /api/recover') {
+      const {email, code, newPassword} = await readJson(req);
+      if (!limiter(`ip:${clientAddress(req)}`, authLimit) || !limiter(`recover:${String(email).trim().toLowerCase().slice(0, 254)}`, 10))
+        throw new HttpError(429, 'too_many_attempts');
+      const result = await auth.recover(email, code, newPassword);
+      if (!result.ok) throw new HttpError(result.reason === 'invalid_password' ? 400 : 401, result.reason);
+      return startSession(req, res, result.userId, 200);
+    }
+
+    const token = readCookie(req);
+    const user = auth.user(token);
+    if (!user) throw new HttpError(pathname.startsWith('/api/') ? 401 : 404,
+      pathname.startsWith('/api/') ? 'unauthenticated' : 'not_found');
+    const plan = plans[user.plan];
+    if (!plan) throw new Error('User has an unknown plan');
+
+    if (key === 'POST /api/logout') {
+      auth.logout(token);
+      res.setHeader('set-cookie', cookie(req, '', 0));
+      return send(res, 200, {ok: true});
+    }
+    if (key === 'GET /api/me') return send(res, 200, {email: user.email, plan: user.plan, hasRecoveryCode: auth.hasRecoveryCode(user.id)});
+    if (key === 'POST /api/me/recovery') {
+      if (!limiter(`email:${user.email}`, 10)) throw new HttpError(429, 'too_many_attempts');
+      const code = await auth.createRecoveryCode(user.id, (await readJson(req)).password);
+      if (!code) throw new HttpError(403, 'wrong_password');
+      return send(res, 201, {code});
+    }
+    if (key === 'POST /api/me/password') {
+      if (!limiter(`email:${user.email}`, 10)) throw new HttpError(429, 'too_many_attempts');
+      const {password, newPassword} = await readJson(req);
+      const result = await auth.changePassword(user.id, password, newPassword);
+      if (!result.ok) throw new HttpError(result.reason === 'wrong_password' ? 403 : 400, result.reason);
+      return startSession(req, res, user.id, 200);
+    }
+    if (key === 'DELETE /api/me') {
+      if (!limiter(`email:${user.email}`, 10)) throw new HttpError(429, 'too_many_attempts');
+      const {password} = await readJson(req);
+      if ([...busy].some(id => chats.get(user.id, id))) throw new HttpError(409, 'conversation_busy');
+      if (!await auth.checkPassword(user.id, password)) throw new HttpError(403, 'wrong_password');
+      await reports.stopFor(user.id);
+      auth.deleteAccount(user.id);
+      scans.prune();
+      res.setHeader('set-cookie', cookie(req, '', 0));
+      return send(res, 200, {ok: true});
+    }
+    if (key === 'GET /api/usage') return send(res, 200, ledger.usage(user.id, plan));
+    if (key === 'GET /api/models') {
+      const models = await ai.models();
+      return send(res, 200, {models, preferred: MEASURED_MODELS.find(id => models.includes(id)) ?? null,
+        cloud: cloud && ledger.spendControl().paidEnabled ? cloud.models() : []});
+    }
+    if (key === 'GET /api/billing') return send(res, 200, billing ? billingState(user.id) : {available: false});
+    if (key === 'GET /api/export') {
+      res.setHeader('content-disposition', 'attachment; filename="global-ai-platform-export.json"');
+      return send(res, 200, {exportedAt: new Date().toISOString(), email: user.email, conversations: chats.export(user.id),
+        files: knowledge.export(user.id), reports: reports.export(user.id), skills: skills.export(user.id), memories: memories.export(user.id),
+        memorySettings: memories.settings(user.id)});
+    }
+    if (key === 'GET /api/conversations') return send(res, 200, {conversations: chats.list(user.id)});
+    if (key === 'POST /api/conversations') return send(res, 201, chats.create(user.id));
+    // POST keeps the words out of addresses, which servers and browsers like to log.
+    if (key === 'POST /api/conversations/search') {
+      const {query} = await readJson(req);
+      if (typeof query !== 'string' || !query.trim() || query.length > 200) throw new HttpError(400, 'invalid_query');
+      if (!limiter(`search:${user.id}`, 600)) throw new HttpError(429, 'too_many_attempts');
+      return send(res, 200, {conversations: await chats.search(user.id, query)});
+    }
+
+    if (key === 'GET /api/skills') return send(res, 200, {
+      skills: skills.list(user.id).map(s => ({...s, tokens: estimateTokens(s.instructions)}))});
+    const skill = /^\/api\/skills\/([\w-]{1,64})(\.md)?$/.exec(pathname);
+    if (key === 'POST /api/skills' || (skill && !skill[2] && req.method === 'PUT')) {
+      const body = await readJson(req);
+      const given = typeof body.markdown === 'string' ? parseSkill(body.markdown) : body;
+      const result = given ? skills.save(user.id, given, skill?.[1] ?? null) : {ok: false, reason: 'not_a_skill_file'};
+      if (!result.ok) throw new HttpError({skill_exists: 409, not_found: 404}[result.reason] ?? 400, result.reason);
+      return send(res, skill ? 200 : 201, result);
+    }
+    if (skill?.[2] && req.method === 'GET') {
+      const found = skills.get(user.id, skill[1]);
+      if (!found) throw new HttpError(404, 'not_found');
+      res.writeHead(200, {'content-type': 'text/markdown; charset=utf-8', 'content-disposition': 'attachment; filename="SKILL.md"'});
+      return res.end(formatSkill(found));
+    }
+    if (skill && !skill[2] && req.method === 'DELETE') {
+      if (!skills.remove(user.id, skill[1])) throw new HttpError(404, 'not_found');
+      return send(res, 200, {ok: true});
+    }
+
+    if (key === 'POST /api/assist/questions' || key === 'POST /api/assist/skill') return assist(req, res, user, pathname.endsWith('/skill'));
+
+    if (key === 'GET /api/memories') return send(res, 200, {memories: memories.list(user.id),
+      usedTokens: memories.usedTokens(user.id), maxTokens: MAX_MEMORY_TOKENS, ...memories.settings(user.id)});
+    if (key === 'PUT /api/memories/settings') {
+      const settings = memories.change(user.id, await readJson(req));
+      if (!settings) throw new HttpError(400, 'invalid_request');
+      return send(res, 200, settings);
+    }
+    if (key === 'POST /api/memories/suggest') return suggest(req, res, user);
+    const note = /^\/api\/memories\/([0-9a-f-]{36})$/.exec(pathname);
+    if (key === 'POST /api/memories' || (note && req.method === 'PUT')) {
+      const result = memories.save(user.id, (await readJson(req)).text, note?.[1] ?? null);
+      if (!result.ok) throw new HttpError({not_found: 404, memory_full: 409}[result.reason] ?? 400, result.reason);
+      return send(res, note ? 200 : 201, result);
+    }
+    if (note && req.method === 'DELETE') {
+      if (!memories.remove(user.id, note[1])) throw new HttpError(404, 'not_found');
+      return send(res, 200, {ok: true});
+    }
+
+    if (key === 'GET /api/files') return send(res, 200, {files: withScans(user.id), meaning: await embeddings.status(user.id)});
+    if (key === 'POST /api/files') {
+      const name = searchParams.get('name');
+      const bytes = await readBody(req, /\.pdf$/i.test(name ?? '') ? MAX_PDF_BYTES : /\.(?:do[ct][xm]?|p[po][ts][xm]?|xl[st][xmb]?|png|jpe?g)$/i.test(name ?? '') ? MAX_OFFICE_BYTES : MAX_FILE_BYTES);
+      const result = isPdf(name, bytes) ? await addPdf(res, token, user, name, bytes) : isWord(name, bytes) ? addWord(user, name, bytes)
+        : isSlides(name, bytes) ? addOffice(user, name, readSlides(bytes)) : isSheets(name, bytes) ? addOffice(user, name, readSheets(bytes))
+        : isPicture(bytes) ? store(user, name, [''], bytes)
+        : bytes.length > MAX_FILE_BYTES ? {ok: false, reason: 'not_a_text_file'} : knowledge.add(user.id, name, bytes);
+      if (!result.ok) throw new HttpError({file_exists: 409, server_busy: 503, pdf_not_installed: 503, too_many_scans: 429}[result.reason] ?? 400, result.reason);
+      embeddings.start();
+      scans.start();
+      return send(res, 201, result);
+    }
+    const file = /^\/api\/files\/([0-9a-f-]{36})(?:\/passages\/(\d{1,7}))?$/.exec(pathname);
+    if (file?.[2] && req.method === 'GET') {
+      const passage = knowledge.passage(user.id, file[1], Number(file[2]));
+      if (!passage) throw new HttpError(404, 'not_found');
+      return send(res, 200, passage);
+    }
+    if (file && !file[2] && req.method === 'DELETE') {
+      if (!knowledge.remove(user.id, file[1])) throw new HttpError(404, 'not_found');
+      scans.prune();
+      return send(res, 200, {ok: true});
+    }
+
+    if (key === 'GET /api/reports') return send(res, 200, {reports: reports.list(user.id)});
+    if (key === 'POST /api/reports') {
+      const {topic, model} = await readJson(req);
+      if (typeof topic !== 'string' || !topic.trim()) throw new HttpError(400, 'empty_message');
+      if (estimateTokens(topic) > 500) throw new HttpError(413, 'message_too_long');
+      if (!(await ai.models()).includes(model)) throw new HttpError(503, 'model_unavailable');
+      const started = reports.start(user, plan, {topic: topic.trim(), model});
+      if (!started.ok) throw new HttpError(started.reason === 'no_files' ? 400 : started.reason === 'report_running' ? 409 : 429,
+        started.reason, started.resetsAt ? {resetsAt: started.resetsAt} : {});
+      return send(res, 201, started);
+    }
+    const report = /^\/api\/reports\/([0-9a-f-]{36})(\.md)?$/.exec(pathname);
+    if (report && req.method === 'GET') {
+      const found = report[2] ? reports.markdown(user.id, report[1]) : reports.get(user.id, report[1]);
+      if (!found) throw new HttpError(404, 'not_found');
+      if (!report[2]) return send(res, 200, found);
+      res.writeHead(200, {'content-type': 'text/markdown; charset=utf-8', 'content-disposition': 'attachment; filename="report.md"'});
+      return res.end(found);
+    }
+    if (report && !report[2] && req.method === 'DELETE') {
+      if (!await reports.remove(user.id, report[1])) throw new HttpError(404, 'not_found');
+      return send(res, 200, {ok: true});
+    }
+
+    const match = /^\/api\/conversations\/([0-9a-f-]{36})(\/messages)?$/.exec(pathname);
+    if (match) {
+      const conversation = chats.get(user.id, match[1]);
+      if (!conversation) throw new HttpError(404, 'not_found');
+      if (match[2] && req.method === 'POST') return answer(req, res, user, plan, conversation.id);
+      if (!match[2] && req.method === 'GET') return send(res, 200, conversation);
+      if (!match[2] && req.method === 'PUT') {
+        const {title} = await readJson(req);
+        const clean = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim() : '';
+        if (!clean || clean.length > MAX_TITLE) throw new HttpError(400, 'invalid_title');
+        chats.rename(user.id, conversation.id, clean);
+        return send(res, 200, {title: clean});
+      }
+      if (!match[2] && req.method === 'DELETE') {
+        if (busy.has(conversation.id)) throw new HttpError(409, 'conversation_busy');
+        chats.remove(user.id, conversation.id);
+        return send(res, 200, {ok: true});
+      }
+    }
+    throw new HttpError(404, 'not_found');
+  }
+
+  function billingState(userId) {
+    const {paidEnabled, monthlyLimitMicroUsd} = ledger.spendControl();
+    // Do not sell credit that the monthly limit would not let the customer use.
+    const free = monthlyLimitMicroUsd - ledger.platformCommitted() - ledger.unusedCredit();
+    return {available: true, ...billing.offer(userId), balanceMicroUsd: ledger.balance(userId).availableMicroUsd,
+      canBuy: paidEnabled && free >= billing.creditPerPayment};
+  }
+
+  function addWord(user, name, bytes) {
+    const {text, error} = readWord(bytes);
+    return error ? {ok: false, reason: error} : knowledge.addText(user.id, name, text);
+  }
+
+  function addOffice(user, name, {pages, error}) {
+    return error ? {ok: false, reason: error} : knowledge.addPages(user.id, name, pages);
+  }
+
+  async function addPdf(res, token, user, name, bytes) {
+    const stop = new AbortController(), onClose = () => stop.abort();
+    res.on('close', onClose);
+    try {
+      const read = await readPdf(bytes, {signal: stop.signal});
+      if (read.error) return {ok: false, reason: read.error};
+      // The account may have been deleted while the PDF was being read.
+      if (!auth.user(token)) throw new HttpError(401, 'unauthenticated');
+      return store(user, name, read.pages, bytes);
+    } finally { res.off('close', onClose); }
+  }
+
+  // Pages without text are pictures; they are read in the background when that is installed.
+  function store(user, name, pages, bytes) {
+    const waiting = pages.flatMap((text, i) => text ? [] : [i + 1]);
+    if (!waiting.length) return knowledge.addPages(user.id, name, pages);
+    if (!scans.available) return isPicture(bytes) ? {ok: false, reason: 'ocr_not_installed'} : knowledge.addPages(user.id, name, pages);
+    if (scans.full(user.id)) return {ok: false, reason: 'too_many_scans'};
+    const stored = knowledge.addPages(user.id, name, pages, {onStored: id => scans.add(id, bytes, waiting)});
+    return stored.ok ? {ok: true, id: stored.id, pages: stored.pages, scannedPages: waiting.length} : stored;
+  }
+
+  function withScans(userId) {
+    const status = scans.status(userId);
+    return knowledge.list(userId).map(f => status.has(f.id) ? {...f, scan: status.get(f.id)} : f);
+  }
+
+  // Only a local model reads the message for this, so it never costs money. It is a nicety: chats come first.
+  async function suggest(req, res, user) {
+    const {content, model} = await readJson(req);
+    if (typeof content !== 'string') throw new HttpError(400, 'invalid_request');
+    const none = () => send(res, 200, {text: null}), {use, suggest: wanted} = memories.settings(user.id);
+    if (!use || !wanted || busy.size || suggesting.has(user.id) || !(await ai.models()).includes(model)) return none();
+    const stop = new AbortController(), onClose = () => stop.abort(), timer = setTimeout(onClose, 60_000);
+    suggesting.add(user.id);
+    res.on('close', onClose);
+    try {
+      const text = await suggestMemory({ai, model, signal: stop.signal, message: content});
+      return text && !memories.list(user.id).some(m => m.text === text) ? send(res, 200, {text}) : none();
+    } catch (error) {
+      if (!stop.signal.aborted) log(error);
+      if (!res.destroyed) none();
+    } finally {
+      clearTimeout(timer);
+      res.off('close', onClose);
+      suggesting.delete(user.id);
+    }
+  }
+
+  // Free help before the real work, so only a local model does it. The caller decides what to use of it.
+  async function assist(req, res, user, forSkill) {
+    const {content, model} = await readJson(req);
+    if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
+    const notes = memories.settings(user.id).use && !forSkill ? memories.list(user.id).map(m => m.text) : [];
+    // 1200: the instructions and the longest answer
+    if ([content, ...notes].reduce((sum, text) => sum + estimateTokens(text), 1200) > contextTokens) throw new HttpError(413, 'message_too_long');
+    if (!(await ai.models()).includes(model)) throw new HttpError(503, 'model_unavailable');
+    if (assisting.has(user.id)) throw new HttpError(409, 'assist_busy');
+    if (!limiter(`assist:${user.id}`, 60)) throw new HttpError(429, 'too_many_attempts');
+    const stop = new AbortController(), onClose = () => stop.abort(), timer = setTimeout(onClose, 120_000);
+    assisting.add(user.id);
+    res.on('close', onClose);
+    try {
+      return send(res, 200, forSkill ? await describeSkill({ai, model, signal: stop.signal, instructions: content})
+        : {questions: await askBack({ai, model, signal: stop.signal, request: content, notes})});
+    } catch (error) {
+      if (res.destroyed) return;
+      if (!stop.signal.aborted) log(error);
+      throw new HttpError(502, 'assist_failed');
+    } finally {
+      clearTimeout(timer);
+      res.off('close', onClose);
+      assisting.delete(user.id);
+    }
+  }
+
+  async function answer(req, res, user, plan, conversationId) {
+    const {requestId, content, model, useFiles = false, skill: wanted = null, replaceLast = false} = await readJson(req);
+    if (typeof requestId !== 'string' || !/^[\w-]{8,100}$/.test(requestId)) throw new HttpError(400, 'invalid_request_id');
+    if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
+    if ([useFiles, replaceLast].some(v => typeof v !== 'boolean')) throw new HttpError(400, 'invalid_request');
+    if (wanted !== null && typeof wanted !== 'string') throw new HttpError(400, 'invalid_request');
+    const paid = cloud?.model(model) ?? null;
+    const maxInput = paid ? paid.contextTokens - paid.maxAnswerTokens : inputTokens;
+    // Notes never push out the question itself.
+    const base = SYSTEM_PROMPT + memories.prompt(user.id, Math.min(MAX_MEMORY_TOKENS + 60, maxInput / 5,
+      maxInput - estimateTokens(SYSTEM_PROMPT) - estimateTokens(content)));
+    const maxQuestion = maxInput - estimateTokens(base);
+    if (estimateTokens(content) > maxQuestion) throw new HttpError(413, 'message_too_long');
+    const localModels = await ai.models();
+    if (!paid && !localModels.includes(model)) throw new HttpError(503, 'model_unavailable');
+    // To replace the newest question and answer, the model must not see them.
+    const before = messages => replaceLast ? messages.slice(0, -2) : messages;
+    const history = before(chats.history(user.id, conversationId));
+    const isLong = history.reduce((sum, m) => sum + estimateTokens(m.content), estimateTokens(content)) > maxQuestion;
+    const vector = isLong || (useFiles && knowledge.list(user.id).length) ? await embeddings.query(content) : null;
+    const recall = isLong ? await memory.recall({messages: history, question: content, vector, maxTokens: maxInput}) : [];
+    if (busy.has(conversationId)) throw new HttpError(409, 'conversation_busy');
+    // Read after the awaits above so the context cannot miss a turn that just finished.
+    const conversation = chats.get(user.id, conversationId);
+    if (!conversation) throw new HttpError(404, 'not_found');
+    if (replaceLast && !conversation.messages.length) throw new HttpError(400, 'invalid_request');
+    conversation.messages = before(conversation.messages);
+
+    const last = conversation.messages.at(-1);
+    const named = citedSources(last?.content ?? '', last?.sources ?? []);
+
+    const skillFits = s => estimateTokens(content) + estimateTokens(s.instructions) + 20 <= maxQuestion;
+    let skill = wanted && wanted !== 'auto' ? skills.get(user.id, wanted) : null;
+    if (wanted && wanted !== 'auto' && !skill) throw new HttpError(404, 'skill_not_found');
+    if (skill && !skillFits(skill)) throw new HttpError(413, 'message_too_long');
+
+    // Choosing a skill must not cost money, so a local model does it even for a cloud answer.
+    const chooser = paid ? MEASURED_MODELS.find(id => localModels.includes(id)) : model;
+    const withSkill = s => s ? `${base}\n\nFollow these instructions for this task:\n${s.instructions}` : base;
+    const context = s => {
+      const system = withSkill(s);
+      // Files may fill at most half the input, and never push the question itself out.
+      const passages = useFiles ? knowledge.search(user.id, content, {vector, before: named,
+        maxTokens: Math.min(maxInput / 2, maxInput - estimateTokens(system) - estimateTokens(content) - PASSAGE_PROMPT_TOKENS)}) : [];
+      return {passages, messages: buildContext({system, recall, history: conversation.messages,
+        question: questionWithPassages(content, passages), maxTokens: maxInput})};
+    };
+    const candidates = wanted === 'auto' && chooser ? skills.list(user.id).filter(skillFits) : [];
+    // Local answers cost nothing and only use the message quota. For a cloud answer the highest
+    // possible cost is held first, whichever skill is chosen, so it can never exceed the balance.
+    const maxCostMicroUsd = paid ? Math.max(...[skill, ...candidates].map(s => cloud.maxCost(paid, context(s).messages))) : 0;
+    const hold = ledger.reserve({accountId: user.id, requestId, maxCostMicroUsd, plan, ttlMs: requestTimeoutMs + 30_000});
+    if (!hold.ok) throw new HttpError(REFUSED[hold.reason] ?? 429, hold.reason,
+      hold.resetsAt ? {resetsAt: hold.resetsAt} : {});
+
+    busy.add(conversationId);
+    // One plain controller: AbortSignal.any() and timeout() can be garbage collected before they fire.
+    const stop = new AbortController(), {signal} = stop;
+    let timedOut = false;
+    const onClose = () => stop.abort();
+    res.on('close', onClose);
+    const timer = setTimeout(() => { timedOut = true; stop.abort(); }, requestTimeoutMs);
+    let text = '', end = null, failure = null, sources = null;
+    try {
+      if (!paid) ledger.markDispatched(user.id, requestId);
+      res.writeHead(200, {'content-type': 'application/x-ndjson; charset=utf-8', 'x-accel-buffering': 'no'});
+      res.flushHeaders();
+      if (candidates.length) {
+        try { skill = await chooseSkill({ai, model: chooser, signal, question: content, skills: candidates}); }
+        catch (error) { if (!signal.aborted) log(error); } // an answer without a skill is better than none
+      }
+      if (skill) res.write(JSON.stringify({type: 'skill', name: skill.name, builtIn: skill.builtIn}) + '\n');
+      const {passages, messages} = context(skill);
+      if (useFiles) {
+        sources = passages.map(({documentId, name, position, startLine, endLine, page}) => ({documentId, name, position, startLine, endLine, page}));
+        res.write(JSON.stringify({type: 'sources', sources}) + '\n');
+      }
+      let costMicroUsd = 0;
+      try {
+        signal.throwIfAborted();
+        // Files can change while a skill is chosen; the held amount must still cover the request.
+        if (paid && cloud.maxCost(paid, messages) > maxCostMicroUsd) throw new Error('The request grew after its cost was held');
+        if (paid && !ledger.markDispatched(user.id, requestId)) throw new Error('The hold for this request is gone');
+        // On an ordinary computer a reasoning model can spend the whole answer length on thinking.
+        costMicroUsd = maxCostMicroUsd; // until the provider reports the real use
+        for await (const part of paid ? cloud.chat({model: paid, messages, signal}) : ai.chat({model, messages, signal, thinking: false})) {
+          if (part.done) end = part;
+          else { text += part.text; res.write(JSON.stringify({type: 'delta', text: part.text}) + '\n'); }
+        }
+      } catch (error) {
+        failure = error;
+        if (error.refused) costMicroUsd = 0;
+        if (!signal.aborted) log(error);
+      }
+      if (paid && end) costMicroUsd = cloud.cost(paid, end) ?? maxCostMicroUsd;
+      const usage = {actualCostMicroUsd: costMicroUsd, inputTokens: end?.inputTokens ?? null, outputTokens: end?.outputTokens ?? null};
+      // A partial answer is worth keeping when the user stopped it or time ran out,
+      // but a model-server crash is a failure and must not use up quota.
+      // Half an answer never replaces a whole one.
+      const keep = text.trim() && (end || (signal.aborted && !replaceLast));
+      if (!keep) {
+        if (costMicroUsd) ledger.settle(user.id, requestId, usage);
+        else if (!ledger.cancel(user.id, requestId).ok) ledger.settle(user.id, requestId, usage);
+        return finish(res, {type: 'error', error: paid ? costMicroUsd ? 'cloud_failed_charged' : 'cloud_failed'
+          : timedOut ? 'timeout' : failure ? 'model_failed' : 'empty_answer'});
+      }
+      const truncated = !end || end.finishReason === 'length';
+      const saved = tx(db, () => {
+        ledger.settle(user.id, requestId, usage);
+        return chats.addTurn(user.id, conversationId, {question: content, answer: text, model: paid?.name ?? model, truncated, sources, skill: skill?.name ?? null, replaceLast});
+      });
+      return finish(res, {type: 'done', truncated, title: saved?.title, ...(messages.length < conversation.messages.length + 2 && {shortened: true}), ...(paid && {costMicroUsd})});
+    } catch (error) {
+      ledger.cancel(user.id, requestId);
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      res.off('close', onClose);
+      busy.delete(conversationId);
+    }
+  }
+
+  function startSession(req, res, userId, status) {
+    const {token, maxAgeSeconds} = auth.createSession(userId);
+    res.setHeader('set-cookie', cookie(req, token, maxAgeSeconds));
+    return send(res, status, {ok: true});
+  }
+
+  const viaProxy = req => publicUrl !== null && req.headers.host === publicUrl.host;
+
+  // Behind a reverse proxy every connection comes from this computer. The proxy adds the real address at the
+  // end of the list; everything before it can be invented by the visitor.
+  function clientAddress(req) {
+    const last = viaProxy(req) ? req.headers['x-forwarded-for']?.split(',').at(-1).trim() : null;
+    return addressGroup(isIP(last) ? last : req.socket.remoteAddress);
+  }
+
+  function cookie(req, value, maxAge) {
+    const secure = publicUrl?.protocol === 'https:' && viaProxy(req);
+    return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
+  }
+
+  server.stopJobs = () => Promise.all([reports.stopAll(), embeddings.stop(), scans.stop()]);
+  return server;
+}
+
+function send(res, status, body) {
+  res.writeHead(status, {'content-type': 'application/json; charset=utf-8'});
+  res.end(JSON.stringify(body));
+}
+
+function finish(res, event) {
+  if (!res.destroyed) res.end(JSON.stringify(event) + '\n');
+}
+
+async function readBody(req, limit) {
+  const parts = [];
+  let size = 0;
+  for await (const part of req) {
+    size += part.length;
+    if (size > limit) throw new HttpError(413, 'body_too_large');
+    parts.push(part);
+  }
+  return Buffer.concat(parts);
+}
+
+async function readJson(req) {
+  if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new HttpError(415, 'json_required');
+  const body = await readBody(req, MAX_BODY_BYTES);
+  let value;
+  try { value = JSON.parse(body.toString('utf8')); } catch { /* handled below */ }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new HttpError(400, 'invalid_json');
+  return value;
+}
+
+function readCookie(req) {
+  for (const part of (req.headers.cookie ?? '').split(';')) {
+    const [name, value] = part.trim().split('=');
+    if (name === COOKIE) return value;
+  }
+  return null;
+}
+
+// In-memory and per process: enough for the single-process server this is.
+/** One visitor usually has a whole /64 of IPv6 addresses, so these count as one. */
+export function addressGroup(address) {
+  if (!isIPv6(address)) return address;
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+  if (mapped) return mapped[1];
+  const [head, tail] = address.replace(/%.*$/, '').split('::'), left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [], count = right.length + (tail?.includes('.') ? 1 : 0);
+  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - count)).fill('0'), ...right];
+  return `${groups.slice(0, 4).map(g => parseInt(g, 16).toString(16)).join(':')}::/64`;
+}
+
+function createLimiter(windowMs) {
+  const hits = new Map();
+  return (key, limit) => {
+    const now = Date.now();
+    if (hits.size > 10_000) for (const [k, h] of hits) if (h.until <= now) hits.delete(k);
+    let hit = hits.get(key);
+    if (!hit || hit.until <= now) hits.set(key, hit = {count: 0, until: now + windowMs});
+    return ++hit.count <= limit;
+  };
+}

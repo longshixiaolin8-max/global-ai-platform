@@ -1,0 +1,21 @@
+{
+ "note": "Written by the developers before measuring. [question, answer]. The answers were computed by a program.",
+ "tuning": [
+  ["A shop raises a price of 80 euros by 25% and later lowers the new price by 20%. What is the price now?", "80"],
+  ["Three friends share a bill. Tom pays half, Lena pays a third, and Sam pays the remaining 14 euros. How much is the whole bill?", "84"],
+  ["A train leaves at 22:47 and takes 9 hours and 38 minutes. At what time does it arrive?", "08:25"],
+  ["The notice period is 45 days and starts the day after the letter arrives. The letter arrives on 20 January 2027. On which date does the notice period end (its last day)?", "2027-03-06"],
+  ["My rent is 940 a month. It goes up by 3% on 1 April and by another 2% (of the new rent) on 1 October. How much rent do I pay in that calendar year in total? Round to a whole number.", "11592"],
+  ["A pack of 6 pens costs 4.50 and a pack of 10 pens costs 7.00. I need at least 34 pens. What is the lowest total price?", "25.00"],
+  ["What does this JavaScript print?\n\nconst list = [4, 8];\nlet s = 0;\nfor (let i = 0; i <= list.length; i++) s += list[i];\nconsole.log(s / list.length);", "NaN"],
+  ["What does this JavaScript print?\n\nconst a = [3, 1, 2, 10];\na.sort();\nconsole.log(a.join(\",\"));", "1,10,2,3"],
+  ["What does this Python program print?\n\ndef add(x, items=[]):\n    items.append(x)\n    return items\n\nadd(1)\nprint(len(add(2)))", "2"],
+  ["What does this Python program print?\n\nx = 0\nfor i in range(1, 10):\n    if i % 3 == 0:\n        continue\n    if i > 7:\n        break\n    x += i\nprint(x)", "19"],
+  ["Ana, Ben, Carl and Dora stand in a queue. Ana is somewhere in front of Ben. Carl is neither first nor last. Dora is directly behind Carl. Ben is not last. Who is first in the queue?", "Ana"],
+  ["A visa allows at most 90 days in any period of 180 days. I was there for 35 days in January, 28 days in March and 14 days in May. How many days may I still stay in June, if all these days are inside the 180 days?", "13"],
+  ["参加費は1人3,200円で、10人以上の団体は全員15%引き、さらに学生は割引後の金額から1人500円引きです。学生4人を含む12人の団体はいくら払いますか？", "30640"],
+  ["荷物は3つあり、重さは8kg、11kg、6kgです。1回に運べるのは合計15kgまでです。最低何回で運べますか？", "2"],
+  ["2026年12月26日は土曜日です。その100日後は何曜日ですか？", "(?:月曜|Monday)"],
+  ["Meeting rooms: A holds 8 people and has a screen. B holds 14 and has no screen. C holds 12, has a screen, and is free only after 3 pm. D holds 20, has a screen, and is closed on Fridays. We are 10 people, need a screen, and meet on Friday at 4 pm. Which room fits?", "C"]
+ ]
+}

@@ -1,0 +1,259 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {openDatabase} from '../server/db.mjs';
+import {Knowledge} from '../server/knowledge.mjs';
+import {Ledger} from '../server/ledger.mjs';
+import {ReportJobs, REPORT_UNITS} from '../server/report-jobs.mjs';
+import {isSupported, matchingSentence, numbersSupported, outlineOf, repeats, reportMarkdown, splitClaims} from '../server/report.mjs';
+
+const plan = {weeklyUnits: 25, monthlyUnits: 100, maxConcurrent: 2};
+const user = {id: 'u'};
+const FILE = '# Coffee\nDescale every 60 days.\n\n# Beans\nThe budget is 80 euros.\n';
+const PLAN = JSON.stringify({title: 'Coffee', sections: [{heading: 'Care', materials: [1, 1, 99, -1], question: 'descale days'}, {heading: 'Rent', materials: [], question: 'landlord lease contract'}]});
+
+// Scripted model: decides by prompt type. Overrides replace a single step.
+function scripted(overrides = {}) {
+  const steps = {pick: () => 'none', relevant: () => 'Yes', language: () => 'English.', plan: () => PLAN, write: () => 'Descale every 60 days. [1] Descale every 90 days [1]. It extends machine life [1].',
+    check: prompt => /Statement: It extends/.test(prompt) ? 'No' : 'Yes', ...overrides};
+  const prompts = [];
+  return {prompts, async *chat({messages, signal}) {
+    const prompt = messages[0].content;
+    const step = prompt.startsWith('Plan a') ? 'plan' : prompt.startsWith('Text:') ? 'check'
+      : prompt.startsWith('Material:') ? 'relevant'
+      : prompt.includes('Which of these numbered') ? 'pick' : prompt.includes('Which language is') ? 'language' : 'write';
+    prompts.push([step, prompt]);
+    yield {text: await steps[step](prompt, signal)};
+    signal.throwIfAborted();
+    yield {done: true, finishReason: 'stop', inputTokens: 10, outputTokens: 5};
+  }};
+}
+function setup(ai, {db = openDatabase(), timeoutMs = 5000} = {}) {
+  db.exec("INSERT OR IGNORE INTO users (id,email,password_hash,plan,created_at) VALUES ('u','u@example.com','x','free',0)");
+  const knowledge = new Knowledge(db), ledger = new Ledger(db);
+  const jobs = new ReportJobs({db, ai, ledger, knowledge, timeoutMs, maxInputTokens: 3000, log: () => {}});
+  return {db, knowledge, ledger, jobs, used: () => ledger.usage('u', plan).weekly.used,
+    async finish(id) { while (jobs.get('u', id).state === 'running') await new Promise(r => setTimeout(r, 2)); return jobs.get('u', id); }};
+}
+const request = {topic: 'Coffee guide', model: 'm'};
+
+test('only confirmed sentences reach the report; the rest and any gaps are shown', async () => {
+  const ai = scripted(), s = setup(ai);
+  s.knowledge.add('u', 'coffee.md', Buffer.from(FILE));
+  const report = await s.finish(s.jobs.start(user, plan, request).id);
+  assert.equal(report.state, 'done');
+  const [care, rent] = report.result.sections;
+  assert.deepEqual(care.claims, [{text: 'Descale every 60 days.', sources: [1]}]);
+  assert.deepEqual(care.rejected, ['Descale every 90 days.', 'It extends machine life.']);
+  assert.deepEqual([rent.claims, rent.rejected], [[], []]);
+  // The wrong figure was refused without asking the model, and the empty section was never written.
+  assert.deepEqual(ai.prompts.map(p => p[0]), ['language', 'plan', 'write', 'relevant', 'check', 'check']);
+  assert.equal(s.used(), REPORT_UNITS);
+  const markdown = s.jobs.markdown('u', report.id);
+  assert.match(markdown, /Descale every 60 days\. \[1\]/);
+  assert.ok(markdown.indexOf('90 days') > markdown.indexOf('## Left out'));
+  assert.match(markdown, /## Rent\n\n\*Nothing in the files matched/);
+  assert.match(markdown, /1\. coffee\.md, lines 1–5/);
+});
+
+test('failures return the quota and explain themselves', async () => {
+  for (const [overrides, error] of [
+    [{plan: () => 'not json'}, 'model_failed'],
+    [{write: () => { throw new Error('crash'); }}, 'model_failed'],
+    [{write: () => 'It is very popular [1].', check: () => 'No'}, 'nothing_confirmed'],
+    [{write: () => 'It is very popular [1].', check: () => 'I cannot tell'}, 'nothing_confirmed'],
+  ]) {
+    const s = setup(scripted(overrides));
+    s.knowledge.add('u', 'coffee.md', Buffer.from(FILE));
+    const report = await s.finish(s.jobs.start(user, plan, request).id);
+    assert.deepEqual([report.state, report.error, s.used()], ['failed', error, 0]);
+  }
+});
+
+test('cancel, timeout and restart all end the job and return the quota', async () => {
+  const hang = {write: (_, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))};
+  const s = setup(scripted(hang));
+  s.knowledge.add('u', 'coffee.md', Buffer.from(FILE));
+  const {id} = s.jobs.start(user, plan, request);
+  assert.equal(s.jobs.start(user, plan, request).reason, 'report_running');
+  assert.equal(s.used(), REPORT_UNITS);
+  const later = setup(scripted(), {db: s.db}); // a new process opening the same database
+  assert.equal(later.jobs.get('u', id).error, 'interrupted');
+  assert.equal(s.used(), 0);
+  await s.jobs.remove('u', id);
+
+  const second = s.jobs.start(user, plan, request);
+  await s.jobs.remove('u', second.id);
+  assert.equal(s.jobs.get('u', second.id).error, 'cancelled');
+  const slow = setup(scripted(hang), {timeoutMs: 20});
+  slow.knowledge.add('u', 'coffee.md', Buffer.from(FILE));
+  assert.equal((await slow.finish(slow.jobs.start(user, plan, request).id)).error, 'timeout');
+  assert.equal(slow.used(), 0);
+});
+
+test('a report needs files and enough quota, and is private', async () => {
+  const s = setup(scripted());
+  assert.equal(s.jobs.start(user, plan, request).reason, 'no_files');
+  s.knowledge.add('u', 'coffee.md', Buffer.from(FILE));
+  const {id} = s.jobs.start(user, plan, request);
+  await s.finish(id);
+  assert.equal(s.jobs.get('other', id), null);
+  assert.equal(s.jobs.markdown('other', id), null);
+  assert.equal(await s.jobs.remove('other', id), false);
+  await s.finish(s.jobs.start(user, plan, request).id);
+  assert.equal(s.jobs.start(user, plan, request).reason, 'weekly_quota_exceeded'); // 20 of 25 used
+  assert.equal(await s.jobs.remove('u', id), true);
+  assert.equal(s.jobs.list('u').length, 1);
+});
+
+test('sentences and citations are split in English and Japanese', () => {
+  assert.deepEqual(splitClaims('## Title\nIt costs 1,500.50 USD. [1][2] Call first [3, 4].\n- **Bold** item. [1]\nSummary:'), [
+    {text: 'It costs 1,500.50 USD.', citations: [1, 2]}, {text: 'Call first.', citations: [3, 4]}, {text: 'Bold item.', citations: [1]}]);
+  assert.deepEqual(splitClaims('週3日まで認める。[1]領収書が必要です[2]。'), [
+    {text: '週3日まで認める。', citations: [1]}, {text: '領収書が必要です。', citations: [2]}]);
+});
+
+test('figures must exist in the source', () => {
+  for (const claim of ['Termina a las 18:00.', 'Work ends at 6 p.m.', 'Work ends at 6:00 PM.']) assert.equal(numbersSupported(claim, '終業は午後6時とする。'), true, claim);
+  assert.equal(numbersSupported('終業は午後6時です。', 'Work ends at 18:00.'), true);
+  assert.equal(numbersSupported('Starts at 21:00.', '始業は午前9時とする。'), false);
+  assert.equal(numbersSupported('Starts at 9:30.', '始業は午前9時とする。'), false);
+  assert.equal(numbersSupported('It is 1500 USD', 'up to 1,500 USD'), true);
+  assert.equal(numbersSupported('３日まで', '週3日まで'), true);
+  assert.equal(numbersSupported('It is 150 USD', 'up to 1,500 USD'), false);
+  assert.equal(numbersSupported('más de 50.000 yenes', '1件5万円を超える支出'), true);
+  assert.equal(numbersSupported('über 1.500,50 EUR', 'over 1,500.50 EUR'), true);
+  assert.equal(numbersSupported('1.500 kg', 'It weighs 1.5 kg'), true); // English reading of the same figure
+  assert.equal(numbersSupported('5万円', '5,000円'), false);
+});
+
+test('the outline covers every file even when one is huge, and points at the right lines', () => {
+  const {text, parts} = outlineOf([{name: 'big.md', content: '# H\n'.repeat(5000)}, {name: 'small.txt', content: '\nFirst line\nmore\n## Two'}], 400);
+  assert.ok(text.length < 2500);
+  assert.match(text, /^1\. big\.md: H$/m);
+  assert.match(text, /small\.txt: First line/);
+  assert.deepEqual(parts.slice(-2), [{name: 'small.txt', line: 2}, {name: 'small.txt', line: 4}]);
+});
+
+test('an unconfirmed sentence is replaced by the sentence in the file, once', async () => {
+  const s = setup(scripted({write: () => 'The descaling is done every 60 days [1]. Descale it every 60 days or so [1]. The bean budget is under 80 euros [1].', check: () => 'No'}));
+  s.knowledge.add('u', 'coffee.md', Buffer.from(FILE));
+  const {id, result} = await s.finish(s.jobs.start(user, plan, request).id);
+  assert.deepEqual(result.sections[0].claims, [{text: 'Descale every 60 days.', quote: true, sources: [1]}, {text: 'The budget is 80 euros.', quote: true, sources: [1]}]);
+  assert.equal(result.sections[0].rejected.length, 3);
+  assert.match(s.jobs.markdown('u', id), /^> “Descale every 60 days\.” \[1\]$/m);
+});
+
+test('a sentence that only repeats an earlier one is left out', () => {
+  const care = 'To maintain the machine, run the descaling program every 60 days, using one packet of citric acid, and do not drink the output.';
+  for (const [text, earlier] of [
+    ['The descaling program should be run every 60 days.', care],
+    ['The descaling program should run using one packet of citric acid.', care],
+    ['To maintain the machine, descale it every 60 days, using one packet of citric acid, and do not drink the output.', care],
+    ['Error E4 means the water tank is empty or not seated.', 'If the error E4 occurs, it means the water tank is empty or not seated, so refill it.'],
+    ['La máquina se limpia cada 60 días.', 'La máquina de café se limpia cada 60 días.'],
+    ['図書館は月曜日に休館します。', '市の図書館は月曜日に休館します。'],
+  ]) assert.ok(repeats(text, ['Other.', earlier]), text);
+  for (const [text, earlier] of [
+    ['Drink the output of the machine.', care],
+    ['Employees do not pay for parking, and they pay for lunch.', 'Employees do not pay for lunch, and they pay for parking.'],
+    ['Do not run the descaling program every 60 days.', care],
+    ['The descaling program should be run every 90 days.', care],
+    ['The library is closed on Tuesday morning.', 'The library is closed on Monday morning.'],
+    ['図書館は火曜日に休館します。', '図書館は月曜日に休館します。'],
+    ['会場では写真を撮影できません。', '会場では写真を撮影できます。'],
+    ['The buyer may cancel the order.', 'The buyer may not cancel the order.'],
+    ['The buyer may not cancel the order.', 'The buyer may cancel the order.'],
+    ['Refunds are paid before 5 May.', 'Refunds are paid after 5 May.'],
+    ['Employees get 20 days of paid leave.', 'Employees with ten years of service get 25 days of paid leave, all others 20 days.'],
+    ['Coffee is free.', 'Coffee is free for staff.'],
+  ]) assert.ok(!repeats(text, [earlier]), text);
+});
+
+test('lines copied from the request are no sentences of the report', async () => {
+  const s = setup(scripted({check: () => 'Yes', write: () => 'Section: Care [1]\nDescale every 60 days [1].\nQuestion: descale days\nNONE [1]'}));
+  s.knowledge.add('u', 'coffee.md', Buffer.from(FILE));
+  const {result} = await s.finish(s.jobs.start(user, plan, request).id);
+  assert.deepEqual([result.sections[0].claims.map(c => c.text), result.sections[0].rejected], [['Descale every 60 days.'], []]);
+});
+
+test('a report says each thing once, also across its sections', async () => {
+  const plan2 = JSON.stringify({title: 'Coffee', sections: [{heading: 'Care', materials: [1], question: 'descale days'}, {heading: 'Coffee machine', materials: [1], question: 'descale'},
+    {heading: 'Cleaning', materials: [1], question: 'descale machine'}]});
+  let sections = 0;
+  const ai = scripted({plan: () => plan2, check: () => 'Yes',
+    write: () => ['Descale the machine every 60 days [1]. The machine is descaled every 60 days [1].',
+      'The machine should be descaled every 60 days [1]. The budget is 80 euros [1].', 'Descale the machine every 60 days [1].'][sections++]});
+  const s = setup(ai);
+  s.knowledge.add('u', 'coffee.md', Buffer.from(FILE.replace('Descale every', 'Descale the machine every')));
+  const {result} = await s.finish(s.jobs.start(user, plan, request).id);
+  assert.deepEqual(result.sections.map(x => x.claims.map(c => c.text)), [['Descale the machine every 60 days.'], ['The budget is 80 euros.'], []]);
+  assert.match(reportMarkdown(result, request), /## Cleaning\n\n\*What your files say about this is already written above/);
+});
+
+test('without shared words the model points at sentences by number, and cannot add its own', async () => {
+  const s = setup(scripted({write: () => 'Hay que limpiarla cada dos meses [1].', check: () => 'No', pick: () => '1, 99, 1'}));
+  s.knowledge.add('u', 'coffee.md', Buffer.from(FILE));
+  const {result} = await s.finish(s.jobs.start(user, plan, request).id);
+  assert.deepEqual(result.sections[0].claims, [{text: 'Descale every 60 days.', quote: true, sources: [1]}]);
+});
+
+test('the check uses how sure the model is, or its plain answer when the server does not say', async () => {
+  const caller = answer => ({asked: 0, async call() { this.asked++; return answer; }});
+  const sure = (yes, text) => ({text, firstToken: [{token: 'Yes', logprob: Math.log(yes)}, {token: ' no', logprob: Math.log(1 - yes)}, {token: 'Maybe', logprob: -1}]});
+  const check = answer => isSupported(caller(answer), 'Beans cost 80 euros.', 'Beans cost 80 euros.');
+  assert.equal(await check(sure(0.6, 'Maybe')), true);
+  assert.equal(await check(sure(0.4, 'Yes')), false);
+  assert.equal(await check({text: 'Yes.', firstToken: null}), true);
+  assert.equal(await check({text: 'Unclear', firstToken: []}), false);
+  const unused = caller(sure(1, 'Yes'));
+  assert.equal(await isSupported(unused, 'Beans cost 90 euros.', 'Beans cost 80 euros.'), false);
+  assert.equal(unused.asked, 0);
+});
+
+test('a weak match is not quoted', () => {
+  const sentences = [{text: 'Descale every 60 days.'}, {text: 'The budget is 80 euros.'}];
+  assert.equal(matchingSentence('Priya cleans the machine every Monday morning.', sentences), null);
+  assert.equal(matchingSentence('Descaling happens every 60 days.', sentences), sentences[0]);
+});
+
+test('a report on something the files do not cover carries a warning', async () => {
+  for (const [answer, warned] of [['No', true], ['Yes', false]]) {
+    const s = setup(scripted({relevant: () => answer}));
+    s.knowledge.add('u', 'coffee.md', Buffer.from(FILE));
+    const {id} = await s.finish(s.jobs.start(user, plan, request).id);
+    assert.equal(s.jobs.get('u', id).result.offTopic, warned);
+    assert.equal(/Warning: your files may not cover/.test(s.jobs.markdown('u', id)), warned);
+  }
+});
+
+test('parts chosen by the plan are used when the search words are in another language', async () => {
+  const ai = scripted({language: () => 'Spanish', plan: () => JSON.stringify({title: 'Café',
+    sections: [{heading: 'Presupuesto', materials: [2], question: 'dinero para granos'}]}),
+    write: () => 'El presupuesto es de 80 euros [1].'}), s = setup(ai);
+  s.knowledge.add('u', 'coffee.md', Buffer.from(FILE));
+  const report = await s.finish(s.jobs.start(user, plan, request).id);
+  assert.equal(report.result.sections[0].claims[0].text, 'El presupuesto es de 80 euros.');
+  assert.match(ai.prompts[2][1], /in Spanish/);
+});
+
+test('when the first passages do not answer, the parts chosen by the plan are tried; "none" is never a sentence', async () => {
+  const plan2 = prompt => JSON.stringify({title: 'Work', sections: [{heading: 'Working hours',
+    materials: [Number(/(\d+)\. rules\.md/.exec(prompt)[1])], question: 'opening hours'}]});
+  const files = s => { s.knowledge.add('u', 'insurance.md', Buffer.from('# Delays\nDelays over six hours are covered.\n'));
+    s.knowledge.add('u', 'rules.md', Buffer.from('# 勤務時間\n始業は午前9時とする。\n')); };
+  const ai = scripted({plan: plan2, write: prompt => prompt.includes('始業') ? 'Work starts at 9 [1].' : 'NONE.'}), s = setup(ai);
+  files(s);
+  const {result} = await s.finish(s.jobs.start(user, plan, request).id);
+  assert.deepEqual(result.sections[0].claims.map(c => c.text), ['Work starts at 9.']);
+  assert.deepEqual(result.sources.map(x => x.name), ['rules.md']);
+  const never = setup(scripted({plan: plan2, write: () => 'NONE'}));
+  files(never);
+  const failed = await never.finish(never.jobs.start(user, plan, request).id);
+  assert.deepEqual([failed.state, failed.error, never.used()], ['failed', 'nothing_confirmed', 0]);
+});
+
+test('a report without sources lists none', () => {
+  assert.match(reportMarkdown({title: 'T', sections: [], sources: [{name: 'a.pptx', page: 3}, {name: 'b.pdf', page: 4}, {name: 'c.xlsx', page: 1}], stats: {modelCalls: 1}}, {topic: 'x', model: 'm'}),
+    /1\. a\.pptx, slide 3\n2\. b\.pdf, page 4\n3\. c\.xlsx, sheet 1\n/);
+  assert.doesNotMatch(reportMarkdown({title: 'T', sections: [], sources: [], stats: {modelCalls: 1}}, {topic: 'x', model: 'm'}), /## Sources/);
+});

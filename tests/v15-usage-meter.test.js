@@ -41,8 +41,12 @@ test('idempotent replay accepted, conflicting revision rejected without corrupti
   m.record(event);m.record(event);
   assert.throws(()=>m.record({...event,mode:'demo'}),/Conflicting/);
   assert.throws(()=>m.record({...event,occurred:1001}),/Conflicting/);
-  assert.deepEqual(m.summary('alice',2000).monthly.local,0);
-  assert.equal(m.summary('alice',2000).weekly.local,0);
+  // The original event is kept exactly once; the rejected 'demo' revision adds nothing.
+  const {weekly,monthly}=m.summary('alice',2000);
+  assert.equal(monthly.local,1);
+  assert.equal(weekly.local,1);
+  assert.equal(monthly.demo,0);
+  assert.equal(weekly.demo,0);
  } finally {m.close();}
 });
 test('reject out-of-range dates rather than crashing during ISO serialization',()=>{

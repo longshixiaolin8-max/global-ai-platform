@@ -1,0 +1,97 @@
+// Checks the paid flow in a real browser with stand-ins for Stripe and the cloud AI.
+// Nothing is paid and no cloud service is contacted. Usage: node server/e2e/paid.mjs [screenshot folder]
+import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
+import {createServer} from 'node:http';
+import {once} from 'node:events';
+import {createRequire} from 'node:module';
+import {openDatabase} from '../db.mjs';
+import {Ledger} from '../ledger.mjs';
+import {CloudAI} from '../cloud-ai.mjs';
+import {LocalAI} from '../local-ai.mjs';
+import {createApp} from '../app.mjs';
+
+const {chromium} = createRequire(import.meta.url)('playwright');
+const folder = process.argv[2], SECRET = 'whsec_test';
+const listen = async s => { s.listen(0, '127.0.0.1'); await once(s, 'listening'); return `http://127.0.0.1:${s.address().port}`; };
+const events = (...e) => e.map(x => `data: ${typeof x === 'string' ? x : JSON.stringify(x)}\n\n`).join('');
+let calls = 0; // to the cloud model; suggestions for the memory go to the local one
+const fake = createServer(async (req, res) => {
+  if (req.url === '/v1/models') return res.end('{"data":[{"id":"local-model"}]}');
+  let body = '';
+  for await (const part of req) body += part;
+  const {model} = JSON.parse(body);
+  assert.ok(['m', 'local-model'].includes(model));
+  if (model === 'm') calls++;
+  res.end(events({choices: [{delta: {content: 'An answer from the stand-in.'}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: 900, completion_tokens: 400}}, '[DONE]'));
+});
+const url = await listen(fake), db = openDatabase(), ledger = new Ledger(db);
+ledger.setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
+const app = createApp({db, ai: new LocalAI({url, maxTokens: 100}), plans: {free: {weeklyUnits: 200, monthlyUnits: 600, maxConcurrent: 2}},
+  cloud: new CloudAI({url: `${url}/v1`, models: [{id: 'm', name: 'Example cloud model', inputUsdPerMillion: 1, outputUsdPerMillion: 5, contextTokens: 32000, maxAnswerTokens: 2000}]}, 'key'),
+  billing: {secret: SECRET, config: {testMode: true, priceCents: 2000, paymentLink: 'https://buy.example/abc', portalLink: 'https://billing.example/p',
+    feeBps: 400, feeFixedCents: 30, taxReserveBps: 1000, refundReserveBps: 500, fixedCostCents: 100, supportCents: 100, marginBps: 3000}}});
+const base = await listen(app);
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({viewport: {width: 1280, height: 800}});
+  const problems = [];
+  page.on('pageerror', e => problems.push(e.message));
+  page.on('console', m => m.type() === 'error' && !/40[12]/.test(m.text()) && problems.push(m.text()));
+  const shot = name => folder && page.screenshot({path: `${folder}/${name}.png`});
+  await page.goto(base);
+  await page.getByRole('button', {name: 'Create an account'}).click();
+  await page.getByLabel('Email').fill('paid@example.com');
+  await page.locator('#auth-form').getByLabel('Password').fill('correct horse battery');
+  await page.getByRole('button', {name: 'Create account'}).click();
+  const model = page.locator('#model'), ask = async () => { await page.getByLabel('Message', {exact: true}).fill('Hello'); await page.keyboard.press('Enter'); };
+  await model.waitFor();
+  assert.equal(await model.inputValue(), 'local-model'); // a cloud model is never the default
+  assert.equal(await page.locator('#cloud-note').isVisible(), false);
+  await model.selectOption({label: 'Example cloud model'});
+  await page.locator('#cloud-note').waitFor();
+  await ask();
+  await page.getByText('You do not have enough credit').waitFor();
+  assert.equal(calls, 0);
+  await shot('22-no-credit');
+  console.log('ok - without a payment the cloud model is not called');
+
+  await page.getByRole('button', {name: 'Credit', exact: true}).click();
+  const link = new URL(await page.getByRole('link', {name: 'Subscribe'}).getAttribute('href'));
+  await shot('23-credit');
+  for (const [type, object] of [
+    ['charge.succeeded', {id: 'ch_1', customer: 'cus_1', status: 'succeeded', currency: 'usd', amount: 2000, amount_refunded: 0}],
+    ['checkout.session.completed', {client_reference_id: link.searchParams.get('client_reference_id'), customer: 'cus_1'}]]) {
+    const body = JSON.stringify({type, livemode: false, data: {object}}), time = Math.floor(Date.now() / 1000);
+    const {status} = await fetch(`${base}/api/webhooks/stripe`, {method: 'POST', body,
+      headers: {'stripe-signature': `t=${time},v1=${createHmac('sha256', SECRET).update(`${time}.${body}`).digest('hex')}`}});
+    assert.equal(status, 200);
+  }
+  await page.locator('#billing').getByRole('button', {name: 'Close'}).click();
+  await ask();
+  await page.getByText('An answer from the stand-in.').waitFor();
+  assert.equal(calls, 1);
+  await page.waitForTimeout(500);
+  assert.equal(calls, 1); // the suggestion after the answer did not use the cloud
+  await page.getByRole('button', {name: 'Credit', exact: true}).click();
+  await page.locator('#billing-balance').getByText('$7.8971').waitFor(); // 7.90 - 900 x $1/M - 400 x $5/M
+  await shot('24-after-payment');
+  console.log('ok - after a payment it answers and its real cost is taken from the credit');
+
+  await page.locator('#billing').getByRole('button', {name: 'Close'}).click();
+  await page.getByRole('button', {name: 'Account', exact: true}).click();
+  await page.getByLabel('Language').selectOption('ja');
+  await page.setViewportSize({width: 375, height: 740});
+  await page.locator('#cloud-note').waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await shot('25-cloud-ja-mobile');
+  await page.locator('#menu').click();
+  await page.getByRole('button', {name: 'クレジット', exact: true}).click();
+  await page.locator('#billing[open]').waitFor();
+  await shot('26-credit-ja-mobile');
+  assert.deepEqual(problems, []);
+  console.log('ok - Japanese, 375px, no browser errors');
+} finally {
+  await browser.close();
+  for (const s of [app, fake]) { s.closeAllConnections(); s.close(); }
+}

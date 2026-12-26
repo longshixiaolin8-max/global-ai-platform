@@ -1,0 +1,114 @@
+// Every query is scoped by user id: a foreign conversation id behaves like a missing one.
+import {randomUUID} from 'node:crypto';
+import {setImmediate} from 'node:timers/promises';
+import {tx} from './db.mjs';
+
+const MAX_RESULTS = 50, AT_ONCE = 20;
+export const MAX_TITLE = 200;
+
+export class ChatStore {
+  #db;
+  constructor(db) { this.#db = db; }
+
+  list(userId) {
+    return this.#db.prepare(`SELECT id, title, updated_at AS updatedAt FROM conversations
+      WHERE user_id=? ORDER BY updated_at DESC, id LIMIT 200`).all(userId);
+  }
+
+  create(userId, now = Date.now()) {
+    const conversation = {id: randomUUID(), title: 'New chat', updatedAt: now};
+    this.#db.prepare('INSERT INTO conversations VALUES (?,?,?,?,?)')
+      .run(conversation.id, userId, conversation.title, now, now);
+    return conversation;
+  }
+
+  get(userId, conversationId) {
+    const conversation = this.#db.prepare(`SELECT id, title, updated_at AS updatedAt FROM conversations
+      WHERE id=? AND user_id=?`).get(conversationId, userId);
+    if (!conversation) return null;
+    return {...conversation, messages: this.#db.prepare(`SELECT role, content, model, truncated, sources, skill,
+      created_at AS createdAt FROM messages WHERE conversation_id=? ORDER BY seq`).all(conversationId)
+      .map(m => ({...m, truncated: m.truncated === 1, sources: m.sources && JSON.parse(m.sources)}))};
+  }
+
+  /** The messages as the model needs them, for a conversation that belongs to the user. */
+  history(userId, conversationId) {
+    return this.#db.prepare(`SELECT m.seq AS id, m.role, m.content FROM messages m JOIN conversations c ON c.id=m.conversation_id
+      WHERE c.id=? AND c.user_id=? ORDER BY m.seq`).all(conversationId, userId);
+  }
+
+  /**
+   * The newest chats in which one message, or the title, has every word. All chats are searched, not only
+   * the listed ones. Plain reading instead of an index: it finds parts of words in every script.
+   */
+  async search(userId, query) {
+    const words = [...new Set(plain(query).toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 10), results = [];
+    if (!words.length) return results;
+    const has = text => { const lower = text.toLowerCase(); return words.every(w => lower.includes(w)); };
+    const all = this.#db.prepare('SELECT id, title, updated_at AS updatedAt FROM conversations WHERE user_id=? ORDER BY updated_at DESC, id').all(userId);
+    const messages = this.#db.prepare('SELECT content FROM messages WHERE conversation_id=? ORDER BY seq');
+    for (const [i, chat] of all.entries()) {
+      if (i % AT_ONCE === AT_ONCE - 1) await setImmediate(); // lets other people's requests in between
+      let found = null;
+      for (const {content} of messages.iterate(chat.id)) {
+        const text = plain(content);
+        if (has(text)) { found = excerpt(text, words); break; }
+      }
+      if (found === null && !has(plain(chat.title))) continue;
+      results.push({...chat, excerpt: found});
+      if (results.length === MAX_RESULTS) break;
+    }
+    return results;
+  }
+
+  rename(userId, conversationId, title) {
+    return this.#db.prepare('UPDATE conversations SET title=? WHERE id=? AND user_id=?').run(title, conversationId, userId).changes === 1;
+  }
+
+  remove(userId, conversationId) {
+    return this.#db.prepare('DELETE FROM conversations WHERE id=? AND user_id=?')
+      .run(conversationId, userId).changes === 1;
+  }
+
+  /**
+   * Saves the question and answer together, so a failed generation leaves no orphan message.
+   * replaceLast: in place of the newest question and answer.
+   */
+  addTurn(userId, conversationId, {question, answer, model, truncated, sources = null, skill = null, replaceLast = false, now = Date.now()}) {
+    return tx(this.#db, () => {
+      const conversation = this.#db.prepare('SELECT title FROM conversations WHERE id=? AND user_id=?')
+        .get(conversationId, userId);
+      if (!conversation) return null;
+      const insert = this.#db.prepare(`INSERT INTO messages
+        (conversation_id,role,content,model,truncated,sources,created_at,skill) VALUES (?,?,?,?,?,?,?,?)`);
+      const last = replaceLast ? this.#db.prepare('SELECT seq, content FROM messages WHERE conversation_id=? ORDER BY seq DESC LIMIT 2').all(conversationId) : [];
+      for (const {seq} of last) this.#db.prepare('DELETE FROM messages WHERE seq=?').run(seq);
+      const first = !this.#db.prepare('SELECT 1 FROM messages WHERE conversation_id=? LIMIT 1').get(conversationId);
+      const automatic = last.length ? titleFrom(last[1].content) : 'New chat'; // a name the user gave stays
+      insert.run(conversationId, 'user', question, null, 0, null, now, null);
+      insert.run(conversationId, 'assistant', answer, model, truncated ? 1 : 0, sources && JSON.stringify(sources), now, skill);
+      const title = first && conversation.title === automatic ? titleFrom(question) : conversation.title;
+      this.#db.prepare('UPDATE conversations SET title=?, updated_at=? WHERE id=?').run(title, now, conversationId);
+      return {title};
+    });
+  }
+
+  export(userId) {
+    return this.#db.prepare('SELECT id FROM conversations WHERE user_id=? ORDER BY created_at').all(userId)
+      .map(({id}) => this.get(userId, id));
+  }
+}
+
+// Full-width letters and digits count as the ordinary ones.
+const plain = text => text.normalize('NFKC');
+
+function excerpt(text, words) {
+  const at = Math.max(0, Math.min(...words.map(w => text.toLowerCase().indexOf(w)).filter(i => i >= 0)));
+  const start = Math.max(0, at - 30), cut = text.slice(start, start + 120).toWellFormed().replaceAll('\uFFFD', '').replace(/[#*`|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return `${start ? '…' : ''}${cut}${start + 120 < text.length ? '…' : ''}`;
+}
+
+function titleFrom(text) {
+  const characters = [...text.trim().split(/\n\s*\n/)[0].replace(/\s+/g, ' ').trim()];
+  return characters.length > 60 ? characters.slice(0, 59).join('') + '…' : characters.join('');
+}

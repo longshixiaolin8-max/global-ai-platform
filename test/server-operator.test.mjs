@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync, rmSync, statSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {openDatabase} from '../server/db.mjs';
+import {ChatStore} from '../server/chat-store.mjs';
+
+test('a backup taken while the server has the database open can be opened again', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'backup-')), path = join(dir, 'live.sqlite'), file = join(dir, 'backups', 'copy.sqlite');
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const live = openDatabase(path);
+  live.exec("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES ('u','u@example.com','x','free',0)");
+  const {id} = new ChatStore(live).create('u');
+  new ChatStore(live).addTurn('u', id, {question: 'Q', answer: 'A', model: 'm', truncated: false});
+  const run = (...args) => spawnSync(process.execPath, ['--no-warnings', fileURLToPath(new URL('../server/operator.mjs', import.meta.url)), ...args],
+    {encoding: 'utf8', env: {...process.env, DATABASE_PATH: path}});
+
+  const saved = run('backup', file);
+  assert.equal(saved.status, 0, saved.stderr);
+  assert.match(saved.stdout, /1 accounts, .* checked/);
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  live.exec('DELETE FROM users');
+  live.close();
+  const copy = openDatabase(file);
+  assert.deepEqual(new ChatStore(copy).get('u', id).messages.map(m => m.content), ['Q', 'A']);
+  copy.close();
+
+  assert.match(run('backup', file).stderr, /already exists/);
+  assert.match(run('backup', join(path, 'x.sqlite')).stderr, /backup failed/);
+  assert.match(run('backup').stderr, /Give a file/);
+});

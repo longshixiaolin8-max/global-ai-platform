@@ -1,0 +1,89 @@
+# State — 2026-12-26 (0.38.0-alpha)
+
+Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
+
+**`server/` is the main application** (owner's decision, 2026-12-22). The V14 import is no longer planned.
+**The audience is everyone, worldwide** (owner, 2026-12-22): English first, with no feature tied to one country.
+
+## Works and was tested
+- Accounts: sign up, sign in, change password (signs out all other devices), one-time recovery code for a forgotten password, delete account.
+- Chat with a local model: streaming, stop, try again, edit the newest question, history, search, rename, download one chat as Markdown, delete, export, weekly and monthly limits, desktop and mobile UI.
+- Answers with headings, lists, tables, quotes, code and safe links; no HTML and no pictures from a model.
+- Long chats: the user's own older messages and matching older answers stay available to the model.
+- Memory: notes the user approves, sent with every message; add, change, delete, export, switch off for the whole account; suggestions after an answer.
+- Ask me first: at the start of a chat, up to three questions with replies to pick from. Local model only, uses no messages.
+- Files: upload PDF (20 MB, 1,000 pages), Word (.docx), PowerPoint (.pptx, by slide, with tables, charts and speaker notes), Excel (.xlsx, by sheet) and text files, answers with source passages, view the passage, delete. The next message can refer to the last answer ("and how do I fix that?"), with EmbeddingGemma installed.
+- While the model reads, the chat shows the passages found, which can be opened at once, and the seconds passed.
+- Scanned PDF pages, PNG and JPEG: read in the background on this computer, marked as read from a picture, unreliable pages left out.
+- File search by words and by meaning, across languages, with the optional model EmbeddingGemma.
+- Reports from files: runs in the background, checks each sentence, quotes the file when the model's own wording is not confirmed, lists what was left out, warns when the files may not cover the request, Markdown download. Uses 10 messages; failed or cancelled reports use none.
+- Skills: five built in and the user's own, chosen by hand or automatically, `SKILL.md` import and download, name and description suggested from the user's instructions. Only the one in use is sent.
+- Backup command for operators, checked by opening the copy and reading a chat from it.
+- Behind a real HTTPS proxy (Caddy) on one computer: protected cookie, answers bit by bit, stop, one sign-in limit per visitor.
+- Interface in English and Japanese. File search in space-separated languages and in Chinese, Japanese, Korean and Thai.
+- `server/ledger.mjs`: durable, atomic quota and prepaid ledger. Quota is live in the app.
+
+## Built and tested only with stand-ins
+- Cloud models for paying customers: signed Stripe events → credit after costs and profit → held maximum cost → real cost. Off by default. No real payment or cloud call has been made. See `docs/PAID_AI.md`.
+
+## Built, but not connected to anything
+- The routing and benchmark modules in `src/`.
+
+## Not built
+Deep research, GitHub and coding agents, images, audio, video, web automation, password reset by email, email verification.
+
+## Decisions
+- **Only paying customers can cause a cloud AI cost** (owner, 2026-12-22), and development costs nothing. A cloud request needs the operator's configuration, the operator's `on` command and enough credit from the customer's own payments.
+- **Loopback only, for the web server and the local model server.** `LocalAI` cannot reach a billable service. Ollama `*-cloud` models are hidden because they run remotely on a metered account.
+- **The recommended model is chosen by measurement**: `docs/MODEL_SELECTION.md`.
+- **Skills are chosen by name, then doubted only if needed.** Qwen chooses well alone and a second question makes it worse; Llama never answers "none", so it gets the second question. Each model is tried once to find out. Automatic choice is not the default because it adds 2 to 3 seconds on a CPU.
+- **Paid messages do not use the message quota**, and free messages never touch the credit.
+- **Words and meaning, merged by rank.** Word search finds codes and names; meaning finds other wording and languages. EmbeddingGemma was the best and fastest of three models tried. Its two limits (0.42 to match, below 0.32 to veto shared words) were set on the tuning set and hold only for this model, so no other embedding model is used.
+- **Only the user writes to memory.** The model picks the number of a sentence the user wrote; it cannot invent or reword a note. Choosing a number worked better than yes-or-no questions on the tuning set (9 of 10 facts found instead of 5).
+- **The user asks for questions; the model does not decide.** Research shows that models see unclear requests but rarely ask, and an uninvited question would delay clear requests by 15 to 20 seconds on a CPU.
+- **Instructions of a skill are never rewritten by a model.** Rewriting lost 7 of 32 wishes on the final set, such as opening hours.
+- **Changes to prompts follow `docs/EXPERIMENTS.md`**: one guess, a comparison on the tuning set, a new final set, and a record of failures.
+- **All notes are always sent**, up to about 400 tokens (an estimate). No search can then miss an allergy, and the user knows exactly what the model gets. More space would need a search that is measured first.
+- **Suggestions use only a local model**, after the answer, and stop when the next message is sent. They did not make the next answer slower in our test.
+- **Long chats are shortened without a summary.** Notes written by Qwen 3.5 4B took 225 seconds for one chat and pushed out the shop's name behind lines about general topics. The user's own messages were only about 16% of the text in our examples, so they are sent word for word and only older answers are left out. No step can invent anything, and it needs no extra model call.
+- **Vectors are stored as one byte per dimension**: 768 bytes a passage, a quarter of the size, with the same results. They are compared one by one, which is fast enough at the storage limit for text with spaces.
+- **No match means no passages.** A passage must share 30% of the question's terms. The UI says when files were not used, and when an answer cites nothing.
+- **PDFs are read by `pdfjs-dist` in a separate process** that cannot write files or start programs, and is killed after 60 seconds. It can still use the network, which Node 22 cannot block. Only the text is kept, and sources name the page.
+- **OCR is Tesseract**, because it is free, runs on this computer without a GPU, has language data for most of the world, and all parts have permissive licences. It runs in a separate low-priority process like the PDF reader, but may load the native library that draws PDF pages.
+- **Doubtful pages are read in several ways and the best result is kept**: black or white decided per area, then per page, then without grain, then turned. Pages below a confidence of 78 are left out; on the tuning set, pages below it had 10% to 34% wrong characters.
+- **The scanned file is kept only until its pages are read**, so that a restart can continue.
+- **Word files are read by our own small parser** without a dependency. It keeps the clause numbers Word calculates, because contracts refer to them.
+- **Unreadable is better than wrong.** Letters a PDF gives no meaning for show as �, and a page missing more than 5% counts as unreadable. The user is told how many pages were not read.
+- **Chats store references to passages, not their text**, so deleting a file really removes its content. Answers that quoted it remain in the chat.
+- **SQLite with `BEGIN IMMEDIATE`** makes check-and-hold atomic across processes on one machine. Running on several machines needs a server database.
+- **A repeated request id is never approved again.** The old in-memory `ReservationLedger` returns `ok: true` for an open duplicate, which could dispatch a paid call twice. Do not wire it up; use `server/ledger.mjs`.
+- **Unknown paid cost is charged at the ceiling**, never dropped. A charge above the ceiling is recorded and turns paid spending off.
+- **A report sentence needs two passes**: its figures must appear in the source (checked by code), then the model must answer yes to "does the text support this?". A one-word answer beat JSON, quoted evidence and examples in our comparison. A second question about only the closest sentences was tried and dropped: no better on the final set. The check reduces errors; it does not remove them.
+- **Report sections search by heading first**, then use the file parts the plan picked, then the plan's question. Mixing them gave a small model unrelated passages.
+- **Failed answers do not use quota.** Stopped answers with text do.
+
+## Known debt
+- Memory: Llama 3.2 3B almost never suggests a note, so with small models notes are added by hand. Gemma 3 4B offers a needless one in 4 of 14 messages. Similar or contradicting notes are not detected; the newest stands last. Reports do not use memory.
+- Ask me first: only at the start of a chat, because it reads just the new message. It can offer made-up names or addresses as replies; the field for an own answer is meant for those. Questions take 14 to 21 seconds on 4 CPU cores.
+- Built-in skills: measured on 13 tasks written by the developers, two runs each, graded by patterns. For summaries and translations there was hardly any difference, because the tasks were easy. Japanese business replies are still weak with both models (wrong side, missing apology).
+- Small models review code badly: they start writing before they have thought it through, and find bugs in correct code. There is no built-in skill for it until an answer with reasoning was tried.
+- OCR: handwriting was not tested. Photos in bad light can lose lines or change numbers without being refused (see the test report). Only the text of finished pages is searched, and files wait in one queue for all users.
+- OCR data for other languages is installed by the operator, not chosen in the app. A page in a language without data is usually refused.
+- Word: headers, footers, comments and text inside pictures are not read, nor are formulas laid out. Old `.doc` files are refused.
+- PowerPoint: text inside pictures is not read, dates on the axis of a chart appear as numbers, and hidden slides are read like the others. Old `.ppt` files are refused. Files saved by Microsoft PowerPoint itself were not tried.
+- Excel: an answer sees at most four parts of a long table, so it cannot add up or count a whole one; the Files window says so. Charts, comments and drawings are not read, two rows of column names are not joined, and hidden sheets and rows are read like the others. Old `.xls` and `.xlsb` files are refused. Files saved by Microsoft Excel itself were not tried.
+- `.csv` files are still cut like plain text, so only their first part has the names of the columns.
+- Arabic and Hindi PDFs printed from Chromium lack letter information and need OCR data for their language. A PDF whose fonts name the wrong letters is not detected.
+- PDF: page headers and footers are kept as text, and vertical Japanese text is not specially handled.
+- Reports: a sentence is left out as a repetition only when every word, figure and "not" of it stands in an earlier one, so repetitions in other words stay.
+- Reports from a 3B model leave out about half of the true sentences and sometimes confirm wrong ones. Qwen 3.5 4B is much better but slower.
+- Stopping a cloud answer costs its highest possible price, because the provider does not report the real use.
+- The skill saving is a token estimate, not a measured count.
+- Japanese text was not reviewed by a second person. Other interface languages are not written yet.
+- Very long chats: once the user's own messages fill a quarter of the input, the oldest are only found when they match the question. A request such as "list everything I told you" can then miss some. Without EmbeddingGemma they are matched by words only.
+- Without EmbeddingGemma, questions in other words often find nothing. If the model server can hold only one model at a time, each question about files makes it swap models, which took over 10 seconds here. Follow-ups like "tell me more" then search only their own words.
+- Follow-ups about files get at most the two passages that the last answer named. An answer that named none, or a follow-up in words too far from the passage, still finds only what its own words find.
+- `src/reservation-ledger.mjs`, `src/v15-usage-meter.js`, `src/model-router.mjs` and `src/v15-policy.js` overlap each other or `server/`. `scripts/*v14*` and `scripts/stage-reviewed-source.py` are obsolete. Remove them with the owner's agreement.
+- Sign-in rate limits are in memory, per process, so a restart clears them. Behind a proxy they rely on its `X-Forwarded-For` (`docs/PUBLISHING.md`).
+- Sign up reveals whether an email is registered; fixing that needs email verification.
+- Local reasoning models are asked to answer without reasoning, because Qwen 3.5 spent its whole answer length on it. A model that cannot turn it off can still hit `MAX_ANSWER_TOKENS`. There is no setting yet for harder questions that would gain from it.

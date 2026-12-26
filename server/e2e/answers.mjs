@@ -1,0 +1,281 @@
+// Checks in a real browser how answers look. The answers come from a stand-in, not from a model.
+// Usage: node server/e2e/answers.mjs [folder for screenshots]
+import {createRequire} from 'node:module';
+import {once} from 'node:events';
+import {strict as assert} from 'node:assert';
+import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {openDatabase} from '../db.mjs';
+import {createApp} from '../app.mjs';
+const {chromium} = createRequire(import.meta.url)('playwright');
+
+const ANSWERS = {
+  Plan: '## Weekend in Kanazawa\n\nA **short** plan with *two* days.\n\n### Day 1\n1. Arrive\n   - Take the *loop bus*\n   - Drop the bags\n2. Lunch\n\n   Try the market.\n3. Garden\n\n' +
+    '| Time | Place | Price | Note |\n|---|---|--:|---|\n| 10:00 | Kenroku-en garden | 320 yen | Wheelchair paths near the main gate |\n| 13:00 | Omicho market | free | Busy at noon |\n\n' +
+    '> Check the opening hours.\n\n---\n```js\nconst city = "Kanazawa"; // a long line that must scroll inside its box and never push the whole page wider\n```\nSee [the garden](https://example.com/garden).',
+  Hostile: '<img src=x onerror="window.hacked=1"><script>window.hacked=1</script>\n\n![x](https://evil.example/p.png)\n\n[click](javascript:window.hacked=1)\n\n[https://bank.example](https://evil.example/?q=secret)',
+  Arabic: '## خطة\n\n1. الوصول\n2. الغداء مع **الأصدقاء**\n\n| الوقت | المكان |\n|---|---|\n| 10:00 | الحديقة |',
+};
+let fail = false, hold = null;
+const ai = {models: async () => ['stand-in'], embeddingModel: async () => null,
+  async *chat({messages, format}) {
+    if (fail) throw new Error('stand-in failure');
+    await hold?.promise;
+    const text = format ? '{}' : ANSWERS[messages.at(-1).content] ?? 'NONE';
+    for (let i = 0; i < text.length; i += 7) yield {text: text.slice(i, i + 7)};
+    yield {done: true, finishReason: 'stop'};
+  }};
+const app = createApp({db: openDatabase(), ai, plans: {free: {weeklyUnits: 50, monthlyUnits: 50, maxConcurrent: 2}}});
+app.listen(0, '127.0.0.1');
+await once(app, 'listening');
+const browser = await chromium.launch(), shots = process.argv[2];
+const page = await browser.newPage({viewport: {width: 1100, height: 1000}});
+const first = page, outside = [], problems = [];
+page.on('request', r => { if (!r.url().startsWith('http://127.0.0.1')) outside.push(r.url()); });
+page.on('pageerror', e => problems.push(e.message));
+page.on('console', m => { if (m.type() === 'error' && !m.text().includes('401')) problems.push(m.text()); });
+const ok = name => console.log(`ok - ${name}`);
+const shot = name => shots && page.screenshot({path: `${shots}/${name}.png`});
+const ask = async text => {
+  await page.evaluate(() => document.querySelector('#new-chat').click());
+  await page.locator('#input').fill(text);
+  await page.locator('#send').click();
+  await page.locator('.assistant .meta').waitFor();
+  return page.locator('.assistant');
+};
+const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#scroll').scrollWidth <= document.querySelector('#scroll').clientWidth);
+try {
+  await page.goto(`http://127.0.0.1:${app.address().port}`);
+  await page.locator('#auth-switch').click();
+  await page.locator('[name=email]').fill('a@example.com');
+  await page.locator('#auth-form [name=password]').fill('correct horse battery');
+  await page.locator('#auth-submit').click();
+
+  let answer = await ask('Plan');
+  const count = selector => answer.locator(selector).count();
+  assert.deepEqual([await count('h2'), await count('h3'), await count('ol > li'), await count('ol ul > li'), await count('td'), await count('blockquote'), await count('hr'), await count('.code pre')], [1, 1, 3, 2, 8, 1, 1, 1]);
+  assert.ok(!/[#|*]|```/.test((await answer.innerText()).replace(/\/\/.*/, '')), 'no signs left over');
+  assert.ok(await fits());
+  await shot('answer-desktop');
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(h => h.checkVisibility()).map(h => +h.tagName[1]).some((level, i, all) => i && level > all[i - 1] + 1)), false, 'no heading level is skipped');
+  ok('headings, lists, tables, quotes and code');
+
+  const link = answer.locator('a');
+  assert.equal(await link.getAttribute('rel'), 'noopener noreferrer nofollow');
+  assert.match(await answer.innerText(), /the garden \(example\.com\)/);
+  ok('links show their real website');
+
+  await page.setViewportSize({width: 375, height: 800});
+  await page.waitForTimeout(400); // the menu slides away
+  await page.emulateMedia({colorScheme: 'dark'});
+  assert.ok(await fits());
+  await shot('answer-phone');
+  assert.ok(await page.locator('#title').evaluate(n => n.clientWidth) > 200, 'the title has room');
+  await page.getByRole('button', {name: 'More actions'}).click();
+  await shot('actions-phone');
+  await page.locator('#rename-chat').click();
+  await page.locator('#rename').waitFor();
+  assert.equal(await page.locator('#chat-actions').isVisible(), false);
+  await page.locator('#rename [data-close]').click();
+  ok('nothing is wider than a phone');
+
+  await page.reload();
+  await page.locator('#conversations button').first().waitFor({state: 'attached'});
+  await page.evaluate(() => document.querySelector('#conversations button').click());
+  await page.locator('.assistant table').waitFor();
+  ok('a saved chat looks the same');
+
+  answer = await ask('Hostile');
+  assert.equal(await page.evaluate(() => window.hacked), undefined);
+  assert.equal(await answer.locator('img, script').count(), 0);
+  assert.equal(await answer.locator('a[href^="javascript"]').count(), 0);
+  assert.match(await answer.innerText(), /https:\/\/bank\.example \(evil\.example\)/);
+  assert.deepEqual(outside, []);
+  ok('hostile answers run nothing and load nothing');
+
+  await page.setViewportSize({width: 1100, height: 800});
+  await page.locator('#search').fill('kanazawa');
+  await page.getByText('1 chat found').waitFor();
+  assert.equal(await page.locator('#conversations li').count(), 1);
+  await page.locator('#conversations button').click();
+  await page.locator('#rename-chat').click();
+  await shot('rename');
+  await page.locator('#rename [name=title]').fill('My weekend');
+  await page.locator('#rename .primary').click();
+  await page.locator('#title', {hasText: 'My weekend'}).waitFor();
+  assert.match(await page.locator('#conversations').innerText(), /My weekend/);
+  await shot('search');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#save-chat').click()]);
+  assert.equal(download.suggestedFilename(), 'My weekend.md');
+  const saved = readFileSync(await download.path(), 'utf8');
+  assert.match(saved, /^# My weekend\n\n> Plan\n\n## Weekend in Kanazawa[^]*\| 10:00 \|[^]*\*stand-in\*\n$/);
+  ok('a chat can be downloaded as one readable file');
+  await page.locator('#search').fill('');
+  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 2);
+  await page.getByRole('button', {name: 'Edit question'}).click();
+  assert.equal(await page.locator('#input').inputValue(), 'Plan');
+  await page.locator('#cancel-edit').click();
+  assert.equal(await page.locator('#input').inputValue(), '');
+  await page.getByRole('button', {name: 'Edit question'}).click();
+  await page.locator('#input').fill('Short');
+  await shot('editing');
+  await page.locator('#send').click();
+  await page.locator('.assistant', {hasText: 'NONE'}).waitFor();
+  await page.getByRole('button', {name: 'Try again'}).click();
+  await page.locator('#status', {hasText: 'Answer complete'}).waitFor();
+  await page.getByRole('button', {name: 'Try again'}).waitFor();
+  assert.deepEqual([await page.locator('.user').allInnerTexts(), await page.locator('.assistant').count()], [['Short'], 1]);
+  fail = true;
+  await page.getByRole('button', {name: 'Try again'}).click();
+  await page.locator('#notice:not(:empty)').waitFor();
+  assert.deepEqual([await page.locator('.user').allInnerTexts(), await page.locator('.assistant').count(), await page.locator('.last-actions').count()], [['Short'], 1, 1]);
+  fail = false;
+  ok('try again, edit the last question, and keep both when it fails');
+  await page.setViewportSize({width: 375, height: 800});
+  ok('search in chats and rename one');
+
+  for (const locale of ['ja', 'en']) {
+    await page.locator('#menu').click();
+    await page.locator('#open-account').click();
+    await page.locator('#language').selectOption(locale);
+    await page.locator(`html[lang=${locale}] #workspace:visible`).waitFor(); // the page loads again
+    await page.locator('#menu').click();
+    await page.waitForTimeout(400);
+    const gaps = await page.locator('#sidebar footer button:visible').evaluateAll(all => all.map(b => b.getBoundingClientRect())
+      .flatMap((r, i, boxes) => i && r.top === boxes[i - 1].top ? [r.left - boxes[i - 1].right] : []));
+    assert.ok(gaps.every(g => g >= 8), `room between the links of the menu (${locale}): ${gaps}`);
+    await shot(`menu-phone-${locale}`);
+    await page.locator('#open-skills').click();
+    const widths = await page.locator('#skill-list li > span').evaluateAll(all => all.map(n => n.clientWidth || n.getBoundingClientRect().width));
+    assert.ok(widths.length === 5 && widths.every(w => w > 200), `room for what a skill does: ${widths}`);
+    await shot(`skills-phone-${locale}`);
+    await page.locator('#skill-actions [data-close]').click();
+  }
+  await page.locator('#menu').click();
+  await page.locator('#new-report').click();
+  await page.locator('#files').getByText('Add files first').waitFor();
+  await shot('report-without-files');
+  await page.locator('#files [data-close]').click();
+  ok('phone: menu links apart, skills readable, a report without files says why');
+
+  await page.setViewportSize({width: 1100, height: 800});
+  await page.evaluate(() => document.querySelector('#files').showModal());
+  await page.locator('#file-input').setInputFiles(['slides/cafe-plan.pptx', 'sheets/workshop.xlsx'].map(f => fileURLToPath(new URL(`../../test/fixtures/${f}`, import.meta.url))));
+  await page.locator('#files-error', {hasText: 'added. 1 of 5 slides have no text'}).waitFor();
+  await page.locator('#files').getByText('workshop.xlsx').first().waitFor();
+  assert.equal(await page.locator('#files-error').textContent(), 'cafe-plan.pptx: added. 1 of 5 slides have no text, for example only a picture.');
+  await shot('files');
+  await page.locator('#files [data-close]').first().click();
+  await page.evaluate(() => document.querySelector('#new-chat').click());
+  await page.locator('#input').fill('How much does the oven for the kitchen cost?');
+  await page.locator('#send').click();
+  await page.locator('.assistant').getByRole('button', {name: /cafe-plan\.pptx, slide 3/}).first().click();
+  await page.locator('#passage-text', {hasText: '4,200 EUR'}).waitFor();
+  await shot('slide');
+  await page.locator('#passage [data-close]').first().click();
+  await page.evaluate(() => document.querySelector('#new-chat').click());
+  await page.locator('#input').fill('Which repair was order 1047?');
+  await page.locator('#send').click();
+  await page.locator('.assistant').getByRole('button', {name: /workshop\.xlsx, sheet 1/}).first().click();
+  await page.locator('#passage-text', {hasText: /Customer[^]*1047/}).waitFor();
+  assert.equal(await page.locator('#passage-text tr', {hasText: '1047'}).locator('td').nth(3).textContent(), 'brake pads');
+  await shot('sheet');
+  await page.locator('#passage [data-close]').first().click();
+  ok('PowerPoint and Excel files: added, and the answer leads to the slide and the rows');
+
+  await page.locator('#file-input').setInputFiles({name: 'lease.txt', mimeType: 'text/plain', buffer: Buffer.from('The tenant must give 60 days of written notice.')});
+  await page.locator('#use-files-label').waitFor();
+  if (await page.locator('#files').evaluate(d => d.open)) await page.locator('#files [data-close]').first().click();
+  hold = Promise.withResolvers();
+  await page.evaluate(() => document.querySelector('#new-chat').click());
+  await page.locator('#input').fill('How many days of written notice?');
+  await page.locator('#send').click();
+  const waiting = page.locator('.assistant');
+  await waiting.getByText('Reading what was found in your files').waitFor();
+  assert.equal(await waiting.locator('.meta').count(), 0, 'the model has not answered yet');
+  await waiting.getByText(/\d+ s$/).waitFor();
+  await shot('waiting');
+  await waiting.getByRole('button', {name: /lease\.txt/}).click();
+  await page.locator('#passage-text', {hasText: '60 days'}).waitFor();
+  hold.resolve();
+  await waiting.locator('.meta').waitFor({state: 'attached'});
+  await page.locator('#passage [data-close]').click();
+  assert.equal(await waiting.getByText('Reading what was found').count(), 0);
+  assert.equal(await waiting.locator('.sources').count(), 1);
+  hold = Promise.withResolvers();
+  await page.getByRole('button', {name: 'Try again'}).click();
+  await waiting.getByText('Reading what was found in your files').waitFor();
+  await page.locator('#stop').click();
+  await waiting.locator('.meta').waitFor();
+  hold.resolve();
+  hold = null;
+  ok('while the model reads, the passages found can be opened, and stopping works');
+  await page.locator('#use-files').uncheck();
+  await page.setViewportSize({width: 375, height: 800});
+
+  answer = await ask('Arabic');
+  assert.equal(await answer.locator('ol').evaluate(n => getComputedStyle(n).direction), 'rtl');
+  assert.equal(await answer.locator('table').evaluate(n => getComputedStyle(n).direction), 'rtl');
+  await shot('answer-arabic');
+  ok('right-to-left answers');
+  await page.setViewportSize({width: 1100, height: 800});
+  await page.locator('#search').fill('bank');
+  await page.getByText('1 chat found').waitFor();
+  await page.locator('#sign-out').click();
+  await page.locator('#auth-form').waitFor();
+  assert.deepEqual([await page.locator('#search').inputValue(), await page.locator('#conversations li, #messages li').count()], ['', 0]);
+  ok('signing out clears the search, the list and the messages');
+
+  const signIn = async (password, page = first) => {
+    await page.locator('[name=email]').fill('a@example.com');
+    await page.locator('#auth-form [name=password]').fill(password);
+    await page.locator('#auth-submit').click();
+  };
+  await signIn('correct horse battery');
+  // A phone and a computer with the same account, and another person at the same computer.
+  await page.locator('#open-memory').click();
+  await page.locator('#use-memory').uncheck();
+  await page.waitForFunction(() => !document.querySelector('#use-memory').disabled);
+  await page.locator('#memory [data-close]').click();
+  const phone = await (await browser.newContext()).newPage();
+  await phone.goto(page.url());
+  await signIn('correct horse battery', phone);
+  await phone.locator('#workspace').waitFor();
+  await phone.waitForFunction(() => !document.querySelector('#use-memory').checked);
+  await phone.locator('#sign-out').click();
+  await phone.locator('#auth-switch').click();
+  await phone.locator('[name=email]').fill('b@example.com');
+  await phone.locator('#auth-form [name=password]').fill('correct horse battery');
+  await phone.locator('#auth-submit').click();
+  await phone.waitForFunction(() => document.querySelector('#use-memory').checked);
+  await phone.evaluate(() => localStorage.setItem('suggest-memory', 'no')); // chosen in an earlier version
+  await phone.reload();
+  await phone.waitForFunction(() => !document.querySelector('#suggest-memory').checked && localStorage.getItem('suggest-memory') === null);
+  await phone.reload();
+  await phone.locator('#workspace').waitFor();
+  await phone.waitForFunction(() => !document.querySelector('#suggest-memory').checked);
+  await phone.context().close();
+  ok('memory switches belong to the account, on every device');
+  await page.locator('#open-account').click();
+  await page.locator('#recovery [name=password]').fill('correct horse battery');
+  await page.locator('#recovery .actions button').click();
+  const code = await page.locator('code.recovery').innerText();
+  await page.locator('code.recovery').scrollIntoViewIfNeeded();
+  await shot('recovery-code');
+  await page.locator('#account [data-close]').click();
+  await page.locator('#sign-out').click();
+  await page.locator('#auth-forgot').click();
+  await shot('recover');
+  await page.locator('#auth-form [name=code]').fill(code.toLowerCase());
+  await signIn('a different password');
+  await page.locator('#notice', {hasText: 'recovery code is used up'}).waitFor();
+  assert.equal(await page.locator('code.recovery').count(), 0);
+  ok('a forgotten password is replaced with the recovery code');
+  assert.deepEqual(problems, []);
+  ok('no page or console errors');
+} finally {
+  await browser.close();
+  await app.stopJobs();
+  app.close();
+  app.closeAllConnections();
+}
