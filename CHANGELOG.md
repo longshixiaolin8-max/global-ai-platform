@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.0-alpha — 2026-12-26
+- Operators can copy the whole database while the server runs: `node server/operator.mjs backup <file>`. The copy is checked before it counts.
+- Screen readers: headings in answers now follow the title of the chat without a gap.
+
 ## 0.29.0-alpha — 2026-12-26
 - Forgot your password? Create a recovery code under Account and keep it somewhere safe. It sets a new password once and signs out all devices. No email is needed.
 - Databases from earlier versions upgrade automatically.

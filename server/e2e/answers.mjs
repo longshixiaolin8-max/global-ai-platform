@@ -8,7 +8,7 @@ import {createApp} from '../app.mjs';
 const {chromium} = createRequire(import.meta.url)('playwright');
 
 const ANSWERS = {
-  Plan: '# Weekend in Kanazawa\n\nA **short** plan with *two* days.\n\n## Day 1\n1. Arrive\n   - Take the *loop bus*\n   - Drop the bags\n2. Lunch\n\n   Try the market.\n3. Garden\n\n' +
+  Plan: '## Weekend in Kanazawa\n\nA **short** plan with *two* days.\n\n### Day 1\n1. Arrive\n   - Take the *loop bus*\n   - Drop the bags\n2. Lunch\n\n   Try the market.\n3. Garden\n\n' +
     '| Time | Place | Price | Note |\n|---|---|--:|---|\n| 10:00 | Kenroku-en garden | 320 yen | Wheelchair paths near the main gate |\n| 13:00 | Omicho market | free | Busy at noon |\n\n' +
     '> Check the opening hours.\n\n---\n```js\nconst city = "Kanazawa"; // a long line that must scroll inside its box and never push the whole page wider\n```\nSee [the garden](https://example.com/garden).',
   Hostile: '<img src=x onerror="window.hacked=1"><script>window.hacked=1</script>\n\n![x](https://evil.example/p.png)\n\n[click](javascript:window.hacked=1)\n\n[https://bank.example](https://evil.example/?q=secret)',
@@ -50,10 +50,11 @@ try {
 
   let answer = await ask('Plan');
   const count = selector => answer.locator(selector).count();
-  assert.deepEqual([await count('h3'), await count('h4'), await count('ol > li'), await count('ol ul > li'), await count('td'), await count('blockquote'), await count('hr'), await count('.code pre')], [1, 1, 3, 2, 8, 1, 1, 1]);
+  assert.deepEqual([await count('h2'), await count('h3'), await count('ol > li'), await count('ol ul > li'), await count('td'), await count('blockquote'), await count('hr'), await count('.code pre')], [1, 1, 3, 2, 8, 1, 1, 1]);
   assert.ok(!/[#|*]|```/.test((await answer.innerText()).replace(/\/\/.*/, '')), 'no signs left over');
   assert.ok(await fits());
   await shot('answer-desktop');
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(h => h.checkVisibility()).map(h => +h.tagName[1]).some((level, i, all) => i && level > all[i - 1] + 1)), false, 'no heading level is skipped');
   ok('headings, lists, tables, quotes and code');
 
   const link = answer.locator('a');

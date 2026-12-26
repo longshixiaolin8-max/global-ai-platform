@@ -972,11 +972,15 @@ function sourceList(content, sources) {
 }
 
 // Model output is untrusted: it only ever becomes text nodes and links to websites, never HTML or pictures.
-function renderAnswer(target, text) { target.replaceChildren(...parseMarkdown(text).map(renderBlock)); }
+function renderAnswer(target, text) {
+  const blocks = parseMarkdown(text), top = Math.min(...blocks.filter(b => b.type === 'heading').map(b => b.level));
+  // The title of the chat is h1. Screen readers jump by level, so an answer begins at h2 whatever sign it begins with.
+  target.replaceChildren(...blocks.map(b => renderBlock(b.type === 'heading' ? {...b, level: b.level - top + 1} : b)));
+}
 
 function renderBlock(block) {
   const {type} = block;
-  if (type === 'heading') return withInline(element(`h${Math.min(block.level + 2, 6)}`), block.text); // the page itself uses h1 and h2
+  if (type === 'heading') return withInline(element(`h${Math.min(block.level + 1, 6)}`), block.text);
   if (type === 'paragraph') return withInline(element('p'), block.text);
   if (type === 'rule') return element('hr');
   if (type === 'quote') {

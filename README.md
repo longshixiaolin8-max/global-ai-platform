@@ -60,6 +60,14 @@ npm install --no-save @tesseract.js-data/deu@1.0.0
 | `PUBLIC_ORIGIN` | none | Your HTTPS address when behind a reverse proxy |
 | `PAID_CONFIG`, `PAID_AI_KEY`, `STRIPE_WEBHOOK_SECRET` | none | Cloud models for paying customers; see [docs/PAID_AI.md](docs/PAID_AI.md) |
 
+Copy the whole database, also while the server runs. The copy holds everybody's chats, so keep it as safe as the original, and delete old copies: deleted accounts are still in them.
+
+```bash
+node server/operator.mjs backup backups/2027-01-31.sqlite
+```
+
+To go back to a copy, stop the server and put the copy in place of the file at `DATABASE_PATH`. Remove the files next to it that end in `-wal` and `-shm`.
+
 ## Test it
 
 ```bash

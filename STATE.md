@@ -1,4 +1,4 @@
-# State — 2026-12-26 (0.29.0-alpha)
+# State — 2026-12-26 (0.30.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -17,6 +17,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - File search by words and by meaning, across languages, with the optional model EmbeddingGemma.
 - Reports from files: runs in the background, checks each sentence, quotes the file when the model's own wording is not confirmed, lists what was left out, warns when the files may not cover the request, Markdown download. Uses 10 messages; failed or cancelled reports use none.
 - Skills: six built in and the user's own, chosen by hand or automatically, `SKILL.md` import and download, name and description suggested from the user's instructions. Only the one in use is sent.
+- Backup command for operators, checked by opening the copy and reading a chat from it.
 - Interface in English and Japanese. File search in space-separated languages and in Chinese, Japanese, Korean and Thai.
 - `server/ledger.mjs`: durable, atomic quota and prepaid ledger. Quota is live in the app.
 

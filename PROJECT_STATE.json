@@ -1,5 +1,5 @@
 {
-  "version": "0.29.0-alpha",
+  "version": "0.30.0-alpha",
   "updated": "2026-12-26",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
@@ -22,6 +22,7 @@
       "scanned pages and pictures of pages (OCR)",
       "long-term memory approved by the user",
       "password change and recovery code",
+      "backup command",
       "try again and edit the newest question",
       "search in chats and renaming",
       "formatted answers (tables, lists, code)",
