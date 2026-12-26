@@ -13,6 +13,22 @@ More rounds are not automatically better. The sets are small: trying thousands o
 the one that suits those questions by luck. New questions, best from real users who agree, teach more than more rounds.
 Differences of one or two questions can be chance.
 
+## 0.40.0 (2026-12-26): letting the program calculate
+The model fills in calculation, column, conditions and groups; the program does the arithmetic. 16 tuning questions about one table, one run each, right / no result / wrong:
+
+| Way | Qwen 3.5 4B | Llama 3.2 3B | Kept? |
+| --- | --- | --- | --- |
+| First version, comparisons in words ("at least") | 13 / 0 / 3 | 7 / 2 / 7 | |
+| The model first writes what the question asks; a hint when to use "at least" | 12 / 1 / 3 | 6 / 8 / 2: it then used "at least" everywhere | No |
+| Signs (`>=`), and the program repairs or refuses picks that make no sense | **15 / 0 / 1** | 9 / 2 / 5 | **Yes** |
+| The same, with the kind of calculation decided last | 12 / 0 / 4 | 10 / 2 / 4 | No |
+
+- Naming one choice in the instructions makes a small model use it everywhere.
+- Checks in the program helped more than words in the prompt: one row is not a sum, one group alone is not a comparison, words have no order, no match means no result.
+- Gemma 3 4B never filled in a condition and counted all rows. Llama likes "sum". A wrong exact-looking number is worse than none, so only Qwen may pick.
+- With a text field, Qwen twice wrote `}` instead of a number. Allowing numbers as well solved both cases.
+- The two last-check tables have now been read and are tuning tables from here on.
+
 ## 0.39.0 (2026-12-26): hard questions, first look
 16 questions that need several steps (`server/e2e/hard-questions.mjs`), Qwen 3.5 4B, one run. One question was impossible as written (35 days in January) and was corrected, so 15 count.
 

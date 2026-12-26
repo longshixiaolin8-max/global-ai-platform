@@ -64,6 +64,7 @@ export const ja = {
   'reading pictures is not installed. Run “npm install” where the server is, then try again.': '画像の文字認識が未導入です。サーバー側で「npm install」を実行してからお試しください。',
   'ten of your files are still being read. Wait until some are done.': '読み取り中のファイルが10件あります。終わるまでお待ちください。',
   'Reading “{0}”…': '「{0}」を読み込んでいます…', 'page {0}': '{0}ページ', 'slide {0}': 'スライド{0}', 'sheet {0}': 'シート{0}', 'sheet {0}, rows {1}–{2}': 'シート{0}、{1}〜{2}行目',
+  'Working with the table…': '表を調べています…', '{0}: sum': '「{0}」の合計', '{0}: average': '「{0}」の平均', '{0}: highest': '「{0}」の最大', '{0}: lowest': '「{0}」の最小', 'Number of rows': '行の数', 'for each “{0}”': '「{0}」ごと', 'Calculated by the app over the whole table, not by the AI': 'AIではなく、アプリが表全体から計算しました', 'and {0} more': 'ほか{0}件', '{0} of {1} rows': '{1}行のうち{0}行', '{0} rows without a value': '値のない行：{0}',
   'This answer saw only some rows of a longer table. Do not rely on its sums, counts or comparisons.': 'この答えは、長い表の一部の行だけを見ています。合計、件数、比較は信用せず、元のファイルで確かめてください。',
   'added, but {0} of {1} pages have no readable text, so they will not be used.': '追加しましたが、{1}ページ中{0}ページは文字を読み取れなかったため使われません。',
   'No files yet. Add some, then ask questions about them.': 'ファイルはまだありません。追加すると、内容について質問できます。',

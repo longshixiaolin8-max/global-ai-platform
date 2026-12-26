@@ -1,16 +1,16 @@
-# Test report — 2026-12-26 (0.39.0-alpha)
+# Test report — 2026-12-26 (0.40.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 218 passed, 0 failed |
+| `npm test` | 223 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.38.0-alpha, at the first attempt. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 3 of 3 steps |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 3 of 3 steps |
 | axe-core (WCAG 2.2 A and AA, and best practices), 11 screens and dialogs, light on desktop and dark on a phone | 0 violations. Automatic checks find only some problems; nobody has tested with a screen reader |
-| `node server/e2e/answers.mjs`, a stand-in for the model | 16 of 16 steps: PowerPoint and Excel files, menu, skills and reports without files on a phone, chat download, memory switches on two devices, passages shown while waiting, recovery code, try again and edit, chat search and rename, layout, phone width, right-to-left, hostile links, scripts and pictures |
+| `node server/e2e/answers.mjs`, a stand-in for the model | 16 of 16 steps: PowerPoint and Excel files with calculated totals, menu, skills and reports without files on a phone, chat download, memory switches on two devices, passages shown while waiting, recovery code, try again and edit, chat search and rename, layout, phone width, right-to-left, hostile links, scripts and pictures |
 | Ledger race: 4 processes, 160 attempts for 10 available holds (measured on 0.17) | exactly 10 approved |
 | Ledger reserve + settle on disk, account with 5,000 requests (measured on 0.16) | median 1.5 ms, p95 2.8 ms |
 
@@ -24,13 +24,25 @@ A made-up sheet with 50,000 rows and five columns (1.3 MB) took 1.8 s to read, w
 
 Real models asked about these files and two PowerPoint files (`node server/e2e/office.mjs <model>`), one run each, questions written by the developers and graded by patterns:
 
-| Questions | Llama 3.2 3B | Qwen 3.5 4B |
-| --- | --- | --- |
-| One place in a slide or table holds the answer | 9 of 10 | 10 of 10 |
-| Sum, count or highest value over a whole table | **0 of 4** | **2 of 4** |
+| Questions | Llama 3.2 3B before | now | Qwen 3.5 4B before | now |
+| --- | --- | --- | --- | --- |
+| One place in a slide or table holds the answer | 9 of 10 | not run | 10 of 10 | 10 of 10 |
+| Sum, count or highest value over a whole table | **0 of 4** | **3 of 4** | **2 of 4** | **4 of 4** |
 
-Three of the four questions about a whole table are about one with 60 rows, of which the model saw at most four parts. The wrong answers were stated as facts, for example 360 EUR instead of 436.50 EUR. One right answer (the highest price) was partly luck: the row was among those seen. Since 0.39.0 the app shows a note under such answers.
+"Now" is 0.40.0: the program calculates, and Qwen picks the calculation for both. Llama's miss has the right amount but leaves out whose order it was. These four questions were also used while building, so the picking was checked on two other tables (below).
+
+Three of the four questions about a whole table are about one with 60 rows, of which the model saw at most four parts. Before, the wrong answers were stated as facts, for example 360 EUR instead of 436.50 EUR. One right answer (the highest price) was partly luck: the row was among those seen.
 Llama missed one: whether an order was paid. It said that it found no information, although the row was in the passages that it was given (Qwen found it in the same ones).
+
+Does a model pick the right calculation? `node server/e2e/calculations.mjs <model>`, one run each. The last check uses two made-up tables (Spanish, Japanese) with questions in three languages, asked once before anything was changed because of them. "No result" is harmless: the answer is then written as before, with a note.
+
+| Model | Tuning, right | wrong | Last check, right | no result | wrong |
+| --- | --- | --- | --- | --- | --- |
+| Qwen 3.5 4B | 15 of 16 | 1 | **15 of 18** | 1 | 2 |
+| Llama 3.2 3B | 9 of 16 | 5 | 6 of 18 | 6 | 6 |
+| Gemma 3 4B | not finished | at least 5 | not run | | |
+
+One of Qwen's two wrong ones was right but graded too strictly; the other counted the unpaid expenses by the wrong column. The missing result came from the format and was repaired afterwards; those questions were asked again, the whole set was not. Middle time to pick: 17 s with Qwen.
 Not tested: files saved by Microsoft Excel itself.
 
 ## Follow-up questions about files

@@ -12,7 +12,7 @@ const WIDE_HEADER = 90; // from this size on, a row is written as a list of "col
 export const isSheetsName = name => /\.(?:xls|xlsx|xlsm|xlsb|xltx|xltm)$/i.test(name ?? '');
 export const isSheets = (name, bytes) => isSheetsName(name) && (isZip(bytes) || isOle(bytes));
 
-/** {pages: [parts of each sheet]} or {error: reason}. Never throws for a bad file. */
+/** {pages: [parts of each sheet], tables: [{page, first, last, name, title, columns, rows}]} or {error: reason}. Never throws for a bad file. */
 export function readSheets(bytes) {
   if (isOle(bytes)) return {error: needsPassword(bytes) ? 'sheets_password' : 'sheets_old_format'};
   try {
@@ -31,18 +31,18 @@ export function readSheets(bytes) {
     }});
     if (sheets.length > MAX_SHEETS) return {error: 'sheets_too_large'};
     const strings = readStrings(linked('sharedStrings')), formats = readFormats(linked('styles'), from1904);
-    const pages = sheets.map(({name, link}) => link?.type === 'worksheet'
-      ? sheetText(name.replace(/\s+/g, ' ').trim(), readRows(part(link.path) ?? '', {strings, formats, budget})) : []);
-    return pages.some(p => p.length) ? {pages} : {error: 'sheets_without_text'};
+    const tables = [], pages = sheets.map(({name, link}, i) => link?.type === 'worksheet'
+      ? sheetText(name.replace(/\s+/g, ' ').trim(), readRows(part(link.path) ?? '', {strings, formats, budget}), table => tables.push({page: i + 1, ...table})) : []);
+    return pages.some(p => p.length) ? {pages, tables} : {error: 'sheets_without_text'};
   } catch (error) {
     return {error: error.code === 'ERR_BUFFER_TOO_LARGE' ? 'sheets_too_large' : 'sheets_unreadable'};
   }
 }
 
-/** Which rows of which table a stored part holds, as [first, last] of each. Null when it holds a whole table. */
+/** Which rows a stored part holds, as [first, last], and which its table has, if the part does not hold all of them. */
 export function rowsOf(content) {
-  const found = /^## .*, rows? (\d+)(?:–(\d+))? of a table with rows (\d+)–(\d+)/.exec(content);
-  return found && {rows: [Number(found[1]), Number(found[2] ?? found[1])], table: [Number(found[3]), Number(found[4])]};
+  const found = /^## .*, rows? (\d+)(?:–(\d+))?(?: of a table with rows (\d+)–(\d+))?/.exec(content);
+  return found && {rows: [Number(found[1]), Number(found[2] ?? found[1])], ...(found[3] && {table: [Number(found[3]), Number(found[4])]})};
 }
 
 // ---------- Cells ----------
@@ -104,9 +104,9 @@ export function numberWriter(code, from1904 = false) {
   return value => `${left && `${left} `}${plain(value)}${right && ` ${right}`}`;
 }
 
-/** [{row, cells: [{text, number}]}] without empty rows. */
+/** [{row, cells: [{text, number, value}], adds}] without empty rows. adds: a formula there works on rows above it. */
 function readRows(xml, {strings, formats, budget}) {
-  const rows = new Map(), merged = [];
+  const rows = new Map(), merged = [], adding = new Set();
   let row = 0, column = -1, cell = null, field = null, reading = false;
   readXml(xml, {
     open(name, attribute) {
@@ -124,7 +124,8 @@ function readRows(xml, {strings, formats, budget}) {
       if (name === 'v' || name === 'f' || name === 't') field = null;
       else if (name === 'rPh') reading = false;
       else if (name === 'c' && cell) {
-        const value = cellValue(cell, strings, formats);
+        const value = cellValue(cell, strings, formats), range = /\b(?:SUM|SUBTOTAL|AGGREGATE|AVERAGE|COUNTA?|MAX|MIN)\((?:\d+,){0,2}\$?[A-Z]+\$?(\d+):\$?[A-Z]+\$?(\d+)/.exec(cell.f);
+        if (range && Number(range[1]) < Number(range[2]) && Number(range[2]) < row) adding.add(row);
         cell = null;
         if (!value.text) return;
         if (!rows.has(row)) rows.set(row, []);
@@ -140,7 +141,7 @@ function readRows(xml, {strings, formats, budget}) {
     const at = [...range[1]].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1, top = Number(range[2]), value = rows.get(top)?.[at];
     if (value) for (let r = top + 1; r <= Math.min(Number(range[4]), top + 1000); r++) if (rows.has(r) && !rows.get(r)[at]) rows.get(r)[at] = value;
   }
-  return [...rows].sort(([a], [b]) => a - b).map(([row, cells]) => ({row, cells}));
+  return [...rows].sort(([a], [b]) => a - b).map(([row, cells]) => ({row, cells, adds: adding.has(row)}));
 }
 
 function cellValue({type, style, v, f, t}, strings, formats) {
@@ -150,14 +151,15 @@ function cellValue({type, style, v, f, t}, strings, formats) {
   if (type === 'b') return clean(v === '' ? '' : v === '1' ? 'TRUE' : 'FALSE');
   if (v === '') return clean(f && `=${f}`); // a program wrote the formula without working it out
   const value = Number(v);
-  return type !== 'n' || !Number.isFinite(value) ? clean(v) : {text: formats(style)(value), number: true};
+  return type !== 'n' || !Number.isFinite(value) ? clean(v) : {text: formats(style)(value), number: true, value};
 }
 
 // ---------- Text ----------
 
-function sheetText(name, rows) {
+function sheetText(name, rows, onTable) {
   const out = [], words = rows => rows.map(r => line(r.cells)).join('\n');
-  let header = null, block = [], last = null;
+  let header = null, block = [], last = null, table = null;
+  const endTable = () => { if (table) onTable(wholeTable(name, table)); table = null; };
   let title = []; // a line or two in front of a table say what it is about
   const finish = () => {
     if (!block.length) return;
@@ -171,6 +173,10 @@ function sheetText(name, rows) {
       const isShort = estimateTokens(words(title)) <= LONG_TITLE;
       if (!isShort) out.push(...parts(name, '', null, title));
       out.push(...parts(name, isShort ? words(title) : '', names, rows));
+      if (at >= 0) { endTable(); table = {title: words(title), header, rows: [...rows]}; }
+      // Rows after an empty line belong to the same table if they are about as full.
+      else if (names && table && rows.every(r => r.adds || filled(r).length * 2 > filled(header).length)) table.rows.push(...rows);
+      else if (names) endTable();
       title = [];
     }
     block = [];
@@ -181,8 +187,24 @@ function sheetText(name, rows) {
     last = row.row;
   }
   finish();
+  endTable();
   out.push(...parts(name, '', null, title));
   return out;
+}
+
+const TOTAL = /^(?:(?:grand |sub[- ]?)?totals?|sum|total general|gesamt|summe|somme|totale|итого|всего|toplam|jumlah|المجموع|합계|총계|総?合?計|小計|总计|合计|小计)\s*[:：]?$/i;
+
+/** Every row with its values, to calculate with. Rows that add up others are left out, or everything would count twice. */
+function wholeTable(name, {title, header, rows}) {
+  const columns = [];
+  for (let i = 0; i < Math.max(header.cells.length, width(rows)); i++) {
+    const text = header.cells[i]?.text || `column ${i + 1}`, again = columns.filter(c => c === text || c.startsWith(`${text} (`)).length;
+    columns.push(again ? `${text} (${again + 1})` : text);
+  }
+  const isTotal = r => r.adds || TOTAL.test(filled(r)[0].text), data = rows.filter(r => !isTotal(r));
+  const isPoint = text => /^\d{4}-\d\d-\d\d|^\d+:\d\d/.test(text); // days and times are compared as text, not added
+  return {first: rows[0].row, last: rows.at(-1).row, name, title, columns,
+    rows: data.map(({cells}) => Array.from(cells, c => !c ? '' : c.number && !isPoint(c.text) ? [c.text, c.value] : c.text))};
 }
 
 const filled = row => row.cells.filter(Boolean);

@@ -29,7 +29,7 @@ test('every part of a long table names its columns, its rows and the whole table
   assert.deepEqual(empty, []);
   assert.deepEqual(rowsOf(orders[0]), {rows: [4, 16], table: [4, 63]});
   assert.deepEqual(rowsOf('## S, row 7 of a table with rows 2–9: Probe\nA: 1'), {rows: [7, 7], table: [2, 9]});
-  assert.equal(rowsOf(summary[0]), null);
+  assert.deepEqual(rowsOf(summary[0]), {rows: [2, 5]});
 });
 
 test('a Japanese file whose formula was never worked out', () => {

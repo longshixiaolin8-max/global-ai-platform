@@ -12,6 +12,7 @@ import {isPdf, MAX_PDF_BYTES, readPdf} from './pdf.mjs';
 import {isWord, readWord} from './word.mjs';
 import {isSlides, readSlides} from './slides.mjs';
 import {isSheets, isSheetsName, readSheets, rowsOf} from './sheets.mjs';
+import {calculateFor, CALCULATORS, withResult} from './tables.mjs';
 import {MAX_OFFICE_BYTES} from './office.mjs';
 import {isPicture} from './ocr.mjs';
 import {OcrJobs} from './ocr-jobs.mjs';
@@ -315,8 +316,8 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     return error ? {ok: false, reason: error} : knowledge.addText(user.id, name, text);
   }
 
-  function addOffice(user, name, {pages, error}) {
-    return error ? {ok: false, reason: error} : knowledge.addPages(user.id, name, pages);
+  function addOffice(user, name, {pages, tables, error}) {
+    return error ? {ok: false, reason: error} : knowledge.addPages(user.id, name, pages, {tables});
   }
 
   async function addPdf(res, token, user, name, bytes) {
@@ -434,11 +435,13 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     // Choosing a skill must not cost money, so a local model does it even for a cloud answer.
     const chooser = paid ? MEASURED_MODELS.find(id => localModels.includes(id)) : model;
     const withSkill = s => s ? `${base}\n\nFollow these instructions for this task:\n${s.instructions}` : base;
-    const context = s => {
+    const context = (s, result = null) => {
       const system = withSkill(s);
       // Files may fill at most half the input, and never push the question itself out.
-      const passages = useFiles ? knowledge.search(user.id, content, {vector, before: named,
-        maxTokens: Math.min(maxInput / 2, maxInput - estimateTokens(system) - estimateTokens(content) - PASSAGE_PROMPT_TOKENS)}) : [];
+      let passages = useFiles ? knowledge.search(user.id, content, {vector, before: named,
+        maxTokens: Math.min(maxInput / 2, maxInput - estimateTokens(system) - estimateTokens(content) - PASSAGE_PROMPT_TOKENS) -
+          (result ? estimateTokens(result.content) + estimateTokens(result.name) : 0)}) : [];
+      if (result) passages = withResult(passages, result);
       return {passages, messages: buildContext({system, recall, history: conversation.messages,
         question: questionWithPassages(content, passages), maxTokens: maxInput})};
     };
@@ -467,10 +470,21 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
         catch (error) { if (!signal.aborted) log(error); } // an answer without a skill is better than none
       }
       if (skill) res.write(JSON.stringify({type: 'skill', name: skill.name, builtIn: skill.builtIn}) + '\n');
-      const {passages, messages} = context(skill);
+      let {passages, messages} = context(skill);
+      let calculated = null;
+      const calculator = CALCULATORS.find(id => localModels.includes(id));
+      if (calculator) try {
+        calculated = await calculateFor({ai, model: calculator, signal, knowledge, userId: user.id, passages, question: content,
+          earlier: named.length ? conversation.messages.at(-2)?.content : '', onStart: () => res.write(JSON.stringify({type: 'calculating'}) + '\n')});
+      } catch (error) { if (!signal.aborted) log(error); } // the answer then uses the rows that were found, with a note
+      // It must fit the space and the held amount as well.
+      if (calculated) {
+        const more = context(skill, calculated);
+        if (more.messages.length === messages.length && (!paid || cloud.maxCost(paid, more.messages) <= maxCostMicroUsd)) ({passages, messages} = more);
+      }
       if (useFiles) {
-        sources = passages.map(({documentId, name, position, startLine, endLine, page, content}) =>
-          ({documentId, name, position, startLine, endLine, page, ...(page && isSheetsName(name) && rowsOf(content))}));
+        sources = passages.map(({documentId, name, position, startLine, endLine, page, content, calculation, rows}) =>
+          ({documentId, name, position, startLine, endLine, page, ...(calculation ? {rows, calculation} : page && isSheetsName(name) && rowsOf(content))}));
         res.write(JSON.stringify({type: 'sources', sources}) + '\n');
       }
       let costMicroUsd = 0;

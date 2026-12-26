@@ -134,6 +134,13 @@ export const MIGRATIONS = [`
 `, `
   ALTER TABLE users ADD COLUMN use_memory INTEGER NOT NULL DEFAULT 1;
   ALTER TABLE users ADD COLUMN suggest_memory INTEGER NOT NULL DEFAULT 1;
+`, `
+  -- Whole tables of Excel files, to calculate over all rows (tables.mjs). JSON: {name, title, columns, rows}.
+  CREATE TABLE sheet_tables (
+    document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    page INTEGER NOT NULL, first_row INTEGER NOT NULL, last_row INTEGER NOT NULL, data TEXT NOT NULL,
+    PRIMARY KEY (document_id, page, first_row)
+  ) STRICT;
 `];
 
 export function openDatabase(path = ':memory:') {

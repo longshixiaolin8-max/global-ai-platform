@@ -17,11 +17,12 @@ const ANSWERS = {
   Arabic: '## خطة\n\n1. الوصول\n2. الغداء مع **الأصدقاء**\n\n| الوقت | المكان |\n|---|---|\n| 10:00 | الحديقة |',
 };
 let fail = false, hold = null;
-const ai = {models: async () => ['stand-in'], embeddingModel: async () => null,
-  async *chat({messages, format}) {
+let choice = null;
+const ai = {models: async () => ['stand-in', ...(choice ? ['qwen3.5:4b'] : [])], embeddingModel: async () => null,
+  async *chat({messages, format, schema}) {
     if (fail) throw new Error('stand-in failure');
     await hold?.promise;
-    const text = format ? '{}' : ANSWERS[messages.at(-1).content] ?? 'NONE';
+    const text = schema && choice ? JSON.stringify(choice) : format ? '{}' : ANSWERS[messages.at(-1).content] ?? 'NONE';
     for (let i = 0; i < text.length; i += 7) yield {text: text.slice(i, i + 7)};
     yield {done: true, finishReason: 'stop'};
   }};
@@ -183,7 +184,21 @@ try {
   await page.locator('#passage [data-close]').first().click();
   await page.locator('.assistant .warning', {hasText: 'only some rows of a longer table'}).waitFor();
   await shot('part-of-table');
-  ok('PowerPoint and Excel files: added, and the answer leads to the slide and the rows');
+  choice = {calculation: 'sum', column: 'Price', filters: [{column: 'Customer', compare: 'is', value: 'Wei Lan'}], forEach: '(none)'};
+  await ask('What do all orders of Wei Lan cost together?');
+  assert.equal(await page.locator('.calculation .result').textContent(), '436.5 EUR');
+  assert.equal(await page.locator('.assistant .warning').count(), 0);
+  await shot('calculated');
+  choice = {calculation: 'sum', column: 'Price', filters: [], forEach: 'Customer'};
+  await ask('Which customer in workshop.xlsx spent the most on orders?');
+  assert.match(await page.locator('.calculation li').first().textContent(), /^Rosa Pinto: 445\.5 EUR$/);
+  await page.setViewportSize({width: 375, height: 800});
+  await page.waitForTimeout(400);
+  assert.ok(await fits());
+  await shot('calculated-phone');
+  await page.setViewportSize({width: 1100, height: 800});
+  choice = null;
+  ok('PowerPoint and Excel files: added, the answer leads to the slide and the rows, and totals are calculated');
 
   await page.locator('#file-input').setInputFiles({name: 'lease.txt', mimeType: 'text/plain', buffer: Buffer.from('The tenant must give 60 days of written notice.')});
   await page.locator('#use-files-label').waitFor();

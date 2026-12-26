@@ -117,7 +117,7 @@ export class Knowledge {
    * pages: the text of each page, '' where none could be read. Passages never cross a page.
    * onStored(id): called in the same transaction; with it, a file without any text yet is accepted.
    */
-  addPages(userId, name, pages, {now = Date.now(), onStored = null} = {}) {
+  addPages(userId, name, pages, {now = Date.now(), onStored = null, tables = []} = {}) {
     if (!validName(name)) return {ok: false, reason: 'invalid_file_name'};
     const passages = [];
     let line = 0; // lines keep counting across pages, so a line still names one place in the file
@@ -127,7 +127,11 @@ export class Knowledge {
       line += found.at(-1)?.endLine ?? 0;
     }
     if (!passages.length && !onStored) return {ok: false, reason: 'pdf_without_text'};
-    const stored = this.#store(userId, name, passages, now, onStored);
+    const stored = this.#store(userId, name, passages, now, id => {
+      const insert = this.#db.prepare('INSERT INTO sheet_tables VALUES (?,?,?,?,?)');
+      for (const {page, first, last, ...data} of tables) insert.run(id, page, first, last, JSON.stringify(data));
+      onStored?.(id);
+    });
     return stored.ok ? {...stored, pages: pages.length, unreadPages: pages.filter(p => !p.length).length} : stored;
   }
 
@@ -181,6 +185,13 @@ export class Knowledge {
     return this.#db.prepare(`SELECT d.name, p.start_line AS startLine, p.end_line AS endLine, p.content, p.page, p.scanned
       FROM passages p JOIN documents d ON d.id=p.document_id
       WHERE d.user_id=? AND d.id=? AND p.position=?`).get(userId, documentId, position) ?? null;
+  }
+
+  /** The whole table around a row of a sheet, or null. */
+  table(userId, documentId, page, row) {
+    const found = this.#db.prepare(`SELECT t.data, t.first_row AS first, t.last_row AS last FROM sheet_tables t JOIN documents d ON d.id=t.document_id
+      WHERE d.user_id=? AND d.id=? AND t.page=? AND t.first_row<=? AND t.last_row>=?`).get(userId, documentId, page, row, row);
+    return found ? {...JSON.parse(found.data), rowsAt: [found.first, found.last]} : null;
   }
 
   passageAtLine(userId, name, line) {

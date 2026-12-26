@@ -19,7 +19,7 @@ async function start(t, options = {}) {
   const behaviour = {requests: [], reply: res => res.end(sse(delta('Hel'), delta('lo', 'stop'),
     {choices: [], usage: {prompt_tokens: 7, completion_tokens: 2}}, '[DONE]'))};
   const model = createServer(async (req, res) => {
-    if (req.url === '/v1/models') return res.end(JSON.stringify({data: [{id: 'tiny'}, {id: 'big:120b-cloud'}, ...(behaviour.vector ? [{id: 'embeddinggemma'}] : [])]}));
+    if (req.url === '/v1/models') return res.end(JSON.stringify({data: [{id: 'tiny'}, {id: 'big:120b-cloud'}, ...(behaviour.calculator ? [{id: 'qwen3.5:4b'}] : []), ...(behaviour.vector ? [{id: 'embeddinggemma'}] : [])]}));
     let raw = ''; for await (const part of req) raw += part;
     if (req.url === '/v1/embeddings') return res.end(JSON.stringify({data: JSON.parse(raw).input.map((text, index) => ({index, embedding: behaviour.vector(text)}))}));
     behaviour.requests.push(JSON.parse(raw));
@@ -174,6 +174,41 @@ test('PDF, PowerPoint and Excel upload: stored by page, larger limit than text, 
     const result = await upload(name, body);
     assert.deepEqual([result.status, result.error], [status, error], name);
   }
+});
+
+test('a total over a table is worked out by the program, and shown with how it came about', async t => {
+  const {client, behaviour, db} = await start(t, {plans: {free: {weeklyUnits: 50, monthlyUnits: 50, maxConcurrent: 2}}});
+  const c = client();
+  await c.signUp();
+  const bytes = readFileSync(new URL('./fixtures/sheets/workshop.xlsx', import.meta.url));
+  const upload = await fetch(`${c.base}/api/files?name=workshop.xlsx`, {method: 'POST', body: bytes, headers: {origin: c.base, cookie: c.cookie(), 'content-type': 'application/octet-stream'}});
+  assert.equal(upload.status, 201);
+  const {id: chat} = await c.json('POST', '/api/conversations'), question = 'What do all orders of Wei Lan cost together?';
+  const ask = async () => { behaviour.requests = []; return c.chat(chat, question, {useFiles: true}); };
+
+  await ask(); // without a model that chooses well enough, nothing is calculated
+  assert.equal(behaviour.requests.length, 1);
+  behaviour.calculator = true;
+  let choice = {calculation: 'sum', column: 'Price', filters: [{column: 'Customer', compare: 'is', value: 'Wei Lan'}], forEach: '(none)'};
+  behaviour.reply = (res, {response_format}) => res.end(sse(delta(response_format ? JSON.stringify(choice) : 'It is 436.5 EUR [1].', 'stop'), '[DONE]'));
+  const {lines} = await ask();
+  assert.deepEqual(behaviour.requests.map(r => r.model), ['qwen3.5:4b', 'tiny']);
+  const prompt = behaviour.requests[1].messages.at(-1).content;
+  assert.match(prompt, /\[1\] workshop\.xlsx\nCalculated by a program over all 60 rows[^]*Sum of Price, only rows where Customer is Wei Lan: 436\.5 EUR \(from 9 rows\)/);
+  assert.equal(prompt.match(/## Orders, rows/g)?.length ?? 0, 1); // of the table itself only the best part is left
+  assert.ok(lines.some(l => l.type === 'calculating'));
+  const [source] = lines.find(l => l.type === 'sources').sources;
+  assert.deepEqual(source.calculation, {calculation: 'sum', column: 'Price', forEach: null, filters: [{column: 'Customer', compare: 'is', value: 'Wei Lan'}], rows: 9, all: 60, value: '436.5 EUR', skipped: 0});
+  assert.deepEqual((await c.json('GET', `/api/conversations/${chat}`)).messages.at(-1).sources[0], source); // it is still there tomorrow
+
+  for (const bad of [{...choice, calculation: 'none'}, {...choice, column: 'users'}, {...choice, column: 'Repair'}]) { // none, made up, words only
+    choice = bad;
+    const {lines, last} = await ask();
+    assert.equal(last.type, 'done');
+    assert.ok(lines.find(l => l.type === 'sources').sources.every(s => !s.calculation), JSON.stringify(bad));
+  }
+  assert.equal((await c.json('DELETE', `/api/files/${(await upload.json()).id}`)).status, 200);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sheet_tables').get().n, 0);
 });
 
 test('skills over HTTP: chosen, automatic, private, and only the used one reaches the model', async t => {

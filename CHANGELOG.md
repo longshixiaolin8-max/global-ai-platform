@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.40.0-alpha — 2026-12-26
+- Sums, counts, averages, highest and lowest values of an Excel table, also for each group and with conditions, are now calculated by the program over every row. A local model only picks what to calculate from fixed choices.
+- The result is shown under the answer with how it came about: column, conditions, number of rows. Rows that already hold totals are not counted twice, and amounts in different currencies are not added.
+- Needs Qwen 3.5 4B. Llama 3.2 3B and Gemma 3 4B picked wrong calculations too often, so without Qwen the note from 0.39.0 stays.
+- Excel files that were added earlier have to be added again for this.
+
 ## 0.39.0-alpha — 2026-12-26
 - An answer that saw only some rows of a longer Excel table says so and warns about its sums, counts and comparisons. Measured reason: asked for totals, both local models stated wrong ones with confidence.
 - Sources of Excel answers name the rows, for example "sheet 1, rows 43–55".
