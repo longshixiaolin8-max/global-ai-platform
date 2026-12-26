@@ -330,6 +330,11 @@ try {
   step('delete chat, sign out, change password, delete account');
   assert.deepEqual(problems, []);
   step('no page or console errors');
+} catch (error) {
+  // A small model does not answer the same way twice, so the page itself has to show what went wrong.
+  await shot('failed');
+  console.log(`not ok - ${error.message.split('\n')[0]}\n${await page.locator('#messages').innerText().catch(() => '')}`);
+  throw error;
 } finally {
   await browser.close();
   await halt(server);
