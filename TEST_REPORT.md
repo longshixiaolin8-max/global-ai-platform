@@ -4,10 +4,10 @@ Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values 
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 190 passed, 0 failed |
+| `npm test` | 191 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps (0.25.0-alpha; not yet repeated since) |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 3 of 3 steps |
-| `node server/e2e/answers.mjs`, a stand-in for the model | 9 of 9 steps: chat search and rename, layout, phone width, right-to-left, hostile links, scripts and pictures |
+| `node server/e2e/answers.mjs`, a stand-in for the model | 10 of 10 steps: try again and edit, chat search and rename, layout, phone width, right-to-left, hostile links, scripts and pictures |
 | Ledger race: 4 processes, 160 attempts for 10 available holds (measured on 0.17) | exactly 10 approved |
 | Ledger reserve + settle on disk, account with 5,000 requests (measured on 0.16) | median 1.5 ms, p95 2.8 ms |
 
@@ -113,8 +113,22 @@ user's own words in 6 languages, each with a message that is only the material f
 | Llama 3.2 3B | 9 of 12 | 1 of 35 | 14 | 4 of 10 | 0 of 10 |
 
 Questions are checked by keywords, which is generous: read by hand, Qwen also asked how much time there is for a "30 minute" plan. Whether
-the final answers get better was **not** measured. An earlier Gemma run had one failure when the test machine ran out of memory; it was repeated.
+the final answers get better is the next section. An earlier Gemma run had one failure when the test machine ran out of memory; it was repeated.
 The skills set is new. The wording was changed after an earlier final set, which is now part of the tuning set (`docs/EXPERIMENTS.md`).
+
+## Do the questions lead to better answers?
+`node server/e2e/needs.mjs <model>`, one run each: 10 short requests in 6 languages from scripted people with 34 needs they did not mention,
+such as a nut allergy. They tell a need only when a question asks about it. Needs that show in the answer, checked by keywords:
+
+| Model | Asked about | Met without questions | Met with questions |
+| --- | --- | --- | --- |
+| Qwen 3.5 4B | 20 of 34 | 2 of 34 | 21 of 34 |
+| Llama 3.2 3B | 19 of 34 | 4 of 34 | 21 of 34 |
+
+The left number has to be low, because nobody can guess an unmentioned need. The result is that the questions bring out more than half of
+them and the answers use them. Real people may skip questions or answer differently; that was not measured. Answers still
+have gaps such as "[Your name]" (6 of 10 with Qwen, 5 of 10 with Llama). Qwen asked only one question for "Schreibe eine Einladung" and
+missed what, when and where.
 
 ## Popular prompting tricks
 `node server/e2e/tricks.mjs <model> tuning`: 16 generated questions about three lists of staff, with exactly checked answers.

@@ -70,18 +70,24 @@ export class ChatStore {
       .run(conversationId, userId).changes === 1;
   }
 
-  /** Saves the question and answer together, so a failed generation leaves no orphan message. */
-  addTurn(userId, conversationId, {question, answer, model, truncated, sources = null, skill = null, now = Date.now()}) {
+  /**
+   * Saves the question and answer together, so a failed generation leaves no orphan message.
+   * replaceLast: in place of the newest question and answer.
+   */
+  addTurn(userId, conversationId, {question, answer, model, truncated, sources = null, skill = null, replaceLast = false, now = Date.now()}) {
     return tx(this.#db, () => {
       const conversation = this.#db.prepare('SELECT title FROM conversations WHERE id=? AND user_id=?')
         .get(conversationId, userId);
       if (!conversation) return null;
       const insert = this.#db.prepare(`INSERT INTO messages
         (conversation_id,role,content,model,truncated,sources,created_at,skill) VALUES (?,?,?,?,?,?,?,?)`);
+      const last = replaceLast ? this.#db.prepare('SELECT seq, content FROM messages WHERE conversation_id=? ORDER BY seq DESC LIMIT 2').all(conversationId) : [];
+      for (const {seq} of last) this.#db.prepare('DELETE FROM messages WHERE seq=?').run(seq);
       const first = !this.#db.prepare('SELECT 1 FROM messages WHERE conversation_id=? LIMIT 1').get(conversationId);
+      const automatic = last.length ? titleFrom(last[1].content) : 'New chat'; // a name the user gave stays
       insert.run(conversationId, 'user', question, null, 0, null, now, null);
       insert.run(conversationId, 'assistant', answer, model, truncated ? 1 : 0, sources && JSON.stringify(sources), now, skill);
-      const title = first && conversation.title === 'New chat' ? titleFrom(question) : conversation.title;
+      const title = first && conversation.title === automatic ? titleFrom(question) : conversation.title;
       this.#db.prepare('UPDATE conversations SET title=?, updated_at=? WHERE id=?').run(title, now, conversationId);
       return {title};
     });

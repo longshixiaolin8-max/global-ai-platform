@@ -456,3 +456,37 @@ test('a chat can be renamed, and its first message does not undo it', async t =>
   for (const title of ['', ' ', 'x'.repeat(201), null]) assert.equal((await c.json('PUT', path, {title})).status, 400);
   assert.equal((await c.json('GET', path)).title, 'My plan');
 });
+
+test('the newest question and answer can be replaced, and stay when that fails', async t => {
+  const {client, behaviour} = await start(t, {plans: {free: {weeklyUnits: 20, monthlyUnits: 20, maxConcurrent: 2}}});
+  const c = client();
+  await c.signUp();
+  const {id} = await c.json('POST', '/api/conversations'), path = `/api/conversations/${id}`;
+  assert.equal((await c.chat(id, 'Hi', {replaceLast: true})).status, 400, 'nothing to replace yet');
+  await c.chat(id, 'First');
+  assert.equal((await c.chat(id, 'Better first', {replaceLast: true})).last.title, 'Better first');
+  await c.chat(id, 'Second');
+  await c.chat(id, 'Better second', {replaceLast: true});
+  assert.deepEqual(behaviour.requests.at(-1).messages.slice(1).map(m => m.content), ['Better first', 'Hello', 'Better second']);
+  const saved = async () => (await c.json('GET', path)).messages.map(m => m.content);
+  assert.deepEqual(await saved(), ['Better first', 'Hello', 'Better second', 'Hello']);
+
+  behaviour.reply = res => { res.write(sse(delta('Half'))); setTimeout(() => res.destroy(), 20); };
+  assert.equal((await c.chat(id, 'Third try', {replaceLast: true})).last.type, 'error');
+  behaviour.reply = res => { res.write(sse(delta('Half an answer'))); }; // the user stops it
+  const stop = new AbortController();
+  const response = await c.call('POST', `${path}/messages`, {requestId: randomUUID(), content: 'Fourth', model: 'tiny', replaceLast: true}, {signal: stop.signal});
+  await response.body.getReader().read();
+  stop.abort();
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.deepEqual(await saved(), ['Better first', 'Hello', 'Better second', 'Hello']);
+  assert.equal((await c.json('GET', '/api/usage')).weekly.used, 4, 'failed and stopped tries are free');
+  assert.equal((await c.chat(id, 'x', {replaceLast: 'yes'})).status, 400);
+
+  behaviour.reply = res => res.end(sse(delta('New', 'stop'), '[DONE]'));
+  await c.json('PUT', path, {title: 'Mine'});
+  const only = await c.json('POST', '/api/conversations');
+  await c.chat(only.id, 'One');
+  await c.json('PUT', `/api/conversations/${only.id}`, {title: 'Mine'});
+  assert.equal((await c.chat(only.id, 'Two', {replaceLast: true})).last.title, 'Mine', 'a name the user gave stays');
+});

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.0-alpha — 2026-12-26
+- Try again: get a new answer to your newest question, also with another model or skill.
+- Edit question: change your newest message. The old question and answer stay if the new try fails or is stopped.
+
 ## 0.27.0-alpha — 2026-12-26
 - Search all your chats by words or parts of words, in any script, with a preview of the place found. Chats beyond the 200 newest can be opened again this way.
 - Rename a chat.

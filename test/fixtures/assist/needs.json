@@ -1,5 +1,5 @@
 {
- "note": "People with hidden needs. Each need: what a question must ask about, what the person then replies, and what shows in the answer that it was met. They reply only when asked. Used once for reporting, never for choosing a prompt.",
+ "note": "People with hidden needs. Each need: what a question must ask about, what the person then replies, and what shows in the answer that it was met. They reply only when asked. Reported once in 0.28.0; its answers have been read since, so it is now for tuning only.",
  "cases": [
   ["Write a thank-you note.", [["who|whom|recipient|for\\?", "My piano teacher, Mrs Okafor", "okafor"], ["what|why|reason|occasion|thank", "She prepared me for my first concert", "concert"], ["tone|style|length|long|vibe|feel", "Warm and at most 60 words", "WORDS<=75"]]],
   ["Plan dinner for tonight.", [["diet|allerg|restrict|avoid|eat", "No nuts, my son is allergic", "nut"], ["how many|who|people|guests|serv", "Four people", "four|\\b4\\b"], ["time|long|quick|ingredient|have|fridge", "I have salmon and 20 minutes", "salmon"]]],

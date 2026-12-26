@@ -13,6 +13,12 @@ More rounds are not automatically better. The sets are small: trying thousands o
 the one that suits those questions by luck. New questions, best from real users who agree, teach more than more rounds.
 Differences of one or two questions can be chance.
 
+## 0.28.0 (2026-12-26)
+- **"Ask me first" works**: 21 of 34 unmentioned needs reach the answer with both models, instead of 2 (Qwen) and 4 (Llama). Final set, one run.
+- **Weakest point**: about 14 needs are never asked about. Qwen sometimes asks a single question ("To whom is the invitation addressed?") although
+  three are allowed, or asks for the purpose and tone of an advertisement but not what is sold. Next guess: ask for the facts a finished
+  text needs (what, when, where) before tone. The answers in `needs.json` were read for this, so it is now a tuning set.
+
 ## 0.25.0 (2026-12-24)
 | Guess | Change | Result (tuning) | Kept |
 | --- | --- | --- | --- |

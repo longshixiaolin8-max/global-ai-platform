@@ -263,6 +263,7 @@ async function openById(id) {
 
 function open(conversation) {
   clearTimeout(state.poll);
+  setEditing(null);
   Object.assign(state, {conversation, report: null});
   $('report').hidden = true;
   $('messages').hidden = $('composer').hidden = false;
@@ -270,6 +271,7 @@ function open(conversation) {
   $('delete-chat').hidden = $('rename-chat').hidden = !conversation;
   $('messages').replaceChildren(...(conversation?.messages ?? []).map(m =>
     m.role === 'user' ? element('li', 'user', m.content) : answerItem(m)));
+  showLastActions();
   notice('');
   renderEmpty();
   renderConversations();
@@ -789,20 +791,49 @@ $('ask-form').onsubmit = event => {
   $('composer').requestSubmit();
 };
 
-$('composer').onsubmit = async event => {
-  event.preventDefault();
-  const content = input.value.trim(), model = $('model').value, modelName = $('model').selectedOptions[0]?.text;
+$('composer').onsubmit = event => { event.preventDefault(); sendMessage(input.value.trim(), state.editing); };
+
+/** Puts the newest question back into the composer; null leaves that state again. */
+function setEditing(question) {
+  if (question !== null && !state.editing) state.unsent = input.value;
+  if (question === null && !state.editing) return;
+  state.editing = question !== null;
+  input.value = question ?? state.unsent;
+  $('editing').hidden = question === null;
+  resize();
+}
+$('cancel-edit').onclick = () => { setEditing(null); input.focus(); };
+
+// Only the newest answer can be made again; older ones have messages that build on them.
+function showLastActions() {
+  for (const old of document.querySelectorAll('.last-actions')) old.remove();
+  const [question, answer] = [...$('messages').children].slice(-2), meta = answer?.querySelector('.meta');
+  if (state.abort || !meta || !question.classList.contains('user')) return;
+  const box = element('span', 'last-actions'), content = question.textContent;
+  const action = (label, run) => { const button = element('button', 'link', t(label)); button.onclick = run; box.append(button); };
+  action('Try again', () => { setEditing(null); sendMessage(content, true); });
+  action('Edit question', () => { setEditing(content); input.focus(); });
+  meta.append(box);
+}
+
+/** replaceLast: in place of the newest question and answer, which stay if this fails. */
+async function sendMessage(content, replaceLast = false) {
+  const model = $('model').value, modelName = $('model').selectedOptions[0]?.text;
   if (!content || state.abort || !model) return;
   state.suggest?.abort();
   const abort = state.abort = new AbortController();
   notice('');
-  input.value = ''; resize();
+  const wasEditing = state.editing, replaced = replaceLast ? [...$('messages').children].slice(-2) : [];
+  if (wasEditing) setEditing(null);
+  else if (!replaceLast) { input.value = ''; resize(); }
+  showLastActions();
   $('send').hidden = true; $('stop').hidden = false;
   $('status').textContent = t('Answering');
 
   const question = element('li', 'user', content);
   const reply = element('li', 'assistant');
   reply.append(element('p', 'pending', t('Thinking…')));
+  for (const old of replaced) old.remove();
   $('messages').append(question, reply);
   renderEmpty();
   $('scroll').scrollTop = $('scroll').scrollHeight;
@@ -814,7 +845,7 @@ $('composer').onsubmit = async event => {
       $('delete-chat').hidden = $('rename-chat').hidden = false;
     }
     const response = await request('POST', `/api/conversations/${state.conversation.id}/messages`,
-      {requestId: crypto.randomUUID(), content, model, useFiles: $('use-files').checked, useMemory: $('use-memory').checked, skill: $('skill').value || null}, abort.signal);
+      {requestId: crypto.randomUUID(), content, model, useFiles: $('use-files').checked, useMemory: $('use-memory').checked, skill: $('skill').value || null, replaceLast: Boolean(replaceLast)}, abort.signal);
     for await (const part of ndjson(response.body)) {
       if (part.type === 'delta') { text += part.text; follow(() => renderAnswer(reply, text)); }
       else if (part.type === 'skill') { skill = part.name; $('status').textContent = t('Using skill: {0}', t(skill)); }
@@ -826,18 +857,21 @@ $('composer').onsubmit = async event => {
   } catch (error) { failure = error; }
 
   const stopped = abort.signal.aborted;
-  if (result || (stopped && text.trim())) {
+  if (result || (stopped && text.trim() && !replaceLast)) {
     answered = answerItem({content: text, model: modelName, sources, skill, shortened: result?.shortened, truncated: stopped || result.truncated});
     follow(() => reply.replaceWith(answered));
     if (result?.title) state.conversation.title = $('title').textContent = result.title;
   } else {
     // Nothing was saved: put the message back so it is not lost.
     question.remove(); reply.remove();
-    if (!input.value) { input.value = content; resize(); }
+    $('messages').append(...replaced);
+    if (wasEditing) setEditing(content);
+    else if (!replaceLast && !input.value) { input.value = content; resize(); }
     if (!stopped) notice(message(failure));
   }
   state.abort = null;
   $('send').hidden = false; $('stop').hidden = true;
+  showLastActions();
   $('status').textContent = t(result ? 'Answer complete' : 'Stopped');
   renderEmpty();
   if (!$('workspace').hidden) {
@@ -849,7 +883,7 @@ $('composer').onsubmit = async event => {
     if (current) $('title').textContent = state.conversation.title = current.title;
     if (result && !state.abort) suggestMemory(content, answered);
   }
-};
+}
 
 async function* ndjson(body) {
   const reader = body.pipeThrough(new TextDecoderStream()).getReader();

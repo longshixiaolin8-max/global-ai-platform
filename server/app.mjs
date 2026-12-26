@@ -366,10 +366,10 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
   }
 
   async function answer(req, res, user, plan, conversationId) {
-    const {requestId, content, model, useFiles = false, useMemory = false, skill: wanted = null} = await readJson(req);
+    const {requestId, content, model, useFiles = false, useMemory = false, skill: wanted = null, replaceLast = false} = await readJson(req);
     if (typeof requestId !== 'string' || !/^[\w-]{8,100}$/.test(requestId)) throw new HttpError(400, 'invalid_request_id');
     if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
-    if (typeof useFiles !== 'boolean' || typeof useMemory !== 'boolean') throw new HttpError(400, 'invalid_request');
+    if ([useFiles, useMemory, replaceLast].some(v => typeof v !== 'boolean')) throw new HttpError(400, 'invalid_request');
     if (wanted !== null && typeof wanted !== 'string') throw new HttpError(400, 'invalid_request');
     const paid = cloud?.model(model) ?? null;
     const maxInput = paid ? paid.contextTokens - paid.maxAnswerTokens : inputTokens;
@@ -380,7 +380,9 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     if (estimateTokens(content) > maxQuestion) throw new HttpError(413, 'message_too_long');
     const localModels = await ai.models();
     if (!paid && !localModels.includes(model)) throw new HttpError(503, 'model_unavailable');
-    const history = chats.history(user.id, conversationId);
+    // To replace the newest question and answer, the model must not see them.
+    const before = messages => replaceLast ? messages.slice(0, -2) : messages;
+    const history = before(chats.history(user.id, conversationId));
     const isLong = history.reduce((sum, m) => sum + estimateTokens(m.content), estimateTokens(content)) > maxQuestion;
     const vector = isLong || (useFiles && knowledge.list(user.id).length) ? await embeddings.query(content) : null;
     const recall = isLong ? await memory.recall({messages: history, question: content, vector, maxTokens: maxInput}) : [];
@@ -388,6 +390,8 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     // Read after the awaits above so the context cannot miss a turn that just finished.
     const conversation = chats.get(user.id, conversationId);
     if (!conversation) throw new HttpError(404, 'not_found');
+    if (replaceLast && !conversation.messages.length) throw new HttpError(400, 'invalid_request');
+    conversation.messages = before(conversation.messages);
 
     const skillFits = s => estimateTokens(content) + estimateTokens(s.instructions) + 20 <= maxQuestion;
     let skill = wanted && wanted !== 'auto' ? skills.get(user.id, wanted) : null;
@@ -456,7 +460,8 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       const usage = {actualCostMicroUsd: costMicroUsd, inputTokens: end?.inputTokens ?? null, outputTokens: end?.outputTokens ?? null};
       // A partial answer is worth keeping when the user stopped it or time ran out,
       // but a model-server crash is a failure and must not use up quota.
-      const keep = text.trim() && (end || signal.aborted);
+      // Half an answer never replaces a whole one.
+      const keep = text.trim() && (end || (signal.aborted && !replaceLast));
       if (!keep) {
         if (costMicroUsd) ledger.settle(user.id, requestId, usage);
         else if (!ledger.cancel(user.id, requestId).ok) ledger.settle(user.id, requestId, usage);
@@ -466,7 +471,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       const truncated = !end || end.finishReason === 'length';
       const saved = tx(db, () => {
         ledger.settle(user.id, requestId, usage);
-        return chats.addTurn(user.id, conversationId, {question: content, answer: text, model: paid?.name ?? model, truncated, sources, skill: skill?.name ?? null});
+        return chats.addTurn(user.id, conversationId, {question: content, answer: text, model: paid?.name ?? model, truncated, sources, skill: skill?.name ?? null, replaceLast});
       });
       return finish(res, {type: 'done', truncated, title: saved?.title, ...(messages.length < conversation.messages.length + 2 && {shortened: true}), ...(paid && {costMicroUsd})});
     } catch (error) {

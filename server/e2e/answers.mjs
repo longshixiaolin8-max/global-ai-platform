@@ -14,8 +14,10 @@ const ANSWERS = {
   Hostile: '<img src=x onerror="window.hacked=1"><script>window.hacked=1</script>\n\n![x](https://evil.example/p.png)\n\n[click](javascript:window.hacked=1)\n\n[https://bank.example](https://evil.example/?q=secret)',
   Arabic: '## خطة\n\n1. الوصول\n2. الغداء مع **الأصدقاء**\n\n| الوقت | المكان |\n|---|---|\n| 10:00 | الحديقة |',
 };
+let fail = false;
 const ai = {models: async () => ['stand-in'], embeddingModel: async () => null,
   async *chat({messages, format}) {
+    if (fail) throw new Error('stand-in failure');
     const text = format ? '{}' : ANSWERS[messages.at(-1).content] ?? 'NONE';
     for (let i = 0; i < text.length; i += 7) yield {text: text.slice(i, i + 7)};
     yield {done: true, finishReason: 'stop'};
@@ -94,6 +96,25 @@ try {
   await shot('search');
   await page.locator('#search').fill('');
   await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 2);
+  await page.getByRole('button', {name: 'Edit question'}).click();
+  assert.equal(await page.locator('#input').inputValue(), 'Plan');
+  await page.locator('#cancel-edit').click();
+  assert.equal(await page.locator('#input').inputValue(), '');
+  await page.getByRole('button', {name: 'Edit question'}).click();
+  await page.locator('#input').fill('Short');
+  await shot('editing');
+  await page.locator('#send').click();
+  await page.locator('.assistant', {hasText: 'NONE'}).waitFor();
+  await page.getByRole('button', {name: 'Try again'}).click();
+  await page.locator('#status', {hasText: 'Answer complete'}).waitFor();
+  await page.getByRole('button', {name: 'Try again'}).waitFor();
+  assert.deepEqual([await page.locator('.user').allInnerTexts(), await page.locator('.assistant').count()], [['Short'], 1]);
+  fail = true;
+  await page.getByRole('button', {name: 'Try again'}).click();
+  await page.locator('#notice:not(:empty)').waitFor();
+  assert.deepEqual([await page.locator('.user').allInnerTexts(), await page.locator('.assistant').count(), await page.locator('.last-actions').count()], [['Short'], 1, 1]);
+  fail = false;
+  ok('try again, edit the last question, and keep both when it fails');
   await page.setViewportSize({width: 375, height: 800});
   ok('search in chats and rename one');
 
@@ -103,7 +124,7 @@ try {
   await shot('answer-arabic');
   ok('right-to-left answers');
   await page.setViewportSize({width: 1100, height: 800});
-  await page.locator('#search').fill('kanazawa');
+  await page.locator('#search').fill('bank');
   await page.getByText('1 chat found').waitFor();
   await page.locator('#sign-out').click();
   await page.locator('#auth-form').waitFor();

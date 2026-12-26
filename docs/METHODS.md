@@ -8,7 +8,7 @@ free models this app uses. This app is not connected to Anthropic.
 ## In the app
 | Method | Source | In the app |
 | --- | --- | --- |
-| Let the AI interview you before a large task | [Claude Code best practices](https://code.claude.com/docs/en/best-practices) | **Ask me first**: up to three questions with replies to pick from. Measured |
+| Let the AI interview you before a large task | [Claude Code best practices](https://code.claude.com/docs/en/best-practices) | **Ask me first**: up to three questions with replies to pick from. Measured: 21 of 34 unmentioned needs reach the answer, instead of 2 to 4 |
 | Models see that a request is unclear, but rarely ask | [Knowing but Not Showing](https://arxiv.org/abs/2605.25284) | So the user presses a button; the app does not wait for the model to notice |
 | Put repeated instructions in a skill, loaded only when needed | [Agent Skills](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) | Skills, and **Write it for me**, which drafts one from a plain description. Measured |
 | Send the smallest set of useful text | [Context engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) | One skill at a time, only matching passages, shortened long chats |
