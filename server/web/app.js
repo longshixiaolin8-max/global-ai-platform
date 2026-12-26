@@ -543,13 +543,22 @@ $('describe-skill').onclick = async () => {
 };
 
 // ---- Memory ----
-const remembered = (name, fallback) => (localStorage.getItem(name) ?? fallback) === 'yes';
-for (const [id, fallback] of [['use-memory', 'yes'], ['suggest-memory', 'yes']]) {
-  $(id).checked = remembered(id, fallback);
-  $(id).onchange = () => localStorage.setItem(id, $(id).checked ? 'yes' : 'no');
-}
+const SWITCHES = {use: 'use-memory', suggest: 'suggest-memory'}; // stored in the account, so they hold on every device
+for (const [name, id] of Object.entries(SWITCHES)) $(id).onchange = async () => {
+  $(id).disabled = true;
+  $('memory-error').textContent = '';
+  try { await api('PUT', '/api/memories/settings', {[name]: $(id).checked}); }
+  catch (error) { $(id).checked = !$(id).checked; $('memory-error').textContent = message(error); }
+  finally { $(id).disabled = false; $(id).focus(); }
+};
 async function loadMemory() {
-  const {memories, usedTokens, maxTokens} = await api('GET', '/api/memories');
+  // Up to 0.32 the browser kept these. Someone who switched memory off must not find it on again.
+  for (const [name, id] of Object.entries(SWITCHES)) {
+    if (localStorage.getItem(id) === 'no') await api('PUT', '/api/memories/settings', {[name]: false});
+    localStorage.removeItem(id);
+  }
+  const {memories, usedTokens, maxTokens, ...settings} = await api('GET', '/api/memories');
+  for (const [name, id] of Object.entries(SWITCHES)) $(id).checked = settings[name];
   $('memory-space').textContent = t('{0}% of the space is used. All notes are sent with each message.', Math.round(usedTokens / maxTokens * 100));
   $('memory-list').replaceChildren(...(memories.length ? memories.map(note => {
     const item = element('li');
@@ -781,7 +790,7 @@ $('ask-first').onclick = async () => {
   $('ask-status').textContent = t('Reading your request…');
   $('ask').showModal();
   try {
-    const {questions} = await api('POST', '/api/assist/questions', {content, model: localModel(), useMemory: $('use-memory').checked}, abort.signal);
+    const {questions} = await api('POST', '/api/assist/questions', {content, model: localModel()}, abort.signal);
     if (abort.signal.aborted) return;
     $('ask-status').textContent = t(questions.length ? 'Pick or write what fits, and leave the rest empty.' : 'Your request is clear. There is nothing to ask.');
     $('ask-questions').replaceChildren(...questions.map(({question, options}) => {
@@ -878,7 +887,7 @@ async function sendMessage(content, replaceLast = false) {
       $('delete-chat').hidden = $('rename-chat').hidden = false;
     }
     const response = await request('POST', `/api/conversations/${state.conversation.id}/messages`,
-      {requestId: crypto.randomUUID(), content, model, useFiles: $('use-files').checked, useMemory: $('use-memory').checked, skill: $('skill').value || null, replaceLast: Boolean(replaceLast)}, abort.signal);
+      {requestId: crypto.randomUUID(), content, model, useFiles: $('use-files').checked, skill: $('skill').value || null, replaceLast: Boolean(replaceLast)}, abort.signal);
     for await (const part of ndjson(response.body)) {
       if (part.type === 'delta') { wait.stop(); text += part.text; follow(() => renderAnswer(body, text)); }
       else if (part.type === 'skill') { skill = part.name; $('status').textContent = t('Using skill: {0}', t(skill)); }

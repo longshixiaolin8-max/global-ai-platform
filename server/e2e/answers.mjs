@@ -28,7 +28,7 @@ app.listen(0, '127.0.0.1');
 await once(app, 'listening');
 const browser = await chromium.launch(), shots = process.argv[2];
 const page = await browser.newPage({viewport: {width: 1100, height: 1000}});
-const outside = [], problems = [];
+const first = page, outside = [], problems = [];
 page.on('request', r => { if (!r.url().startsWith('http://127.0.0.1')) outside.push(r.url()); });
 page.on('pageerror', e => problems.push(e.message));
 page.on('console', m => { if (m.type() === 'error' && !m.text().includes('401')) problems.push(m.text()); });
@@ -164,12 +164,36 @@ try {
   assert.deepEqual([await page.locator('#search').inputValue(), await page.locator('#conversations li, #messages li').count()], ['', 0]);
   ok('signing out clears the search, the list and the messages');
 
-  const signIn = async password => {
+  const signIn = async (password, page = first) => {
     await page.locator('[name=email]').fill('a@example.com');
     await page.locator('#auth-form [name=password]').fill(password);
     await page.locator('#auth-submit').click();
   };
   await signIn('correct horse battery');
+  // A phone and a computer with the same account, and another person at the same computer.
+  await page.locator('#open-memory').click();
+  await page.locator('#use-memory').uncheck();
+  await page.waitForFunction(() => !document.querySelector('#use-memory').disabled);
+  await page.locator('#memory [data-close]').click();
+  const phone = await (await browser.newContext()).newPage();
+  await phone.goto(page.url());
+  await signIn('correct horse battery', phone);
+  await phone.locator('#workspace').waitFor();
+  await phone.waitForFunction(() => !document.querySelector('#use-memory').checked);
+  await phone.locator('#sign-out').click();
+  await phone.locator('#auth-switch').click();
+  await phone.locator('[name=email]').fill('b@example.com');
+  await phone.locator('#auth-form [name=password]').fill('correct horse battery');
+  await phone.locator('#auth-submit').click();
+  await phone.waitForFunction(() => document.querySelector('#use-memory').checked);
+  await phone.evaluate(() => localStorage.setItem('suggest-memory', 'no')); // chosen in an earlier version
+  await phone.reload();
+  await phone.waitForFunction(() => !document.querySelector('#suggest-memory').checked && localStorage.getItem('suggest-memory') === null);
+  await phone.reload();
+  await phone.locator('#workspace').waitFor();
+  await phone.waitForFunction(() => !document.querySelector('#suggest-memory').checked);
+  await phone.context().close();
+  ok('memory switches belong to the account, on every device');
   await page.locator('#open-account').click();
   await page.locator('#recovery [name=password]').fill('correct horse battery');
   await page.locator('#recovery .actions button').click();

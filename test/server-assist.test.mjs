@@ -48,9 +48,10 @@ test('help needs an account and an installed local model, saves nothing and uses
   await call('POST', '/api/register', {email: 'a@example.com', password: 'correct horse battery'});
   await call('POST', '/api/memories', {text: 'I am vegan.'});
   assert.deepEqual((await ask()).json.questions, [{question: 'Q?', options: ['A']}]);
-  assert.doesNotMatch(ai.prompts.at(-1), /vegan/);
-  await ask({useMemory: true});
   assert.match(ai.prompts.at(-1), /vegan/);
+  await call('PUT', '/api/memories/settings', {use: false});
+  await ask();
+  assert.doesNotMatch(ai.prompts.at(-1), /vegan/);
   assert.equal((await ask({model: 'cloud-model'})).status, 503);
   assert.equal((await ask({content: ' '})).status, 400);
   assert.equal((await ask({content: '長'.repeat(3000)})).status, 413);

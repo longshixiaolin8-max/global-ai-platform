@@ -131,6 +131,9 @@ export const MIGRATIONS = [`
 `, `
   -- Hash of a one-time code that replaces a forgotten password.
   ALTER TABLE users ADD COLUMN recovery_hash TEXT;
+`, `
+  ALTER TABLE users ADD COLUMN use_memory INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE users ADD COLUMN suggest_memory INTEGER NOT NULL DEFAULT 1;
 `];
 
 export function openDatabase(path = ':memory:') {

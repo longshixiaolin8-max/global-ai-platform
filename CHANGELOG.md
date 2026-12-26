@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.0-alpha — 2026-12-26
+- Fixed: switching memory off held only for one browser. On a phone the notes were still sent, and another person at the same computer got the choice of the one before. The switches now belong to the account, and the server obeys them whatever a page asks for. A choice made earlier is carried over.
+- The export of an account includes the two switches.
+
 ## 0.32.0-alpha — 2026-12-26
 - Questions about files: the passages found appear at once and can be opened while the model is still reading them. Before, the page only said "Thinking…", for about 20 seconds with Qwen 3.5 4B on 4 CPU cores.
 - Any wait longer than a few seconds shows how long it has taken.

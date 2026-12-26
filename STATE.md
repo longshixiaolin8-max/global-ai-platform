@@ -1,4 +1,4 @@
-# State — 2026-12-26 (0.32.0-alpha)
+# State — 2026-12-26 (0.33.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -10,7 +10,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - Chat with a local model: streaming, stop, try again, edit the newest question, history, search, rename, delete, export, weekly and monthly limits, desktop and mobile UI.
 - Answers with headings, lists, tables, quotes, code and safe links; no HTML and no pictures from a model.
 - Long chats: the user's own older messages and matching older answers stay available to the model.
-- Memory: notes the user approves, sent with every message; add, change, delete, export, switch off; suggestions after an answer.
+- Memory: notes the user approves, sent with every message; add, change, delete, export, switch off for the whole account; suggestions after an answer.
 - Ask me first: at the start of a chat, up to three questions with replies to pick from. Local model only, uses no messages.
 - Files: upload PDF (20 MB, 1,000 pages), Word (.docx) and text files, answers with source passages, view the passage, delete.
 - While the model reads, the chat shows the passages found, which can be opened at once, and the seconds passed.
@@ -63,7 +63,7 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 - **Failed answers do not use quota.** Stopped answers with text do.
 
 ## Known debt
-- Memory: Llama 3.2 3B almost never suggests a note, so with small models notes are added by hand. Gemma 3 4B offers a needless one in 4 of 14 messages. Similar or contradicting notes are not detected; the newest stands last. Reports do not use memory. The two memory switches are stored in the browser, not in the account.
+- Memory: Llama 3.2 3B almost never suggests a note, so with small models notes are added by hand. Gemma 3 4B offers a needless one in 4 of 14 messages. Similar or contradicting notes are not detected; the newest stands last. Reports do not use memory.
 - Ask me first: only at the start of a chat, because it reads just the new message. It can offer made-up names or addresses as replies; the field for an own answer is meant for those. Questions take 14 to 21 seconds on 4 CPU cores.
 - The six built-in skills were never compared with no skill at all.
 - OCR: handwriting was not tested. Photos in bad light can lose lines or change numbers without being refused (see the test report). Only the text of finished pages is searched, and files wait in one queue for all users.

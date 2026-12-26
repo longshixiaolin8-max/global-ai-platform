@@ -172,7 +172,8 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     if (key === 'GET /api/export') {
       res.setHeader('content-disposition', 'attachment; filename="global-ai-platform-export.json"');
       return send(res, 200, {exportedAt: new Date().toISOString(), email: user.email, conversations: chats.export(user.id),
-        files: knowledge.export(user.id), reports: reports.export(user.id), skills: skills.export(user.id), memories: memories.export(user.id)});
+        files: knowledge.export(user.id), reports: reports.export(user.id), skills: skills.export(user.id), memories: memories.export(user.id),
+        memorySettings: memories.settings(user.id)});
     }
     if (key === 'GET /api/conversations') return send(res, 200, {conversations: chats.list(user.id)});
     if (key === 'POST /api/conversations') return send(res, 201, chats.create(user.id));
@@ -208,7 +209,12 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     if (key === 'POST /api/assist/questions' || key === 'POST /api/assist/skill') return assist(req, res, user, pathname.endsWith('/skill'));
 
     if (key === 'GET /api/memories') return send(res, 200, {memories: memories.list(user.id),
-      usedTokens: memories.usedTokens(user.id), maxTokens: MAX_MEMORY_TOKENS});
+      usedTokens: memories.usedTokens(user.id), maxTokens: MAX_MEMORY_TOKENS, ...memories.settings(user.id)});
+    if (key === 'PUT /api/memories/settings') {
+      const settings = memories.change(user.id, await readJson(req));
+      if (!settings) throw new HttpError(400, 'invalid_request');
+      return send(res, 200, settings);
+    }
     if (key === 'POST /api/memories/suggest') return suggest(req, res, user);
     const note = /^\/api\/memories\/([0-9a-f-]{36})$/.exec(pathname);
     if (key === 'POST /api/memories' || (note && req.method === 'PUT')) {
@@ -335,8 +341,8 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
   async function suggest(req, res, user) {
     const {content, model} = await readJson(req);
     if (typeof content !== 'string') throw new HttpError(400, 'invalid_request');
-    const none = () => send(res, 200, {text: null});
-    if (busy.size || suggesting.has(user.id) || !(await ai.models()).includes(model)) return none();
+    const none = () => send(res, 200, {text: null}), {use, suggest: wanted} = memories.settings(user.id);
+    if (!use || !wanted || busy.size || suggesting.has(user.id) || !(await ai.models()).includes(model)) return none();
     const stop = new AbortController(), onClose = () => stop.abort(), timer = setTimeout(onClose, 60_000);
     suggesting.add(user.id);
     res.on('close', onClose);
@@ -355,10 +361,9 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
 
   // Free help before the real work, so only a local model does it. The caller decides what to use of it.
   async function assist(req, res, user, forSkill) {
-    const {content, model, useMemory = false} = await readJson(req);
+    const {content, model} = await readJson(req);
     if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
-    if (typeof useMemory !== 'boolean') throw new HttpError(400, 'invalid_request');
-    const notes = useMemory && !forSkill ? memories.list(user.id).map(m => m.text) : [];
+    const notes = memories.settings(user.id).use && !forSkill ? memories.list(user.id).map(m => m.text) : [];
     // 1200: the instructions and the longest answer
     if ([content, ...notes].reduce((sum, text) => sum + estimateTokens(text), 1200) > contextTokens) throw new HttpError(413, 'message_too_long');
     if (!(await ai.models()).includes(model)) throw new HttpError(503, 'model_unavailable');
@@ -382,16 +387,16 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
   }
 
   async function answer(req, res, user, plan, conversationId) {
-    const {requestId, content, model, useFiles = false, useMemory = false, skill: wanted = null, replaceLast = false} = await readJson(req);
+    const {requestId, content, model, useFiles = false, skill: wanted = null, replaceLast = false} = await readJson(req);
     if (typeof requestId !== 'string' || !/^[\w-]{8,100}$/.test(requestId)) throw new HttpError(400, 'invalid_request_id');
     if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
-    if ([useFiles, useMemory, replaceLast].some(v => typeof v !== 'boolean')) throw new HttpError(400, 'invalid_request');
+    if ([useFiles, replaceLast].some(v => typeof v !== 'boolean')) throw new HttpError(400, 'invalid_request');
     if (wanted !== null && typeof wanted !== 'string') throw new HttpError(400, 'invalid_request');
     const paid = cloud?.model(model) ?? null;
     const maxInput = paid ? paid.contextTokens - paid.maxAnswerTokens : inputTokens;
     // Notes never push out the question itself.
-    const base = SYSTEM_PROMPT + (useMemory ? memories.prompt(user.id, Math.min(MAX_MEMORY_TOKENS + 60, maxInput / 5,
-      maxInput - estimateTokens(SYSTEM_PROMPT) - estimateTokens(content))) : '');
+    const base = SYSTEM_PROMPT + memories.prompt(user.id, Math.min(MAX_MEMORY_TOKENS + 60, maxInput / 5,
+      maxInput - estimateTokens(SYSTEM_PROMPT) - estimateTokens(content)));
     const maxQuestion = maxInput - estimateTokens(base);
     if (estimateTokens(content) > maxQuestion) throw new HttpError(413, 'message_too_long');
     const localModels = await ai.models();

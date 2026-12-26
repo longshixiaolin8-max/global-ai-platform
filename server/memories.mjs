@@ -20,6 +20,21 @@ export class Memories {
     return this.#db.prepare('SELECT id, text, updated_at AS updatedAt FROM memories WHERE user_id=? ORDER BY rowid').all(userId);
   }
 
+  /** use: send the notes with messages. suggest: offer new notes after an answer. */
+  settings(userId) {
+    const {use, suggest} = this.#db.prepare('SELECT use_memory AS use, suggest_memory AS suggest FROM users WHERE id=?').get(userId);
+    return {use: use === 1, suggest: suggest === 1};
+  }
+
+  /** Changes the given switches only. Returns null when nothing valid was given. */
+  change(userId, {use, suggest}) {
+    if ([use, suggest].some(v => v !== undefined && typeof v !== 'boolean') || (use === undefined && suggest === undefined)) return null;
+    const number = v => v === undefined ? null : Number(v);
+    this.#db.prepare('UPDATE users SET use_memory=coalesce(?,use_memory), suggest_memory=coalesce(?,suggest_memory) WHERE id=?')
+      .run(number(use), number(suggest), userId);
+    return this.settings(userId);
+  }
+
   usedTokens(userId) { return this.list(userId).reduce((sum, m) => sum + cost(m.text), 0); }
 
   save(userId, given, id = null, now = Date.now()) {
@@ -43,8 +58,9 @@ export class Memories {
 
   export(userId) { return this.list(userId).map(({text, updatedAt}) => ({text, updatedAt: new Date(updatedAt).toISOString()})); }
 
-  /** The part of the system prompt with the notes, or ''. The newest are kept when not all fit. */
+  /** The part of the system prompt with the notes, or '' when there are none or the user switched them off. The newest are kept when not all fit. */
   prompt(userId, maxTokens) {
+    if (!this.settings(userId).use) return '';
     let left = maxTokens - estimateTokens(memoryPrompt([]));
     const kept = [];
     for (const {text} of this.list(userId).reverse()) {
