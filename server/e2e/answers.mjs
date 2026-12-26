@@ -3,6 +3,7 @@
 import {createRequire} from 'node:module';
 import {once} from 'node:events';
 import {strict as assert} from 'node:assert';
+import {readFileSync} from 'node:fs';
 import {openDatabase} from '../db.mjs';
 import {createApp} from '../app.mjs';
 const {chromium} = createRequire(import.meta.url)('playwright');
@@ -68,6 +69,13 @@ try {
   await page.emulateMedia({colorScheme: 'dark'});
   assert.ok(await fits());
   await shot('answer-phone');
+  assert.ok(await page.locator('#title').evaluate(n => n.clientWidth) > 200, 'the title has room');
+  await page.getByRole('button', {name: 'More actions'}).click();
+  await shot('actions-phone');
+  await page.locator('#rename-chat').click();
+  await page.locator('#rename').waitFor();
+  assert.equal(await page.locator('#chat-actions').isVisible(), false);
+  await page.locator('#rename [data-close]').click();
   ok('nothing is wider than a phone');
 
   await page.reload();
@@ -96,6 +104,11 @@ try {
   await page.locator('#title', {hasText: 'My weekend'}).waitFor();
   assert.match(await page.locator('#conversations').innerText(), /My weekend/);
   await shot('search');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#save-chat').click()]);
+  assert.equal(download.suggestedFilename(), 'My weekend.md');
+  const saved = readFileSync(await download.path(), 'utf8');
+  assert.match(saved, /^# My weekend\n\n> Plan\n\n## Weekend in Kanazawa[^]*\| 10:00 \|[^]*\*stand-in\*\n$/);
+  ok('a chat can be downloaded as one readable file');
   await page.locator('#search').fill('');
   await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 2);
   await page.getByRole('button', {name: 'Edit question'}).click();

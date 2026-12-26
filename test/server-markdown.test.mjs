@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseInline, parseMarkdown} from '../server/web/markdown.js';
+import {chatMarkdown, fileName, parseInline, parseMarkdown} from '../server/web/markdown.js';
 
 test('headings, paragraphs, rules, quotes and code', () => {
   assert.deepEqual(parseMarkdown('## Plan ##\nOne\ntwo\n\n---\n> a\n> - b\n```js\n# no heading\n\n- no list\n```\nend'), [
@@ -49,4 +49,28 @@ test('hostile input is read in reasonable time', () => {
     parseMarkdown(text).forEach(b => b.text && parseInline(b.text));
     assert.ok(performance.now() - started < 1500, `${JSON.stringify(text.slice(0, 8))} took ${Math.round(performance.now() - started)} ms`);
   }
+});
+
+test('a chat becomes one readable Markdown file', () => {
+  const sources = [{name: 'a.txt', startLine: 1, endLine: 1}, {name: 'lease.pdf', page: 2}];
+  const text = chatMarkdown({title: 'My *plan* # 1', messages: [
+    {role: 'user', content: 'Hello\n# not a title\n\nBye'},
+    {role: 'assistant', content: '## Answer\n\n60 days [2].', model: 'm:4b', sources, truncated: false},
+    {role: 'user', content: 'More'}, {role: 'assistant', content: 'Half', model: 'm:4b', sources: [], truncated: true, skill: 'Summarize'},
+  ]}, {t: (key, ...values) => key.replace(/\{(\d)\}/g, (_, i) => values[i]), placeOf: s => s.page ? `page ${s.page}` : `line ${s.startLine}`});
+  assert.equal(text, '# My \\*plan\\* # 1\n\n> Hello\n> # not a title\n>\n> Bye\n\n## Answer\n\n60 days [2].\n\n*m:4b · Sources: \\[2\\] lease.pdf, page 2*\n\n---\n\n' +
+    '> More\n\nHalf\n\n*m:4b · Skill: Summarize · Incomplete answer*\n');
+});
+
+test('an answer cut off inside code does not swallow the rest of the file', () => {
+  const chat = content => chatMarkdown({title: 'x', messages: [{role: 'user', content: 'q'}, {role: 'assistant', content, model: 'm', sources: null, truncated: true}]}, {t: k => k, placeOf: () => ''});
+  assert.match(chat('```js\nlet a'), /let a\n```\n\n\*m/);
+  assert.match(chat('````md\n```\nx\n```'), /x\n```\n````\n\n\*m/);
+  assert.match(chat('```js\nlet a\n```'), /let a\n```\n\n\*m/);
+});
+
+test('file names work on every system', () => {
+  assert.deepEqual(['旅行：金沢', 'a/b\\c:d*e?"f"<g>|h', '...', ' ', 'x'.repeat(200), 'end. '].map(fileName),
+    ['旅行：金沢.md', 'a b c d e f g h.md', 'chat.md', 'chat.md', `${'x'.repeat(80)}.md`, 'end.md']);
+  assert.ok(fileName('👩‍👩‍👧'.repeat(60)).isWellFormed());
 });

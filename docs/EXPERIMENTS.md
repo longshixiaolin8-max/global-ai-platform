@@ -19,6 +19,17 @@ Differences of one or two questions can be chance.
   three are allowed, or asks for the purpose and tone of an advertisement but not what is sold. Next guess: ask for the facts a finished
   text needs (what, when, where) before tone. The answers in `needs.json` were read for this, so it is now a tuning set.
 
+- **Short passages sent twice to Qwen, rejected.** 20 ordinary questions about files in six languages, five of them without an answer in the
+  files (`server/e2e/files.mjs`):
+
+  | | Right, after correcting the grading | First word (median) |
+  | --- | --- | --- |
+  | As now | 19 and 18 of 20 (two runs) | 12 and 7 s |
+  | Everything twice | 19 of 20 (one run) | 27 s |
+
+  Three runs each were planned. Measuring stopped here, because the present way leaves almost nothing to gain. Other work ran on the computer at
+  times, so the seconds are rough. Reading the failures mattered: 6 of the 10 answers first counted as wrong were right (a space in "1 時間", other
+  words for "my files do not say"). The question about two lost bags accepts too much and has to be rewritten before the set is used again.
 - **Three other wordings for the questions, all rejected.** Needs asked about, of 34, on tuning:
 
   | Wording | Qwen | Llama |

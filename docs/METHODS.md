@@ -19,7 +19,7 @@ free models this app uses. This app is not connected to Anthropic.
 ## Tried or considered, and left out
 | Method | Why |
 | --- | --- |
-| Send the whole question [twice](https://arxiv.org/abs/2512.14982) | **Helps Qwen only, not switched on yet.** Two sets of 16 questions: Qwen 26 → 31 of 32, Llama 23 → 24. It doubles the text to read, which we estimate at 30 more seconds before the first word for long passages on a CPU. Next: check ordinary questions about files and the real delay |
+| Send the whole question [twice](https://arxiv.org/abs/2512.14982) | **Not worth the wait.** With artificial lists it helped Qwen (26 → 31 of 32), hardly Llama (23 → 24). With 20 ordinary questions about files Qwen was right 18 or 19 times either way, and the first word took more than twice as long |
 | Repeat only the question, before and after the passages | Worse: 8 instead of 11 of 16 with Llama 3.2 3B |
 | Quote the relevant lines first, then answer | No better with Llama 3.2 3B: 11 of 16 both ways. The Claude guide recommends it for long documents, which we did not test |
 | "You are a world-class expert" | [Wharton's tests](https://arxiv.org/abs/2512.05858) found no reliable gain in accuracy from expert roles; [another paper](https://arxiv.org/abs/2603.20225) disagrees. Our prompts say what to do instead |
@@ -42,7 +42,7 @@ Whether these changes make development better was not measured.
 | --- | --- |
 | Give the AI a way to check its work; the team calls it the most important tip | `npm run check` gives one pass or fail. On its first run it found a test report that still named an old version |
 | Start each session with a check, do one thing, leave a clean state, keep progress files | The `improve-app` skill, used in every development round |
-| Short `CLAUDE.md`, only what the code does not show | 23 lines: commands, the owner's decisions, known traps |
+| Short `CLAUDE.md`, only what the code does not show | 24 lines: commands, the owner's decisions, known traps |
 | What must always happen belongs in a check or hook, not in a request | Version numbers are compared by the check, not by memory |
 | Repeat trials, read the outputs, test when a feature should stay quiet | `improve-app/references/measuring.md`. Our wording comparisons had only one run each |
 | Do not write long context files | Two studies ([1](https://arxiv.org/abs/2602.11988), [2](https://aclanthology.org/2026.realm-1.5/)) found little or no gain and higher cost |

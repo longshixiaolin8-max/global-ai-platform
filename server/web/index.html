@@ -58,8 +58,12 @@
     <header>
       <button id="menu" aria-label="Show conversations" aria-expanded="false" aria-controls="sidebar">☰</button>
       <h1 id="title" dir="auto">New chat</h1>
-      <button id="rename-chat" class="link" hidden>Rename</button>
-      <button id="delete-chat" class="link" hidden>Delete</button>
+      <button id="more" popovertarget="chat-actions" aria-label="More actions">⋯</button>
+      <div id="chat-actions" popover>
+        <button id="rename-chat" class="link" hidden>Rename</button>
+        <button id="save-chat" class="link" hidden>Download</button>
+        <button id="delete-chat" class="link" hidden>Delete</button>
+      </div>
     </header>
     <div id="scroll" tabindex="0" aria-label="Messages">
       <div id="empty">

@@ -1,5 +1,5 @@
 import {language, setLanguage, t, translatePage} from './i18n.js';
-import {parseInline, parseMarkdown} from './markdown.js';
+import {chatMarkdown, citedSources, fileName, parseInline, parseMarkdown} from './markdown.js';
 
 translatePage();
 const $ = id => document.getElementById(id);
@@ -249,6 +249,7 @@ async function search(query) {
   } catch (error) { if (!abort.signal.aborted) $('search-status').textContent = message(error); }
 }
 
+$('chat-actions').addEventListener('click', () => { if ($('chat-actions').matches(':popover-open')) $('chat-actions').hidePopover(); });
 $('rename-chat').onclick = () => {
   $('rename-error').textContent = '';
   $('rename-form').elements.title.value = state.conversation.title === 'New chat' ? '' : state.conversation.title;
@@ -280,7 +281,7 @@ function open(conversation) {
   $('report').hidden = true;
   $('messages').hidden = $('composer').hidden = false;
   $('title').textContent = conversation?.title ?? t('New chat');
-  $('delete-chat').hidden = $('rename-chat').hidden = !conversation;
+  $('delete-chat').hidden = $('rename-chat').hidden = $('save-chat').hidden = !conversation;
   $('messages').replaceChildren(...(conversation?.messages ?? []).map(m =>
     m.role === 'user' ? element('li', 'user', m.content) : answerItem(m)));
   showLastActions();
@@ -311,6 +312,16 @@ $('new-chat').onclick = () => {
   if (state.abort) return notice(t(ERRORS.conversation_busy));
   open(null);
   $('input').focus();
+};
+$('save-chat').onclick = async () => {
+  if (state.abort) return notice(t(ERRORS.conversation_busy));
+  try {
+    const chat = await api('GET', `/api/conversations/${state.conversation.id}`), link = element('a');
+    link.href = URL.createObjectURL(new Blob([chatMarkdown(chat, {t, placeOf})], {type: 'text/markdown'}));
+    link.download = fileName(chat.title);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  } catch (error) { notice(message(error)); }
 };
 $('delete-chat').onclick = async () => {
   if (state.abort) return notice(t(ERRORS.conversation_busy));
@@ -680,7 +691,7 @@ function drawReport() {
   $('messages').hidden = $('composer').hidden = $('empty').hidden = true;
   box.hidden = false;
   $('title').textContent = reportTitle(report);
-  $('rename-chat').hidden = true;
+  $('rename-chat').hidden = $('save-chat').hidden = true;
   $('delete-chat').hidden = report.state === 'running';
   renderReports();
   if (report.state === 'running') {
@@ -884,7 +895,7 @@ async function sendMessage(content, replaceLast = false) {
   try {
     if (!state.conversation) {
       state.conversation = await api('POST', '/api/conversations');
-      $('delete-chat').hidden = $('rename-chat').hidden = false;
+      $('delete-chat').hidden = $('rename-chat').hidden = $('save-chat').hidden = false;
     }
     const response = await request('POST', `/api/conversations/${state.conversation.id}/messages`,
       {requestId: crypto.randomUUID(), content, model, useFiles: $('use-files').checked, skill: $('skill').value || null, replaceLast: Boolean(replaceLast)}, abort.signal);
@@ -981,10 +992,8 @@ function answerItem({content, model, truncated, sources, skill, shortened}) {
 // Says plainly whether the answer cited the passages, was only given them, or had none.
 function sourceList(content, sources) {
   if (!sources.length) return element('div', 'sources', t('Nothing in your files matched, so this answer does not use them.'));
-  const numbers = new Set([...content.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)].flatMap(m => m[1].split(',').map(Number)));
-  const numbered = sources.map((source, i) => ({...source, number: i + 1}));
-  const cited = numbered.filter(s => numbers.has(s.number));
-  return sourceBox(cited.length ? 'Sources' : 'The answer cites no source. Passages it was given:', cited.length ? cited : numbered);
+  const cited = citedSources(content, sources);
+  return sourceBox(cited.length ? 'Sources' : 'The answer cites no source. Passages it was given:', cited.length ? cited : sources);
 }
 
 function sourceBox(label, sources) {

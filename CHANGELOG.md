@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.34.0-alpha — 2026-12-26
+- One chat can be downloaded as a Markdown file that reads well anywhere, with the sources of each answer and the name of the chat as file name.
+- On a phone, the actions for a chat are behind "⋯", so its title can be read.
+- Decided against sending the passages from files twice to Qwen (`docs/EXPERIMENTS.md`).
+
 ## 0.33.0-alpha — 2026-12-26
 - Fixed: switching memory off held only for one browser. On a phone the notes were still sent, and another person at the same computer got the choice of the one before. The switches now belong to the account, and the server obeys them whatever a page asks for. A choice made earlier is carried over.
 - The export of an account includes the two switches.
@@ -7,7 +12,7 @@
 ## 0.32.0-alpha — 2026-12-26
 - Questions about files: the passages found appear at once and can be opened while the model is still reading them. Before, the page only said "Thinking…", for about 20 seconds with Qwen 3.5 4B on 4 CPU cores.
 - Any wait longer than a few seconds shows how long it has taken.
-- For developers: `server/e2e/files.mjs` compares two ways to send ordinary questions about files. The first measurement is still running.
+- For developers: `server/e2e/files.mjs` compares two ways to send ordinary questions about files.
 
 ## 0.31.0-alpha — 2026-12-26
 - Fixed: behind an HTTPS proxy, all visitors shared one sign-in limit, so a few wrong passwords could lock out everybody. Each visitor now has their own, and invented addresses do not get around it.

@@ -12,7 +12,7 @@ const fixtures = new URL('../../test/fixtures/', import.meta.url);
 const ai = new LocalAI({url: process.env.LOCAL_AI_URL ?? 'http://127.0.0.1:11434', maxTokens: 400});
 const {questions} = JSON.parse(readFileSync(new URL('knowledge/file-questions.json', fixtures)));
 const SYSTEM = 'You are a helpful assistant. Answer clearly and concisely in the language the user writes in. If you are not sure of something, say so.';
-const SAYS_MISSING = /(?:not|n't|no)\b[^.]*\b(?:contain|mention|specif|say|state|includ|information|provide|cover|address|found|list)|(?:含まれて|記載|書かれて|情報は?|規定)[^。]*(?:ません|ない|なく)|no (?:tengo|contienen?|menciona|incluye|especifica|indica|hay|aparece|proporciona)/i;
+const SAYS_MISSING = /(?:not|n't|no)\b[^.]*\b(?:contain|mention|specif|say|state|includ|information|provide|cover|address|found|list)|(?:含まれて|記載|記述|書かれて|情報は?|規定)[^。]*(?:ません|ない|なく)|no (?:tengo|contienen?|menciona|incluye|especifica|indica|hay|aparece|proporciona)/i;
 // Graded from the saved text, so a mistake in the grading can be corrected without asking again.
 const right = ({i, text}) => {
   const {right = [], wrong = [], missing} = questions[i], has = p => new RegExp(p, 'i').test(text);

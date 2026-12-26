@@ -133,3 +133,40 @@ function dedent(lines) {
   const least = Math.min(...lines.filter(l => l.trim()).map(l => /^\s*/.exec(l)[0].length));
   return Number.isFinite(least) ? lines.map(l => l.slice(least)) : [];
 }
+
+/** The sources an answer names by number, each with that number. */
+export function citedSources(content, sources) {
+  const numbers = new Set([...content.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)].flatMap(m => m[1].split(',').map(Number)));
+  return sources.map((source, i) => ({...source, number: i + 1})).filter(s => numbers.has(s.number));
+}
+
+const literal = text => text.replace(/[\\`*_[\]<>]/g, '\\$&');
+
+/** An answer that was cut off inside a code block would turn the rest of the file into code. */
+function closeCode(text) {
+  let open = null;
+  for (const line of text.split('\n')) {
+    const mark = FENCE.exec(line);
+    if (!open) open = mark?.[1] ?? null;
+    else if (mark && !mark[2].trim() && mark[1][0] === open[0] && mark[1].length >= open.length) open = null;
+  }
+  return open ? `${text}\n${open}` : text;
+}
+
+/** One chat as a Markdown file: questions as quotes, answers as they were written. */
+export function chatMarkdown({title, messages}, {t, placeOf}) {
+  let text = `# ${literal(title)}\n`;
+  for (const [i, m] of messages.entries()) {
+    if (m.role === 'user') { text += `${i ? '\n---\n' : ''}\n${m.content.trim().split('\n').map(line => `> ${line}`.trimEnd()).join('\n')}\n`; continue; }
+    const cited = citedSources(m.content, m.sources ?? []).map(s => `[${s.number}] ${s.name}, ${placeOf(s)}`).join('; ');
+    const about = [m.model, m.skill && t('Skill: {0}', t(m.skill)), m.truncated && t('Incomplete answer'), cited && `${t('Sources')}: ${cited}`];
+    text += `\n${closeCode(m.content.trim())}\n\n*${literal(about.filter(Boolean).join(' · '))}*\n`;
+  }
+  return text;
+}
+
+/** A name that Windows, macOS, Linux and phones accept. */
+export function fileName(title) {
+  const clean = title.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').trim().slice(0, 80).toWellFormed().replaceAll('\uFFFD', '').replace(/[. ]+$/, '');
+  return `${clean || 'chat'}.md`;
+}

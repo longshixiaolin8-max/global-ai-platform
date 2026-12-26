@@ -133,7 +133,7 @@ export const ja = {
   'The model is still working on your last request. Wait a moment, then try again.': '前の依頼を処理中です。少し待ってからお試しください。',
   'You cancelled this report. Nothing was counted.': '作成を中止しました。利用枠は減っていません。',
   'Search chats': 'チャットを検索', '1 chat found': '1件見つかりました', '{0} chats found': '{0}件見つかりました', 'No chat has all of these words.': 'すべての言葉を含むチャットはありません。',
-  'Rename': '名前を変更', 'Rename chat': 'チャットの名前を変更', 'Enter a name of up to 200 characters.': '200文字以内で名前を入力してください。',
+  'More actions': 'その他の操作', 'Rename': '名前を変更', 'Rename chat': 'チャットの名前を変更', 'Enter a name of up to 200 characters.': '200文字以内で名前を入力してください。',
   'Enter up to 200 characters.': '200文字以内で入力してください。',
   'Edit question': '質問を直す', 'Cancel': 'キャンセル',
   'You are changing your last message. Its answer will be replaced.': '最後のメッセージを直しています。回答は新しいものに置き換わります。',
