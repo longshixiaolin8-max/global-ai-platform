@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import {once} from 'node:events';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {openDatabase} from '../db.mjs';
 import {createApp} from '../app.mjs';
 const {chromium} = createRequire(import.meta.url)('playwright');
@@ -158,6 +159,19 @@ try {
   ok('phone: menu links apart, skills readable, a report without files says why');
 
   await page.setViewportSize({width: 1100, height: 800});
+  await page.evaluate(() => document.querySelector('#files').showModal());
+  await page.locator('#file-input').setInputFiles(fileURLToPath(new URL('../../test/fixtures/slides/cafe-plan.pptx', import.meta.url)));
+  await page.locator('#files-error', {hasText: 'added. 1 of 5 slides have no text'}).waitFor();
+  await page.locator('#files [data-close]').first().click();
+  await page.evaluate(() => document.querySelector('#new-chat').click());
+  await page.locator('#input').fill('How much does the oven for the kitchen cost?');
+  await page.locator('#send').click();
+  await page.locator('.assistant').getByRole('button', {name: /cafe-plan\.pptx, slide 3/}).first().click();
+  await page.locator('#passage-text', {hasText: '4,200 EUR'}).waitFor();
+  await shot('slide');
+  await page.locator('#passage [data-close]').first().click();
+  ok('PowerPoint file: added, and the answer leads to the slide');
+
   await page.locator('#file-input').setInputFiles({name: 'lease.txt', mimeType: 'text/plain', buffer: Buffer.from('The tenant must give 60 days of written notice.')});
   await page.locator('#use-files-label').waitFor();
   if (await page.locator('#files').evaluate(d => d.open)) await page.locator('#files [data-close]').first().click();

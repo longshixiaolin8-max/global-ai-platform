@@ -17,7 +17,7 @@ const ERRORS = {
   model_failed: 'The local model stopped before finishing. Nothing was counted. Send again to retry.',
   empty_answer: 'The model returned an empty answer. Nothing was counted. Try rephrasing your message.',
   file_exists: 'a file with this name is already here. Delete it first to replace it.',
-  not_a_text_file: 'this file type is not supported. Use text, PDF, Word, PNG or JPEG files.',
+  not_a_text_file: 'this file type is not supported. Use text, PDF, Word, PowerPoint, PNG or JPEG files.',
   ocr_not_installed: 'reading pictures is not installed. Run “npm install” where the server is, then try again.',
   too_many_scans: 'ten of your files are still being read. Wait until some are done.',
   word_password: 'this Word file needs a password. Save a copy without one, then add that.',
@@ -25,6 +25,11 @@ const ERRORS = {
   word_without_text: 'no text was found in this Word file.',
   word_unreadable: 'this Word file is damaged or cannot be read.',
   word_too_large: 'this Word file has too much text. Split it first.',
+  slides_password: 'this PowerPoint file needs a password. Save a copy without one, then add that.',
+  slides_old_format: 'this is an old PowerPoint format. Open it in a presentation program, save it as .pptx, then add that.',
+  slides_without_text: 'no text was found in this PowerPoint file.',
+  slides_unreadable: 'this PowerPoint file is damaged or cannot be read.',
+  slides_too_large: 'this PowerPoint file has too many slides or too much text. Split it first.',
   pdf_password: 'this PDF needs a password. Save a copy without one, then add that.',
   pdf_without_text: 'no text was found in this PDF. Its pages are pictures, and reading those is not installed. Run “npm install” where the server is, then try again.',
   pdf_unreadable: 'this PDF is damaged or cannot be read.',
@@ -389,12 +394,13 @@ $('file-input').onchange = async event => {
   const failures = [];
   $('add-files').disabled = true;
   for (const file of files) {
-    const megabytes = /\.(?:pdf|do[ct][xm]?|png|jpe?g)$/i.test(file.name) ? 20 : 1;
+    const megabytes = /\.(?:pdf|do[ct][xm]?|p[po][ts][xm]?|png|jpe?g)$/i.test(file.name) ? 20 : 1;
     if (file.size > megabytes * 1024 * 1024) { failures.push(`${file.name}: ${t('this file is larger than {0} MB.', megabytes)}`); continue; }
     $('files-status').textContent = t('Reading “{0}”…', file.name);
     try {
       const {pages, unreadPages} = await api('POST', `/api/files?name=${encodeURIComponent(file.name)}`, file);
-      if (unreadPages) failures.push(`${file.name}: ${t('added, but {0} of {1} pages have no readable text, so they will not be used.', unreadPages, pages)}`);
+      if (unreadPages && isSlides(file.name)) failures.push(`${file.name}: ${t('added. {0} of {1} slides have no text, for example only a picture.', unreadPages, pages)}`);
+      else if (unreadPages) failures.push(`${file.name}: ${t('added, but {0} of {1} pages have no readable text, so they will not be used.', unreadPages, pages)}`);
     }
     catch (error) { failures.push(`${file.name}: ${message(error)}`); }
   }
@@ -455,7 +461,8 @@ async function openPassage({documentId, position, name}) {
     notice(error.code === 'not_found' ? t('“{0}” has been deleted.', name) : message(error));
   }
 }
-const placeOf = ({page, startLine, endLine}) => page ? t('page {0}', page) : startLine === endLine ? t('line {0}', startLine) : t('lines {0}–{1}', startLine, endLine);
+const isSlides = name => /\.p[po][ts][xm]?$/i.test(name);
+const placeOf = ({name, page, startLine, endLine}) => page ? isSlides(name) ? t('slide {0}', page) : t('page {0}', page) : startLine === endLine ? t('line {0}', startLine) : t('lines {0}–{1}', startLine, endLine);
 
 // ---- Skills ----
 const skillName = ({name, builtIn}) => builtIn ? t(name) : name;

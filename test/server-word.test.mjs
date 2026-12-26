@@ -1,30 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {deflateRawSync} from 'node:zlib';
 import {isWord, readWord} from '../server/word.mjs';
 import {Knowledge} from '../server/knowledge.mjs';
 import {openDatabase} from '../server/db.mjs';
+import {zip} from './fixtures/zip.mjs';
 
 const file = name => readFileSync(new URL(`./fixtures/word/${encodeURIComponent(name)}`, import.meta.url));
 
-/** A small .docx made of the given parts. */
-function docx(parts) {
-  const local = [], central = [];
-  let offset = 0;
-  for (const [name, content] of Object.entries(parts)) {
-    const data = deflateRawSync(Buffer.from(content)), id = Buffer.from(name), head = Buffer.alloc(30), entry = Buffer.alloc(46);
-    head.writeUInt32LE(0x04034b50, 0); head.writeUInt16LE(8, 8); head.writeUInt16LE(id.length, 26);
-    entry.writeUInt32LE(0x02014b50, 0); entry.writeUInt16LE(8, 10); entry.writeUInt32LE(data.length, 20);
-    entry.writeUInt16LE(id.length, 28); entry.writeUInt32LE(offset, 42);
-    local.push(head, id, data); central.push(entry, id);
-    offset += 30 + id.length + data.length;
-  }
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(central.length / 2, 10); end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...local, ...central, end]);
-}
-const word = (body, extra = {}) => readWord(docx({'word/document.xml': `<?xml version="1.0"?><w:document xmlns:w="w"><w:body>${body}</w:body></w:document>`, ...extra}));
+const word = (body, extra = {}) => readWord(zip({'word/document.xml': `<?xml version="1.0"?><w:document xmlns:w="w"><w:body>${body}</w:body></w:document>`, ...extra}));
 const p = (text, properties = '') => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
 
 test('clause numbers, tables and headings are kept, deleted and hidden text is not', () => {
@@ -67,10 +51,10 @@ test('unusable files give a reason', () => {
   assert.deepEqual(readWord(ole), {error: 'word_old_format'});
   assert.deepEqual(readWord(Buffer.concat([ole, Buffer.from('EncryptedPackage', 'utf16le')])), {error: 'word_password'});
   assert.deepEqual(word(p(' ')), {error: 'word_without_text'});
-  assert.deepEqual(readWord(docx({'other.xml': '<a/>'})), {error: 'word_unreadable'});
+  assert.deepEqual(readWord(zip({'other.xml': '<a/>'})), {error: 'word_unreadable'});
   assert.deepEqual(readWord(file('rental-agreement.docx').subarray(0, 5000)), {error: 'word_unreadable'});
   assert.deepEqual(word('<w:p>'), {error: 'word_unreadable'});
-  assert.deepEqual(readWord(docx({'word/document.xml': '<!DOCTYPE a [<!ENTITY b "bb">]><a>&b;</a>'})), {error: 'word_unreadable'});
+  assert.deepEqual(readWord(zip({'word/document.xml': '<!DOCTYPE a [<!ENTITY b "bb">]><a>&b;</a>'})), {error: 'word_unreadable'});
   assert.equal(isWord('a.docx', Buffer.from('plain text')), false);
   assert.equal(isWord('a.zip', file('rental-agreement.docx')), false);
   assert.equal(isWord('a.DOCX', file('rental-agreement.docx')), true);

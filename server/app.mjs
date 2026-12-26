@@ -9,7 +9,9 @@ import {Ledger} from './ledger.mjs';
 import {Knowledge, MAX_FILE_BYTES, questionWithPassages} from './knowledge.mjs';
 import {Embeddings} from './embeddings.mjs';
 import {isPdf, MAX_PDF_BYTES, readPdf} from './pdf.mjs';
-import {isWord, MAX_WORD_BYTES, readWord} from './word.mjs';
+import {isWord, readWord} from './word.mjs';
+import {isSlides, readSlides} from './slides.mjs';
+import {MAX_OFFICE_BYTES} from './office.mjs';
 import {isPicture} from './ocr.mjs';
 import {OcrJobs} from './ocr-jobs.mjs';
 import {ReportJobs} from './report-jobs.mjs';
@@ -231,8 +233,9 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     if (key === 'GET /api/files') return send(res, 200, {files: withScans(user.id), meaning: await embeddings.status(user.id)});
     if (key === 'POST /api/files') {
       const name = searchParams.get('name');
-      const bytes = await readBody(req, /\.pdf$/i.test(name ?? '') ? MAX_PDF_BYTES : /\.(?:do[ct][xm]?|png|jpe?g)$/i.test(name ?? '') ? MAX_WORD_BYTES : MAX_FILE_BYTES);
+      const bytes = await readBody(req, /\.pdf$/i.test(name ?? '') ? MAX_PDF_BYTES : /\.(?:do[ct][xm]?|p[po][ts][xm]?|png|jpe?g)$/i.test(name ?? '') ? MAX_OFFICE_BYTES : MAX_FILE_BYTES);
       const result = isPdf(name, bytes) ? await addPdf(res, token, user, name, bytes) : isWord(name, bytes) ? addWord(user, name, bytes)
+        : isSlides(name, bytes) ? addSlides(user, name, bytes)
         : isPicture(bytes) ? store(user, name, [''], bytes)
         : bytes.length > MAX_FILE_BYTES ? {ok: false, reason: 'not_a_text_file'} : knowledge.add(user.id, name, bytes);
       if (!result.ok) throw new HttpError({file_exists: 409, server_busy: 503, pdf_not_installed: 503, too_many_scans: 429}[result.reason] ?? 400, result.reason);
@@ -309,6 +312,11 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
   function addWord(user, name, bytes) {
     const {text, error} = readWord(bytes);
     return error ? {ok: false, reason: error} : knowledge.addText(user.id, name, text);
+  }
+
+  function addSlides(user, name, bytes) {
+    const {pages, error} = readSlides(bytes);
+    return error ? {ok: false, reason: error} : knowledge.addPages(user.id, name, pages);
   }
 
   async function addPdf(res, token, user, name, bytes) {

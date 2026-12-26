@@ -343,7 +343,7 @@ export function reportMarkdown({title, offTopic, sections, sources, stats}, {top
   const rejected = sections.flatMap(s => s.rejected);
   if (rejected.length) out.push('## Left out', '', 'These sentences were written but could not be confirmed in the files.', '',
     ...rejected.map(r => `- ${r}`), '');
-  if (sources.length) out.push('## Sources', '', ...sources.map((s, i) => `${i + 1}. ${s.name}, ${s.page ? `page ${s.page}` : `lines ${s.startLine}–${s.endLine}`}`), '');
+  if (sources.length) out.push('## Sources', '', ...sources.map((s, i) => `${i + 1}. ${s.name}, ${s.page ? `${/\.p[po][ts][xm]?$/i.test(s.name) ? 'slide' : 'page'} ${s.page}` : `lines ${s.startLine}–${s.endLine}`}`), '');
   out.push(`*Written and checked by ${model} on this computer. ${stats.modelCalls} model calls. AI checks can be wrong: verify important facts in the sources.*`, '');
   return out.join('\n');
 }

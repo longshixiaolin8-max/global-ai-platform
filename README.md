@@ -2,7 +2,7 @@
 
 An AI workspace that runs on your own computer, with free models.
 
-- **Answers from your files.** Ask about your PDF, Word and text files, and about scans and photos of pages, and open the exact passage behind an answer. It finds the right place even if you use other words or another language: 24 of 24 in our [test](TEST_REPORT.md), against 3 of 24 with word search alone.
+- **Answers from your files.** Ask about your PDF, Word, PowerPoint and text files, and about scans and photos of pages, and open the exact passage behind an answer. It finds the right place even if you use other words or another language: 24 of 24 in our [test](TEST_REPORT.md), against 3 of 24 with word search alone.
 - **Long chats that remember.** When a chat gets too long for the model, your own messages stay available word for word, and older answers are found again when you ask about them.
 - **Memory you control.** The AI remembers only the notes you approve. You can read, change and delete every one.
 - **No prompt writing needed.** Press **Ask me first** and the AI asks for what is missing, with replies to pick from. [Good practice](docs/METHODS.md) from published guides and research is built in.
@@ -20,7 +20,7 @@ An operator can add [cloud models for paying customers](docs/PAID_AI.md); this h
 
 You need [Node.js](https://nodejs.org) 22.16 or newer and a local model server such as
 [Ollama](https://ollama.com). `npm install` adds the PDF reader and the reader for scanned pages (about 165 MB);
-without it, text and Word files still work.
+without it, text, Word and PowerPoint files still work.
 
 ```bash
 ollama pull qwen3.5:4b
@@ -126,6 +126,6 @@ node server/e2e/reports.mjs qwen3.5:4b
 
 ## Where things are
 
-- `server/` – the runnable app. `ledger.mjs` holds quota and prepaid-spend control; `knowledge.mjs` and `embeddings.mjs` search files; `chat-memory.mjs` decides what the model receives in long chats; `memories.mjs` holds the notes for all chats; `assist.mjs` asks questions back and names skills; `pdf.mjs` and `ocr.mjs` read PDFs and scans in restricted processes; `word.mjs` reads Word files; `report.mjs` writes and checks reports; `skills.mjs` and `skills/` hold skills; `billing.mjs` and `cloud-ai.mjs` are the optional paid part; `web/i18n.js` holds translations.
+- `server/` – the runnable app. `ledger.mjs` holds quota and prepaid-spend control; `knowledge.mjs` and `embeddings.mjs` search files; `chat-memory.mjs` decides what the model receives in long chats; `memories.mjs` holds the notes for all chats; `assist.mjs` asks questions back and names skills; `pdf.mjs` and `ocr.mjs` read PDFs and scans in restricted processes; `word.mjs` and `slides.mjs` read Word and PowerPoint files with `office.mjs`; `report.mjs` writes and checks reports; `skills.mjs` and `skills/` hold skills; `billing.mjs` and `cloud-ai.mjs` are the optional paid part; `web/i18n.js` holds translations.
 - `src/`, `docs/` – V15 policy modules and plans. `server/` uses `src/usage-periods.mjs` and `src/profit-policy.mjs`.
 - [STATE.md](STATE.md) – what works, what does not, and what is next. Start here to continue development.

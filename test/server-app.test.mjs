@@ -147,7 +147,7 @@ test('a long question plus large files stays inside the model input limit', asyn
   }
 });
 
-test('PDF upload: stored by page, larger limit than text, clear refusals', async t => {
+test('PDF and PowerPoint upload: stored by page, larger limit than text, clear refusals', async t => {
   const {client} = await start(t, {ocr: {languages: () => []}});
   const c = client();
   await c.signUp();
@@ -160,10 +160,13 @@ test('PDF upload: stored by page, larger limit than text, clear refusals', async
   assert.deepEqual([added.status, added.pages, added.unreadPages], [201, 2, 0]);
   assert.equal((await c.json('GET', `/api/files/${added.id}/passages/1`)).page, 2);
   assert.equal((await upload('part.pdf', pdf('partly-scanned.pdf'))).unreadPages, 1);
+  const slides = await upload('plan.pptx', readFileSync(new URL('./fixtures/slides/cafe-plan.pptx', import.meta.url)));
+  assert.deepEqual([slides.status, slides.pages, slides.unreadPages], [201, 5, 1]);
   for (const [name, body, status, error] of [
     ['agreement.pdf', pdf('supplier-agreement.pdf'), 409, 'file_exists'],
     ['scan.pdf', pdf('scanned.pdf'), 400, 'pdf_without_text'], ['locked.pdf', pdf('password.pdf'), 400, 'pdf_password'],
-    ['fake.pdf', Buffer.alloc(2 * 1024 * 1024, 'a'), 400, 'not_a_text_file'], ['big.txt', Buffer.alloc(2 * 1024 * 1024, 'a'), 413, 'body_too_large'],
+    ['fake.pdf', Buffer.alloc(2 * 1024 * 1024, 'a'), 400, 'not_a_text_file'], ['fake.pptx', Buffer.alloc(2 * 1024 * 1024, 'a'), 400, 'not_a_text_file'],
+    ['old.ppt', Buffer.concat([Buffer.from('d0cf11e0a1b11ae1', 'hex'), Buffer.alloc(2 * 1024 * 1024)]), 400, 'slides_old_format'], ['big.txt', Buffer.alloc(2 * 1024 * 1024, 'a'), 413, 'body_too_large'],
   ]) {
     const result = await upload(name, body);
     assert.deepEqual([result.status, result.error], [status, error], name);

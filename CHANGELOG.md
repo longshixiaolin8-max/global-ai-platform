@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.37.0-alpha — 2026-12-26
+- PowerPoint files (.pptx) can be added. Titles, text, tables, SmartArt, the numbers behind charts and speaker notes are read, and an answer names the slide it comes from. No new package is needed.
+- Files with a password, the old .ppt format, damaged files and slides without text each get a clear message.
+
 ## 0.36.0-alpha — 2026-12-26
 - Follow-up questions about files work. After an answer from a file, "And how do I fix that?" or "いつまでに？" now still gets the passage that answer came from. Before, only the words of the new message were searched, which mostly found something else. Right answers on our own 18 follow-ups: Qwen 15 instead of 5, Llama 12 instead of 4. Needs EmbeddingGemma.
 - A question that stands on its own, or is about something else, is searched as before.
