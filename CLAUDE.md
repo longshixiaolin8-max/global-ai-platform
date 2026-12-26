@@ -1,6 +1,6 @@
 # Global AI Platform
 
-Commercial AI workspace for people worldwide, English first. The app is in `server/`; of `src/` it uses only `profit-policy.mjs`; the rest of `src/` and `scripts/*v14*` are leftovers, do not build on them.
+Commercial AI workspace for people worldwide, English first. The app is in `server/`; of `src/` it uses only `profit-policy.mjs` and `usage-periods.mjs`; the rest of `src/` and `scripts/*v14*` are leftovers, do not build on them.
 Read `STATE.md` (what works, known debt) and `ROADMAP.md` (what is next) before choosing work. For a development round, use the `improve-app` skill.
 
 ## Commands
