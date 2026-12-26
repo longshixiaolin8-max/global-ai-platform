@@ -1,7 +1,7 @@
 # Changelog
 
 ## 0.41.1-alpha — 2026-12-26
-- A question that only looks something up in a table waits about half as long before the answer starts (about 7 s instead of 14 s for this step on the test machine).
+- A question that only looks something up in a table waits about half as long before the answer starts (this step took about 7 s on the test machine; before, 14 s, timed with one question).
 - A downloaded chat contains calculated results, how they came about, and the note about tables that were seen only in part.
 
 ## 0.41.0-alpha — 2026-12-26

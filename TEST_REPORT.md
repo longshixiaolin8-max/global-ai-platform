@@ -42,7 +42,7 @@ Does a model pick the right calculation? `node server/e2e/calculations.mjs <mode
 | Llama 3.2 3B | 9 of 16 | 5 | 6 of 18 | 6 | 6 |
 | Gemma 3 4B | not finished | at least 5 | not run | | |
 
-One of Qwen's two wrong ones was right but graded too strictly; the other counted the unpaid expenses by the wrong column. The missing result came from the format and was repaired afterwards; those questions were asked again, the whole set was not. Middle time to pick: 17 s with Qwen. Since 0.41.1 the model is stopped as soon as it says that no calculation is needed: measured on a quiet machine 7.4 s instead of 13.7 s, for five such questions asked twice, all still right. With a calculation it is about 13 s: 7 s to read the question and the columns, 6 s to write the choice.
+One of Qwen's two wrong ones was right but graded too strictly; the other counted the unpaid expenses by the wrong column. The missing result came from the format and was repaired afterwards; those questions were asked again, the whole set was not. Middle time to pick: 17 s with Qwen. Since 0.41.1 the model is stopped as soon as it says that no calculation is needed: on a quiet machine four look-ups asked twice took 7.4 s in the middle (two of the eight about 1 s, because the model had just read the same question), all still right. Before the change only one of them was timed on a quiet machine: 13.7 s. With a calculation it is about 13 s: 7 s to read the question and the columns, 6 s to write the choice.
 Not tested: files saved by Microsoft Excel itself.
 
 ## CSV files
