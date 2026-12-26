@@ -128,6 +128,9 @@ export const MIGRATIONS = [`
     text TEXT NOT NULL, updated_at INTEGER NOT NULL
   ) STRICT;
   CREATE INDEX memories_by_user ON memories(user_id);
+`, `
+  -- Hash of a one-time code that replaces a forgotten password.
+  ALTER TABLE users ADD COLUMN recovery_hash TEXT;
 `];
 
 export function openDatabase(path = ':memory:') {

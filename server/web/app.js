@@ -35,6 +35,7 @@ const ERRORS = {
   empty_file: 'this file is empty.',
   file_storage_full: 'your file storage is full. Delete a file first.',
   invalid_file_name: 'the file name contains characters that are not allowed.',
+  invalid_recovery_code: 'This email and recovery code do not match.',
   same_password: 'The new password is the same as the current one.',
   wrong_password: 'That password is not correct.',
   timeout: 'The model took too long. Nothing was counted. Try a smaller model.',
@@ -107,28 +108,38 @@ function showAuth() {
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   $('workspace').hidden = true;
   $('auth').hidden = false;
-  setAuthMode(false);
+  $('recovery-new').replaceChildren();
+  setAuthMode('login');
 }
 
-function setAuthMode(registering) {
-  state.registering = registering;
-  const label = registering ? 'Create account' : 'Sign in';
+function setAuthMode(mode) {
+  state.authMode = mode;
+  const label = {login: 'Sign in', register: 'Create account', recover: 'Set a new password'}[mode], form = $('auth-form');
   $('auth-title').textContent = $('auth-submit').textContent = t(label);
-  $('auth-switch').textContent = t(registering ? 'I already have an account' : 'Create an account');
-  $('password-hint').hidden = !registering;
-  $('auth-form').password.autocomplete = registering ? 'new-password' : 'current-password';
+  $('auth-switch').textContent = t({login: 'Create an account', register: 'I already have an account', recover: 'Back to sign in'}[mode]);
+  $('auth-forgot').hidden = mode !== 'login';
+  $('recover-hint').hidden = $('recovery-code').hidden = mode !== 'recover';
+  form.code.required = mode === 'recover';
+  form.code.value = '';
+  $('password-label').textContent = t(mode === 'recover' ? 'New password' : 'Password');
+  $('password-hint').hidden = mode === 'login';
+  form.password.autocomplete = mode === 'login' ? 'current-password' : 'new-password';
   $('auth-error').textContent = '';
 }
-$('auth-switch').onclick = () => setAuthMode(!state.registering);
+$('auth-switch').onclick = () => setAuthMode(state.authMode === 'login' ? 'register' : 'login');
+$('auth-forgot').onclick = () => { setAuthMode('recover'); $('auth-form').password.value = ''; };
 $('auth-form').onsubmit = async event => {
   event.preventDefault();
   const form = event.target;
   $('auth-submit').disabled = true;
   $('auth-error').textContent = '';
   try {
-    await api('POST', state.registering ? '/api/register' : '/api/login', {email: form.email.value, password: form.password.value});
+    const recovering = state.authMode === 'recover', email = form.email.value, password = form.password.value;
+    if (recovering) await api('POST', '/api/recover', {email, code: form.code.value, newPassword: password});
+    else await api('POST', state.authMode === 'register' ? '/api/register' : '/api/login', {email, password});
     form.reset();
     await start();
+    if (recovering) notice(t('Your new password is set, and the recovery code is used up. Create a new one under Account.'));
   } catch (error) { $('auth-error').textContent = message(error); }
   $('auth-submit').disabled = false;
 };
@@ -140,6 +151,7 @@ $('sign-out').onclick = async () => {
 async function start() {
   const me = await api('GET', '/api/me');
   $('email').textContent = me.email;
+  showRecoveryState(me.hasRecoveryCode);
   $('auth').hidden = true;
   $('workspace').hidden = false;
   open(null);
@@ -357,7 +369,7 @@ async function loadFiles() {
   }) : [element('li', 'hint', t('No files yet. Add some, then ask questions about them.'))]));
 }
 $('open-files').onclick = () => { toggleMenu(false); $('files-error').textContent = ''; $('files').showModal(); loadFiles().catch(() => {}); };
-$('open-account').onclick = () => { toggleMenu(false); $('change-password').reset(); $('account-error').textContent = $('password-error').textContent = $('password-status').textContent = ''; $('account').showModal(); };
+$('open-account').onclick = () => { toggleMenu(false); $('change-password').reset(); $('account-error').textContent = $('password-error').textContent = $('password-status').textContent = $('recovery-error').textContent = ''; $('recovery').reset(); $('recovery-new').replaceChildren(); $('account').showModal(); };
 for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close();
 $('add-files').onclick = () => $('file-input').click();
 $('file-input').onchange = async event => {
@@ -379,6 +391,25 @@ $('file-input').onchange = async event => {
   $('files-status').textContent = '';
   $('files-error').textContent = failures.join('\n');
   await loadFiles().catch(() => {});
+};
+function showRecoveryState(exists) {
+  $('recovery-state').textContent = t(exists ? 'You have a recovery code. A new one replaces it.'
+    : 'If you forget your password, this code lets you set a new one. Without it, the account cannot be opened again.');
+}
+$('recovery').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.target, button = form.querySelector('button');
+  button.disabled = true;
+  $('recovery-error').textContent = '';
+  $('recovery-new').replaceChildren();
+  try {
+    const {code} = await api('POST', '/api/me/recovery', {password: form.password.value});
+    form.reset();
+    showRecoveryState(true);
+    $('recovery-new').append(element('p', '', t('Write this down or save it in a password manager. It is shown only once and works once.')),
+      element('code', 'recovery', code), ' ', copyButton(code));
+  } catch (error) { $('recovery-error').textContent = message(error); }
+  button.disabled = false;
 };
 $('change-password').onsubmit = async event => {
   event.preventDefault();

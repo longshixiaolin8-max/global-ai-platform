@@ -8,7 +8,7 @@ import {LocalAI} from '../local-ai.mjs';
 
 const set = process.argv[2] ?? 'final', fixtures = new URL('../../test/fixtures/', import.meta.url);
 const db = openDatabase(), knowledge = new Knowledge(db);
-db.exec("INSERT INTO users VALUES ('u','u@example.com','x','free',0)");
+db.exec("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES ('u','u@example.com','x','free',0)");
 for (const dir of ['semantic/', 'knowledge/', '../../docs/'])
   for (const name of readdirSync(new URL(dir, fixtures)).filter(n => /\.(md|txt)$/.test(n)))
     knowledge.add('u', name, readFileSync(new URL(encodeURIComponent(name), new URL(dir, fixtures))));

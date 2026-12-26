@@ -28,7 +28,7 @@ function scripted(overrides = {}) {
   }};
 }
 function setup(ai, {db = openDatabase(), timeoutMs = 5000} = {}) {
-  db.exec("INSERT OR IGNORE INTO users VALUES ('u','u@example.com','x','free',0)");
+  db.exec("INSERT OR IGNORE INTO users (id,email,password_hash,plan,created_at) VALUES ('u','u@example.com','x','free',0)");
   const knowledge = new Knowledge(db), ledger = new Ledger(db);
   const jobs = new ReportJobs({db, ai, ledger, knowledge, timeoutMs, maxInputTokens: 3000, log: () => {}});
   return {db, knowledge, ledger, jobs, used: () => ledger.usage('u', plan).weekly.used,

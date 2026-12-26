@@ -137,6 +137,17 @@ export const ja = {
   'Enter up to 200 characters.': '200文字以内で入力してください。',
   'Edit question': '質問を直す', 'Cancel': 'キャンセル',
   'You are changing your last message. Its answer will be replaced.': '最後のメッセージを直しています。回答は新しいものに置き換わります。',
+  'Recovery code': '復旧コード', 'Create a code': 'コードを作る', 'Forgot your password?': 'パスワードを忘れた場合', 'Set a new password': '新しいパスワードを設定',
+  'Back to sign in': 'サインインに戻る', 'This email and recovery code do not match.': 'メールアドレスと復旧コードが一致しません。',
+  'Enter the recovery code you created under Account. Without one, the password cannot be reset, because this app sends no email.':
+    '「アカウント」で作った復旧コードを入力してください。このアプリはメールを送らないため、コードがないとパスワードを再設定できません。',
+  'You have a recovery code. A new one replaces it.': '復旧コードは作成済みです。新しく作ると、前のコードは使えなくなります。',
+  'If you forget your password, this code lets you set a new one. Without it, the account cannot be opened again.':
+    'パスワードを忘れたとき、このコードで新しく設定できます。コードがないと、アカウントを開けなくなります。',
+  'Write this down or save it in a password manager. It is shown only once and works once.':
+    '紙に書くか、パスワード管理アプリに保存してください。表示は今回だけで、使えるのも1回だけです。',
+  'Your new password is set, and the recovery code is used up. Create a new one under Account.':
+    '新しいパスワードを設定しました。復旧コードは使用済みです。「アカウント」で新しく作ってください。',
 };
 
 const stored = localStorage.getItem('language');

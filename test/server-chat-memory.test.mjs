@@ -54,7 +54,7 @@ test('the limit holds for large questions, large messages and large recalled par
 // A stand-in search model: texts about the same topic get the same direction.
 function setup({fail = false, model = 'embeddinggemma'} = {}) {
   const db = openDatabase(), chats = new ChatStore(db), read = [], logged = [];
-  db.exec("INSERT INTO users VALUES ('a','a@example.com','x','free',0), ('b','b@example.com','x','free',0)");
+  db.exec("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES ('a','a@example.com','x','free',0), ('b','b@example.com','x','free',0)");
   const embeddings = new Embeddings({db, log: () => {}, ai: {async embeddingModel() { return model; }, async embed({input}) {
     if (fail) throw new Error('crashed');
     read.push(...input);

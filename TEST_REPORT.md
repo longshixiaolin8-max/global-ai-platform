@@ -4,10 +4,10 @@ Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values 
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 191 passed, 0 failed |
+| `npm test` | 193 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps (0.25.0-alpha; not yet repeated since) |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 3 of 3 steps |
-| `node server/e2e/answers.mjs`, a stand-in for the model | 10 of 10 steps: try again and edit, chat search and rename, layout, phone width, right-to-left, hostile links, scripts and pictures |
+| `node server/e2e/answers.mjs`, a stand-in for the model | 11 of 11 steps: recovery code, try again and edit, chat search and rename, layout, phone width, right-to-left, hostile links, scripts and pictures |
 | Ledger race: 4 processes, 160 attempts for 10 available holds (measured on 0.17) | exactly 10 approved |
 | Ledger reserve + settle on disk, account with 5,000 requests (measured on 0.16) | median 1.5 ms, p95 2.8 ms |
 

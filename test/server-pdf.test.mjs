@@ -10,7 +10,7 @@ import {reportMarkdown} from '../server/report.mjs';
 const file = name => readFileSync(new URL(`./fixtures/pdf/${encodeURIComponent(name)}`, import.meta.url));
 const store = () => {
   const db = openDatabase();
-  db.exec("INSERT INTO users VALUES ('u','u@example.com','x','free',0)");
+  db.exec("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES ('u','u@example.com','x','free',0)");
   return new Knowledge(db);
 };
 

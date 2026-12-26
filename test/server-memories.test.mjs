@@ -8,7 +8,7 @@ import {MAX_MEMORY_TOKENS, Memories, suggestMemory} from '../server/memories.mjs
 
 function setup() {
   const db = openDatabase();
-  for (const id of ['a', 'b']) db.prepare("INSERT INTO users VALUES (?,?,'x','free',0)").run(id, `${id}@example.com`);
+  for (const id of ['a', 'b']) db.prepare("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES (?,?,'x','free',0)").run(id, `${id}@example.com`);
   return {db, memories: new Memories(db)};
 }
 const model = answer => ({prompts: [], async *chat({messages}) { this.prompts.push(messages[0].content); yield {text: answer}; yield {done: true}; }});

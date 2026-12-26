@@ -1,4 +1,4 @@
-# State — 2026-12-26 (0.28.0-alpha)
+# State — 2026-12-26 (0.29.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -6,7 +6,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 **The audience is everyone, worldwide** (owner, 2026-12-22): English first, with no feature tied to one country.
 
 ## Works and was tested
-- Accounts: sign up, sign in, change password (signs out all other devices), delete account.
+- Accounts: sign up, sign in, change password (signs out all other devices), one-time recovery code for a forgotten password, delete account.
 - Chat with a local model: streaming, stop, try again, edit the newest question, history, search, rename, delete, export, weekly and monthly limits, desktop and mobile UI.
 - Answers with headings, lists, tables, quotes, code and safe links; no HTML and no pictures from a model.
 - Long chats: the user's own older messages and matching older answers stay available to the model.
@@ -27,7 +27,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - The routing and benchmark modules in `src/`.
 
 ## Not built
-Deep research, GitHub and coding agents, images, audio, video, web automation, password reset, email verification.
+Deep research, GitHub and coding agents, images, audio, video, web automation, password reset by email, email verification.
 
 ## Decisions
 - **Only paying customers can cause a cloud AI cost** (owner, 2026-12-22), and development costs nothing. A cloud request needs the operator's configuration, the operator's `on` command and enough credit from the customer's own payments.

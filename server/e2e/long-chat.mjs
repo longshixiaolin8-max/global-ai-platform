@@ -14,7 +14,7 @@ const dir = new URL('../../test/fixtures/long-chats/', import.meta.url), maxToke
 const system = 'You are a helpful assistant. Answer clearly and concisely in the language the user writes in. If you are not sure of something, say so.';
 const ai = new LocalAI({url: process.env.LOCAL_AI_URL ?? 'http://127.0.0.1:11434', maxTokens: 40});
 const db = openDatabase(), chats = new ChatStore(db), embeddings = new Embeddings({db, ai}), memory = new ChatMemory({db, embeddings});
-db.exec("INSERT INTO users VALUES ('u','u@example.com','x','free',0)");
+db.exec("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES ('u','u@example.com','x','free',0)");
 const tokens = list => list.reduce((sum, m) => sum + estimateTokens(m.content), 0);
 
 function cut({history, question}) { // what the app did before

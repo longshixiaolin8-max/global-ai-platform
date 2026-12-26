@@ -490,3 +490,39 @@ test('the newest question and answer can be replaced, and stay when that fails',
   await c.json('PUT', `/api/conversations/${only.id}`, {title: 'Mine'});
   assert.equal((await c.chat(only.id, 'Two', {replaceLast: true})).last.title, 'Mine', 'a name the user gave stays');
 });
+
+test('a recovery code replaces a forgotten password once', async t => {
+  const {client, db} = await start(t, {authLimit: 100});
+  const c = client(), stranger = client(), email = 'lost@example.com', next = 'another long password';
+  await c.signUp(email);
+  await stranger.signUp('other@example.com');
+  assert.equal((await c.json('GET', '/api/me')).hasRecoveryCode, false);
+  assert.equal((await c.json('POST', '/api/me/recovery', {password: 'not my password'})).status, 403);
+  const make = async () => (await c.json('POST', '/api/me/recovery', {password: PASSWORD})).code;
+  const old = await make(), code = await make();
+  assert.match(code, /^([A-HJ-NP-Z2-9]{5}-){4}[A-HJ-NP-Z2-9]{5}$/);
+  assert.equal((await c.json('GET', '/api/me')).hasRecoveryCode, true);
+  assert.ok(!JSON.stringify(db.prepare('SELECT * FROM users').all()).includes(code.replaceAll('-', '')), 'only a hash is stored');
+
+  const phone = client();
+  const recover = (email, code, newPassword = next) => phone.json('POST', '/api/recover', {email, code, newPassword});
+  for (const [mail, typed] of [[email, old], [email, ''], [email, null], ['other@example.com', code], ['other@example.com', ''], ['nobody@example.com', code], [null, code]]) {
+    const {status, error} = await recover(mail, typed);
+    assert.deepEqual([status, error], [401, 'invalid_recovery_code']);
+  }
+  assert.equal((await recover(email, code, 'short')).status, 400);
+  assert.equal((await recover(' LOST@example.com', ` ${code.toLowerCase().replaceAll('-', ' ')} `)).status, 200);
+  assert.equal((await phone.json('GET', '/api/me')).hasRecoveryCode, false);
+  assert.equal((await c.json('GET', '/api/me')).status, 401, 'every other device is signed out');
+  assert.equal((await recover(email, code)).status, 401, 'the code works once');
+  assert.equal((await client().json('POST', '/api/login', {email, password: next})).status, 200);
+  assert.equal((await client().json('POST', '/api/login', {email, password: PASSWORD})).status, 401);
+});
+
+test('guessing recovery codes is limited', async t => {
+  const {client} = await start(t, {authLimit: 100});
+  const c = client();
+  const statuses = [];
+  for (let i = 0; i < 11; i++) statuses.push((await c.json('POST', '/api/recover', {email: 'a@example.com', code: 'x', newPassword: PASSWORD})).status);
+  assert.deepEqual([statuses[9], statuses[10]], [401, 429]);
+});

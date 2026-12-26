@@ -10,7 +10,7 @@ import {Knowledge, decodeText, questionWithPassages, splitPassages} from '../ser
 
 const setup = (...users) => {
   const db = openDatabase();
-  for (const u of users) db.prepare("INSERT INTO users VALUES (?,?,'x','free',0)").run(u, `${u}@example.com`);
+  for (const u of users) db.prepare("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES (?,?,'x','free',0)").run(u, `${u}@example.com`);
   return {db, knowledge: new Knowledge(db)};
 };
 const bytes = text => Buffer.from(text);
@@ -126,7 +126,7 @@ test('a version 1 database is upgraded without losing chats', () => {
     const path = join(dir, 'v1.sqlite');
     const old = new DatabaseSync(path);
     old.exec(`${MIGRATIONS[0]}; PRAGMA user_version=1;
-      INSERT INTO users VALUES ('u','u@example.com','x','free',0);
+      INSERT INTO users (id,email,password_hash,plan,created_at) VALUES ('u','u@example.com','x','free',0);
       INSERT INTO conversations VALUES ('c','u','T',0,0);
       INSERT INTO messages (conversation_id,role,content,created_at) VALUES ('c','user','kept',0);`);
     old.close();

@@ -5,6 +5,7 @@ import {tx} from './db.mjs';
 const scryptAsync = promisify(scrypt);
 const COST = {N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 * 1024};
 const SESSION_MS = 14 * 86400000;
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32, without I, O, 0 and 1, which look alike
 const hashToken = token => createHash('sha256').update(token).digest('hex');
 let dummyHash;
 
@@ -65,6 +66,32 @@ export class Auth {
         return {ok: false, reason: 'wrong_password'}; // changed elsewhere in the meantime
       this.#db.prepare('DELETE FROM sessions WHERE user_id=?').run(userId);
       return {ok: true};
+    });
+  }
+
+  /** A new code replaces the old one. It is shown once; only its hash is stored. */
+  async createRecoveryCode(userId, password) {
+    if (!await this.checkPassword(userId, password)) return null;
+    const code = Array.from(randomBytes(25), byte => LETTERS[byte % 32]).join('');
+    return this.#db.prepare('UPDATE users SET recovery_hash=? WHERE id=?').run(hashToken(code), userId).changes
+      ? code.match(/.{5}/g).join('-') : null;
+  }
+
+  hasRecoveryCode(userId) { return this.#db.prepare('SELECT recovery_hash IS NOT NULL AS yes FROM users WHERE id=?').get(userId)?.yes === 1; }
+
+  /** Works once and signs out every device. The answer does not reveal whether the address has an account. */
+  async recover(email, code, next) {
+    if (!allowed(next)) return {ok: false, reason: 'invalid_password'};
+    const typed = typeof code === 'string' && code.length <= 100 ? code.normalize('NFKC').toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+    const wrong = {ok: false, reason: 'invalid_recovery_code'};
+    const user = this.#db.prepare('SELECT id FROM users WHERE email=? AND recovery_hash=?').get(normalizeEmail(email) ?? '', hashToken(typed));
+    if (!user) return wrong;
+    const hash = await hashPassword(next);
+    return tx(this.#db, () => {
+      if (!this.#db.prepare('UPDATE users SET password_hash=?, recovery_hash=NULL WHERE id=? AND recovery_hash=?').run(hash, user.id, hashToken(typed)).changes)
+        return wrong; // used or replaced in the meantime
+      this.#db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
+      return {ok: true, userId: user.id};
     });
   }
 

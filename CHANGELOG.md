@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.0-alpha — 2026-12-26
+- Forgot your password? Create a recovery code under Account and keep it somewhere safe. It sets a new password once and signs out all devices. No email is needed.
+- Databases from earlier versions upgrade automatically.
+
 ## 0.28.0-alpha — 2026-12-26
 - Try again: get a new answer to your newest question, also with another model or skill.
 - Edit question: change your newest message. The old question and answer stay if the new try fails or is stopped.

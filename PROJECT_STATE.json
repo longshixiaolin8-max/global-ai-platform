@@ -1,5 +1,5 @@
 {
-  "version": "0.28.0-alpha",
+  "version": "0.29.0-alpha",
   "updated": "2026-12-26",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
@@ -21,7 +21,7 @@
       "Word files",
       "scanned pages and pictures of pages (OCR)",
       "long-term memory approved by the user",
-      "password change",
+      "password change and recovery code",
       "try again and edit the newest question",
       "search in chats and renaming",
       "formatted answers (tables, lists, code)",
@@ -36,7 +36,7 @@
       "coding agent",
       "media",
       "web automation",
-      "password reset",
+      "password reset by email",
       "Stripe test-mode run",
       "real cloud provider"
     ],

@@ -130,6 +130,28 @@ try {
   await page.locator('#auth-form').waitFor();
   assert.deepEqual([await page.locator('#search').inputValue(), await page.locator('#conversations li, #messages li').count()], ['', 0]);
   ok('signing out clears the search, the list and the messages');
+
+  const signIn = async password => {
+    await page.locator('[name=email]').fill('a@example.com');
+    await page.locator('#auth-form [name=password]').fill(password);
+    await page.locator('#auth-submit').click();
+  };
+  await signIn('correct horse battery');
+  await page.locator('#open-account').click();
+  await page.locator('#recovery [name=password]').fill('correct horse battery');
+  await page.locator('#recovery .actions button').click();
+  const code = await page.locator('code.recovery').innerText();
+  await page.locator('code.recovery').scrollIntoViewIfNeeded();
+  await shot('recovery-code');
+  await page.locator('#account [data-close]').click();
+  await page.locator('#sign-out').click();
+  await page.locator('#auth-forgot').click();
+  await shot('recover');
+  await page.locator('#auth-form [name=code]').fill(code.toLowerCase());
+  await signIn('a different password');
+  await page.locator('#notice', {hasText: 'recovery code is used up'}).waitFor();
+  assert.equal(await page.locator('code.recovery').count(), 0);
+  ok('a forgotten password is replaced with the recovery code');
   assert.deepEqual(problems, []);
   ok('no page or console errors');
 } finally {

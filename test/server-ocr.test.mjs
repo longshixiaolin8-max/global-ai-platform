@@ -45,7 +45,7 @@ test('words become lines: tables, wrapped lines and doubtful lines', () => {
 
 function setup(read) {
   const db = openDatabase(), knowledge = new Knowledge(db);
-  db.exec("INSERT INTO users VALUES ('u','u@example.com','x','free',0)");
+  db.exec("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES ('u','u@example.com','x','free',0)");
   const jobs = () => new OcrJobs({db, knowledge, read, languages: () => ['eng'], log: () => {}});
   const add = (job, name, pages) => knowledge.addPages('u', name, pages,
     {onStored: id => job.add(id, Buffer.from('file'), pages.flatMap((p, i) => p ? [] : [i + 1]))}).id;

@@ -9,7 +9,7 @@ import {estimateTokens} from '../server/local-ai.mjs';
 const skill = {name: 'Weekly report', description: 'Write my weekly report.', instructions: 'Use three bullets.'};
 function setup() {
   const db = openDatabase();
-  for (const id of ['a', 'b']) db.prepare("INSERT INTO users VALUES (?,?,'x','free',0)").run(id, `${id}@example.com`);
+  for (const id of ['a', 'b']) db.prepare("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES (?,?,'x','free',0)").run(id, `${id}@example.com`);
   return new Skills(db);
 }
 test('SKILL.md files are read as others write them, and round-trip', () => {

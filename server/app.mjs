@@ -115,6 +115,15 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       return startSession(req, res, result.userId, 201);
     }
 
+    if (key === 'POST /api/recover') {
+      const {email, code, newPassword} = await readJson(req);
+      if (!limiter(`ip:${req.socket.remoteAddress}`, authLimit) || !limiter(`recover:${String(email).trim().toLowerCase().slice(0, 254)}`, 10))
+        throw new HttpError(429, 'too_many_attempts');
+      const result = await auth.recover(email, code, newPassword);
+      if (!result.ok) throw new HttpError(result.reason === 'invalid_password' ? 400 : 401, result.reason);
+      return startSession(req, res, result.userId, 200);
+    }
+
     const token = readCookie(req);
     const user = auth.user(token);
     if (!user) throw new HttpError(pathname.startsWith('/api/') ? 401 : 404,
@@ -127,7 +136,13 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       res.setHeader('set-cookie', cookie(req, '', 0));
       return send(res, 200, {ok: true});
     }
-    if (key === 'GET /api/me') return send(res, 200, {email: user.email, plan: user.plan});
+    if (key === 'GET /api/me') return send(res, 200, {email: user.email, plan: user.plan, hasRecoveryCode: auth.hasRecoveryCode(user.id)});
+    if (key === 'POST /api/me/recovery') {
+      if (!limiter(`email:${user.email}`, 10)) throw new HttpError(429, 'too_many_attempts');
+      const code = await auth.createRecoveryCode(user.id, (await readJson(req)).password);
+      if (!code) throw new HttpError(403, 'wrong_password');
+      return send(res, 201, {code});
+    }
     if (key === 'POST /api/me/password') {
       if (!limiter(`email:${user.email}`, 10)) throw new HttpError(429, 'too_many_attempts');
       const {password, newPassword} = await readJson(req);

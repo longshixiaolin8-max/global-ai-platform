@@ -87,6 +87,7 @@ code { font: .9em ui-monospace, monospace; }
 p code { background: var(--panel); padding: 2px 5px; border-radius: 4px; }
 .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; color: var(--muted); font-size: .85rem; }
 .meta button { min-height: 28px; padding: 0; }
+.recovery { display: inline-block; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 1rem; user-select: all; }
 #notice, #editing { padding: 0 20px 8px; }
 .last-actions { display: contents; }
 #composer { margin-bottom: 18px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; width: calc(100% - 40px); }

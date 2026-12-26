@@ -14,11 +14,14 @@
     <img src="/icon.svg" alt="" width="40" height="40">
     <h1 id="auth-title">Sign in</h1>
     <label>Email <input name="email" type="email" autocomplete="username" required maxlength="254"></label>
-    <label>Password <input name="password" type="password" required maxlength="256" aria-describedby="password-hint"></label>
+    <p id="recover-hint" class="hint" hidden>Enter the recovery code you created under Account. Without one, the password cannot be reset, because this app sends no email.</p>
+    <label id="recovery-code" hidden>Recovery code <input name="code" maxlength="100" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <label><span id="password-label">Password</span> <input name="password" type="password" required maxlength="256" aria-describedby="password-hint"></label>
     <p id="password-hint" class="hint" hidden>At least 12 characters.</p>
     <p id="auth-error" class="error" role="alert"></p>
     <button class="primary" id="auth-submit">Sign in</button>
     <button type="button" class="link" id="auth-switch">Create an account</button>
+    <button type="button" class="link" id="auth-forgot">Forgot your password?</button>
   </form>
 </main>
 
@@ -190,6 +193,14 @@
     <p id="password-error" class="error" role="alert"></p>
     <p id="password-status" class="hint" role="status"></p>
     <div class="actions"><button>Change password</button></div>
+  </form>
+  <form id="recovery">
+    <h3>Recovery code</h3>
+    <p class="hint" id="recovery-state"></p>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+    <p id="recovery-error" class="error" role="alert"></p>
+    <div id="recovery-new" role="status"></div>
+    <div class="actions"><button>Create a code</button></div>
   </form>
   <form id="delete-account">
     <h3>Delete account</h3>

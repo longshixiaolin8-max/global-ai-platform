@@ -17,7 +17,7 @@ function fakeAI(overrides = {}) {
 }
 function setup(ai = fakeAI(), options = {}) {
   const db = openDatabase(), logged = [];
-  for (const id of ['a', 'b']) db.prepare("INSERT INTO users VALUES (?,?,'x','free',0)").run(id, `${id}@example.com`);
+  for (const id of ['a', 'b']) db.prepare("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES (?,?,'x','free',0)").run(id, `${id}@example.com`);
   const knowledge = new Knowledge(db), embeddings = new Embeddings({db, ai, log: e => logged.push(e.message), ...options});
   const add = (user, name, text) => knowledge.add(user, name, Buffer.from(text)).id;
   const ready = async user => { for (let i = 0; i < 300 && (await embeddings.status(user)).pending; i++) await new Promise(r => setTimeout(r, 5)); };
