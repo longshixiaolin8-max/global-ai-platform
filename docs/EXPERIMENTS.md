@@ -19,6 +19,15 @@ Differences of one or two questions can be chance.
   three are allowed, or asks for the purpose and tone of an advertisement but not what is sold. Next guess: ask for the facts a finished
   text needs (what, when, where) before tone. The answers in `needs.json` were read for this, so it is now a tuning set.
 
+- **Two other wordings for the questions, both rejected.** Needs asked about, of 34, on tuning:
+
+  | Wording | Qwen | Llama |
+  | --- | --- | --- |
+  | As now | 20 | 21 |
+  | "Which facts would be left as gaps in the finished work? Tone only when no fact is missing" | 19 | 23 |
+  | As now, plus "then when, where or how much" | 17 | 16 |
+
+  Naming more things to ask about did not help and made it worse for both. Next guess: let the model first write down what is missing, then ask.
 - **Everything twice, repeated on new questions**: Qwen 16 of 16 instead of 13, Llama 11 instead of 12. The gain from tuning held for Qwen and
   vanished for Llama: one good run on 16 questions proves little. Next: for Qwen and short passages only, check the ordinary file questions
   (the lists used so far are artificial) and measure the delay on a quiet machine before switching it on.
