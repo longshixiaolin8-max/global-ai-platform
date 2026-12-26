@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0-alpha — 2026-12-26
+- Fixed: behind an HTTPS proxy, all visitors shared one sign-in limit, so a few wrong passwords could lock out everybody. Each visitor now has their own, and invented addresses do not get around it.
+- `docs/PUBLISHING.md` describes HTTPS, backups and what is still open before a launch. Nothing has been published.
+
 ## 0.30.0-alpha — 2026-12-26
 - Operators can copy the whole database while the server runs: `node server/operator.mjs backup <file>`. The copy is checked before it counts.
 - Screen readers: headings in answers now follow the title of the chat without a gap.

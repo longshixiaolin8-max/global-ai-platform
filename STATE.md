@@ -1,4 +1,4 @@
-# State — 2026-12-26 (0.30.0-alpha)
+# State — 2026-12-26 (0.31.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -18,6 +18,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - Reports from files: runs in the background, checks each sentence, quotes the file when the model's own wording is not confirmed, lists what was left out, warns when the files may not cover the request, Markdown download. Uses 10 messages; failed or cancelled reports use none.
 - Skills: six built in and the user's own, chosen by hand or automatically, `SKILL.md` import and download, name and description suggested from the user's instructions. Only the one in use is sent.
 - Backup command for operators, checked by opening the copy and reading a chat from it.
+- Behind a real HTTPS proxy (Caddy) on one computer: protected cookie, answers bit by bit, stop, one sign-in limit per visitor.
 - Interface in English and Japanese. File search in space-separated languages and in Chinese, Japanese, Korean and Thai.
 - `server/ledger.mjs`: durable, atomic quota and prepaid ledger. Quota is live in the app.
 
@@ -76,6 +77,6 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 - Very long chats: once the user's own messages fill a quarter of the input, the oldest are only found when they match the question. A request such as "list everything I told you" can then miss some. Without EmbeddingGemma they are matched by words only.
 - Without EmbeddingGemma, questions in other words often find nothing. If the model server can hold only one model at a time, each question about files makes it swap models, which took over 10 seconds here. Follow-ups like "tell me more" search only their own words.
 - `src/reservation-ledger.mjs`, `src/v15-usage-meter.js`, `src/model-router.mjs` and `src/v15-policy.js` overlap each other or `server/`. `scripts/*v14*` and `scripts/stage-reviewed-source.py` are obsolete. Remove them with the owner's agreement.
-- Sign-in rate limits are in memory, per process. Behind a reverse proxy all clients share one address limit.
+- Sign-in rate limits are in memory, per process, so a restart clears them. Behind a proxy they rely on its `X-Forwarded-For` (`docs/PUBLISHING.md`).
 - Sign up reveals whether an email is registered; fixing that needs email verification.
 - Local reasoning models are asked to answer without reasoning, because Qwen 3.5 spent its whole answer length on it. A model that cannot turn it off can still hit `MAX_ANSWER_TOKENS`. There is no setting yet for harder questions that would gain from it.

@@ -5,7 +5,7 @@ import {createServer, request as httpRequest} from 'node:http';
 import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import {openDatabase} from '../server/db.mjs';
-import {createApp} from '../server/app.mjs';
+import {addressGroup, createApp} from '../server/app.mjs';
 import {Auth} from '../server/auth.mjs';
 import {LocalAI, estimateTokens} from '../server/local-ai.mjs';
 
@@ -525,4 +525,32 @@ test('guessing recovery codes is limited', async t => {
   const statuses = [];
   for (let i = 0; i < 11; i++) statuses.push((await c.json('POST', '/api/recover', {email: 'a@example.com', code: 'x', newPassword: PASSWORD})).status);
   assert.deepEqual([statuses[9], statuses[10]], [401, 429]);
+});
+
+test('behind a reverse proxy each visitor has an own sign-in limit that cannot be dodged', async t => {
+  const {base} = await start(t, {authLimit: 3, publicOrigin: 'https://ai.example'});
+  const tryFrom = forwarded => new Promise((resolve, reject) => {
+    const body = JSON.stringify({email: `${randomUUID()}@example.com`, password: 'wrong wrong wrong'});
+    const req = httpRequest(`${base}/api/login`, {method: 'POST', headers: {host: 'ai.example', origin: 'https://ai.example', 'content-type': 'application/json',
+      'content-length': Buffer.byteLength(body), ...(forwarded && {'x-forwarded-for': forwarded})}}, res => { res.resume(); resolve(res.statusCode); });
+    req.on('error', reject);
+    req.end(body);
+  });
+  for (let i = 0; i < 3; i++) assert.equal(await tryFrom('203.0.113.7'), 401);
+  assert.equal(await tryFrom('203.0.113.7'), 429);
+  assert.equal(await tryFrom('198.51.100.1, 203.0.113.7'), 429, 'an invented address in front changes nothing');
+  assert.equal(await tryFrom('203.0.113.8'), 401, 'other visitors are not affected');
+  for (let i = 0; i < 3; i++) assert.equal(await tryFrom(`2001:db8:1:2::${i + 1}`), 401);
+  assert.equal(await tryFrom('2001:db8:1:2:ffff::1'), 429, 'the same network');
+  assert.equal(await tryFrom('not an address'), 401);
+  assert.equal(await tryFrom(null), 401);
+});
+
+test('without a proxy the header is ignored, and addresses are grouped', async t => {
+  const {base} = await start(t, {authLimit: 1});
+  const login = i => fetch(`${base}/api/login`, {method: 'POST', headers: {origin: base, 'content-type': 'application/json', 'x-forwarded-for': `203.0.113.${i}`},
+    body: JSON.stringify({email: 'a@example.com', password: 'wrong wrong wrong'})}).then(r => r.status);
+  assert.deepEqual([await login(1), await login(2)], [401, 429]);
+  assert.deepEqual(['203.0.113.7', '::ffff:203.0.113.7', '::1', '2001:0DB8:0:1::5', '2001:db8:0:1:2:3:4:5', 'fe80::1%eth0', undefined].map(addressGroup),
+    ['203.0.113.7', '203.0.113.7', '0:0:0:0::/64', '2001:db8:0:1::/64', '2001:db8:0:1::/64', 'fe80:0:0:0::/64', undefined]);
 });

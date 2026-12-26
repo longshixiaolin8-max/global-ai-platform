@@ -1,3 +1,4 @@
+import {isIP, isIPv6} from 'node:net';
 import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {tx} from './db.mjs';
@@ -101,7 +102,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     if (req.method !== 'GET' && !allowed.includes(req.headers.origin)) throw new HttpError(403, 'bad_origin');
 
     if (key === 'POST /api/register' || key === 'POST /api/login') {
-      if (!limiter(`ip:${req.socket.remoteAddress}`, authLimit)) throw new HttpError(429, 'too_many_attempts');
+      if (!limiter(`ip:${clientAddress(req)}`, authLimit)) throw new HttpError(429, 'too_many_attempts');
       const {email, password} = await readJson(req);
       if (key === 'POST /api/login') {
         if (!limiter(`email:${String(email).trim().toLowerCase().slice(0, 254)}`, 10))
@@ -117,7 +118,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
 
     if (key === 'POST /api/recover') {
       const {email, code, newPassword} = await readJson(req);
-      if (!limiter(`ip:${req.socket.remoteAddress}`, authLimit) || !limiter(`recover:${String(email).trim().toLowerCase().slice(0, 254)}`, 10))
+      if (!limiter(`ip:${clientAddress(req)}`, authLimit) || !limiter(`recover:${String(email).trim().toLowerCase().slice(0, 254)}`, 10))
         throw new HttpError(429, 'too_many_attempts');
       const result = await auth.recover(email, code, newPassword);
       if (!result.ok) throw new HttpError(result.reason === 'invalid_password' ? 400 : 401, result.reason);
@@ -505,8 +506,17 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     return send(res, status, {ok: true});
   }
 
+  const viaProxy = req => publicUrl !== null && req.headers.host === publicUrl.host;
+
+  // Behind a reverse proxy every connection comes from this computer. The proxy adds the real address at the
+  // end of the list; everything before it can be invented by the visitor.
+  function clientAddress(req) {
+    const last = viaProxy(req) ? req.headers['x-forwarded-for']?.split(',').at(-1).trim() : null;
+    return addressGroup(isIP(last) ? last : req.socket.remoteAddress);
+  }
+
   function cookie(req, value, maxAge) {
-    const secure = publicUrl?.protocol === 'https:' && req.headers.host === publicUrl.host;
+    const secure = publicUrl?.protocol === 'https:' && viaProxy(req);
     return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
   }
 
@@ -552,6 +562,17 @@ function readCookie(req) {
 }
 
 // In-memory and per process: enough for the single-process server this is.
+/** One visitor usually has a whole /64 of IPv6 addresses, so these count as one. */
+export function addressGroup(address) {
+  if (!isIPv6(address)) return address;
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+  if (mapped) return mapped[1];
+  const [head, tail] = address.replace(/%.*$/, '').split('::'), left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [], count = right.length + (tail?.includes('.') ? 1 : 0);
+  const groups = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - count)).fill('0'), ...right];
+  return `${groups.slice(0, 4).map(g => parseInt(g, 16).toString(16)).join(':')}::/64`;
+}
+
 function createLimiter(windowMs) {
   const hits = new Map();
   return (key, limit) => {
