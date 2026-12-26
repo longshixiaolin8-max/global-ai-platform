@@ -1,5 +1,5 @@
 // Text from PowerPoint files (.pptx), one page for each slide, so an answer can name the slide.
-import {isOle, isZip, needsPassword, openZip, readXml, targetOf} from './office.mjs';
+import {isOle, isZip, linksOf, needsPassword, openZip, readXml, targetOf} from './office.mjs';
 
 const MAX_SLIDES = 2000;
 const MAX_CHART_ROWS = 1000, MAX_CHART_SERIES = 50; // the rest of a larger chart is left out
@@ -36,17 +36,6 @@ export function readSlides(bytes) {
   } catch (error) {
     return {error: error.code === 'ERR_BUFFER_TOO_LARGE' ? 'slides_too_large' : 'slides_unreadable'};
   }
-}
-
-/** Id -> {type, path} of the parts that this part uses. */
-function linksOf(part, path) {
-  const folder = path.slice(0, path.lastIndexOf('/') + 1), links = new Map();
-  readXml(part(`${folder}_rels/${path.slice(folder.length)}.rels`) ?? '', {open(name, attribute) {
-    if (name !== 'Relationship' || attribute('TargetMode') === 'External') return;
-    const target = new URL(attribute('Target') ?? '', `file:///${folder}`); // "../notesSlides/notesSlide1.xml"
-    links.set(attribute('Id'), {type: attribute('Type')?.split('/').at(-1), path: decodeURIComponent(target.pathname.slice(1))});
-  }});
-  return links;
 }
 
 const SKIPPED = new Set(['Fallback', 'extLst']);

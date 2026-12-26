@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.38.0-alpha — 2026-12-26
+- Excel files (.xlsx) can be added. Dates, percentages, currencies and units are read the way they are shown, and results of formulas are used. No new package is needed.
+- A long table is kept in parts that each repeat the names of the columns and say which rows of how many they hold, so the model knows what a figure means.
+- The window behind a source shows tables from Word, PowerPoint and Excel as tables.
+
 ## 0.37.0-alpha — 2026-12-26
 - PowerPoint files (.pptx) can be added. Titles, text, tables, SmartArt, the numbers behind charts and speaker notes are read, and an answer names the slide it comes from. No new package is needed.
 - Files with a password, the old .ppt format, damaged files and slides without text each get a clear message.

@@ -121,14 +121,14 @@ export class Knowledge {
     if (!validName(name)) return {ok: false, reason: 'invalid_file_name'};
     const passages = [];
     let line = 0; // lines keep counting across pages, so a line still names one place in the file
-    for (const [index, text] of pages.entries()) {
+    for (const [index, page] of pages.entries()) for (const text of [page].flat()) { // parts of a page are not joined
       const found = splitPassages(text);
       for (const p of found) passages.push({...p, startLine: p.startLine + line, endLine: p.endLine + line, page: index + 1});
       line += found.at(-1)?.endLine ?? 0;
     }
     if (!passages.length && !onStored) return {ok: false, reason: 'pdf_without_text'};
     const stored = this.#store(userId, name, passages, now, onStored);
-    return stored.ok ? {...stored, pages: pages.length, unreadPages: pages.filter(p => !p).length} : stored;
+    return stored.ok ? {...stored, pages: pages.length, unreadPages: pages.filter(p => !p.length).length} : stored;
   }
 
   /** Adds the text read from a picture of a page at the end, so that earlier passages keep their places. */

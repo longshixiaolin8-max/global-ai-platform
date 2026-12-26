@@ -253,7 +253,7 @@ test('when the first passages do not answer, the parts chosen by the plan are tr
 });
 
 test('a report without sources lists none', () => {
-  assert.match(reportMarkdown({title: 'T', sections: [], sources: [{name: 'a.pptx', page: 3}, {name: 'b.pdf', page: 4}], stats: {modelCalls: 1}}, {topic: 'x', model: 'm'}),
-    /1\. a\.pptx, slide 3\n2\. b\.pdf, page 4\n/);
+  assert.match(reportMarkdown({title: 'T', sections: [], sources: [{name: 'a.pptx', page: 3}, {name: 'b.pdf', page: 4}, {name: 'c.xlsx', page: 1}], stats: {modelCalls: 1}}, {topic: 'x', model: 'm'}),
+    /1\. a\.pptx, slide 3\n2\. b\.pdf, page 4\n3\. c\.xlsx, sheet 1\n/);
   assert.doesNotMatch(reportMarkdown({title: 'T', sections: [], sources: [], stats: {modelCalls: 1}}, {topic: 'x', model: 'm'}), /## Sources/);
 });

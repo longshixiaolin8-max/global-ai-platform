@@ -160,8 +160,11 @@ try {
 
   await page.setViewportSize({width: 1100, height: 800});
   await page.evaluate(() => document.querySelector('#files').showModal());
-  await page.locator('#file-input').setInputFiles(fileURLToPath(new URL('../../test/fixtures/slides/cafe-plan.pptx', import.meta.url)));
+  await page.locator('#file-input').setInputFiles(['slides/cafe-plan.pptx', 'sheets/workshop.xlsx'].map(f => fileURLToPath(new URL(`../../test/fixtures/${f}`, import.meta.url))));
   await page.locator('#files-error', {hasText: 'added. 1 of 5 slides have no text'}).waitFor();
+  await page.locator('#files').getByText('workshop.xlsx').first().waitFor();
+  assert.equal(await page.locator('#files-error').textContent(), 'cafe-plan.pptx: added. 1 of 5 slides have no text, for example only a picture.');
+  await shot('files');
   await page.locator('#files [data-close]').first().click();
   await page.evaluate(() => document.querySelector('#new-chat').click());
   await page.locator('#input').fill('How much does the oven for the kitchen cost?');
@@ -170,7 +173,15 @@ try {
   await page.locator('#passage-text', {hasText: '4,200 EUR'}).waitFor();
   await shot('slide');
   await page.locator('#passage [data-close]').first().click();
-  ok('PowerPoint file: added, and the answer leads to the slide');
+  await page.evaluate(() => document.querySelector('#new-chat').click());
+  await page.locator('#input').fill('Which repair was order 1047?');
+  await page.locator('#send').click();
+  await page.locator('.assistant').getByRole('button', {name: /workshop\.xlsx, sheet 1/}).first().click();
+  await page.locator('#passage-text', {hasText: /Customer[^]*1047/}).waitFor();
+  assert.equal(await page.locator('#passage-text tr', {hasText: '1047'}).locator('td').nth(3).textContent(), 'brake pads');
+  await shot('sheet');
+  await page.locator('#passage [data-close]').first().click();
+  ok('PowerPoint and Excel files: added, and the answer leads to the slide and the rows');
 
   await page.locator('#file-input').setInputFiles({name: 'lease.txt', mimeType: 'text/plain', buffer: Buffer.from('The tenant must give 60 days of written notice.')});
   await page.locator('#use-files-label').waitFor();

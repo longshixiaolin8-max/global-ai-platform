@@ -17,7 +17,7 @@ const ERRORS = {
   model_failed: 'The local model stopped before finishing. Nothing was counted. Send again to retry.',
   empty_answer: 'The model returned an empty answer. Nothing was counted. Try rephrasing your message.',
   file_exists: 'a file with this name is already here. Delete it first to replace it.',
-  not_a_text_file: 'this file type is not supported. Use text, PDF, Word, PowerPoint, PNG or JPEG files.',
+  not_a_text_file: 'this file type is not supported. Use text, PDF, Word, PowerPoint, Excel, PNG or JPEG files.',
   ocr_not_installed: 'reading pictures is not installed. Run “npm install” where the server is, then try again.',
   too_many_scans: 'ten of your files are still being read. Wait until some are done.',
   word_password: 'this Word file needs a password. Save a copy without one, then add that.',
@@ -30,6 +30,11 @@ const ERRORS = {
   slides_without_text: 'no text was found in this PowerPoint file.',
   slides_unreadable: 'this PowerPoint file is damaged or cannot be read.',
   slides_too_large: 'this PowerPoint file has too many slides or too much text. Split it first.',
+  sheets_password: 'this Excel file needs a password. Save a copy without one, then add that.',
+  sheets_old_format: 'this Excel format (.xls or .xlsb) cannot be read. Open it in a spreadsheet program, save it as .xlsx, then add that.',
+  sheets_without_text: 'no filled cells were found in this Excel file.',
+  sheets_unreadable: 'this Excel file is damaged or cannot be read.',
+  sheets_too_large: 'this Excel file has too many cells. Keep the part you need and add that.',
   pdf_password: 'this PDF needs a password. Save a copy without one, then add that.',
   pdf_without_text: 'no text was found in this PDF. Its pages are pictures, and reading those is not installed. Run “npm install” where the server is, then try again.',
   pdf_unreadable: 'this PDF is damaged or cannot be read.',
@@ -394,11 +399,12 @@ $('file-input').onchange = async event => {
   const failures = [];
   $('add-files').disabled = true;
   for (const file of files) {
-    const megabytes = /\.(?:pdf|do[ct][xm]?|p[po][ts][xm]?|png|jpe?g)$/i.test(file.name) ? 20 : 1;
+    const megabytes = /\.(?:pdf|do[ct][xm]?|p[po][ts][xm]?|xl[st][xmb]?|png|jpe?g)$/i.test(file.name) ? 20 : 1;
     if (file.size > megabytes * 1024 * 1024) { failures.push(`${file.name}: ${t('this file is larger than {0} MB.', megabytes)}`); continue; }
     $('files-status').textContent = t('Reading “{0}”…', file.name);
     try {
       const {pages, unreadPages} = await api('POST', `/api/files?name=${encodeURIComponent(file.name)}`, file);
+      if (unreadPages && isSheets(file.name)) continue; // an empty sheet is normal
       if (unreadPages && isSlides(file.name)) failures.push(`${file.name}: ${t('added. {0} of {1} slides have no text, for example only a picture.', unreadPages, pages)}`);
       else if (unreadPages) failures.push(`${file.name}: ${t('added, but {0} of {1} pages have no readable text, so they will not be used.', unreadPages, pages)}`);
     }
@@ -449,20 +455,38 @@ $('delete-account').onsubmit = async event => {
     showAuth();
   } catch (error) { $('account-error').textContent = message(error); }
 };
+/** Office files: lines with tabs are the rows of a table. Elsewhere, for example in code, a tab is only space. */
+function withTables(name, text) {
+  if (!/\.(?:do[ct]|p[po][ts]|xl[st])[xmb]?$/i.test(name)) return [text];
+  return text.split(/((?:^|(?<=\n))[^\n]*\t[^\n]*(?:\n[^\n]*\t[^\n]*)*\n?)/).filter(Boolean).map(part => {
+    if (!part.includes('\t')) return part;
+    const rows = part.replace(/\n$/, '').split('\n').map(line => line.split('\t')), columns = Math.max(...rows.map(r => r.length));
+    const box = element('div', 'table'), table = element('table');
+    table.append(...rows.map(cells => {
+      const row = element('tr');
+      row.append(...Array.from({length: columns}, (_, i) => element('td', '', cells[i] ?? '')));
+      return row;
+    }));
+    box.append(table);
+    return box;
+  });
+}
+
 async function openPassage({documentId, position, name}) {
   try {
     const passage = await api('GET', `/api/files/${documentId}/passages/${position}`);
     $('passage-title').textContent = passage.name;
     $('passage-lines').textContent = placeOf(passage);
     $('passage-scanned').hidden = !passage.scanned;
-    $('passage-text').textContent = passage.content.trim();
+    $('passage-text').replaceChildren(...withTables(passage.name, passage.content.trim()));
     $('passage').showModal();
   } catch (error) {
     notice(error.code === 'not_found' ? t('“{0}” has been deleted.', name) : message(error));
   }
 }
 const isSlides = name => /\.p[po][ts][xm]?$/i.test(name);
-const placeOf = ({name, page, startLine, endLine}) => page ? isSlides(name) ? t('slide {0}', page) : t('page {0}', page) : startLine === endLine ? t('line {0}', startLine) : t('lines {0}–{1}', startLine, endLine);
+const isSheets = name => /\.xl[st][xmb]?$/i.test(name);
+const placeOf = ({name, page, startLine, endLine}) => page ? isSlides(name) ? t('slide {0}', page) : isSheets(name) ? t('sheet {0}', page) : t('page {0}', page) : startLine === endLine ? t('line {0}', startLine) : t('lines {0}–{1}', startLine, endLine);
 
 // ---- Skills ----
 const skillName = ({name, builtIn}) => builtIn ? t(name) : name;

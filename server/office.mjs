@@ -1,4 +1,4 @@
-// What Word and PowerPoint files have in common: a ZIP archive with XML parts. Only the parts with text are
+// What Word, PowerPoint and Excel files have in common: a ZIP archive with XML parts. Only the parts with text are
 // unpacked, with a size limit, and nothing in the file is executed or fetched.
 import {inflateRawSync} from 'node:zlib';
 
@@ -97,4 +97,15 @@ export function targetOf(xml, type) {
       target ??= attribute('Target').replace(/^\//, '');
   }});
   return target;
+}
+
+/** Id -> {type, path} of the parts that this part uses. */
+export function linksOf(part, path) {
+  const folder = path.slice(0, path.lastIndexOf('/') + 1), links = new Map();
+  readXml(part(`${folder}_rels/${path.slice(folder.length)}.rels`) ?? '', {open(name, attribute) {
+    if (name !== 'Relationship' || attribute('TargetMode') === 'External') return;
+    const target = new URL(attribute('Target') ?? '', `file:///${folder}`); // "../notesSlides/notesSlide1.xml"
+    links.set(attribute('Id'), {type: attribute('Type')?.split('/').at(-1), path: decodeURIComponent(target.pathname.slice(1))});
+  }});
+  return links;
 }

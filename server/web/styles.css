@@ -80,6 +80,9 @@ li code, td code, th code { background: var(--panel); padding: 2px 5px; border-r
 .table { margin: 0 0 12px; overflow-x: auto; }
 .table table { border-collapse: collapse; font-size: .95rem; }
 .table :is(th, td) { padding: 7px 12px; border: 1px solid var(--line); text-align: start; vertical-align: top; min-width: 72px; unicode-bidi: plaintext; overflow-wrap: break-word; }
+pre .table { margin: 4px 0; font-family: inherit; white-space: normal; }
+pre .table table { font-size: .85rem; }
+pre .table td { min-width: 0; padding: 4px 8px; }
 .table th { background: var(--panel); }
 .code { margin-bottom: 12px; }
 .code pre { margin: 0; }
