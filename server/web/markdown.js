@@ -140,6 +140,16 @@ export function citedSources(content, sources) {
   return sources.map((source, i) => ({...source, number: i + 1})).filter(s => numbers.has(s.number));
 }
 
+/** Did the answer see some rows of a table, but not all? */
+export function sawPartOfTable(sources) {
+  const seen = new Map();
+  for (const {documentId, page, rows, table} of sources) if (table) {
+    const key = JSON.stringify([documentId, page, table]);
+    seen.set(key, (seen.get(key) ?? table[1] - table[0] + 1) - (rows[1] - rows[0] + 1)); // parts do not overlap
+  }
+  return [...seen.values()].some(missing => missing > 0);
+}
+
 const literal = text => text.replace(/[\\`*_[\]<>]/g, '\\$&');
 
 /** An answer that was cut off inside a code block would turn the rest of the file into code. */

@@ -176,11 +176,13 @@ try {
   await page.evaluate(() => document.querySelector('#new-chat').click());
   await page.locator('#input').fill('Which repair was order 1047?');
   await page.locator('#send').click();
-  await page.locator('.assistant').getByRole('button', {name: /workshop\.xlsx, sheet 1/}).first().click();
+  await page.locator('.assistant').getByRole('button', {name: /workshop\.xlsx, sheet 1, rows 43–55/}).first().click();
   await page.locator('#passage-text', {hasText: /Customer[^]*1047/}).waitFor();
   assert.equal(await page.locator('#passage-text tr', {hasText: '1047'}).locator('td').nth(3).textContent(), 'brake pads');
   await shot('sheet');
   await page.locator('#passage [data-close]').first().click();
+  await page.locator('.assistant .warning', {hasText: 'only some rows of a longer table'}).waitFor();
+  await shot('part-of-table');
   ok('PowerPoint and Excel files: added, and the answer leads to the slide and the rows');
 
   await page.locator('#file-input').setInputFiles({name: 'lease.txt', mimeType: 'text/plain', buffer: Buffer.from('The tenant must give 60 days of written notice.')});

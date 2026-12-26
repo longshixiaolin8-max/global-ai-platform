@@ -120,6 +120,7 @@ dialog textarea, dialog select { width: 100%; padding: 8px 12px; border: 1px sol
 #report p { margin: 0 0 10px; }
 #report blockquote { margin: 0 0 10px; padding-inline-start: 12px; border-inline-start: 3px solid var(--accent); }
 #report .cite { min-height: 24px; padding: 0 3px; font-size: .8rem; vertical-align: text-top; }
+.assistant .warning { margin: 8px 0; padding: 8px 12px; border-inline-start: 3px solid var(--accent); background: var(--panel); font-size: .9rem; }
 #report .warning { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--error); border-radius: 8px; color: var(--error); }
 #report ol, #report details ul { padding-left: 22px; }
 #report details { margin-top: 28px; }

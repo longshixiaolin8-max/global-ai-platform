@@ -1,4 +1,4 @@
-# State — 2026-12-26 (0.38.0-alpha)
+# State — 2026-12-26 (0.39.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -71,7 +71,7 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 - OCR data for other languages is installed by the operator, not chosen in the app. A page in a language without data is usually refused.
 - Word: headers, footers, comments and text inside pictures are not read, nor are formulas laid out. Old `.doc` files are refused.
 - PowerPoint: text inside pictures is not read, dates on the axis of a chart appear as numbers, and hidden slides are read like the others. Old `.ppt` files are refused. Files saved by Microsoft PowerPoint itself were not tried.
-- Excel: an answer sees at most four parts of a long table, so it cannot add up or count a whole one; the Files window says so. Charts, comments and drawings are not read, two rows of column names are not joined, and hidden sheets and rows are read like the others. Old `.xls` and `.xlsb` files are refused. Files saved by Microsoft Excel itself were not tried.
+- Excel: an answer sees at most four parts of a long table, so it cannot add up or count a whole one. Asked for a total, both local models state a wrong one with confidence (measured), so the answer carries a note when it saw only part of a table. Reports do not have this note yet. Charts, comments and drawings are not read, two rows of column names are not joined, and hidden sheets and rows are read like the others. Old `.xls` and `.xlsb` files are refused. Files saved by Microsoft Excel itself were not tried.
 - `.csv` files are still cut like plain text, so only their first part has the names of the columns.
 - Arabic and Hindi PDFs printed from Chromium lack letter information and need OCR data for their language. A PDF whose fonts name the wrong letters is not detected.
 - PDF: page headers and footers are kept as text, and vertical Japanese text is not specially handled.

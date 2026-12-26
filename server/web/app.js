@@ -1,5 +1,5 @@
 import {language, setLanguage, t, translatePage} from './i18n.js';
-import {chatMarkdown, citedSources, fileName, parseInline, parseMarkdown} from './markdown.js';
+import {chatMarkdown, citedSources, fileName, parseInline, parseMarkdown, sawPartOfTable} from './markdown.js';
 
 translatePage();
 const $ = id => document.getElementById(id);
@@ -486,7 +486,7 @@ async function openPassage({documentId, position, name}) {
 }
 const isSlides = name => /\.p[po][ts][xm]?$/i.test(name);
 const isSheets = name => /\.xl[st][xmb]?$/i.test(name);
-const placeOf = ({name, page, startLine, endLine}) => page ? isSlides(name) ? t('slide {0}', page) : isSheets(name) ? t('sheet {0}', page) : t('page {0}', page) : startLine === endLine ? t('line {0}', startLine) : t('lines {0}–{1}', startLine, endLine);
+const placeOf = ({name, page, startLine, endLine, rows}) => page ? isSlides(name) ? t('slide {0}', page) : isSheets(name) ? rows ? t('sheet {0}, rows {1}–{2}', page, ...rows) : t('sheet {0}', page) : t('page {0}', page) : startLine === endLine ? t('line {0}', startLine) : t('lines {0}–{1}', startLine, endLine);
 
 // ---- Skills ----
 const skillName = ({name, builtIn}) => builtIn ? t(name) : name;
@@ -1013,6 +1013,7 @@ function answerItem({content, model, truncated, sources, skill, shortened}) {
   const item = element('li', 'assistant');
   renderAnswer(item, content);
   if (sources) item.append(sourceList(content, sources));
+  if (sources && sawPartOfTable(sources)) item.append(element('p', 'warning', t('This answer saw only some rows of a longer table. Do not rely on its sums, counts or comparisons.')));
   const meta = element('div', 'meta', [model, skill && t('Skill: {0}', t(skill)), truncated && t('Incomplete answer'),
     shortened && t('Long chat: some older answers were left out')].filter(Boolean).join(' · '));
   meta.append(copyButton(content));

@@ -1,12 +1,12 @@
-# Test report — 2026-12-26 (0.38.0-alpha)
+# Test report — 2026-12-26 (0.39.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 217 passed, 0 failed |
-| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.35.0-alpha, at the first attempt. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
+| `npm test` | 218 passed, 0 failed |
+| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.38.0-alpha, at the first attempt. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 3 of 3 steps |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 3 of 3 steps |
 | axe-core (WCAG 2.2 A and AA, and best practices), 11 screens and dialogs, light on desktop and dark on a phone | 0 violations. Automatic checks find only some problems; nobody has tested with a screen reader |
@@ -16,12 +16,22 @@ Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values 
 
 ## PowerPoint files
 Two real files, one made with python-pptx and one saved by LibreOffice, are read exactly as expected: titles, levels, a table, a chart, speaker notes, Japanese.
-SmartArt, percentages and hostile files were tested with small hand-made files. Not tested: files saved by Microsoft PowerPoint itself, and answers of a real model about slides.
+SmartArt, percentages and hostile files were tested with small hand-made files. Not tested: files saved by Microsoft PowerPoint itself. Answers of real models about slides: see the next section.
 
 ## Excel files
 Two real files, one made with openpyxl and one saved by LibreOffice, are read exactly as expected: dates, currency, percentages, formulas, merged cells, two tables on one sheet, Japanese.
 A made-up sheet with 50,000 rows and five columns (1.3 MB) took 1.8 s to read, while a model was running on the same 4 cores. The server answers nobody else during that time.
-Not tested: files saved by Microsoft Excel itself, and answers of a real model about tables.
+
+Real models asked about these files and two PowerPoint files (`node server/e2e/office.mjs <model>`), one run each, questions written by the developers and graded by patterns:
+
+| Questions | Llama 3.2 3B | Qwen 3.5 4B |
+| --- | --- | --- |
+| One place in a slide or table holds the answer | 9 of 10 | 10 of 10 |
+| Sum, count or highest value over a whole table | **0 of 4** | **2 of 4** |
+
+Three of the four questions about a whole table are about one with 60 rows, of which the model saw at most four parts. The wrong answers were stated as facts, for example 360 EUR instead of 436.50 EUR. One right answer (the highest price) was partly luck: the row was among those seen. Since 0.39.0 the app shows a note under such answers.
+Llama missed one: whether an order was paid. It said that it found no information, although the row was in the passages that it was given (Qwen found it in the same ones).
+Not tested: files saved by Microsoft Excel itself.
 
 ## Follow-up questions about files
 `node server/e2e/follow-ups.mjs <model> <file>`, through the app's own search with EmbeddingGemma, one run each. Questions written by the developers. The last check (`SET=final`) was used once.

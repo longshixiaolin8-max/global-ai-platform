@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chatMarkdown, fileName, parseInline, parseMarkdown} from '../server/web/markdown.js';
+import {chatMarkdown, fileName, parseInline, parseMarkdown, sawPartOfTable} from '../server/web/markdown.js';
 
 test('headings, paragraphs, rules, quotes and code', () => {
   assert.deepEqual(parseMarkdown('## Plan ##\nOne\ntwo\n\n---\n> a\n> - b\n```js\n# no heading\n\n- no list\n```\nend'), [
@@ -73,4 +73,12 @@ test('file names work on every system', () => {
   assert.deepEqual(['旅行：金沢', 'a/b\\c:d*e?"f"<g>|h', '...', ' ', 'x'.repeat(200), 'end. '].map(fileName),
     ['旅行：金沢.md', 'a b c d e f g h.md', 'chat.md', 'chat.md', `${'x'.repeat(80)}.md`, 'end.md']);
   assert.ok(fileName('👩‍👩‍👧'.repeat(60)).isWellFormed());
+});
+
+test('an answer that saw only part of a table is recognised', () => {
+  const part = (first, last, more = {}) => ({documentId: 'a', page: 1, rows: [first, last], table: [4, 20], ...more});
+  assert.equal(sawPartOfTable([part(4, 12)]), true);
+  assert.equal(sawPartOfTable([part(13, 20), part(4, 12)]), false); // together the whole table
+  assert.equal(sawPartOfTable([part(4, 12), part(13, 20, {page: 2})]), true); // two tables
+  assert.equal(sawPartOfTable([{documentId: 'a', page: 1}, {documentId: 'b', startLine: 1, endLine: 2}]), false);
 });

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.39.0-alpha — 2026-12-26
+- An answer that saw only some rows of a longer Excel table says so and warns about its sums, counts and comparisons. Measured reason: asked for totals, both local models stated wrong ones with confidence.
+- Sources of Excel answers name the rows, for example "sheet 1, rows 43–55".
+
 ## 0.38.0-alpha — 2026-12-26
 - Excel files (.xlsx) can be added. Dates, percentages, currencies and units are read the way they are shown, and results of formulas are used. No new package is needed.
 - A long table is kept in parts that each repeat the names of the columns and say which rows of how many they hold, so the model knows what a figure means.

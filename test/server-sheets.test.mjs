@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {isSheets, numberWriter, readSheets} from '../server/sheets.mjs';
+import {isSheets, numberWriter, readSheets, rowsOf} from '../server/sheets.mjs';
 import {Knowledge, splitPassages} from '../server/knowledge.mjs';
 import {openDatabase} from '../server/db.mjs';
 import {zip} from './fixtures/zip.mjs';
@@ -27,6 +27,9 @@ test('every part of a long table names its columns, its rows and the whole table
   // A name that spans rows belongs to each; a second table brings its own columns.
   assert.deepEqual(stock, ['## Stock, rows 2–5\nShelf\tPart\tPieces\nA\tchain\t12\nA\tbrake pad\t40\nB\ttube\t25\nB\tsaddle\t3\n', '## Stock, row 8\nSupplier\tPhone\nHolm Parts\t5550142\n']);
   assert.deepEqual(empty, []);
+  assert.deepEqual(rowsOf(orders[0]), {rows: [4, 16], table: [4, 63]});
+  assert.deepEqual(rowsOf('## S, row 7 of a table with rows 2–9: Probe\nA: 1'), {rows: [7, 7], table: [2, 9]});
+  assert.equal(rowsOf(summary[0]), null);
 });
 
 test('a Japanese file whose formula was never worked out', () => {

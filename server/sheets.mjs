@@ -9,7 +9,8 @@ const PART_TOKENS = 270; // a passage holds 300 (knowledge.mjs)
 const LONG_TITLE = 60;
 const WIDE_HEADER = 90; // from this size on, a row is written as a list of "column: value"
 
-export const isSheets = (name, bytes) => /\.(?:xls|xlsx|xlsm|xlsb|xltx|xltm)$/i.test(name ?? '') && (isZip(bytes) || isOle(bytes));
+export const isSheetsName = name => /\.(?:xls|xlsx|xlsm|xlsb|xltx|xltm)$/i.test(name ?? '');
+export const isSheets = (name, bytes) => isSheetsName(name) && (isZip(bytes) || isOle(bytes));
 
 /** {pages: [parts of each sheet]} or {error: reason}. Never throws for a bad file. */
 export function readSheets(bytes) {
@@ -36,6 +37,12 @@ export function readSheets(bytes) {
   } catch (error) {
     return {error: error.code === 'ERR_BUFFER_TOO_LARGE' ? 'sheets_too_large' : 'sheets_unreadable'};
   }
+}
+
+/** Which rows of which table a stored part holds, as [first, last] of each. Null when it holds a whole table. */
+export function rowsOf(content) {
+  const found = /^## .*, rows? (\d+)(?:–(\d+))? of a table with rows (\d+)–(\d+)/.exec(content);
+  return found && {rows: [Number(found[1]), Number(found[2] ?? found[1])], table: [Number(found[3]), Number(found[4])]};
 }
 
 // ---------- Cells ----------
@@ -199,7 +206,7 @@ function parts(name, title, header, rows) {
   const names = [title, header && line(header.cells)].filter(Boolean).join('\n'), all = rows.length > 1 ? `rows ${rows[0].row}–${rows.at(-1).row}` : `row ${rows[0].row}`;
   if (header && estimateTokens(line(header.cells)) > WIDE_HEADER)
     return rows.flatMap(({row, cells}) => {
-      const heading = `## ${name}, row ${row}: ${filled({cells})[0].text.slice(0, 80)}\n`, out = [heading];
+      const heading = `## ${name}, row ${row}${rows.length > 1 ? ` of a table with ${all}` : ''}: ${filled({cells})[0].text.slice(0, 80)}\n`, out = [heading];
       let tokens = estimateTokens(heading);
       cells.forEach((cell, i) => {
         const text = `${header.cells[i]?.text ?? '?'}: ${cell.text}\n`, cost = estimateTokens(text);

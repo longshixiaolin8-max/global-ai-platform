@@ -13,6 +13,16 @@ More rounds are not automatically better. The sets are small: trying thousands o
 the one that suits those questions by luck. New questions, best from real users who agree, teach more than more rounds.
 Differences of one or two questions can be chance.
 
+## 0.39.0 (2026-12-26): hard questions, first look
+16 questions that need several steps (`server/e2e/hard-questions.mjs`), Qwen 3.5 4B, one run. One question was impossible as written (35 days in January) and was corrected, so 15 count.
+
+| Way | Right | Middle time for the whole answer |
+| --- | --- | --- |
+| As the app asks now | 9 of 15 | 39 s |
+| Told to work step by step and to check once | 12 of 15 | 75 s |
+
+Not decided: three questions can be chance, one of the misses came from the date format that the test itself asks for, and answers take twice as long. A second run, the model's own reasoning, new questions and Llama are missing.
+
 ## 0.36.0 (2026-12-26): follow-up questions about files
 "And how do I fix that?" was searched by its own words only. Tuning set: 12 that continue, 6 about something else.
 
