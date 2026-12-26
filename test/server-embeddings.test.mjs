@@ -53,6 +53,25 @@ test('both kinds of search are merged without repeats, and limits still hold', a
   assert.equal(s.knowledge.search('a', 'espresso machine', {vector, maxTokens: 3}).length, 0);
 });
 
+test('a vague next message keeps the passage the last answer named, a clear or unrelated one does not', async () => {
+  // Likeness to the bag, the coffee and the rent file. The rest is about something else.
+  const next = {'How do I fix that?': [0, 0.4, 0.45, 0.8], 'And the landlord?': [0, 0.4, 0.9, 0.17], 'Capital of Peru?': [0.1, 0.2, 0.1, 0.97]};
+  const s = setup(fakeAI({async embed({input}) { return input.map(t => Object.entries(next).find(([q]) => t.includes(q))?.[1] ?? vectorOf(t)); }}));
+  const coffee = s.add('a', 'coffee.txt', 'Coffee machine: refill the tank.'), foreign = s.add('b', 'coffee.txt', 'Secret coffee plans.');
+  s.add('a', 'rent.txt', 'The rent is due on the first.');
+  s.embeddings.start(); await s.ready('a'); await s.ready('b');
+  const search = async (q, before, more) => s.knowledge.search('a', q, {vector: await s.embeddings.query(q), before, ...more}).map(p => p.name);
+  const before = [{documentId: coffee, position: 0}];
+  assert.deepEqual(await search('How do I fix that?', []), ['rent.txt', 'coffee.txt']);
+  assert.deepEqual(await search('How do I fix that?', before), ['coffee.txt', 'rent.txt']); // first, and only once
+  assert.deepEqual(await search('How do I fix that?', before, {limit: 1}), ['coffee.txt']);
+  assert.deepEqual(await search('And the landlord?', before), ['rent.txt']);
+  assert.deepEqual(await search('Capital of Peru?', before), []);
+  // Another user's file and one that is gone are passed over.
+  assert.deepEqual(await search('How do I fix that?', [{documentId: foreign, position: 0}, {documentId: coffee, position: 9}]), ['rent.txt', 'coffee.txt']);
+  assert.deepEqual(s.knowledge.search('a', 'How do I fix that?', {before}), []); // without meaning it cannot be told
+});
+
 test('shared words alone are not enough when the meaning is far away', async () => {
   const s = setup();
   s.add('a', 'rent.txt', 'The landlord sends a joke with the rent letter.');

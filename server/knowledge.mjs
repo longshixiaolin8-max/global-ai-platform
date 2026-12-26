@@ -15,6 +15,8 @@ const MAX_QUERY_TERMS = 64;
 // question returns nothing instead of the least bad match.
 const MIN_COVERAGE = 0.3;
 const CANDIDATES = 10; // from each kind of search, before they are merged
+const CLEAR = 0.5; // a message this close to a passage stands on its own (server/e2e/follow-gate.mjs)
+const MAX_CONTINUED = 2;
 const RANK_OFFSET = 60; // usual constant of reciprocal rank fusion; keeps one list from dominating
 
 const STOP_WORDS = new Set(('a about an and any are as at be been but by can could did do does for from get give had has have how i if in ' +
@@ -189,20 +191,24 @@ export class Knowledge {
       .get(userId, name, line, line) ?? null;
   }
 
-  /** Best passages first, within maxTokens. Empty when nothing is relevant enough. */
-  search(userId, question, {limit = 4, maxTokens = Infinity, vector = null} = {}) {
+  /**
+   * Best passages first, within maxTokens. Empty when nothing is relevant enough.
+   * before: the passages the last answer named. A message such as "and how do I fix that?" is still about them.
+   */
+  search(userId, question, {limit = 4, maxTokens = Infinity, vector = null, before = []} = {}) {
     // The scores of the two searches cannot be compared, so their ranks are added instead.
     const merged = new Map();
-    const {near, unrelated} = vector ? this.#byMeaning(userId, vector) : {near: [], unrelated: new Set()};
+    const {near, unrelated, continued} = vector ? this.#byMeaning(userId, vector, before) : {near: [], unrelated: new Set(), continued: []};
     for (const found of [this.#byWords(userId, question).filter(row => !unrelated.has(row.id)), near])
       found.slice(0, vector ? CANDIDATES : undefined).forEach((row, rank) => {
         const entry = merged.get(row.id) ?? {row, score: 0};
         entry.score += 1 / (RANK_OFFSET + rank);
         merged.set(row.id, entry);
       });
+    const ranked = [...merged.values()].sort((a, b) => b.score - a.score).map(({row}) => row);
     const result = [];
     let budget = maxTokens;
-    for (const {row: {id, ...row}} of [...merged.values()].sort((a, b) => b.score - a.score)) {
+    for (const {id, ...row} of [...continued, ...ranked.filter(row => !continued.some(c => c.id === row.id))]) {
       const cost = estimateTokens(row.content) + estimateTokens(row.name);
       if (cost > budget) continue;
       budget -= cost;
@@ -212,17 +218,23 @@ export class Knowledge {
     return result;
   }
 
-  #byMeaning(userId, vector) {
-    const near = [], unrelated = new Set();
+  #byMeaning(userId, vector, before) {
+    const near = [], unrelated = new Set(), scores = new Map();
+    let best = 0;
     for (const {id, stored} of this.#db.prepare(`SELECT v.passage_id AS id, v.vector AS stored FROM documents d
         JOIN passages p ON p.document_id=d.id JOIN passage_vectors v ON v.passage_id=p.id WHERE d.user_id=?`).iterate(userId)) {
       const score = similarity(vector, new Int8Array(stored.buffer, stored.byteOffset, stored.length));
+      scores.set(id, score);
+      best = Math.max(best, score);
       if (score >= MIN_SIMILARITY) near.push({id, score});
       else if (score < UNRELATED) unrelated.add(id);
     }
     const read = this.#db.prepare(`SELECT p.id, d.id AS documentId, d.name, p.position, p.start_line AS startLine,
       p.end_line AS endLine, p.content, p.page FROM passages p JOIN documents d ON d.id=p.document_id WHERE p.id=?`);
-    return {unrelated, near: near.sort((a, b) => b.score - a.score || a.id - b.id).slice(0, CANDIDATES).map(({id}) => read.get(id))};
+    const at = this.#db.prepare('SELECT p.id FROM passages p JOIN documents d ON d.id=p.document_id WHERE d.user_id=? AND d.id=? AND p.position=?');
+    const continued = best >= CLEAR ? [] : before.map(s => at.get(userId, s.documentId, s.position)?.id)
+      .filter(id => scores.get(id) >= UNRELATED).slice(0, MAX_CONTINUED).map(id => read.get(id));
+    return {unrelated, continued, near: near.sort((a, b) => b.score - a.score || a.id - b.id).slice(0, CANDIDATES).map(({id}) => read.get(id))};
   }
 
   #byWords(userId, question) {

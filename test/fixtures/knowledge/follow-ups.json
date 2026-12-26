@@ -1,0 +1,68 @@
+{
+"note": "Written by the developers before measuring. [first question, next message, what a right answer to the next message has to contain, what it must not contain]. 'about' continues with the same passage of a file, 'other' leaves the files, 'switch' asks about another file or part, 'near' about something else in the same subject area, which needs its own passage. 'final' is for one last check.",
+"tuning": {
+"about": [
+["What does error E4 on the coffee machine mean?", "And how do I fix that?", "refill|fill|click", ""],
+["How often should I descale the coffee machine?", "What do I need for it?", "citric", ""],
+["How much is covered for lost bags?", "What do I have to do first?", "airline|24", ""],
+["Is a trip cancelled because of illness refunded?", "Which document do they want?", "certificate", ""],
+["Is hospital treatment abroad covered?", "Anything I should do beforehand?", "assistance|call", ""],
+["有給休暇は何日もらえますか？", "いつまでに言えばいいですか？", "3\\s*営業日|三営業日", ""],
+["在宅勤務は週に何日できますか？", "ほかに守ることはありますか？", "LAN|Wi-?Fi|パソコン|ネットワーク", ""],
+["経費はいつまでに申請しますか？", "高いものを買うときは？", "部長|承認", ""],
+["¿Cuánto cubre el seguro por equipaje perdido?", "¿Y a quién tengo que avisar?", "aerol[ií]nea|compañía aérea", ""],
+["Wie oft muss die Kaffeemaschine entkalkt werden?", "Darf man das danach trinken?", "nicht|nein", ""],
+["Who orders the coffee beans?", "Tell me more.", "80|first Monday", ""],
+["始業は何時ですか？", "もっと詳しく教えて", "午後6時|18\\s*時|休憩|コアタイム", ""]
+],
+"other": [
+["What does error E4 on the coffee machine mean?", "What is the capital of Peru?", "Lima", "files? (?:do|does) not"],
+["How much is covered for lost bags?", "Thanks! Now write a haiku about rain.", "rain|drop|cloud|puddle|sky|wet", "files? (?:do|does) not|\\[1\\]"],
+["有給休暇は何日もらえますか？", "ところで、富士山の高さは？", "3[,，]?776", "ファイル[^。]*(?:ありません|含まれて)"],
+["Who orders the coffee beans?", "What is 17 times 23?", "391", "files? (?:do|does) not"],
+["How often should I descale the coffee machine?", "Who painted the Mona Lisa?", "Leonardo|Vinci", "files? (?:do|does) not"],
+["在宅勤務は週に何日できますか？", "「ありがとう」を英語で言うと？", "thank", "ファイル[^。]*(?:ありません|含まれて)"]
+],
+"switch": [
+["What does error E4 on the coffee machine mean?", "How much does the travel insurance pay for lost luggage?", "1[,.]?500", ""],
+["How much is covered for lost bags?", "What time does work start according to the company rules?", "9(?::00)?\\s*(?:a\\.?m|AM|o'clock)|9:00", ""],
+["有給休暇は何日もらえますか？", "コーヒーマシンのエラーE4の意味は？", "水|タンク", ""],
+["在宅勤務は週に何日できますか？", "交通費の申請期限はいつですか？", "月末", ""],
+["How often should I descale the coffee machine?", "Is changing my mind covered by the travel insurance?", "\\bnot\\b|\\bno\\b|n't", ""]
+],
+"near": [
+["How much is covered for lost bags?", "And up to how much for emergency treatment abroad?", "2[,.]?000[,.]?000|2 million", ""],
+["Is a trip cancelled because of illness refunded?", "How much do I get when my luggage is lost?", "1[,.]?500", ""],
+["What does error E4 on the coffee machine mean?", "How often does it have to be descaled?", "60", ""],
+["How often should I descale the coffee machine?", "What does error E4 mean?", "tank|water|empty", ""],
+["有給休暇は何日もらえますか？", "在宅勤務は週に何日までですか？", "3\\s*日|三日", ""],
+["在宅勤務は週に何日できますか？", "有給休暇は何日ですか？", "10\\s*日", ""],
+["始業は何時ですか？", "有給休暇の申請はいつまでですか？", "3\\s*営業日", ""],
+["Is hospital treatment abroad covered?", "Do I need a certificate if I cancel because I am ill?", "yes|certificate", "\\bno\\b|files? (?:do|does) not"]
+]},
+"final": {
+"about": [
+["How much is each lost item covered for?", "How quickly must I act?", "24", ""],
+["What is the budget for coffee beans?", "Who takes care of it?", "Priya", ""],
+["What happens if I cancel because I am ill?", "And if I simply no longer want to go?", "not (?:be )?(?:covered|refunded)|no refund|isn't covered|not covered", ""],
+["フレックスタイムのコアタイムは？", "お昼休みは？", "正午|12\\s*時", ""],
+["未使用の有給休暇はどうなりますか？", "申し込みの期限は？", "3\\s*営業日", ""],
+["Qu'est-ce que l'erreur E4 de la machine à café ?", "Comment la réparer ?", "rempli|clic", ""]
+],
+"other": [
+["How much is each lost item covered for?", "What is the chemical symbol for gold?", "\\bAu\\b", "files? (?:do|does) not"],
+["フレックスタイムのコアタイムは？", "日本で一番長い川は？", "信濃川", "ファイル[^。]*(?:ありません|含まれて)"],
+["What is the budget for coffee beans?", "Give me a synonym for happy.", "joy|glad|cheer|content|delight|pleased", "files? (?:do|does) not"]
+],
+"switch": [
+["How much is each lost item covered for?", "Who orders the coffee beans?", "Priya", ""],
+["フレックスタイムのコアタイムは？", "5万円を超える支出には何が必要ですか？", "承認", ""],
+["What is the budget for coffee beans?", "How many days of remote work are allowed per week?", "3|three", ""]
+],
+"near": [
+["What is the budget for coffee beans?", "How much citric acid do I need for descaling?", "one|1 packet|a packet", ""],
+["未使用の有給休暇はどうなりますか？", "経費の申請期限はいつですか？", "月末", ""],
+["How much is each lost item covered for?", "Whom do I call before going to a hospital abroad?", "assistance", ""],
+["フレックスタイムのコアタイムは？", "在宅勤務で使うパソコンは自分のものでいいですか？", "会社支給|会社が支給|会社の", ""]
+]}
+}

@@ -19,8 +19,9 @@ async function start(t, options = {}) {
   const behaviour = {requests: [], reply: res => res.end(sse(delta('Hel'), delta('lo', 'stop'),
     {choices: [], usage: {prompt_tokens: 7, completion_tokens: 2}}, '[DONE]'))};
   const model = createServer(async (req, res) => {
-    if (req.url === '/v1/models') return res.end(JSON.stringify({data: [{id: 'tiny'}, {id: 'big:120b-cloud'}]}));
+    if (req.url === '/v1/models') return res.end(JSON.stringify({data: [{id: 'tiny'}, {id: 'big:120b-cloud'}, ...(behaviour.vector ? [{id: 'embeddinggemma'}] : [])]}));
     let raw = ''; for await (const part of req) raw += part;
+    if (req.url === '/v1/embeddings') return res.end(JSON.stringify({data: JSON.parse(raw).input.map((text, index) => ({index, embedding: behaviour.vector(text)}))}));
     behaviour.requests.push(JSON.parse(raw));
     behaviour.reply(res, behaviour.requests.at(-1));
   });
@@ -106,6 +107,29 @@ test('answers use the user\'s files, record sources, and say when nothing matche
   assert.deepEqual((await c.json('GET', '/api/export')).files, [{name: '計画.md', content: 'The launch code is walnut.'}]);
   assert.equal((await c.json('DELETE', `/api/files/${file.id}`)).status, 200);
   assert.equal((await c.json('GET', `/api/files/${file.id}/passages/0`)).status, 404);
+});
+
+test('the next message about a file still gets the passage the answer named', async t => {
+  const {client, behaviour} = await start(t, {plans: {free: {weeklyUnits: 9, monthlyUnits: 9, maxConcurrent: 2}}});
+  behaviour.vector = text => /tank|E4/.test(text) ? [1, 0, 0] : /fix/.test(text) ? [0.35, 0, 0.94] : [0, 1, 0];
+  const c = client();
+  await c.signUp();
+  for (const [name, body] of [['coffee.txt', 'The tank is empty: refill it.'], ['garden.txt', 'Roses need sun.']])
+    await fetch(`${c.base}/api/files?name=${name}`, {method: 'POST', body, headers: {origin: c.base, cookie: c.cookie()}});
+  for (let i = 0; i < 300 && (await c.json('GET', '/api/files')).meaning.pending; i++) await new Promise(r => setTimeout(r, 5));
+  const ask = async (id, content, extra) => (await c.chat(id, content, {useFiles: true, ...extra})).lines[0].sources?.map(s => s.name);
+  const says = text => { behaviour.reply = res => res.end(sse(delta(text, 'stop'), '[DONE]')); };
+
+  const {id} = await c.json('POST', '/api/conversations');
+  says('The tank is empty [1].');
+  assert.deepEqual(await ask(id, 'What does E4 mean?'), ['coffee.txt']);
+  assert.deepEqual(await ask(id, 'How do I fix it?'), ['coffee.txt']);
+  assert.match(behaviour.requests.at(-1).messages.at(-1).content, /refill it[\s\S]*How do I fix it\?$/);
+  assert.deepEqual(await ask(id, 'How do I fix it?', {replaceLast: true}), ['coffee.txt']);
+  const other = await c.json('POST', '/api/conversations');
+  says('I do not know.'); // names no passage
+  await ask(other.id, 'What does E4 mean?');
+  assert.deepEqual(await ask(other.id, 'How do I fix it?'), []);
 });
 
 test('a long question plus large files stays inside the model input limit', async t => {

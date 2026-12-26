@@ -18,6 +18,7 @@ import {buildContext, ChatMemory} from './chat-memory.mjs';
 import {askBack, describeSkill} from './assist.mjs';
 import {MAX_MEMORY_TOKENS, Memories, suggestMemory} from './memories.mjs';
 import {estimateTokens} from './local-ai.mjs';
+import {citedSources} from './web/markdown.js';
 
 const MAX_BODY_BYTES = 128 * 1024;
 const SYSTEM_PROMPT = 'You are a helpful assistant. Answer clearly and concisely in the language the user writes in. ' +
@@ -414,6 +415,9 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     if (replaceLast && !conversation.messages.length) throw new HttpError(400, 'invalid_request');
     conversation.messages = before(conversation.messages);
 
+    const last = conversation.messages.at(-1);
+    const named = citedSources(last?.content ?? '', last?.sources ?? []);
+
     const skillFits = s => estimateTokens(content) + estimateTokens(s.instructions) + 20 <= maxQuestion;
     let skill = wanted && wanted !== 'auto' ? skills.get(user.id, wanted) : null;
     if (wanted && wanted !== 'auto' && !skill) throw new HttpError(404, 'skill_not_found');
@@ -425,7 +429,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     const context = s => {
       const system = withSkill(s);
       // Files may fill at most half the input, and never push the question itself out.
-      const passages = useFiles ? knowledge.search(user.id, content, {vector,
+      const passages = useFiles ? knowledge.search(user.id, content, {vector, before: named,
         maxTokens: Math.min(maxInput / 2, maxInput - estimateTokens(system) - estimateTokens(content) - PASSAGE_PROMPT_TOKENS)}) : [];
       return {passages, messages: buildContext({system, recall, history: conversation.messages,
         question: questionWithPassages(content, passages), maxTokens: maxInput})};

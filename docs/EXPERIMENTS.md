@@ -13,6 +13,22 @@ More rounds are not automatically better. The sets are small: trying thousands o
 the one that suits those questions by luck. New questions, best from real users who agree, teach more than more rounds.
 Differences of one or two questions can be chance.
 
+## 0.36.0 (2026-12-26): follow-up questions about files
+"And how do I fix that?" was searched by its own words only. Tuning set: 12 that continue, 6 about something else.
+
+| Way | Qwen, continue | Llama, continue | Llama, something else | Kept? |
+| --- | --- | --- | --- | --- |
+| Search the new message only (before) | 3 of 12 | 1 of 12 | 6 of 6 | |
+| Always add the earlier passages, and tell the model to ignore them if they do not fit | 8 | 6 | **3 of 6**: it refused general questions because the files do not cover them | No |
+| Search with both questions joined, if the new one is close to the earlier passage | 9 | 7 | 6 | No, slower to begin and no better |
+| Only the earlier passage, if the new message is close to it | 9 | **10** | 6 | No, see below |
+| The earlier passage first, then the usual results | 9 | 7 | 6 | **Yes** |
+| The same with two passages in all | 9 | 7 | 6 | No, no better |
+
+- **The best score was not taken.** "Only the earlier passage" won on the questions written for it. A count over all pairs of our older questions, without any chat model, showed that likeness cannot tell a follow-up from a short complete question ("Who do I call about a dripping pipe?"): 88 of 937 pairs would have lost the passage that answers them. Adding instead of replacing loses none.
+- Small models do not ignore passages when told to. What should not be used must not be sent.
+- Counting over saved questions took seconds and changed the decision. Do that before a slow measurement with chat models.
+
 ## 0.35.1 (2026-12-26): reports that repeat themselves
 Seen in a screenshot of a report by Llama 3.2 3B: the same fact in four sections. No prompt was changed; ordinary code compares the sentences.
 - **First idea, "most words are the same", was not used**: "closed on Monday" and "closed on Tuesday" share most of their words. All words have to be there.

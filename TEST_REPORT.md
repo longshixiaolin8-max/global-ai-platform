@@ -1,11 +1,11 @@
-# Test report — 2026-12-26 (0.35.1-alpha)
+# Test report — 2026-12-26 (0.36.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 202 passed, 0 failed |
+| `npm test` | 204 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.35.0-alpha, at the first attempt. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 3 of 3 steps |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 3 of 3 steps |
@@ -13,6 +13,19 @@ Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values 
 | `node server/e2e/answers.mjs`, a stand-in for the model | 15 of 15 steps: menu, skills and reports without files on a phone, chat download, memory switches on two devices, passages shown while waiting, recovery code, try again and edit, chat search and rename, layout, phone width, right-to-left, hostile links, scripts and pictures |
 | Ledger race: 4 processes, 160 attempts for 10 available holds (measured on 0.17) | exactly 10 approved |
 | Ledger reserve + settle on disk, account with 5,000 requests (measured on 0.16) | median 1.5 ms, p95 2.8 ms |
+
+## Follow-up questions about files
+`node server/e2e/follow-ups.mjs <model> <file>`, through the app's own search with EmbeddingGemma, one run each. Questions written by the developers. The last check (`SET=final`) was used once.
+
+| | Qwen 3.5 4B before | now | Llama 3.2 3B before | now |
+| --- | --- | --- | --- | --- |
+| Continue the last answer, tuning | 3 of 12 | 9 of 12 | 1 of 12 | 7 of 12 |
+| Continue the last answer, last check | 2 of 6 | 6 of 6 | 3 of 6 | 5 of 6 |
+| About something else, another file or another part of it, both sets | 28 of 29 | 28 of 29 | 26 of 29 | 26 of 29 |
+
+`node server/e2e/follow-gate.mjs`: a message counts as standing on its own from a likeness of 0.50 to some passage. 16 of 18 follow-ups are recognised.
+88 of 937 pairs of a complete question and an unrelated earlier passage are taken for follow-ups too. They get that passage in addition to their own.
+Not tested: long files with many similar passages, and chats of several follow-ups in a row.
 
 ## Sentence check in reports
 `node server/e2e/claims.mjs <model> final`, one run each. 48 sentences in several languages (26 true, 22 false), written by the developers.
