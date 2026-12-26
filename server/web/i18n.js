@@ -77,6 +77,7 @@ export const ja = {
   'Planning sections': '構成を考えています', 'Writing “{0}”': '「{0}」を書いています', 'Checking “{0}” against your files': '「{0}」をファイルと照合しています',
   'Section {0} of {1}': '{1}項目中{0}項目め', 'Cancel report': '作成を中止', 'Download (.md)': 'ダウンロード（.md）', 'Try again': 'もう一度作成',
   'Nothing written for this section could be confirmed. See “Left out” below.': 'この項目に書いた内容は確認できませんでした。下の「除外した文」をご覧ください。',
+  'What your files say about this is already written above.': 'この項目についてファイルに書かれている内容は、すでに上に書いてあります。',
   'Nothing in your files matched this section.': 'この項目に該当する内容がファイルにありませんでした。',
   '{0} sentences confirmed, {1} quoted from your files, {2} left out': '確認できた文 {0}件、ファイルからの引用 {1}件、除外した文 {2}件',
   'Your files may not cover this request. Check that this report answers it.': 'ファイルの内容が依頼に合っていない可能性があります。求めた内容になっているか確認してください。',

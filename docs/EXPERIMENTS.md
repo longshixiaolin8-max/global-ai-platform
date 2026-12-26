@@ -13,6 +13,13 @@ More rounds are not automatically better. The sets are small: trying thousands o
 the one that suits those questions by luck. New questions, best from real users who agree, teach more than more rounds.
 Differences of one or two questions can be chance.
 
+## 0.35.1 (2026-12-26): reports that repeat themselves
+Seen in a screenshot of a report by Llama 3.2 3B: the same fact in four sections. No prompt was changed; ordinary code compares the sentences.
+- **First idea, "most words are the same", was not used**: "closed on Monday" and "closed on Tuesday" share most of their words. All words have to be there.
+- **Figures**: "20 days of leave" was wrongly taken as said by "25 days after ten years, all others 20 days". An earlier sentence with a second figure no longer counts, unless the later one has no figure.
+- **"Not"** is compared by parts of a sentence, because one sentence often says one thing and denies another.
+- Checked by reading five real reports by Llama: 3 of the 3 short ones had one repetition left out, and nothing was wrongly left out of the 17 sentences of the two long ones.
+
 ## 0.35.0 (2026-12-26): are the built-in skills worth it?
 15 tasks, each asked twice with and without the skill; ordinary code checks the answers (`server/e2e/skill-effect.mjs`). Points with Qwen 3.5 4B:
 

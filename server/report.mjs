@@ -137,6 +137,35 @@ async function answersRequest(caller, topic, passages) {
   return /^\W*yes\b/i.test(text);
 }
 
+const NEGATION = /\b(?:no|not|never|without|non|nicht|kein\w*|ohne|nunca|sin|ne|pas|jamais|sans|não|sem)\b|n['’]t\b|ない|なく|ません|ずに|禁止|不可/iu;
+
+/**
+ * True when a sentence says nothing that an earlier one has not said: every word, figure and "not" of it is there.
+ * One different word is enough to keep it, because "Monday" and "Tuesday" are one word apart.
+ */
+export function repeats(text, earlier) {
+  if (new Set(terms(text)).size < 3) return false;
+  const [saying, denying] = byNegation(text);
+  return earlier.some(sentence => {
+    const [said, denied] = byNegation(sentence);
+    if (!denying) return covers(said, saying);
+    // What is denied has to be mostly the same thing; the rest of its words may stand elsewhere in the sentence.
+    const same = new Set(terms(denied)), words = terms(denying);
+    return words.filter(t => same.has(t)).length * 2 > words.length && covers(said, saying) && covers(sentence, denying);
+  });
+}
+// "Run it monthly, and do not drink the water" says "run it monthly" and denies "drink the water".
+function byNegation(text) {
+  const parts = Object.groupBy(text.split(/[,;、，；]\s*/), part => NEGATION.test(part) ? 'no' : 'yes');
+  return [parts.yes?.join(' ') ?? '', parts.no?.join(' ') ?? ''];
+}
+function covers(whole, part) {
+  const present = new Set(terms(whole)), own = figures(part), known = figures(whole);
+  // With a second figure in it, the words may belong to that one: "ten years of service give 25 days, all others 20".
+  return (!own.length || own.length === known.length) && own.every(values => values.some(v => known.flat().includes(v)))
+    && terms(part).every(t => present.has(t));
+}
+
 // The sentences of the passages, exactly as they stand in the files.
 function sentencesOf(passages) {
   return passages.flatMap((p, passage) => p.content.split('\n').filter(line => !/^\s*#/.test(line)).flatMap(line =>
@@ -202,7 +231,8 @@ async function* findPassages({search, locate}, {materials, question, heading}, m
 export async function writeReport({caller, topic, outline, search, locate, maxPassageTokens, onProgress = () => {}}) {
   onProgress({step: 'planning'});
   const plan = await planReport({caller, topic, outline});
-  const sources = [], sections = [], seen = new Set(), quoted = new Set();
+  const sources = [], sections = [], seen = new Set(), quoted = new Set(), written = [];
+  const said = text => written.includes(text) || repeats(text, written);
   let onTopic = false;
   const sourceNumber = passage => {
     let index = sources.findIndex(s => s.documentId === passage.documentId && s.position === passage.position);
@@ -239,12 +269,14 @@ export async function writeReport({caller, topic, outline, search, locate, maxPa
     }
     if (!passages) continue; // shown as a gap, never filled from the model's own knowledge
     onTopic ||= await answersRequest(caller, topic, passages);
-    const claims = splitClaims(text);
+    // Small models sometimes copy a line of the request or add the agreed "NONE" after their sentences.
+    const claims = splitClaims(text).filter(c => !/^\W*none\W*$/i.test(c.text) && !/^(?:Report request|Section|Question): /.test(c.text));
     if (!complete) claims.pop(); // the last sentence was cut off
 
     onProgress({step: 'checking', ...at});
     const sentences = sentencesOf(passages), checked = [];
     for (const claim of claims) {
+      if (said(claim.text)) { section.repeated = true; continue; }
       if (seen.has(claim.text)) continue;
       seen.add(claim.text);
       let cited = claim.citations.filter(n => passages[n - 1]);
@@ -257,17 +289,22 @@ export async function writeReport({caller, topic, outline, search, locate, maxPa
     // It is copied, not rewritten, so it needs no check.
     const covered = new Set(checked.filter(c => c.supported).map(c => c.original));
     const quote = sentence => {
-      if (!sentence || covered.has(sentence) || quoted.has(sentence.text)) return;
+      if (!sentence || covered.has(sentence) || quoted.has(sentence.text) || said(sentence.text)) return;
       covered.add(sentence);
       quoted.add(sentence.text);
+      written.push(sentence.text);
       section.claims.push({text: sentence.text, quote: true, sources: [sourceNumber(passages[sentence.passage])]});
     };
     for (const {text: wording, supported, cited, original} of checked) {
-      if (supported) section.claims.push({text: wording, sources: cited.map(n => sourceNumber(passages[n - 1]))});
+      if (supported) {
+        if (said(wording)) { section.repeated = true; continue; } // by a sentence just above
+        written.push(wording);
+        section.claims.push({text: wording, sources: cited.map(n => sourceNumber(passages[n - 1]))});
+      }
       else { section.rejected.push(wording); quote(original); }
     }
     // No shared words, for example because the file is in another language: let the model point.
-    if (!section.claims.length && sentences.length) for (const sentence of await pickSentences(caller, planned, sentences)) quote(sentence);
+    if (!section.claims.length && !section.repeated && sentences.length) for (const sentence of await pickSentences(caller, planned, sentences)) quote(sentence);
   }
   return {title: plan.title, offTopic: !onTopic, sections, sources, stats: caller.stats};
 }
@@ -299,7 +336,7 @@ export function reportMarkdown({title, offTopic, sections, sources, stats}, {top
   for (const s of sections) {
     out.push(`## ${s.heading}`, '');
     if (s.claims.length) out.push(s.claims.map(c => `${c.quote ? `> “${c.text}”` : c.text} ${c.sources.map(n => `[${n}]`).join('')}`).join('\n\n'));
-    else out.push(s.rejected.length ? '*Nothing written for this section could be confirmed. See “Left out”.*'
+    else out.push(s.repeated ? '*What your files say about this is already written above.*' : s.rejected.length ? '*Nothing written for this section could be confirmed. See “Left out”.*'
       : '*Nothing in the files matched this section.*');
     out.push('');
   }

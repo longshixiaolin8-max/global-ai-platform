@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.35.1-alpha — 2026-12-26
+- Reports say each thing once. A small model repeated the same fact in several sections; ordinary code now leaves out a sentence when an earlier one already says all of it. One different word, figure or "not" is enough to keep it.
+- A section whose facts are all written above says so. Before, it would have said that the files have nothing about it.
+- Lines of the request such as "Section: …" and the word "NONE" no longer appear as sentences of a report.
+
 ## 0.35.0-alpha — 2026-12-26
 - The built-in skills were compared with no skill for the first time. Five are clearly better together: 125 instead of 105 of 132 checks with Qwen, 115 instead of 97 with Llama.
 - Email replies: the skill was rewritten. It writes as the other person less often, no longer adds a list of gaps, and is ready sooner (15 instead of 42 seconds with Qwen on 4 CPU cores).

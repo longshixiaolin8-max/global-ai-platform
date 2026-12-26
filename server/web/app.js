@@ -730,7 +730,7 @@ function drawReport() {
   if (result.offTopic) box.append(element('p', 'warning', t('Your files may not cover this request. Check that this report answers it.')));
   for (const section of result.sections) {
     box.append(element('h3', '', section.heading));
-    if (!section.claims.length) box.append(element('p', 'hint', t(section.rejected.length
+    if (!section.claims.length) box.append(element('p', 'hint', t(section.repeated ? 'What your files say about this is already written above.' : section.rejected.length
       ? 'Nothing written for this section could be confirmed. See “Left out” below.' : 'Nothing in your files matched this section.')));
     for (const claim of section.claims) {
       const paragraph = claim.quote ? element('blockquote', '', `“${claim.text}”`) : element('p', '', claim.text);

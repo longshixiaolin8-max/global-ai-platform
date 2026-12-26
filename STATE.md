@@ -1,4 +1,4 @@
-# State — 2026-12-26 (0.35.0-alpha)
+# State — 2026-12-26 (0.35.1-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -72,6 +72,7 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 - Word: headers, footers, comments and text inside pictures are not read, nor are formulas laid out. Old `.doc` files are refused.
 - Arabic and Hindi PDFs printed from Chromium lack letter information and need OCR data for their language. A PDF whose fonts name the wrong letters is not detected.
 - PDF: page headers and footers are kept as text, and vertical Japanese text is not specially handled.
+- Reports: a sentence is left out as a repetition only when every word, figure and "not" of it stands in an earlier one, so repetitions in other words stay.
 - Reports from a 3B model leave out about half of the true sentences and sometimes confirm wrong ones. Qwen 3.5 4B is much better but slower.
 - Stopping a cloud answer costs its highest possible price, because the provider does not report the real use.
 - The skill saving is a token estimate, not a measured count.

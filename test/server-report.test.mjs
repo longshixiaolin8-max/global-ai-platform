@@ -4,7 +4,7 @@ import {openDatabase} from '../server/db.mjs';
 import {Knowledge} from '../server/knowledge.mjs';
 import {Ledger} from '../server/ledger.mjs';
 import {ReportJobs, REPORT_UNITS} from '../server/report-jobs.mjs';
-import {isSupported, matchingSentence, numbersSupported, outlineOf, reportMarkdown, splitClaims} from '../server/report.mjs';
+import {isSupported, matchingSentence, numbersSupported, outlineOf, repeats, reportMarkdown, splitClaims} from '../server/report.mjs';
 
 const plan = {weeklyUnits: 25, monthlyUnits: 100, maxConcurrent: 2};
 const user = {id: 'u'};
@@ -141,6 +141,53 @@ test('an unconfirmed sentence is replaced by the sentence in the file, once', as
   assert.deepEqual(result.sections[0].claims, [{text: 'Descale every 60 days.', quote: true, sources: [1]}, {text: 'The budget is 80 euros.', quote: true, sources: [1]}]);
   assert.equal(result.sections[0].rejected.length, 3);
   assert.match(s.jobs.markdown('u', id), /^> “Descale every 60 days\.” \[1\]$/m);
+});
+
+test('a sentence that only repeats an earlier one is left out', () => {
+  const care = 'To maintain the machine, run the descaling program every 60 days, using one packet of citric acid, and do not drink the output.';
+  for (const [text, earlier] of [
+    ['The descaling program should be run every 60 days.', care],
+    ['The descaling program should run using one packet of citric acid.', care],
+    ['To maintain the machine, descale it every 60 days, using one packet of citric acid, and do not drink the output.', care],
+    ['Error E4 means the water tank is empty or not seated.', 'If the error E4 occurs, it means the water tank is empty or not seated, so refill it.'],
+    ['La máquina se limpia cada 60 días.', 'La máquina de café se limpia cada 60 días.'],
+    ['図書館は月曜日に休館します。', '市の図書館は月曜日に休館します。'],
+  ]) assert.ok(repeats(text, ['Other.', earlier]), text);
+  for (const [text, earlier] of [
+    ['Drink the output of the machine.', care],
+    ['Employees do not pay for parking, and they pay for lunch.', 'Employees do not pay for lunch, and they pay for parking.'],
+    ['Do not run the descaling program every 60 days.', care],
+    ['The descaling program should be run every 90 days.', care],
+    ['The library is closed on Tuesday morning.', 'The library is closed on Monday morning.'],
+    ['図書館は火曜日に休館します。', '図書館は月曜日に休館します。'],
+    ['会場では写真を撮影できません。', '会場では写真を撮影できます。'],
+    ['The buyer may cancel the order.', 'The buyer may not cancel the order.'],
+    ['The buyer may not cancel the order.', 'The buyer may cancel the order.'],
+    ['Refunds are paid before 5 May.', 'Refunds are paid after 5 May.'],
+    ['Employees get 20 days of paid leave.', 'Employees with ten years of service get 25 days of paid leave, all others 20 days.'],
+    ['Coffee is free.', 'Coffee is free for staff.'],
+  ]) assert.ok(!repeats(text, [earlier]), text);
+});
+
+test('lines copied from the request are no sentences of the report', async () => {
+  const s = setup(scripted({check: () => 'Yes', write: () => 'Section: Care [1]\nDescale every 60 days [1].\nQuestion: descale days\nNONE [1]'}));
+  s.knowledge.add('u', 'coffee.md', Buffer.from(FILE));
+  const {result} = await s.finish(s.jobs.start(user, plan, request).id);
+  assert.deepEqual([result.sections[0].claims.map(c => c.text), result.sections[0].rejected], [['Descale every 60 days.'], []]);
+});
+
+test('a report says each thing once, also across its sections', async () => {
+  const plan2 = JSON.stringify({title: 'Coffee', sections: [{heading: 'Care', materials: [1], question: 'descale days'}, {heading: 'Coffee machine', materials: [1], question: 'descale'},
+    {heading: 'Cleaning', materials: [1], question: 'descale machine'}]});
+  let sections = 0;
+  const ai = scripted({plan: () => plan2, check: () => 'Yes',
+    write: () => ['Descale the machine every 60 days [1]. The machine is descaled every 60 days [1].',
+      'The machine should be descaled every 60 days [1]. The budget is 80 euros [1].', 'Descale the machine every 60 days [1].'][sections++]});
+  const s = setup(ai);
+  s.knowledge.add('u', 'coffee.md', Buffer.from(FILE.replace('Descale every', 'Descale the machine every')));
+  const {result} = await s.finish(s.jobs.start(user, plan, request).id);
+  assert.deepEqual(result.sections.map(x => x.claims.map(c => c.text)), [['Descale the machine every 60 days.'], ['The budget is 80 euros.'], []]);
+  assert.match(reportMarkdown(result, request), /## Cleaning\n\n\*What your files say about this is already written above/);
 });
 
 test('without shared words the model points at sentences by number, and cannot add its own', async () => {
