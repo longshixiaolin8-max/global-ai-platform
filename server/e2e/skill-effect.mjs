@@ -1,6 +1,6 @@
 // Measures whether the built-in skills give better answers than no skill, with a REAL local model.
 // Usage: node server/e2e/skill-effect.mjs <model> <results file> [rounds] [skill id]   Finished answers are skipped, so it can be started again.
-// The answers are saved and graded from the file: mistakes in the grading can be corrected without asking again. SHOW=1 prints failures.
+// The answers are saved and graded from the file: mistakes in the grading can be corrected without asking again. SHOW=1 prints failures. SET=final: other questions, for one last check of a finished change, not for choosing it.
 import {appendFileSync, existsSync, readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {LocalAI} from '../local-ai.mjs';
@@ -9,7 +9,7 @@ import {BUILT_IN} from '../skills.mjs';
 const [model, file, rounds = 1, only] = process.argv.slice(2);
 if (!file) throw new Error('Give a model and a results file');
 const ai = new LocalAI({url: process.env.LOCAL_AI_URL ?? 'http://127.0.0.1:11434', maxTokens: 700});
-const {cases} = JSON.parse(readFileSync(new URL('../../test/fixtures/knowledge/skill-effect.json', import.meta.url)));
+const cases = JSON.parse(readFileSync(new URL('../../test/fixtures/knowledge/skill-effect.json', import.meta.url)))[process.env.SET ?? 'cases'];
 const SYSTEM = 'You are a helpful assistant. Answer clearly and concisely in the language the user writes in. If you are not sure of something, say so.';
 const saved = () => existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
 const systemFor = (id, variant) => variant === 'none' ? SYSTEM : `${SYSTEM}\n\nFollow these instructions for this task:\n${BUILT_IN.find(s => s.id === id).instructions}`;

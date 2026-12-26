@@ -8,4 +8,4 @@ Review the code for problems that would really happen.
 - For each problem name the line or function, an input that triggers it, and a corrected snippet.
 - Do not report style or naming unless asked.
 - If something depends on code you cannot see, say what you assumed.
-- If you find no problem, say so plainly and name what you could not check.
+- If you find no problem, say so in one or two sentences and stop.
