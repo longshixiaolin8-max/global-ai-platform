@@ -457,7 +457,7 @@ $('delete-account').onsubmit = async event => {
 };
 /** Office files: lines with tabs are the rows of a table. Elsewhere, for example in code, a tab is only space. */
 function withTables(name, text) {
-  if (!/\.(?:do[ct]|p[po][ts]|xl[st])[xmb]?$/i.test(name)) return [text];
+  if (!/\.(?:do[ct]|p[po][ts]|xl[st])[xmb]?$|\.[ct]sv$/i.test(name)) return [text];
   return text.split(/((?:^|(?<=\n))[^\n]*\t[^\n]*(?:\n[^\n]*\t[^\n]*)*\n?)/).filter(Boolean).map(part => {
     if (!part.includes('\t')) return part;
     const rows = part.replace(/\n$/, '').split('\n').map(line => line.split('\t')), columns = Math.max(...rows.map(r => r.length));
@@ -472,11 +472,11 @@ function withTables(name, text) {
   });
 }
 
-async function openPassage({documentId, position, name}) {
+async function openPassage({documentId, position, name, rows}) {
   try {
     const passage = await api('GET', `/api/files/${documentId}/passages/${position}`);
     $('passage-title').textContent = passage.name;
-    $('passage-lines').textContent = placeOf(passage);
+    $('passage-lines').textContent = placeOf({...passage, rows});
     $('passage-scanned').hidden = !passage.scanned;
     $('passage-text').replaceChildren(...withTables(passage.name, passage.content.trim()));
     $('passage').showModal();
@@ -485,9 +485,9 @@ async function openPassage({documentId, position, name}) {
   }
 }
 const isSlides = name => /\.p[po][ts][xm]?$/i.test(name);
-const isSheets = name => /\.xl[st][xmb]?$/i.test(name);
+const isSheets = name => /\.xl[st][xmb]?$/i.test(name), isCsv = name => /\.[ct]sv$/i.test(name);
 const COMPARED = {is: '=', 'is not': '≠', contains: '∋', '>=': '≥', '<=': '≤'};
-const placeOf = ({name, page, startLine, endLine, rows}) => page ? isSlides(name) ? t('slide {0}', page) : isSheets(name) ? rows ? t('sheet {0}, rows {1}–{2}', page, ...rows) : t('sheet {0}', page) : t('page {0}', page) : startLine === endLine ? t('line {0}', startLine) : t('lines {0}–{1}', startLine, endLine);
+const placeOf = ({name, page, startLine, endLine, rows}) => page ? isSlides(name) ? t('slide {0}', page) : isSheets(name) ? rows ? t('sheet {0}, rows {1}–{2}', page, ...rows) : t('sheet {0}', page) : isCsv(name) ? rows ? t('rows {0}–{1}', ...rows) : t('table') : t('page {0}', page) : startLine === endLine ? t('line {0}', startLine) : t('lines {0}–{1}', startLine, endLine);
 
 // ---- Skills ----
 const skillName = ({name, builtIn}) => builtIn ? t(name) : name;
@@ -791,6 +791,7 @@ function drawReport() {
     item.append(button);
     list.append(item);
   }
+  if (sawPartOfTable(result.sources)) box.append(element('p', 'warning', t('This report saw only some rows of a longer table. Do not rely on its sums, counts or comparisons.')));
   box.append(list, element('p', 'hint', t('AI checks can be wrong. Verify important facts in the sources.')));
 }
 
@@ -1038,7 +1039,7 @@ function calculationBox({name, page, calculation: {calculation, column, forEach,
     box.append(list);
     if (more) box.append(element('p', 'hint', t('and {0} more', more)));
   } else box.append(element('p', 'result', value));
-  box.append(element('p', 'hint', [`${name}, ${t('sheet {0}', page)}`, t('{0} of {1} rows', rows, all), skipped && t('{0} rows without a value', skipped)].filter(Boolean).join(' · ')));
+  box.append(element('p', 'hint', [isCsv(name) ? name : `${name}, ${t('sheet {0}', page)}`, t('{0} of {1} rows', rows, all), skipped && t('{0} rows without a value', skipped)].filter(Boolean).join(' · ')));
   return box;
 }
 

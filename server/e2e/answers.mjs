@@ -197,8 +197,18 @@ try {
   assert.ok(await fits());
   await shot('calculated-phone');
   await page.setViewportSize({width: 1100, height: 800});
+  choice = {calculation: 'sum', column: 'Betrag', filters: [], forEach: '(none)'};
+  await page.locator('#file-input').setInputFiles({name: 'ausgaben.csv', mimeType: 'text/csv',
+    buffer: Buffer.from(`Datum;Ausgabe;Betrag\n${Array.from({length: 80}, (_, i) => `${i % 28 + 1}.03.2026;Fahrkarte ${i};1.000,50 €`).join('\n')}\n`)});
+  await page.locator('#files').getByText('ausgaben.csv').first().waitFor({state: 'attached'});
+  await ask('Wie hoch ist die Summe Betrag Ausgabe Fahrkarte?');
+  assert.equal(await page.locator('.calculation .result').textContent(), '80040 €');
+  await page.locator('.assistant').getByRole('button', {name: /ausgaben\.csv, rows \d+–\d+/}).last().click();
+  await page.locator('#passage-text td', {hasText: '2026-03-'}).first().waitFor();
+  await shot('csv');
+  await page.locator('#passage [data-close]').first().click();
   choice = null;
-  ok('PowerPoint and Excel files: added, the answer leads to the slide and the rows, and totals are calculated');
+  ok('PowerPoint, Excel and CSV files: added, the answer leads to the slide and the rows, and totals are calculated');
 
   await page.locator('#file-input').setInputFiles({name: 'lease.txt', mimeType: 'text/plain', buffer: Buffer.from('The tenant must give 60 days of written notice.')});
   await page.locator('#use-files-label').waitFor();

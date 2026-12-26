@@ -1,4 +1,4 @@
-# State — 2026-12-26 (0.40.0-alpha)
+# State — 2026-12-26 (0.41.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -12,7 +12,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - Long chats: the user's own older messages and matching older answers stay available to the model.
 - Memory: notes the user approves, sent with every message; add, change, delete, export, switch off for the whole account; suggestions after an answer.
 - Ask me first: at the start of a chat, up to three questions with replies to pick from. Local model only, uses no messages.
-- Files: upload PDF (20 MB, 1,000 pages), Word (.docx), PowerPoint (.pptx, by slide, with tables, charts and speaker notes), Excel (.xlsx, by sheet, with totals, counts, averages and comparisons worked out by the program over the whole table) and text files, answers with source passages, view the passage, delete. The next message can refer to the last answer ("and how do I fix that?"), with EmbeddingGemma installed.
+- Files: upload PDF (20 MB, 1,000 pages), Word (.docx), PowerPoint (.pptx, by slide, with tables, charts and speaker notes), Excel (.xlsx, by sheet), .csv and .tsv (tables; totals, counts, averages and comparisons are worked out by the program over the whole table) and text files, answers with source passages, view the passage, delete. The next message can refer to the last answer ("and how do I fix that?"), with EmbeddingGemma installed.
 - While the model reads, the chat shows the passages found, which can be opened at once, and the seconds passed.
 - Scanned PDF pages, PNG and JPEG: read in the background on this computer, marked as read from a picture, unreliable pages left out.
 - File search by words and by meaning, across languages, with the optional model EmbeddingGemma.
@@ -71,8 +71,8 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 - OCR data for other languages is installed by the operator, not chosen in the app. A page in a language without data is usually refused.
 - Word: headers, footers, comments and text inside pictures are not read, nor are formulas laid out. Old `.doc` files are refused.
 - PowerPoint: text inside pictures is not read, dates on the axis of a chart appear as numbers, and hidden slides are read like the others. Old `.ppt` files are refused. Files saved by Microsoft PowerPoint itself were not tried.
-- Excel: the program calculates, but a model picks the column, the conditions and the kind of calculation, and it can pick wrongly (2 of 18 in the last check). The result therefore shows how it came about. Only Qwen 3.5 4B was good enough to pick; without it, or if the pick does not fit, the answer sees at most four parts of a long table and carries a note. Picking takes about 17 s on the test machine for every question whose best passages come from a table, also for a simple look-up. Calculations use one table, up to 40 columns, no "or", and no months as groups. Files added before 0.40.0 have to be added again. Reports do not calculate and do not have the note. The chat download does not contain the calculation. Charts, comments and drawings are not read, two rows of column names are not joined, and hidden sheets and rows are read like the others. Old `.xls` and `.xlsb` files are refused. Files saved by Microsoft Excel itself were not tried.
-- `.csv` files are still cut like plain text, so only their first part has the names of the columns.
+- Excel: the program calculates, but a model picks the column, the conditions and the kind of calculation, and it can pick wrongly (2 of 18 in the last check). The result therefore shows how it came about. Only Qwen 3.5 4B was good enough to pick; without it, or if the pick does not fit, the answer sees at most four parts of a long table and carries a note. Picking takes about 17 s on the test machine for every question whose best passages come from a table, also for a simple look-up. Calculations use one table, up to 40 columns, no "or", and no months as groups. Files added before 0.40.0 have to be added again. Reports do not calculate; they carry the note. The chat download does not contain the calculation. Charts, comments and drawings are not read, two rows of column names are not joined, and hidden sheets and rows are read like the others. Old `.xls` and `.xlsb` files are refused. Files saved by Microsoft Excel itself were not tried.
+- `.csv` and `.tsv`: up to 1 MB and 1,000 columns. Dates such as 03/04/2026 stay text if the file does not show which number is the day. The data export contains the text as it was stored (dates and numbers in one form), not the original file. Files added before 0.41.0 have to be added again.
 - Arabic and Hindi PDFs printed from Chromium lack letter information and need OCR data for their language. A PDF whose fonts name the wrong letters is not detected.
 - PDF: page headers and footers are kept as text, and vertical Japanese text is not specially handled.
 - Reports: a sentence is left out as a repetition only when every word, figure and "not" of it stands in an earlier one, so repetitions in other words stay.

@@ -2,7 +2,7 @@
 
 An AI workspace that runs on your own computer, with free models.
 
-- **Totals you can trust.** Ask for a sum, a count, an average or the highest value of an Excel table. The AI only says what to calculate; the app works it out over every row and shows how.
+- **Totals you can trust.** Ask for a sum, a count, an average or the highest value of an Excel or CSV table. The AI only says what to calculate; the app works it out over every row and shows how.
 - **Answers from your files.** Ask about your PDF, Word, PowerPoint, Excel and text files, and about scans and photos of pages, and open the exact passage behind an answer. It finds the right place even if you use other words or another language: 24 of 24 in our [test](TEST_REPORT.md), against 3 of 24 with word search alone.
 - **Long chats that remember.** When a chat gets too long for the model, your own messages stay available word for word, and older answers are found again when you ask about them.
 - **Memory you control.** The AI remembers only the notes you approve. You can read, change and delete every one.
@@ -127,6 +127,6 @@ node server/e2e/reports.mjs qwen3.5:4b
 
 ## Where things are
 
-- `server/` – the runnable app. `ledger.mjs` holds quota and prepaid-spend control; `knowledge.mjs` and `embeddings.mjs` search files; `chat-memory.mjs` decides what the model receives in long chats; `memories.mjs` holds the notes for all chats; `tables.mjs` calculates over whole tables; `assist.mjs` asks questions back and names skills; `pdf.mjs` and `ocr.mjs` read PDFs and scans in restricted processes; `word.mjs`, `slides.mjs` and `sheets.mjs` read Word, PowerPoint and Excel files with `office.mjs`; `report.mjs` writes and checks reports; `skills.mjs` and `skills/` hold skills; `billing.mjs` and `cloud-ai.mjs` are the optional paid part; `web/i18n.js` holds translations.
+- `server/` – the runnable app. `ledger.mjs` holds quota and prepaid-spend control; `knowledge.mjs` and `embeddings.mjs` search files; `chat-memory.mjs` decides what the model receives in long chats; `memories.mjs` holds the notes for all chats; `tables.mjs` calculates over whole tables; `assist.mjs` asks questions back and names skills; `pdf.mjs` and `ocr.mjs` read PDFs and scans in restricted processes; `csv.mjs`, `word.mjs`, `slides.mjs` and `sheets.mjs` read Word, PowerPoint and Excel files with `office.mjs`; `report.mjs` writes and checks reports; `skills.mjs` and `skills/` hold skills; `billing.mjs` and `cloud-ai.mjs` are the optional paid part; `web/i18n.js` holds translations.
 - `src/`, `docs/` – V15 policy modules and plans. `server/` uses `src/usage-periods.mjs` and `src/profit-policy.mjs`.
 - [STATE.md](STATE.md) – what works, what does not, and what is next. Start here to continue development.

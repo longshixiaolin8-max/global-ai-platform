@@ -2,6 +2,7 @@
 // text is split into terms here (words, or character pairs where a script has no spaces).
 // When a question vector is given (embeddings.mjs), passages with a similar meaning are found too.
 import {randomUUID} from 'node:crypto';
+import {isCsvName, readCsv} from './csv.mjs';
 import {tx} from './db.mjs';
 import {MIN_SIMILARITY, similarity, UNRELATED} from './embeddings.mjs';
 import {estimateTokens} from './local-ai.mjs';
@@ -104,6 +105,8 @@ export class Knowledge {
     if (!validName(name)) return {ok: false, reason: 'invalid_file_name'};
     const text = decodeText(bytes);
     if (text === null) return {ok: false, reason: 'not_a_text_file'};
+    const table = isCsvName(name) ? readCsv(name, text) : null;
+    if (table) return this.addPages(userId, name, table.pages, {now, tables: table.tables});
     return this.addText(userId, name, text, now);
   }
 

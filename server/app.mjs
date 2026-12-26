@@ -11,7 +11,7 @@ import {Embeddings} from './embeddings.mjs';
 import {isPdf, MAX_PDF_BYTES, readPdf} from './pdf.mjs';
 import {isWord, readWord} from './word.mjs';
 import {isSlides, readSlides} from './slides.mjs';
-import {isSheets, isSheetsName, readSheets, rowsOf} from './sheets.mjs';
+import {hasTables, isSheets, readSheets, rowsOf} from './sheets.mjs';
 import {calculateFor, CALCULATORS, withResult} from './tables.mjs';
 import {MAX_OFFICE_BYTES} from './office.mjs';
 import {isPicture} from './ocr.mjs';
@@ -484,7 +484,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       }
       if (useFiles) {
         sources = passages.map(({documentId, name, position, startLine, endLine, page, content, calculation, rows}) =>
-          ({documentId, name, position, startLine, endLine, page, ...(calculation ? {rows, calculation} : page && isSheetsName(name) && rowsOf(content))}));
+          ({documentId, name, position, startLine, endLine, page, ...(calculation ? {rows, calculation} : page && hasTables(name) && rowsOf(content))}));
         res.write(JSON.stringify({type: 'sources', sources}) + '\n');
       }
       let costMicroUsd = 0;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.41.0-alpha — 2026-12-26
+- .csv and .tsv files are read as tables, like Excel sheets: every part names its columns, sources name the rows, and totals are calculated by the program. Delimiter, decimal sign, thousands and the order of day and month are worked out from the file; what stays unclear is kept as text.
+- Reports name the rows of Excel and CSV sources, and say so when they saw only some rows of a longer table.
+- A sheet with very many columns no longer takes long to read.
+
 ## 0.40.0-alpha — 2026-12-26
 - Sums, counts, averages, highest and lowest values of an Excel table, also for each group and with conditions, are now calculated by the program over every row. A local model only picks what to calculate from fixed choices.
 - The result is shown under the answer with how it came about: column, conditions, number of rows. Rows that already hold totals are not counted twice, and amounts in different currencies are not added.

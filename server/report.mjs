@@ -4,6 +4,8 @@
 // The reader sees what was left out.
 import {estimateTokens} from './local-ai.mjs';
 import {terms} from './knowledge.mjs';
+import {hasTables, rowsOf} from './sheets.mjs';
+import {sawPartOfTable} from './web/markdown.js';
 
 const MAX_SECTIONS = 5;
 const PASSAGES_PER_SECTION = 4;
@@ -238,7 +240,7 @@ export async function writeReport({caller, topic, outline, search, locate, maxPa
     let index = sources.findIndex(s => s.documentId === passage.documentId && s.position === passage.position);
     if (index < 0) {
       const {documentId, name, position, startLine, endLine, page} = passage;
-      index = sources.push({documentId, name, position, startLine, endLine, page}) - 1;
+      index = sources.push({documentId, name, position, startLine, endLine, page, ...(page && hasTables(name) && rowsOf(passage.content))}) - 1;
     }
     return index + 1;
   };
@@ -343,7 +345,8 @@ export function reportMarkdown({title, offTopic, sections, sources, stats}, {top
   const rejected = sections.flatMap(s => s.rejected);
   if (rejected.length) out.push('## Left out', '', 'These sentences were written but could not be confirmed in the files.', '',
     ...rejected.map(r => `- ${r}`), '');
-  if (sources.length) out.push('## Sources', '', ...sources.map((s, i) => `${i + 1}. ${s.name}, ${s.page ? `${/\.p[po][ts][xm]?$/i.test(s.name) ? 'slide' : /\.xl[st][xmb]?$/i.test(s.name) ? 'sheet' : 'page'} ${s.page}` : `lines ${s.startLine}–${s.endLine}`}`), '');
+  if (sources.length) out.push('## Sources', '', ...sources.map((s, i) => `${i + 1}. ${s.name}, ${s.page ? [/\.[ct]sv$/i.test(s.name) ? '' : `${/\.p[po][ts][xm]?$/i.test(s.name) ? 'slide' : hasTables(s.name) ? 'sheet' : 'page'} ${s.page}`, s.rows && `rows ${s.rows.join('–')}`].filter(Boolean).join(', ') : `lines ${s.startLine}–${s.endLine}`}`), '');
+  if (sawPartOfTable(sources)) out.push('This report saw only some rows of a longer table. Do not rely on its sums, counts or comparisons.', '');
   out.push(`*Written and checked by ${model} on this computer. ${stats.modelCalls} model calls. AI checks can be wrong: verify important facts in the sources.*`, '');
   return out.join('\n');
 }

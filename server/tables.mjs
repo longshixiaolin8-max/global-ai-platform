@@ -2,7 +2,7 @@
 // this program does the arithmetic over every row, because models state wrong totals with confidence (TEST_REPORT.md).
 import {estimateTokens} from './local-ai.mjs';
 import {createCaller} from './report.mjs';
-import {isSheetsName, rowsOf} from './sheets.mjs';
+import {hasTables, rowsOf} from './sheets.mjs';
 
 /** Local models that picked the right calculation often enough when it was measured. Llama 3.2 3B and Gemma 3 4B did not. */
 export const CALCULATORS = ['qwen3.5:4b'];
@@ -23,7 +23,7 @@ const same = text => text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').t
 /** If the question needs a calculation over a table that was found: a passage with the exact result. Otherwise null. */
 export async function calculateFor({ai, model, signal, knowledge, userId, passages, question, earlier, onStart = () => {}}) {
   for (const passage of passages.slice(0, 2)) {
-    const row = passage.page && isSheetsName(passage.name) && rowsOf(passage.content)?.rows[0];
+    const row = passage.page && hasTables(passage.name) && rowsOf(passage.content)?.rows[0];
     const table = row && knowledge.table(userId, passage.documentId, passage.page, row);
     if (!table || table.rows.length < 2) continue;
     onStart();

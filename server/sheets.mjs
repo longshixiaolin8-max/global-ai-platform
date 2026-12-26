@@ -9,8 +9,9 @@ const PART_TOKENS = 270; // a passage holds 300 (knowledge.mjs)
 const LONG_TITLE = 60;
 const WIDE_HEADER = 90; // from this size on, a row is written as a list of "column: value"
 
-export const isSheetsName = name => /\.(?:xls|xlsx|xlsm|xlsb|xltx|xltm)$/i.test(name ?? '');
-export const isSheets = (name, bytes) => isSheetsName(name) && (isZip(bytes) || isOle(bytes));
+export const isSheets = (name, bytes) => /\.(?:xls|xlsx|xlsm|xlsb|xltx|xltm)$/i.test(name ?? '') && (isZip(bytes) || isOle(bytes));
+/** Files whose text is kept in parts of tables; .csv and .tsv come from csv.mjs. */
+export const hasTables = name => /\.(?:xl[st][xmb]?|csv|tsv)$/i.test(name ?? '');
 
 /** {pages: [parts of each sheet], tables: [{page, first, last, name, title, columns, rows}]} or {error: reason}. Never throws for a bad file. */
 export function readSheets(bytes) {
@@ -78,7 +79,7 @@ function readFormats(xml, from1904) {
   };
 }
 
-const plain = value => String(Number(value.toPrecision(15))); // 0.1 + 0.2 is 0.3
+export const plainNumber = value => String(Number(value.toPrecision(15))); // 0.1 + 0.2 is 0.3
 
 export function numberWriter(code, from1904 = false) {
   const [first] = code.slice(0, 255).match(/^(?:"[^"]*"|\\.|[^;"\\])*/) ?? [''];
@@ -87,21 +88,21 @@ export function numberWriter(code, from1904 = false) {
     const elapsed = /\[(?:h+|m+|s+)\]/i.test(letters), day = /[yd]/i.test(letters) || (/m/i.test(letters) && !/[hs]/i.test(letters)), time = /[hs]/i.test(letters);
     return value => {
       const seconds = Math.round(value * 86_400), clock = s => [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(n => String(n).padStart(2, '0'));
-      if (value < 0 || value > 2_958_466) return plain(value);
+      if (value < 0 || value > 2_958_466) return plainNumber(value);
       if (elapsed || !day) return clock(elapsed ? seconds : seconds % 86_400).slice(0, seconds % 60 ? 3 : 2).join(':');
       // Excel counts a 29 February 1900 that never was.
       const date = new Date(((from1904 ? 1462 : value < 60 ? 1 : 0) - 25_569) * 86_400_000 + seconds * 1000).toISOString();
       return time ? `${date.slice(0, 10)} ${date.slice(11, seconds % 60 ? 19 : 16)}` : date.slice(0, 10);
     };
   }
-  if (bare.includes('%')) return value => `${plain(value * 100)}%`;
+  if (bare.includes('%')) return value => `${plainNumber(value * 100)}%`;
   // Units and currencies. Not when the format shows thousands or millions, because the full number is written here.
   const shown = first.replace(/[_*]./g, '').replace(/\[\$([^\]-]*)[^\]]*\]/g, '"$1"').replace(/\\(.)/g, '"$1"');
   const [, before = '', after = ''] = /^((?:"[^"]*"|[^"0#?])*)[0#?](?:[^"]*[0#?])?((?:"[^"]*"|[^"])*)$/.exec(shown) ?? [];
-  if (/^,/.test(after) || /\[[<>=]/.test(shown)) return plain;
+  if (/^,/.test(after) || /\[[<>=]/.test(shown)) return plainNumber;
   const unit = text => [...text.matchAll(/"([^"]*)"|([$€£¥₩₹])/g)].map(m => m[1] ?? m[2]).join('').trim();
   const left = unit(before).replace(/^[-+(]+$/, ''), right = unit(after).replace(/^[-+)]+$/, '');
-  return value => `${left && `${left} `}${plain(value)}${right && ` ${right}`}`;
+  return value => `${left && `${left} `}${plainNumber(value)}${right && ` ${right}`}`;
 }
 
 /** [{row, cells: [{text, number, value}], adds}] without empty rows. adds: a formula there works on rows above it. */
@@ -156,7 +157,8 @@ function cellValue({type, style, v, f, t}, strings, formats) {
 
 // ---------- Text ----------
 
-function sheetText(name, rows, onTable) {
+/** Parts of the text of one sheet. rows: [{row, cells: [{text, number, value}], adds}]; onTable gets every whole table. */
+export function sheetText(name, rows, onTable) {
   const out = [], words = rows => rows.map(r => line(r.cells)).join('\n');
   let header = null, block = [], last = null, table = null;
   const endTable = () => { if (table) onTable(wholeTable(name, table)); table = null; };
@@ -196,10 +198,11 @@ const TOTAL = /^(?:(?:grand |sub[- ]?)?totals?|sum|total general|gesamt|summe|so
 
 /** Every row with its values, to calculate with. Rows that add up others are left out, or everything would count twice. */
 function wholeTable(name, {title, header, rows}) {
-  const columns = [];
+  const columns = [], times = new Map();
   for (let i = 0; i < Math.max(header.cells.length, width(rows)); i++) {
-    const text = header.cells[i]?.text || `column ${i + 1}`, again = columns.filter(c => c === text || c.startsWith(`${text} (`)).length;
-    columns.push(again ? `${text} (${again + 1})` : text);
+    const text = header.cells[i]?.text || `column ${i + 1}`;
+    times.set(text, (times.get(text) ?? 0) + 1);
+    columns.push(times.get(text) > 1 ? `${text} (${times.get(text)})` : text);
   }
   const isTotal = r => r.adds || TOTAL.test(filled(r)[0].text), data = rows.filter(r => !isTotal(r));
   const isPoint = text => /^\d{4}-\d\d-\d\d|^\d+:\d\d/.test(text); // days and times are compared as text, not added

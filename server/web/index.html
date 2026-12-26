@@ -114,7 +114,7 @@
 
 <dialog id="files" aria-labelledby="files-title">
   <h2 id="files-title">Files</h2>
-  <p class="hint">PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), PNG and JPEG up to 20 MB, and text files such as .txt, .md, .csv or code up to 1 MB. Only the text is kept, on this computer. Scans and photos of pages are read in the background, then deleted. An answer sees only parts of a long table, so check sums and counts in the file itself.</p>
+  <p class="hint">PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), PNG and JPEG up to 20 MB, and text files such as .txt, .md, .csv or code up to 1 MB. Only the text is kept, on this computer. Scans and photos of pages are read in the background, then deleted. Totals, counts and averages of Excel and .csv tables are calculated by the app if the model Qwen 3.5 4B is installed. Without it, check them in the file itself.</p>
   <p id="meaning" class="hint"></p>
   <pre id="meaning-command" hidden><code>ollama pull embeddinggemma</code></pre>
   <ul id="file-list"></ul>
