@@ -5,7 +5,7 @@ Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values 
 | Check | Result |
 | --- | --- |
 | `npm test` | 193 passed, 0 failed |
-| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps (0.25.0-alpha; not yet repeated since) |
+| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps, repeated on 0.29.0-alpha |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 3 of 3 steps |
 | `node server/e2e/answers.mjs`, a stand-in for the model | 11 of 11 steps: recovery code, try again and edit, chat search and rename, layout, phone width, right-to-left, hostile links, scripts and pictures |
 | Ledger race: 4 processes, 160 attempts for 10 available holds (measured on 0.17) | exactly 10 approved |
@@ -139,7 +139,15 @@ One run each on the **tuning** set, so these numbers guide our choice and are no
 | Qwen 3.5 4B | 13 | 15 | not measured | not measured |
 | Llama 3.2 3B | 11 | 13 | 8 | 11 |
 
-None of these is switched on. Times are not compared, because the speed of the machine changed during the runs.
+The best one was repeated once on the **final** set, 16 new questions of the same kind:
+
+| Model | As now | Everything twice |
+| --- | --- | --- |
+| Qwen 3.5 4B | 13 | 16 |
+| Llama 3.2 3B | 12 | 11 |
+
+Over both sets that is 26 → 31 of 32 for Qwen and 23 → 24 of 32 for Llama. None of these is switched on. Times are not compared, because the
+speed of the machine changed during the runs; reading the text a second time does cost time.
 
 ## Memory
 `node server/e2e/memory.mjs <model> final`, one run each, in English, Japanese, Spanish, German and Chinese. The developers wrote the messages, notes and questions.

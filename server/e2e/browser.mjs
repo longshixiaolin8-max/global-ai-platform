@@ -170,7 +170,7 @@ try {
   await page.getByRole('button', {name: 'Skills', exact: true}).click();
   await page.getByText('A message carries at most').waitFor();
   await page.getByRole('button', {name: 'New skill'}).click();
-  await page.getByLabel('Name', {exact: true}).fill('Haiku');
+  await page.locator('#skill-form').getByLabel('Name', {exact: true}).fill('Haiku');
   await page.getByLabel('When to use it').fill('Write a haiku about a topic.');
   await page.getByLabel('Instructions').fill('Write exactly three short lines. Add nothing else.');
   await shot('19-skill-form');
@@ -241,7 +241,7 @@ try {
   await page.getByRole('button', {name: 'Fill in the rest for me'}).click();
   await page.getByText('Done. Check both fields').waitFor({timeout: 120_000});
   assert.match(await page.locator('#skill-form').getByLabel('Instructions').inputValue(), /at most 90 words/); // unchanged
-  for (const field of ['Name', 'When to use it']) assert.ok(await page.getByLabel(field, {exact: true}).inputValue());
+  for (const field of ['Name', 'When to use it']) assert.ok(await page.locator('#skill-form').getByLabel(field, {exact: true}).inputValue());
   await shot('28-skill-draft');
   await page.locator('#cancel-skill').click();
   await page.locator('#skills').getByRole('button', {name: 'Close'}).click();

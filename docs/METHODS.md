@@ -19,7 +19,7 @@ free models this app uses. This app is not connected to Anthropic.
 ## Tried or considered, and left out
 | Method | Why |
 | --- | --- |
-| Send the whole question [twice](https://arxiv.org/abs/2512.14982) | **Promising, not switched on.** Right answers rose from 24 to 28 of 32 (two models, tuning set). It doubles the text to read, which we estimate at 30 more seconds before the first word for long passages on a CPU. It needs a second, new test first |
+| Send the whole question [twice](https://arxiv.org/abs/2512.14982) | **Helps Qwen only, not switched on yet.** Two sets of 16 questions: Qwen 26 → 31 of 32, Llama 23 → 24. It doubles the text to read, which we estimate at 30 more seconds before the first word for long passages on a CPU. Next: check ordinary questions about files and the real delay |
 | Repeat only the question, before and after the passages | Worse: 8 instead of 11 of 16 with Llama 3.2 3B |
 | Quote the relevant lines first, then answer | No better with Llama 3.2 3B: 11 of 16 both ways. The Claude guide recommends it for long documents, which we did not test |
 | "You are a world-class expert" | [Wharton's tests](https://arxiv.org/abs/2512.05858) found no reliable gain in accuracy from expert roles; [another paper](https://arxiv.org/abs/2603.20225) disagrees. Our prompts say what to do instead |
