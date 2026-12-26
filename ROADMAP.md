@@ -1,6 +1,6 @@
 # Roadmap
 
-Between the steps: improvement rounds as described in `docs/EXPERIMENTS.md`. Next: which facts "Ask me first" asks for, then short passages sent twice to Qwen.
+Between the steps: improvement rounds as described in `.claude/skills/improve-app/SKILL.md`. Next: short passages sent twice to Qwen, then the six built-in skills against no skill at all.
 
 1. **Stripe test mode**: run a payment, a refund and a cancellation end to end. Free, but needs the owner's Stripe account.
 2. **Email verification and password reset by email** (needs a mail service). A recovery code already works without one.

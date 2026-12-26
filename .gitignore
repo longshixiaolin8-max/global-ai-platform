@@ -11,3 +11,5 @@ dist/
 coverage/
 .cache/
 data/
+.claude/settings.local.json
+CLAUDE.local.md

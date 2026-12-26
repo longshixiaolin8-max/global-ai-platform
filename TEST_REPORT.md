@@ -1,9 +1,10 @@
-# Test report — 2026-12-25 (0.25.0-alpha)
+# Test report — 2026-12-26 (0.31.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
+| `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
 | `npm test` | 196 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps, repeated on 0.29.0-alpha |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 3 of 3 steps |

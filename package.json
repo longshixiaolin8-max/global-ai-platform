@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server/main.mjs",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.mjs tests/*.test.js",
+    "check": "node server/e2e/check.mjs",
     "test:browser": "node server/e2e/browser.mjs"
   },
   "dependencies": {

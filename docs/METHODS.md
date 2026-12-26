@@ -30,3 +30,24 @@ free models this app uses. This app is not connected to Anthropic.
 ## Not done yet
 - The six built-in skills have not been compared with no skill at all, which the skills guide recommends.
 - Everything here was measured on local models. A paid cloud model needs its own test.
+
+## How the app itself is developed
+Read on 2026-12-26: Anthropic's guides on [Claude Code](https://code.claude.com/docs/en/best-practices), [CLAUDE.md](https://code.claude.com/docs/en/memory),
+[skills](https://code.claude.com/docs/en/skills), [writing skills](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices),
+[long-running agents](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents) and [evals](https://www.anthropic.com/engineering/demystifying-evals-for-ai-agents),
+the [tips of the Claude Code team](https://support.claude.com/en/articles/14554000-claude-code-power-user-tips), and search results for user tips in English and Japanese.
+Whether these changes make development better was not measured.
+
+| Advice | What we do |
+| --- | --- |
+| Give the AI a way to check its work; the team calls it the most important tip | `npm run check` gives one pass or fail. On its first run it found a test report that still named an old version |
+| Start each session with a check, do one thing, leave a clean state, keep progress files | The `improve-app` skill, used in every development round |
+| Short `CLAUDE.md`, only what the code does not show | 23 lines: commands, the owner's decisions, known traps |
+| What must always happen belongs in a check or hook, not in a request | Version numbers are compared by the check, not by memory |
+| Repeat trials, read the outputs, test when a feature should stay quiet | `improve-app/references/measuring.md`. Our wording comparisons had only one run each |
+| Do not write long context files | Two studies ([1](https://arxiv.org/abs/2602.11988), [2](https://aclanthology.org/2026.realm-1.5/)) found little or no gain and higher cost |
+| Let the AI write its own skills | [SkillsBench](https://arxiv.org/abs/2602.12670): curated skills helped (about 16 points on average), self-written ones did not. Ours is made from lessons of this project, and is to be shortened when a part does not help |
+| Many agents at once | Left out: rounds are small, and parallel measurements spoil each other |
+| "Magic words" such as "think hard" | Left out: the Claude Code guide says they are ordinary text |
+
+The three studies could not be opened from the development computer. Their results are taken from search summaries.

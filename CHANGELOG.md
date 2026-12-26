@@ -2,6 +2,7 @@
 
 ## 0.31.0-alpha — 2026-12-26
 - Fixed: behind an HTTPS proxy, all visitors shared one sign-in limit, so a few wrong passwords could lock out everybody. Each visitor now has their own, and invented addresses do not get around it.
+- For developers: `npm run check` says with one command whether a change may be pushed. `CLAUDE.md` and the `improve-app` skill hold the lessons so far for the next rounds.
 - `docs/PUBLISHING.md` describes HTTPS, backups and what is still open before a launch. Nothing has been published.
 
 ## 0.30.0-alpha — 2026-12-26
