@@ -1,5 +1,5 @@
 {
-  "version": "0.34.1-alpha",
+  "version": "0.35.0-alpha",
   "updated": "2026-12-26",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
@@ -142,13 +142,17 @@
         "right_none": "7/8"
       },
       "gemma3:4b": {
-        "right_skill": "14/14",
-        "right_none": "4/8"
+        "right_skill": "13/14",
+        "right_none": "3/8"
       },
       "llama3.2:3b": {
-        "right_skill": "9/14",
-        "right_none": "5/8"
+        "right_skill": "8/14",
+        "right_none": "6/8"
       }
+    },
+    "skill_effect_5_skills_2_runs": {
+      "qwen3.5:4b": {"without": "105/132", "with": "125/132"},
+      "llama3.2:3b": {"without": "97/132", "with": "115/132"}
     },
     "answers_qwen3.5_4b": {
       "keyword": "7/8",

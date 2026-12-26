@@ -78,7 +78,7 @@ test('each model is tried once, and only one that cannot say "none" gets the sec
 });
 
 test('built-in skills are small and translated', () => {
-  assert.ok(BUILT_IN.length >= 6);
+  assert.deepEqual(BUILT_IN.map(s => s.id), ['email-reply', 'explain-simply', 'meeting-notes', 'summarize', 'translate']);
   for (const s of BUILT_IN) {
     assert.ok(estimateTokens(s.instructions) < 250, s.name);
     assert.ok(ja[s.name] && ja[s.description], s.name);

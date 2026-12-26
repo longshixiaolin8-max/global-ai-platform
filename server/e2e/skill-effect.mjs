@@ -19,7 +19,8 @@ const keyOf = (c, variant, round) => createHash('sha256').update(JSON.stringify(
 const length = text => /[\u3040-\u30ff]/.test(text) ? text.replace(/\s/g, '').length : text.split(/\s+/).filter(Boolean).length;
 const passes = (text, {has, not, words}) => (!has || new RegExp(has, 'im').test(text)) && (!not || !new RegExp(not, 'im').test(text)) && (!words || length(text) <= words);
 
-const chosen = cases.filter(c => !only || c.skill === only);
+// Tasks for a skill that was removed stay in the file, in case it is tried again.
+const chosen = cases.filter(c => BUILT_IN.some(s => s.id === c.skill) && (!only || c.skill === only));
 for (let round = 1; round <= rounds; round++) for (const variant of ['none', 'skill']) for (const c of chosen) {
   const key = keyOf(c, variant, round);
   if (saved().some(r => r.key === key)) continue;

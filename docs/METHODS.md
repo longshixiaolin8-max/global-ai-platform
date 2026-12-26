@@ -10,7 +10,7 @@ free models this app uses. This app is not connected to Anthropic.
 | --- | --- | --- |
 | Let the AI interview you before a large task | [Claude Code best practices](https://code.claude.com/docs/en/best-practices) | **Ask me first**: up to three questions with replies to pick from. Measured: 21 of 34 unmentioned needs reach the answer, instead of 2 to 4 |
 | Models see that a request is unclear, but rarely ask | [Knowing but Not Showing](https://arxiv.org/abs/2605.25284) | So the user presses a button; the app does not wait for the model to notice |
-| Put repeated instructions in a skill, loaded only when needed | [Agent Skills](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) | Skills, and **Write it for me**, which drafts one from a plain description. Measured |
+| Put repeated instructions in a skill, loaded only when needed | [Agent Skills](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) | Skills, and **Write it for me**, which drafts one from a plain description. Measured against no skill, as the guide recommends: 125 instead of 105 of 132 checks (Qwen), 115 instead of 97 (Llama) |
 | Send the smallest set of useful text | [Context engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) | One skill at a time, only matching passages, shortened long chats |
 | Long material first, the question last | [Prompting guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices) | Passages come before the question |
 | Show an example | Same guide, which suggests 3 to 5 | One example made the reply choices usable; more would slow a small computer |
@@ -28,7 +28,7 @@ free models this app uses. This app is not connected to Anthropic.
 | Secret codes and leaked prompts | We found no evidence worth using, and copied prompts can belong to others |
 
 ## Not done yet
-- The six built-in skills have not been compared with no skill at all, which the skills guide recommends.
+- Reasoning before the answer is switched off for local models, because it used up the whole answer. Whether it is worth the wait for hard questions was not measured.
 - Everything here was measured on local models. A paid cloud model needs its own test.
 
 ## How the app itself is developed

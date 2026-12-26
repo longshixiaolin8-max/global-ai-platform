@@ -13,6 +13,25 @@ More rounds are not automatically better. The sets are small: trying thousands o
 the one that suits those questions by luck. New questions, best from real users who agree, teach more than more rounds.
 Differences of one or two questions can be chance.
 
+## 0.35.0 (2026-12-26): are the built-in skills worth it?
+15 tasks, each asked twice with and without the skill; ordinary code checks the answers (`server/e2e/skill-effect.mjs`). Points with Qwen 3.5 4B:
+
+| Skill | Without | With | Decision |
+| --- | --- | --- | --- |
+| Translate | 26 of 26 | 26 | Kept, but the tasks were too easy to show anything |
+| Summarize | 22 of 24 | 23 | Kept, same remark |
+| Explain simply | 12 of 18 | 18 | Kept |
+| Meeting notes | 15 of 26 | 24 | Kept; a longer version also had 24 and was slower, so not taken |
+| Email reply | 30 of 38 | old version 27, new version 34 | Rewritten |
+| Code review | 20 of 24 | 19 to 21 in four versions | **Removed** |
+
+- **Email, on new questions**: 33 of 38 with and without the new skill, so the gain on the first tasks was partly luck. It was taken because both sets together are 67 instead of 63 of 76, Llama has 31 instead of 29, and the answer comes sooner. The old version was not tried on the new questions.
+- **Naming a thing brings it about**: "With none: begin with a subject line" put a subject line on all 8 replies. The wording before had it on 1 of 8.
+- **"Try a hostile input as well"** made Qwen invent three bugs in a correct one-line function and write for over two minutes.
+- **Code review**: Llama had 17 instead of 20. The answers often contain "wait, let me check that again": the model writes before it has thought, and no wording helps against that. On new questions Qwen had 20 instead of 18 of 20, which is within the noise.
+- **Our own mistakes**: the pattern for "says the code is fine" matched the word "Corrected", so invented bugs counted as right. Reading the answers showed it.
+- Some checks favour the skill because it asks for just that (a common misunderstanding, a table, headings). Without them the five skills still have 116 instead of 105 of 122 with Qwen and 106 instead of 96 with Llama.
+
 ## 0.28.0 (2026-12-26)
 - **"Ask me first" works**: 21 of 34 unmentioned needs reach the answer with both models, instead of 2 (Qwen) and 4 (Llama). Final set, one run.
 - **Weakest point**: about 14 needs are never asked about. Qwen sometimes asks a single question ("To whom is the invitation addressed?") although

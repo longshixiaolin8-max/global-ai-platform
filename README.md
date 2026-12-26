@@ -7,7 +7,7 @@ An AI workspace that runs on your own computer, with free models.
 - **Memory you control.** The AI remembers only the notes you approve. You can read, change and delete every one.
 - **No prompt writing needed.** Press **Ask me first** and the AI asks for what is missing, with replies to pick from. [Good practice](docs/METHODS.md) from published guides and research is built in.
 - **Reports you can check.** Every sentence is checked against your files. If the AI's wording cannot be confirmed, you get the matching sentence from the file as a quote instead, or it is left out and listed.
-- **Skills that take no space until used.** A skill teaches the AI one kind of task. Only the one in use is sent: 96 to 142 tokens instead of 675 for all six built-in skills, about 80% less (estimates). Skills are plain `SKILL.md` files you can write, import and download.
+- **Skills that take no space until used.** A skill teaches the AI one kind of task. Only the one in use is sent: 96 to 206 tokens instead of 628 for all five built-in skills, 67 to 85% less (estimates). Skills are plain `SKILL.md` files you can write, import and download.
 - **Tuned for each model.** The app finds out what a model can do and adapts. Models are recommended by [measured results](docs/MODEL_SELECTION.md), not by name.
 
 The interface is in English and Japanese. Files, questions and reports can be in other languages;
@@ -114,6 +114,10 @@ node server/e2e/claims.mjs qwen3.5:4b final
 
 ```bash
 node server/e2e/skills.mjs qwen3.5:4b final
+```
+
+```bash
+node server/e2e/skill-effect.mjs qwen3.5:4b results.jsonl 2
 ```
 
 ```bash

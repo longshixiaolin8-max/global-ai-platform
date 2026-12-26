@@ -146,7 +146,7 @@ try {
     await shot(`menu-phone-${locale}`);
     await page.locator('#open-skills').click();
     const widths = await page.locator('#skill-list li > span').evaluateAll(all => all.map(n => n.clientWidth || n.getBoundingClientRect().width));
-    assert.ok(widths.length === 6 && widths.every(w => w > 200), `room for what a skill does: ${widths}`);
+    assert.ok(widths.length === 5 && widths.every(w => w > 200), `room for what a skill does: ${widths}`);
     await shot(`skills-phone-${locale}`);
     await page.locator('#skill-actions [data-close]').click();
   }

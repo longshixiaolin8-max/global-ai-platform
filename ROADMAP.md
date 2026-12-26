@@ -1,6 +1,6 @@
 # Roadmap
 
-Between the steps: improvement rounds as described in `.claude/skills/improve-app/SKILL.md`. Next: the six built-in skills against no skill at all.
+Between the steps: improvement rounds as described in `.claude/skills/improve-app/SKILL.md`. Next: whether an answer with reasoning switched on is worth the wait for hard questions, such as checking code.
 
 1. **Stripe test mode**: run a payment, a refund and a cancellation end to end. Free, but needs the owner's Stripe account.
 2. **Email verification and password reset by email** (needs a mail service). A recovery code already works without one.

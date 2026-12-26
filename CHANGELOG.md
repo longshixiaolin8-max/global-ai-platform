@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.35.0-alpha — 2026-12-26
+- The built-in skills were compared with no skill for the first time. Five are clearly better together: 125 instead of 105 of 132 checks with Qwen, 115 instead of 97 with Llama.
+- Email replies: the skill was rewritten. It writes as the other person less often, no longer adds a list of gaps, and is ready sooner (15 instead of 42 seconds with Qwen on 4 CPU cores).
+- Removed: the code review skill. Four versions were no better than simply asking, and made the wait longer. Code can be checked as before by asking for it.
+
 ## 0.34.1-alpha — 2026-12-26
 - Phone: the text of a skill or note has the whole width; it was squeezed into a column of three or four characters.
 - The links at the foot of the menu have room between them. In Japanese they were 2 pixels apart.

@@ -33,7 +33,6 @@ export const ja = {
   'Meeting notes': '議事録', 'Turn a transcript or rough notes into meeting minutes.': '文字起こしやメモを議事録に整えます。',
   Summarize: '要約', 'Shorten a text or document the user gives.': '渡された文章や資料を短くまとめます。',
   Translate: '翻訳', 'Translate a text into another language.': '文章を別の言語に訳します。',
-  'Code review': 'コードレビュー', 'Check code the user gives for bugs and risks.': '渡されたコードの不具合と危険を調べます。',
   'Explain simply': 'やさしく説明', 'Explain a topic for a beginner.': '初めての人向けに説明します。',
   'A skill with this name already exists.': '同じ名前のスキルがあります。', 'A skill needs a name, a description and instructions.': '名前、使いどき、手順をすべて入力してください。',
   'The name or description is too long or contains line breaks.': '名前か使いどきが長すぎるか、改行が含まれています。',

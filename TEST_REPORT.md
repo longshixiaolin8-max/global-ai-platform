@@ -1,4 +1,4 @@
-# Test report — 2026-12-26 (0.34.1-alpha)
+# Test report — 2026-12-26 (0.35.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
@@ -43,7 +43,19 @@ The machine was slower on this day: the same check took 2.4, 3.0 and 2.0 seconds
 the first run of the browser check ran out of time in the report step.
 Before the change that also chooses a skill for a message that is only material, Gemma had 14 and 4, and Llama 9 and 5.
 The final set also influenced one decision: asking a second question lowered Qwen to 9 of 14, so it is now only used for models that need it.
-Size of the instructions: 675 tokens for all six built-in skills, 96 to 142 for one (**estimates**, not counted by a tokenizer).
+These numbers were measured with six built-in skills, before code review was removed in 0.35.0. With five they were not measured again.
+Size of the instructions: 628 tokens for all five built-in skills, 96 to 206 for one (**estimates**, not counted by a tokenizer).
+
+## What the built-in skills change
+`node server/e2e/skill-effect.mjs <model> <results file> 2`: 13 tasks in English, Japanese and German, two runs each, 132 checks by ordinary code.
+
+| Model | Without a skill | With the skill |
+| --- | --- | --- |
+| Qwen 3.5 4B | 105 | 125 |
+| Llama 3.2 3B | 97 | 115 |
+
+Without the checks that ask for just what a skill demands: 105 and 116 of 122 (Qwen), 96 and 106 (Llama). The wording of the email skill was
+chosen on these tasks; on 3 new ones Qwen had 33 of 38 both ways. All tasks were written by the developers. Details and failures: `docs/EXPERIMENTS.md`.
 
 ## Real reports
 Read by the developer, not scored. The files are the fixtures; the Japanese rules are the only source for working hours.
