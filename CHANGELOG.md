@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.0-alpha — 2026-12-26
+- Answers are laid out: headings, numbered and nested lists, tables, quotes and code with its own copy button, on phones and in right-to-left languages too.
+- Links in answers show their real website next to the text. Pictures in answers are never loaded, because loading one would tell another server what is in the chat.
+
 ## 0.25.0-alpha — 2026-12-25
 - Ask me first: write one line, and the AI asks up to three questions with replies to pick from. Your answers become a visible part of the message, so a good result no longer needs a well-written prompt.
 - New skills need only your own words. "Fill in the rest for me" suggests the name and when to use the skill, and your instructions stay exactly as you wrote them.

@@ -29,7 +29,7 @@ const COOKIE = 'gap_session';
 const MEASURED_MODELS = ['qwen3.5:4b', 'gemma3:4b', 'llama3.2:3b'];
 const STATIC = Object.fromEntries([
   ['/', 'index.html', 'text/html'], ['/app.js', 'app.js', 'text/javascript'],
-  ['/i18n.js', 'i18n.js', 'text/javascript'], ['/styles.css', 'styles.css', 'text/css'], ['/icon.svg', 'icon.svg', 'image/svg+xml'],
+  ['/i18n.js', 'i18n.js', 'text/javascript'], ['/markdown.js', 'markdown.js', 'text/javascript'], ['/styles.css', 'styles.css', 'text/css'], ['/icon.svg', 'icon.svg', 'image/svg+xml'],
 ].map(([path, file, type]) => [path, {type: `${type}; charset=utf-8`,
   body: readFileSync(new URL(`./web/${file}`, import.meta.url))}]));
 const SECURITY_HEADERS = {

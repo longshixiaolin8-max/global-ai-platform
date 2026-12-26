@@ -1,6 +1,6 @@
 {
-  "version": "0.25.0-alpha",
-  "updated": "2026-12-24",
+  "version": "0.26.0-alpha",
+  "updated": "2026-12-26",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
     "Current: finish real work from the user's files with checked sources"
@@ -21,6 +21,8 @@
       "Word files",
       "scanned pages and pictures of pages (OCR)",
       "long-term memory approved by the user",
+      "password change",
+      "formatted answers (tables, lists, code)",
       "questions asked back before a task; skill names from plain instructions"
     ],
     "built_not_connected": [
@@ -32,7 +34,7 @@
       "coding agent",
       "media",
       "web automation",
-      "password change and reset",
+      "password reset",
       "Stripe test-mode run",
       "real cloud provider"
     ],

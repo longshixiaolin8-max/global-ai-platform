@@ -76,6 +76,7 @@ The paid flow, with stand-ins for Stripe and the cloud AI (nothing is paid):
 
 ```bash
 node server/e2e/paid.mjs
+node server/e2e/answers.mjs
 ```
 
 To measure file search, or how well a model answers from files:

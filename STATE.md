@@ -1,4 +1,4 @@
-# State — 2026-12-25 (0.25.0-alpha)
+# State — 2026-12-26 (0.26.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -8,6 +8,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 ## Works and was tested
 - Accounts: sign up, sign in, change password (signs out all other devices), delete account.
 - Chat with a local model: streaming, stop, history, delete, export, weekly and monthly limits, desktop and mobile UI.
+- Answers with headings, lists, tables, quotes, code and safe links; no HTML and no pictures from a model.
 - Long chats: the user's own older messages and matching older answers stay available to the model.
 - Memory: notes the user approves, sent with every message; add, change, delete, export, switch off; suggestions after an answer.
 - Ask me first: at the start of a chat, up to three questions with replies to pick from. Local model only, uses no messages.

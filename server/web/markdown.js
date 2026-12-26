@@ -1,0 +1,135 @@
+// Reads the Markdown that models write into a plain tree. It never produces HTML, and pictures are not
+// supported on purpose: loading one would tell another server what is in the chat.
+const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^`]*)$/;
+const HEADING = /^ {0,3}(#{1,6})\s+(\S.*)$/;
+const RULE = /^ {0,3}(?:(?:- ?){3,}|(?:\* ?){3,}|(?:_ ?){3,})\s*$/;
+const ITEM = /^(\s*)([-*+•]|\d{1,9}[.)])\s+(.*)$/;
+const DIVIDER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+const INLINE = /(`+)([^`\n]+)\1(?!`)|\*\*([^\n]+?)\*\*|(?<![\w*])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?![\w*])|\[([^\]\n]{1,300})\]\((https?:\/\/[^\s()<>]{1,2000})\)/g;
+
+/** [{type: 'text'|'code'|'strong'|'em'|'link', text?, children?, url?}] */
+export function parseInline(text) {
+  const parts = [];
+  let end = 0;
+  const plain = value => { if (value) parts.push({type: 'text', text: value}); };
+  for (const m of text.matchAll(INLINE)) {
+    plain(text.slice(end, m.index));
+    end = m.index + m[0].length;
+    if (m[2] !== undefined) parts.push({type: 'code', text: m[2].trim() || m[2]});
+    else if (m[3] !== undefined) parts.push({type: 'strong', children: parseInline(m[3])});
+    else if (m[4] !== undefined) parts.push({type: 'em', children: parseInline(m[4])});
+    else parts.push(URL.canParse(m[6]) ? {type: 'link', text: m[5], url: m[6]} : {type: 'text', text: m[0]});
+  }
+  plain(text.slice(end));
+  return parts;
+}
+
+// "## Plan ##" means "Plan", but "C#" keeps its sign. A loop, because a pattern here was very slow on long lines.
+const withoutClosing = text => {
+  const trimmed = text.trimEnd();
+  let end = trimmed.length;
+  while (end && trimmed[end - 1] === '#') end--;
+  return end < trimmed.length && /\s/.test(trimmed[end - 1] ?? ' ') ? trimmed.slice(0, end).trimEnd() : trimmed;
+};
+const cells = line => {
+  const parts = line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/);
+  return parts.map(c => c.trim().replaceAll('\\|', '|'));
+};
+const width = space => space.replaceAll('\t', '    ').length;
+
+/** Blocks: heading {level, text}, paragraph {text}, code {text}, quote {children}, list {ordered, start, items: [{text, children}]}, table {head, rows}, rule. */
+export function parseMarkdown(text) {
+  return blocks(text.replace(/\r\n?/g, '\n').split('\n'), 0);
+}
+
+function blocks(lines, depth) {
+  const result = [];
+  let paragraph = [];
+  const flush = () => {
+    if (paragraph.length) result.push({type: 'paragraph', text: paragraph.join('\n').trim()});
+    paragraph = [];
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i], fence = FENCE.exec(line);
+    if (fence) {
+      flush();
+      const code = [];
+      const closes = l => { const t = l.trim(); return t.length >= fence[1].length && [...t].every(c => c === fence[1][0]); };
+      while (++i < lines.length && !closes(lines[i])) code.push(lines[i]); // an answer may still be on its way
+      result.push({type: 'code', text: code.join('\n')});
+      continue;
+    }
+    if (!line.trim()) { flush(); continue; }
+    const heading = HEADING.exec(line);
+    if (heading) { flush(); result.push({type: 'heading', level: heading[1].length, text: withoutClosing(heading[2])}); continue; }
+    if (RULE.test(line)) { flush(); result.push({type: 'rule'}); continue; }
+    if (line.includes('|') && lines[i + 1]?.includes('-') && lines[i + 1].includes('|') && DIVIDER.test(lines[i + 1])
+      && cells(line).length === cells(lines[i + 1]).length) {
+      flush();
+      const head = cells(line), rows = [];
+      for (i += 2; i < lines.length && lines[i].includes('|') && lines[i].trim(); i++) {
+        const row = cells(lines[i]).slice(0, head.length);
+        rows.push([...row, ...Array(head.length - row.length).fill('')]);
+      }
+      i--;
+      result.push({type: 'table', head, rows});
+      continue;
+    }
+    if (depth < 6 && /^ {0,3}>/.test(line)) {
+      flush();
+      const inside = [];
+      for (; i < lines.length && /^ {0,3}>/.test(lines[i]); i++) inside.push(lines[i].replace(/^ {0,3}> ?/, ''));
+      i--;
+      result.push({type: 'quote', children: blocks(inside, depth + 1)});
+      continue;
+    }
+    // A number in the middle of a paragraph is usually a year or an amount, not a list.
+    const item = depth < 6 && ITEM.exec(line);
+    if (item && (!paragraph.length || !/^\d/.test(item[2]) || /^1[.)]/.test(item[2]))) {
+      flush();
+      const [list, next] = readList(lines, i, depth);
+      result.push(list);
+      i = next - 1;
+      continue;
+    }
+    paragraph.push(line);
+  }
+  flush();
+  return result;
+}
+
+function readList(lines, from, depth) {
+  const first = ITEM.exec(lines[from]), indent = width(first[1]), ordered = /^\d/.test(first[2]);
+  const list = {type: 'list', ordered, start: ordered ? parseInt(first[2], 10) : 1, items: []};
+  let i = from, inside = [];
+  const close = () => {
+    const item = list.items.at(-1);
+    if (item) item.children = blocks(dedent(inside), depth + 1);
+    inside = [];
+  };
+  for (; i < lines.length; i++) {
+    const line = lines[i], item = ITEM.exec(line);
+    if (!line.trim()) {
+      // A blank line ends the list unless the list goes on after it.
+      const next = lines.slice(i + 1, i + 4).find(l => l.trim()), following = next && ITEM.exec(next);
+      if (!next || (width(/^\s*/.exec(next)[0]) <= indent && !(following && /^\d/.test(following[2]) === ordered))) break;
+      inside.push('');
+      continue;
+    }
+    if (item && width(item[1]) <= indent + 1) {
+      if (/^\d/.test(item[2]) !== ordered || width(item[1]) < indent || RULE.test(line)) break;
+      close();
+      list.items.push({text: item[3], children: []});
+    } else if (width(/^\s*/.exec(line)[0]) > indent) inside.push(line);
+    else if (HEADING.test(line) || FENCE.test(line) || lines[i - 1].trim() === '') break;
+    else if (inside.some(l => l.trim())) inside.push(line);
+    else list.items.at(-1).text += `\n${line.trim()}`;
+  }
+  close();
+  return [list, i];
+}
+
+function dedent(lines) {
+  const least = Math.min(...lines.filter(l => l.trim()).map(l => /^\s*/.exec(l)[0].length));
+  return Number.isFinite(least) ? lines.map(l => l.slice(least)) : [];
+}

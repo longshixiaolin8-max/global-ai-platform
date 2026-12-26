@@ -1,4 +1,5 @@
 import {language, setLanguage, t, translatePage} from './i18n.js';
+import {parseInline, parseMarkdown} from './markdown.js';
 
 translatePage();
 const $ = id => document.getElementById(id);
@@ -820,12 +821,7 @@ function answerItem({content, model, truncated, sources, skill, shortened}) {
   if (sources) item.append(sourceList(content, sources));
   const meta = element('div', 'meta', [model, skill && t('Skill: {0}', t(skill)), truncated && t('Incomplete answer'),
     shortened && t('Long chat: some older answers were left out')].filter(Boolean).join(' · '));
-  const copy = element('button', 'link', t('Copy'));
-  copy.onclick = async () => {
-    try { await navigator.clipboard.writeText(content); copy.textContent = t('Copied'); }
-    catch { copy.textContent = t('Copy failed'); }
-  };
-  meta.append(copy);
+  meta.append(copyButton(content));
   item.append(meta);
   return item;
 }
@@ -853,31 +849,86 @@ function sourceList(content, sources) {
   return box;
 }
 
-// Model output is untrusted: it only ever becomes text nodes, never HTML.
-function renderAnswer(target, text) {
-  target.replaceChildren(...text.split(/^```/m).flatMap((block, index) => {
-    if (index % 2) {
-      const pre = element('pre');
-      pre.append(element('code', '', block.replace(/^[^\n]*\n?/, '').replace(/\n$/, '')));
-      return pre;
+// Model output is untrusted: it only ever becomes text nodes and links to websites, never HTML or pictures.
+function renderAnswer(target, text) { target.replaceChildren(...parseMarkdown(text).map(renderBlock)); }
+
+function renderBlock(block) {
+  const {type} = block;
+  if (type === 'heading') return withInline(element(`h${Math.min(block.level + 2, 6)}`), block.text); // the page itself uses h1 and h2
+  if (type === 'paragraph') return withInline(element('p'), block.text);
+  if (type === 'rule') return element('hr');
+  if (type === 'quote') {
+    const quote = element('blockquote');
+    quote.append(...block.children.map(renderBlock));
+    return quote;
+  }
+  if (type === 'code') {
+    const box = element('div', 'code'), pre = element('pre');
+    pre.tabIndex = 0; // so that the keyboard can scroll it
+    pre.append(element('code', '', block.text));
+    box.append(copyButton(block.text), pre);
+    return box;
+  }
+  if (type === 'list') {
+    const list = element(block.ordered ? 'ol' : 'ul');
+    list.dir = 'auto'; // the items follow the list, so that numbers and text stay on the same side
+    if (block.ordered && block.start !== 1) list.start = block.start;
+    list.append(...block.items.map(item => {
+      const node = withInline(element('li'), item.text);
+      node.removeAttribute('dir');
+      node.append(...item.children.map(renderBlock));
+      return node;
+    }));
+    return list;
+  }
+  const box = element('div', 'table'), table = element('table'), head = element('thead'), body = element('tbody');
+  const row = (tag, texts) => {
+    const tr = element('tr');
+    tr.append(...texts.map(text => withInline(element(tag), text)));
+    return tr;
+  };
+  box.tabIndex = 0;
+  box.dir = 'auto'; // the columns run the way the text does
+  head.append(row('th', block.head));
+  body.append(...block.rows.map(texts => row('td', texts)));
+  table.append(head, body);
+  box.append(table);
+  return box;
+}
+
+function withInline(node, text) {
+  const nodes = parts => parts.flatMap(part => {
+    if (part.type === 'text') return part.text;
+    if (part.type === 'code') return element('code', '', part.text);
+    if (part.type === 'link') {
+      const link = element('a', '', part.text), {hostname} = new URL(part.url);
+      Object.assign(link, {href: part.url, target: '_blank', rel: 'noopener noreferrer nofollow', title: part.url});
+      // The text of a link can claim anything, so the real website is always visible.
+      return part.text.includes(hostname) && part.url.startsWith(part.text) ? link : [link, ` (${hostname})`];
     }
-    return block.split(/\n{2,}/).filter(p => p.trim()).map(p => {
-      const paragraph = element('p');
-      for (const piece of p.trim().split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/)) {
-        if (/^`.+`$/.test(piece)) paragraph.append(element('code', '', piece.slice(1, -1)));
-        else if (/^\*\*.+\*\*$/.test(piece)) paragraph.append(element('strong', '', piece.slice(2, -2)));
-        else paragraph.append(piece);
-      }
-      return paragraph;
-    });
-  }));
+    const wrapped = element(part.type);
+    wrapped.append(...nodes(part.children));
+    return wrapped;
+  });
+  node.append(...nodes(parseInline(text)));
+  return node;
+}
+
+function copyButton(text) {
+  const copy = element('button', 'link', t('Copy'));
+  copy.type = 'button';
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(text); copy.textContent = t('Copied'); }
+    catch { copy.textContent = t('Copy failed'); }
+  };
+  return copy;
 }
 
 function element(tag, className = '', text = '') {
   const node = document.createElement(tag);
   if (className) node.className = className;
   // Lets the browser pick left-to-right or right-to-left from the text itself.
-  if (/^(p|li|blockquote|h[123]|button|span|summary)$/.test(tag)) node.dir = 'auto';
+  if (/^(p|li|blockquote|h[1-6]|button|span|summary)$/.test(tag)) node.dir = 'auto';
   if (text) node.textContent = text;
   return node;
 }

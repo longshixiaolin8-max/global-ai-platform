@@ -1,55 +1,95 @@
-// Measures answers from a REAL local model on the developer-written question set.
-// Usage: node server/e2e/answers.mjs <model> [questions per group]
-import {readFileSync, readdirSync} from 'node:fs';
+// Checks in a real browser how answers look. The answers come from a stand-in, not from a model.
+// Usage: node server/e2e/answers.mjs [folder for screenshots]
+import {createRequire} from 'node:module';
+import {once} from 'node:events';
+import {strict as assert} from 'node:assert';
 import {openDatabase} from '../db.mjs';
-import {Embeddings} from '../embeddings.mjs';
-import {Knowledge, questionWithPassages} from '../knowledge.mjs';
-import {LocalAI} from '../local-ai.mjs';
+import {createApp} from '../app.mjs';
+const {chromium} = createRequire(import.meta.url)('playwright');
 
-const [model, count = '100'] = process.argv.slice(2);
-if (!model) throw new Error('Give a model name');
-const dir = new URL('../../test/fixtures/knowledge/', import.meta.url), docs = new URL('../../docs/', import.meta.url);
-const db = openDatabase(), knowledge = new Knowledge(db);
-db.exec("INSERT INTO users VALUES ('u','u@example.com','x','free',0)");
-for (const d of [dir, docs]) for (const name of readdirSync(d).filter(n => !n.endsWith('.json')))
-  knowledge.add('u', name, readFileSync(new URL(encodeURIComponent(name), d)));
-const cases = JSON.parse(readFileSync(new URL('cases.json', dir)));
-const ai = new LocalAI({url: process.env.LOCAL_AI_URL ?? 'http://127.0.0.1:11434', maxTokens: 150});
-const embeddings = new Embeddings({db, ai});
-embeddings.start(); // search by meaning is used when embeddinggemma is installed
-for (let s; (s = await embeddings.status('u')).available && s.pending;) await new Promise(r => setTimeout(r, 100));
+const ANSWERS = {
+  Plan: '# Weekend in Kanazawa\n\nA **short** plan with *two* days.\n\n## Day 1\n1. Arrive\n   - Take the *loop bus*\n   - Drop the bags\n2. Lunch\n\n   Try the market.\n3. Garden\n\n' +
+    '| Time | Place | Price | Note |\n|---|---|--:|---|\n| 10:00 | Kenroku-en garden | 320 yen | Wheelchair paths near the main gate |\n| 13:00 | Omicho market | free | Busy at noon |\n\n' +
+    '> Check the opening hours.\n\n---\n```js\nconst city = "Kanazawa"; // a long line that must scroll inside its box and never push the whole page wider\n```\nSee [the garden](https://example.com/garden).',
+  Hostile: '<img src=x onerror="window.hacked=1"><script>window.hacked=1</script>\n\n![x](https://evil.example/p.png)\n\n[click](javascript:window.hacked=1)\n\n[https://bank.example](https://evil.example/?q=secret)',
+  Arabic: '## خطة\n\n1. الوصول\n2. الغداء مع **الأصدقاء**\n\n| الوقت | المكان |\n|---|---|\n| 10:00 | الحديقة |',
+};
+const ai = {models: async () => ['stand-in'], embeddingModel: async () => null,
+  async *chat({messages, format}) {
+    const text = format ? '{}' : ANSWERS[messages.at(-1).content] ?? 'NONE';
+    for (let i = 0; i < text.length; i += 7) yield {text: text.slice(i, i + 7)};
+    yield {done: true, finishReason: 'stop'};
+  }};
+const app = createApp({db: openDatabase(), ai, plans: {free: {weeklyUnits: 50, monthlyUnits: 50, maxConcurrent: 2}}});
+app.listen(0, '127.0.0.1');
+await once(app, 'listening');
+const browser = await chromium.launch(), shots = process.argv[2];
+const page = await browser.newPage({viewport: {width: 1100, height: 1000}});
+const outside = [], problems = [];
+page.on('request', r => { if (!r.url().startsWith('http://127.0.0.1')) outside.push(r.url()); });
+page.on('pageerror', e => problems.push(e.message));
+page.on('console', m => { if (m.type() === 'error' && !m.text().includes('401')) problems.push(m.text()); });
+const ok = name => console.log(`ok - ${name}`);
+const shot = name => shots && page.screenshot({path: `${shots}/${name}.png`});
+const ask = async text => {
+  await page.evaluate(() => document.querySelector('#new-chat').click());
+  await page.locator('#input').fill(text);
+  await page.locator('#send').click();
+  await page.locator('.assistant .meta').waitFor();
+  return page.locator('.assistant');
+};
+const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#scroll').scrollWidth <= document.querySelector('#scroll').clientWidth);
+try {
+  await page.goto(`http://127.0.0.1:${app.address().port}`);
+  await page.locator('#auth-switch').click();
+  await page.locator('[name=email]').fill('a@example.com');
+  await page.locator('#auth-form [name=password]').fill('correct horse battery');
+  await page.locator('#auth-submit').click();
 
-const REFUSAL = /not (?:contain|mention|specif|provid|cover|includ|state|address)|no (?:mention|information)|n't (?:contain|mention|specif|provide|include)|含まれて(?:い)?(?:ない|ません)|記載(?:が|は)?(?:され)?(?:て)?(?:い)?(?:ない|ません|なし)|ありません|書かれていません/i;
-async function ask(question) {
-  const passages = knowledge.search('u', question, {maxTokens: 1500, vector: await embeddings.query(question)});
-  const started = performance.now();
-  let text = '';
-  for await (const part of ai.chat({model, thinking: false, messages: [{role: 'user', content: questionWithPassages(question, passages)}]}))
-    text += part.text ?? '';
-  text = text.replace(/(?<=\d)\s+(?=[^\x00-\x7f])/g, ''); // "3 営業日" is "3営業日"
-  return {text, passages, seconds: (performance.now() - started) / 1000};
-}
-const spread = list => { const n = Math.min(Number(count), list.length); return Array.from({length: n}, (_, i) => list[Math.floor(i * list.length / n)]); };
-const report = (ok, question, {text, seconds}) =>
-  console.log(`${ok ? 'pass' : 'FAIL'} ${seconds.toFixed(0)}s ${question}\n     ${text.replace(/\s+/g, ' ').slice(0, 220)}`);
+  let answer = await ask('Plan');
+  const count = selector => answer.locator(selector).count();
+  assert.deepEqual([await count('h3'), await count('h4'), await count('ol > li'), await count('ol ul > li'), await count('td'), await count('blockquote'), await count('hr'), await count('.code pre')], [1, 1, 3, 2, 8, 1, 1, 1]);
+  assert.ok(!/[#|*]|```/.test((await answer.innerText()).replace(/\/\/.*/, '')), 'no signs left over');
+  assert.ok(await fits());
+  await shot('answer-desktop');
+  ok('headings, lists, tables, quotes and code');
 
-const tally = {refused: 0, missing: 0};
-for (const group of ['answerable', 'paraphrased']) {
-  const list = spread(cases[group]);
-  let correct = 0, cited = 0;
-  for (const [question, name, , expected] of list) {
-    const r = await ask(question);
-    const ok = new RegExp(expected, 'i').test(r.text);
-    correct += ok;
-    cited += [...r.text.matchAll(/\[(\d+)\]/g)].some(m => r.passages[m[1] - 1]?.name === name);
-    report(ok, question, r);
-  }
-  console.log(`${model}, ${group}: expected keyword ${correct}/${list.length}, cited the right file ${cited}/${list.length}`);
+  const link = answer.locator('a');
+  assert.equal(await link.getAttribute('rel'), 'noopener noreferrer nofollow');
+  assert.match(await answer.innerText(), /the garden \(example\.com\)/);
+  ok('links show their real website');
+
+  await page.setViewportSize({width: 375, height: 800});
+  await page.waitForTimeout(400); // the menu slides away
+  await page.emulateMedia({colorScheme: 'dark'});
+  assert.ok(await fits());
+  await shot('answer-phone');
+  ok('nothing is wider than a phone');
+
+  await page.reload();
+  await page.locator('#conversations button').first().waitFor({state: 'attached'});
+  await page.evaluate(() => document.querySelector('#conversations button').click());
+  await page.locator('.assistant table').waitFor();
+  ok('a saved chat looks the same');
+
+  answer = await ask('Hostile');
+  assert.equal(await page.evaluate(() => window.hacked), undefined);
+  assert.equal(await answer.locator('img, script').count(), 0);
+  assert.equal(await answer.locator('a[href^="javascript"]').count(), 0);
+  assert.match(await answer.innerText(), /https:\/\/bank\.example \(evil\.example\)/);
+  assert.deepEqual(outside, []);
+  ok('hostile answers run nothing and load nothing');
+
+  answer = await ask('Arabic');
+  assert.equal(await answer.locator('ol').evaluate(n => getComputedStyle(n).direction), 'rtl');
+  assert.equal(await answer.locator('table').evaluate(n => getComputedStyle(n).direction), 'rtl');
+  await shot('answer-arabic');
+  ok('right-to-left answers');
+  assert.deepEqual(problems, []);
+  ok('no page or console errors');
+} finally {
+  await browser.close();
+  await app.stopJobs();
+  app.close();
+  app.closeAllConnections();
 }
-for (const question of spread(cases.missing_detail)) {
-  const r = await ask(question);
-  const ok = REFUSAL.test(r.text);
-  tally.missing++; tally.refused += ok;
-  report(ok, question, r);
-}
-console.log(`${model}: admitted the answer is missing ${tally.refused}/${tally.missing}`);

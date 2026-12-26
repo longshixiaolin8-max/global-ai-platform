@@ -1,6 +1,6 @@
 {
   "name": "global-ai-platform",
-  "version": "0.25.0-alpha",
+  "version": "0.26.0-alpha",
   "private": true,
   "type": "module",
   "engines": {
