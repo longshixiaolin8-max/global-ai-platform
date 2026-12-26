@@ -133,6 +133,30 @@ try {
   await page.setViewportSize({width: 375, height: 800});
   ok('search in chats and rename one');
 
+  for (const locale of ['ja', 'en']) {
+    await page.locator('#menu').click();
+    await page.locator('#open-account').click();
+    await page.locator('#language').selectOption(locale);
+    await page.locator(`html[lang=${locale}] #workspace:visible`).waitFor(); // the page loads again
+    await page.locator('#menu').click();
+    await page.waitForTimeout(400);
+    const gaps = await page.locator('#sidebar footer button:visible').evaluateAll(all => all.map(b => b.getBoundingClientRect())
+      .flatMap((r, i, boxes) => i && r.top === boxes[i - 1].top ? [r.left - boxes[i - 1].right] : []));
+    assert.ok(gaps.every(g => g >= 8), `room between the links of the menu (${locale}): ${gaps}`);
+    await shot(`menu-phone-${locale}`);
+    await page.locator('#open-skills').click();
+    const widths = await page.locator('#skill-list li > span').evaluateAll(all => all.map(n => n.clientWidth || n.getBoundingClientRect().width));
+    assert.ok(widths.length === 6 && widths.every(w => w > 200), `room for what a skill does: ${widths}`);
+    await shot(`skills-phone-${locale}`);
+    await page.locator('#skill-actions [data-close]').click();
+  }
+  await page.locator('#menu').click();
+  await page.locator('#new-report').click();
+  await page.locator('#files').getByText('Add files first').waitFor();
+  await shot('report-without-files');
+  await page.locator('#files [data-close]').click();
+  ok('phone: menu links apart, skills readable, a report without files says why');
+
   await page.setViewportSize({width: 1100, height: 800});
   await page.locator('#file-input').setInputFiles({name: 'lease.txt', mimeType: 'text/plain', buffer: Buffer.from('The tenant must give 60 days of written notice.')});
   await page.locator('#use-files-label').waitFor();

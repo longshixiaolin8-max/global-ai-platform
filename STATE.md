@@ -1,4 +1,4 @@
-# State — 2026-12-26 (0.34.0-alpha)
+# State — 2026-12-26 (0.34.1-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 

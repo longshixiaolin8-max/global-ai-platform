@@ -659,7 +659,7 @@ function renderReports() {
 
 $('new-report').onclick = () => {
   toggleMenu(false);
-  if (!state.files.length) { notice(t(ERRORS.no_files)); $('open-files').click(); return; }
+  if (!state.files.length) { $('open-files').click(); $('files-error').textContent = t(ERRORS.no_files); return; }
   $('report-error').textContent = '';
   $('report-dialog').showModal();
 };

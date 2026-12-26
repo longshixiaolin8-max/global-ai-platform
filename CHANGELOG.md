@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.34.1-alpha — 2026-12-26
+- Phone: the text of a skill or note has the whole width; it was squeezed into a column of three or four characters.
+- The links at the foot of the menu have room between them. In Japanese they were 2 pixels apart.
+- "New report" without any files says why inside the window that opens. The reason was hidden behind it.
+
 ## 0.34.0-alpha — 2026-12-26
 - One chat can be downloaded as a Markdown file that reads well anywhere, with the sources of each answer and the name of the chat as file name.
 - On a phone, the actions for a chat are behind "⋯", so its title can be read.
