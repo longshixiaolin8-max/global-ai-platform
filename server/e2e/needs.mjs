@@ -5,12 +5,12 @@
 import {readFileSync} from 'node:fs';
 import {askBack} from '../assist.mjs';
 import {LocalAI} from '../local-ai.mjs';
+import {SYSTEM_PROMPT as SYSTEM} from '../prompt.mjs';
 
 const model = process.argv[2];
 if (!model) throw new Error('Give a model name');
 const ai = new LocalAI({url: process.env.LOCAL_AI_URL ?? 'http://127.0.0.1:11434', maxTokens: 400});
 const {cases} = JSON.parse(readFileSync(new URL('../../test/fixtures/assist/needs.json', import.meta.url)));
-const SYSTEM = 'You are a helpful assistant. Answer clearly and concisely in the language the user writes in. If you are not sure of something, say so.';
 const answer = async content => {
   let text = '';
   for await (const part of ai.chat({model, thinking: false, temperature: 0, messages: [{role: 'system', content: SYSTEM}, {role: 'user', content}]})) text += part.text ?? '';

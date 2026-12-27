@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.42.2-alpha — 2026-12-27
+- "Translate this into German" or "answer in Spanish" works far more often with the small model Llama 3.2 3B: 16 of 20 new test questions instead of 11.
+- The measuring scripts now use the very instruction the app gives to models, instead of nine copies of it.
+
 ## 0.42.1-alpha — 2026-12-26
 - If you change the language in a chat, or ask about a file in another language, the AI answers in the language of your question. Before, Llama 3.2 3B went on in the old language in 10 of 24 tests of the first kind.
 

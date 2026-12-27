@@ -15,6 +15,7 @@ import {hasTables, isSheets, readSheets, rowsOf} from './sheets.mjs';
 import {calculateFor, CALCULATORS, withResult} from './tables.mjs';
 import {MAX_OFFICE_BYTES} from './office.mjs';
 import {isPicture} from './ocr.mjs';
+import {SYSTEM_PROMPT} from './prompt.mjs';
 import {withLanguage} from './languages.mjs';
 import {dateNotes, todayIn, todayLine, withDates} from './dates.mjs';
 import {OcrJobs} from './ocr-jobs.mjs';
@@ -27,8 +28,6 @@ import {estimateTokens} from './local-ai.mjs';
 import {citedSources} from './web/markdown.js';
 
 const MAX_BODY_BYTES = 128 * 1024;
-const SYSTEM_PROMPT = 'You are a helpful assistant. Answer clearly and concisely in the language the user writes in. ' +
-  'If you are not sure of something, say so.';
 const LANGUAGE_TOKENS = 15;
 const PASSAGE_PROMPT_TOKENS = 150; // wording and [n] labels added by questionWithPassages
 const REFUSED = {duplicate_request: 409, insufficient_credit: 402, paid_usage_disabled: 503, platform_limit: 503}; // others: 429

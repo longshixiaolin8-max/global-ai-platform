@@ -2,12 +2,12 @@
 // Usage: node server/e2e/hard-questions.mjs <model> <results file> [rounds] [way ...]   Finished answers are skipped.
 // Ways: now (as the app asks), steps (told to work it out first), think (the model's own reasoning, cut off after BUDGET tokens). SHOW=1 prints failures.
 import {appendFileSync, existsSync, readFileSync} from 'node:fs';
+import {SYSTEM_PROMPT as SYSTEM} from '../prompt.mjs';
 
 const [model, file, rounds = 1, ...ways] = process.argv.slice(2);
 if (!file) throw new Error('Give a model and a results file');
 const WAYS = ways.length ? ways : ['now', 'steps', 'think'], BUDGET = Number(process.env.BUDGET ?? 1500), set = process.env.SET ?? 'tuning';
 const questions = JSON.parse(readFileSync(new URL('../../test/fixtures/knowledge/hard-questions.json', import.meta.url)))[set];
-const SYSTEM = 'You are a helpful assistant. Answer clearly and concisely in the language the user writes in. If you are not sure of something, say so.';
 const STEPS = ' Work the task out step by step before you state the result, and check the result once.';
 const LINE = '\n\nEnd with one line that starts with "Answer:" and holds only the result. Write a date as YYYY-MM-DD, a time as HH:MM.';
 

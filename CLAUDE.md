@@ -22,3 +22,4 @@ Read `STATE.md` (what works, known debt) and `ROADMAP.md` (what is next) before 
 - JSON fields requested from a local model are written in alphabetical order, so a field's name decides what the model writes first.
 - The programs that read PDFs and pictures may only open the folders they are given. A linked `node_modules` makes every PDF "unreadable", so copy it when testing in another folder.
 - Two model measurements at the same time spoil each other.
+- The base instruction for models is in `server/prompt.mjs`; the measuring scripts import it. Never copy it into a script.

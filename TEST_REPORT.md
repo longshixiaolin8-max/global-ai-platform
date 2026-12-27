@@ -1,12 +1,12 @@
-# Test report — 2026-12-26 (0.42.1-alpha)
+# Test report — 2026-12-26 (0.42.2-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 242 passed, 0 failed |
-| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.42.1-alpha, at the first attempt. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
+| `npm test` | 243 passed, 0 failed |
+| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.42.2-alpha, at the first attempt. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 3 of 3 steps |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 3 of 3 steps |
 | axe-core (WCAG 2.2 A and AA, and best practices), 11 screens and dialogs, light on desktop and dark on a phone | 0 violations. Automatic checks find only some problems; nobody has tested with a screen reader |
@@ -53,7 +53,15 @@ Questions that were not used to choose the way (`SET=final node server/e2e/langu
 | the chat so far | 9 of 12 | **12 of 12** | 6 of 6 | 6 of 6 |
 | the file | 8 of 8 | 8 of 8 | 4 of 4 | 4 of 4 |
 
-Llama two runs, Qwen one. On the tuning questions Llama went from 5 to 12 of 12. Nothing changed for Llama where nothing was needed (6 of 6), but only 2 of 8 requests to translate or to answer in a certain language were carried out in either version; Qwen did 3 of 4.
+Llama two runs, Qwen one. On the tuning questions Llama went from 5 to 12 of 12. Nothing changed for Llama where nothing was needed (6 of 6). Asked again with the instruction of 0.42.2: Llama 12 of 12, 8 of 8 and 6 of 6, Qwen 6 of 6, 4 of 4 and 3 of 3.
+
+The user asks for a language (`SET=wishes-final`, new questions, counted after reading; only the language was judged, not how good a translation is):
+
+| Request | Llama 3.2 3B on 0.42.1 | 0.42.2 | Qwen 3.5 4B on 0.42.1 | 0.42.2 |
+| --- | --- | --- | --- | --- |
+| Translate, or write in a language | 11 of 20 | **16 of 20** | 10 of 10 | 10 of 10 |
+| A question that only mentions a language | 6 of 6 | 6 of 6 | 3 of 3 | 3 of 3 |
+
 Only English, German, Spanish and Japanese were measured. In the 19-step check, Llama answered the English question at the end of a chat in Japanese on 0.42.0 and in English on 0.42.1.
 
 ## Questions about dates

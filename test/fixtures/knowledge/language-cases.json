@@ -1,5 +1,5 @@
 {
- "note": "Written by the developers. chat: earlier turns; file: a passage from a file; question; answer: the language it must have (code), or for translations the target. Kinds: chat = the chat was in another language, file = the file is, asked = the user asks for a language, same = nothing changes.",
+ "note": "Written by the developers. chat: earlier turns; file: a passage from a file; question; answer: the language it must have (code), or for translations the target. Kinds: chat = the chat was in another language, file = the file is, asked = the user asks for a language, same = nothing changes. The sets 'wishes' and 'wishes-final' are about requests for a language: translate, answer = write in it, about = a language is only mentioned.",
  "turns": {
   "ja": [["店内の音楽を選ぶときの注意点は？", "店で曲を流すには、著作権の手続きが必要です。個人向けの配信サービスは、店での利用が認められていないことが多いので、店舗向けのサービスを選んでください。"], ["雨の日にお客さんを増やす工夫は？", "雨の日だけの小さな特典がわかりやすい方法です。温かい飲み物を少し安くしたり、焼き菓子を一つ付けたりします。"]],
   "en": [["How can I keep my bread fresh?", "Keep it in a paper bag at room temperature for two days, and freeze what you will not eat by then. Do not put it in the fridge, where it dries out faster."], ["What can I do with old bread?", "Toast it for croutons, soak it for a bread pudding, or grind it into breadcrumbs and freeze them."]],
@@ -48,5 +48,36 @@
   {"kind": "same", "chat": "ja", "question": "人気のメニューの決め方は？", "answer": "ja"},
   {"kind": "same", "file": "de", "question": "Wann bekomme ich mein Geld zurück?", "answer": "de"},
   {"kind": "same", "question": "Why do cats purr?", "answer": "en"}
+ ],
+ "wishes": [
+  {"kind": "translate", "question": "Translate into Japanese: The shop is closed on Mondays.", "answer": "ja"},
+  {"kind": "translate", "question": "次の文をドイツ語に訳してください：今日は天気がいいです。", "answer": "de"},
+  {"kind": "translate", "question": "Translate this into Spanish: Your order will arrive on Friday. Thank you for your patience.", "answer": "es"},
+  {"kind": "translate", "question": "Übersetze ins Englische: Der Zug hat zehn Minuten Verspätung.", "answer": "en"},
+  {"kind": "translate", "chat": "ja", "question": "「駅はどこですか」を英語にしてください。訳だけ書いてください。", "answer": "en"},
+  {"kind": "translate", "file": "en", "question": "Translate the passage into Japanese.", "answer": "ja"},
+  {"kind": "translate", "file": "ja", "question": "この文章を英語に訳してください。", "answer": "en"},
+  {"kind": "answer", "chat": "en", "question": "Please answer in German: how do I make tea?", "answer": "de"},
+  {"kind": "answer", "chat": "ja", "question": "英語で自己紹介の例文を一つ書いてください。例文だけでお願いします。", "answer": "en"},
+  {"kind": "answer", "chat": "en", "question": "Write a one-sentence greeting in Spanish for my neighbour.", "answer": "es"},
+  {"kind": "answer", "file": "ja", "question": "Summarise the passage in Spanish.", "answer": "es"},
+  {"kind": "about", "question": "Is German hard to learn?", "answer": "en"},
+  {"kind": "about", "question": "スペイン語を勉強するこつは？", "answer": "ja"},
+  {"kind": "about", "question": "Why do so many people speak English?", "answer": "en"}
+ ],
+ "wishes-final": [
+  {"kind": "translate", "question": "Translate into German: The kitchen opens at noon and closes at nine.", "answer": "de"},
+  {"kind": "translate", "question": "次の文を英語に訳してください：荷物は明日の午後に届きます。", "answer": "en"},
+  {"kind": "translate", "question": "Traduce al inglés: La reunión empieza a las tres y termina a las cuatro.", "answer": "en"},
+  {"kind": "translate", "chat": "en", "question": "Please translate to Japanese: Thank you for your help yesterday.", "answer": "ja"},
+  {"kind": "translate", "file": "de", "question": "Translate the passage into Spanish.", "answer": "es"},
+  {"kind": "translate", "file": "de", "question": "Übersetze den Text ins Englische.", "answer": "en"},
+  {"kind": "answer", "question": "Answer in Japanese please: why is the sky blue?", "answer": "ja"},
+  {"kind": "answer", "question": "ドイツ語で短い誕生日のメッセージを書いてください。メッセージだけでお願いします。", "answer": "de"},
+  {"kind": "answer", "chat": "en", "question": "Write a short thank-you note in Spanish to my teacher. Only the note.", "answer": "es"},
+  {"kind": "answer", "file": "en", "question": "Explain the passage in Japanese.", "answer": "ja"},
+  {"kind": "about", "question": "Which is older, Spanish or English?", "answer": "en"},
+  {"kind": "about", "question": "Warum ist Japanisch so schwer zu schreiben?", "answer": "de"},
+  {"kind": "about", "question": "英語の本はどこで買えますか？", "answer": "ja"}
  ]
 }

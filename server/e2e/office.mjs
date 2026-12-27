@@ -8,6 +8,7 @@ import {LocalAI} from '../local-ai.mjs';
 import {readSheets} from '../sheets.mjs';
 import {readSlides} from '../slides.mjs';
 import {calculateFor, CALCULATORS, withResult} from '../tables.mjs';
+import {SYSTEM_PROMPT as SYSTEM} from '../prompt.mjs';
 
 const model = process.argv[2], fixtures = new URL('../../test/fixtures/', import.meta.url);
 if (!model) throw new Error('Give a model');
@@ -25,7 +26,6 @@ for (let s; (s = await embeddings.status('u')).pending;) { if (!s.available) thr
 if (process.env.ONLY === 'whole') parts.length = 0;
 const questions = [...parts, ...whole], vectors = [];
 for (const [question] of questions) vectors.push(await embeddings.query(question));
-const SYSTEM = 'You are a helpful assistant. Answer clearly and concisely in the language the user writes in. If you are not sure of something, say so.';
 const UNKNOWN = /(?:cannot|can't|not (?:able|possible|contain|enough|show)|n't (?:contain|have|show|include)|only (?:part|some|show|contain)|incomplete)|(?:含まれて|記載されて|わかり|分かり|計算でき)ません/i;
 const right = {parts: 0, whole: 0};
 for (const [i, [question, expected]] of questions.entries()) {

@@ -4,12 +4,12 @@
 import {readFileSync} from 'node:fs';
 import {LocalAI} from '../local-ai.mjs';
 import {memoryPrompt, suggestMemory} from '../memories.mjs';
+import {SYSTEM_PROMPT as SYSTEM} from '../prompt.mjs';
 
 const [model, set = 'final'] = process.argv.slice(2);
 if (!model) throw new Error('Give a model name');
 const read = name => JSON.parse(readFileSync(new URL(`../../test/fixtures/memory/${name}.json`, import.meta.url)))[set];
 const ai = new LocalAI({url: process.env.LOCAL_AI_URL ?? 'http://127.0.0.1:11434', maxTokens: 120});
-const SYSTEM = 'You are a helpful assistant. Answer clearly and concisely in the language the user writes in. If you are not sure of something, say so.';
 
 async function ask(question, notes) {
   let text = '';

@@ -3,12 +3,12 @@
 import {appendFileSync, existsSync, readFileSync} from 'node:fs';
 import {dateNotes, todayIn, todayLine, withDates} from '../dates.mjs';
 import {LocalAI} from '../local-ai.mjs';
+import {SYSTEM_PROMPT as SYSTEM} from '../prompt.mjs';
 
 const [model, file, rounds = 1] = process.argv.slice(2), set = process.env.SET ?? 'tuning';
 if (!file) throw new Error('Give a model and a results file');
 const ai = new LocalAI({url: process.env.LOCAL_AI_URL ?? 'http://127.0.0.1:11434'}), today = todayIn('UTC', Date.UTC(2026, 11, 26, 12));
 const questions = JSON.parse(readFileSync(new URL('../../test/fixtures/knowledge/date-questions.json', import.meta.url)))[set];
-const SYSTEM = 'You are a helpful assistant. Answer clearly and concisely in the language the user writes in. If you are not sure of something, say so.';
 const LINE = '\n\nEnd with one line that starts with "Answer:" and holds only the result. If the question asks for a date, write it as YYYY-MM-DD.';
 const WAYS = {before: q => [SYSTEM, q], after: q => [SYSTEM + todayLine(today), withDates(q, dateNotes(q, today))]};
 

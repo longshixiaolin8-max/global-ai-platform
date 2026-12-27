@@ -29,6 +29,19 @@ The model fills in calculation, column, conditions and groups; the program does 
 - With a text field, Qwen twice wrote `}` instead of a number. Allowing numbers as well solved both cases.
 - The two last-check tables have now been read and are tuning tables from here on.
 
+## 0.42.2 (2026-12-27): when the user asks for a language
+"Translate into Japanese: …" often came back in English. The app's instruction "Answer … in the language the user writes in" was suspected (`SET=wishes server/e2e/languages.mjs`). Llama 3.2 3B, tuning set, two runs, counted after reading:
+
+| Instruction | Translate or write in a language | A language is only mentioned | Kept? |
+| --- | --- | --- | --- |
+| "in the language the user writes in" (before) | 9 of 22 | 6 of 6 | |
+| Nothing about languages | 7 of 22 | 6 of 6 | No |
+| "in the language the user writes in, or in the language the user asks for" | 14 of 22 | 6 of 6 | No |
+| **"If the user asks for a language or a translation, write in that language; otherwise write in the language of the question."** | **18 of 22** | 6 of 6 | **Yes** |
+
+- The suspicion was wrong: without the sentence it was no better. A small model has to be told that it may leave the language of the question, and the case that matters has to come first.
+- The program that recognises languages called short German and Spanish answers wrong; the counts are after reading. It now knows "um" as a German word.
+
 ## 0.42.1 (2026-12-26): the language of the answer
 After two turns in one language, the user asks in another (`server/e2e/languages.mjs`). Llama 3.2 3B, tuning set, two runs:
 

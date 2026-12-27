@@ -6,6 +6,7 @@ import {openDatabase} from '../db.mjs';
 import {Embeddings} from '../embeddings.mjs';
 import {Knowledge, questionWithPassages} from '../knowledge.mjs';
 import {LocalAI} from '../local-ai.mjs';
+import {SYSTEM_PROMPT as SYSTEM} from '../prompt.mjs';
 
 const [model, file, rounds = 1] = process.argv.slice(2), set = process.env.SET ?? 'tuning';
 if (!file) throw new Error('Give a model and a results file');
@@ -13,7 +14,6 @@ const fixtures = new URL('../../test/fixtures/', import.meta.url);
 const ai = new LocalAI({url: process.env.LOCAL_AI_URL ?? 'http://127.0.0.1:11434', maxTokens: 300});
 const data = JSON.parse(readFileSync(new URL('knowledge/follow-ups.json', fixtures)))[set];
 const cases = Object.entries(data).flatMap(([kind, list]) => list.map(([first, next, right, wrong]) => ({kind, first, next, right, wrong})));
-const SYSTEM = 'You are a helpful assistant. Answer clearly and concisely in the language the user writes in. If you are not sure of something, say so.';
 const saved = () => existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
 const once = async (key, make) => {
   const old = saved().find(r => r.key === key);

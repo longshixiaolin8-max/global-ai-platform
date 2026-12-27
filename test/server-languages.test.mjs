@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readdirSync, readFileSync} from 'node:fs';
 import {languageOf, withLanguage} from '../server/languages.mjs';
 
 const added = (question, before, said) => withLanguage('', question, [before], said).trim();
@@ -38,4 +38,10 @@ test('long and hostile texts are read quickly', () => {
   const started = performance.now();
   for (const piece of ['a', 'the ', '的', '\u0301', ':', '\n', '🙂']) { languageOf(piece.repeat(200_000)); withLanguage('', piece.repeat(200_000), [piece.repeat(200_000)]); }
   assert.ok(performance.now() - started < 1500);
+});
+
+test('measuring scripts ask models what the app asks', () => {
+  const dir = new URL('../server/e2e/', import.meta.url);
+  const copies = readdirSync(dir).filter(name => readFileSync(new URL(name, dir), 'utf8').includes('You are a helpful assistant'));
+  assert.deepEqual(copies, ['languages.mjs']); // it compares older wordings on purpose
 });

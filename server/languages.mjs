@@ -6,7 +6,7 @@ export const SCRIPT_LANGUAGES = [[/[\p{Script=Hiragana}\p{Script=Katakana}]/u, '
 // Short, frequent words. A word that several languages share counts for each of them.
 const WORDS = Object.entries({
   English: 'the and is are was you your my we i it to of for with can could do does did have has how what when where who why which should would will not this that there be in on at an from if',
-  German: 'der die das und ist sind war ich du sie wir ihr mein meine ein eine einen nicht mit zu für auf den dem im von wie was wann wo wer warum welche kann muss soll habe hat es wird bei am zum oder',
+  German: 'der die das um und ist sind war ich du sie wir ihr mein meine ein eine einen nicht mit zu für auf den dem im von wie was wann wo wer warum welche kann muss soll habe hat es wird bei am zum oder',
   French: 'le la les et est sont je tu vous nous mon ma mes un une des du de pas avec pour dans sur que qui quoi quand où comment pourquoi quel quelle peut dois ce cette il elle au aux ai combien',
   Spanish: 'el la los las y es son yo tú mi mis un una unos de del no con para en por que qué quién cuándo dónde cómo cuál cuánto puedo puedes puede debo hay se me lo su al está cuántos',
   Portuguese: 'o a os as e é são eu você meu minha um uma de do da dos das não com para em no na por que quem quando onde como qual quanto posso pode devo há se me ao está isso',
