@@ -145,6 +145,8 @@ export const MIGRATIONS = [`
   -- 0 for a customer who only bought extra credit once. Before this column there were only subscriptions.
   ALTER TABLE payment_customers ADD COLUMN subscription INTEGER NOT NULL DEFAULT 1;
   CREATE INDEX payment_customers_by_user ON payment_customers(user_id);
+`, `
+  ALTER TABLE reports ADD COLUMN cloud INTEGER NOT NULL DEFAULT 0; -- 1 when a cloud model wrote it at the customer's cost
 `];
 
 export function openDatabase(path = ':memory:') {

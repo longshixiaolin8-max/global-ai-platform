@@ -3,6 +3,8 @@
 import {readCompletion} from './local-ai.mjs';
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
+/** The connection was never made, so nothing was sent that could cost something. */
+const NOT_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
 const positive = v => Number.isSafeInteger(v) && v > 0;
 /** Dollars per million tokens is the same number as micro-dollars per token. */
 const price = v => typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 10_000;
@@ -10,7 +12,7 @@ const price = v => typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1
 export class CloudAI {
   #url; #key; #maxTokensField; #models;
 
-  /** config.models: [{id, name, inputUsdPerMillion, outputUsdPerMillion, contextTokens, maxAnswerTokens}] */
+  /** config.models: [{id, name, inputUsdPerMillion, outputUsdPerMillion, contextTokens, maxAnswerTokens, reports}] */
   constructor({url, models, maxTokensField = 'max_tokens'}, key) {
     const base = new URL(url);
     if (base.username || base.password || (base.protocol !== 'https:' && !(base.protocol === 'http:' && LOOPBACK.has(base.hostname))))
@@ -32,9 +34,9 @@ export class CloudAI {
   model(id) { return this.#models.get(id) ?? null; }
 
   /** The most this request can cost. Text never has more tokens than UTF-8 bytes. */
-  maxCost(model, messages) {
+  maxCost(model, messages, maxTokens = model.maxAnswerTokens) {
     const input = messages.reduce((n, m) => n + Buffer.byteLength(m.content) + 32, 64);
-    return Math.ceil(input * model.inputUsdPerMillion + model.maxAnswerTokens * model.outputUsdPerMillion);
+    return Math.ceil(input * model.inputUsdPerMillion + maxTokens * model.outputUsdPerMillion);
   }
 
   /** Null when the provider did not report usage. Cache discounts are ignored, so this is never too low. */
@@ -44,13 +46,13 @@ export class CloudAI {
   }
 
   /** Same events as LocalAI.chat(). An error with `refused` means that no answer was started. */
-  async *chat({model, messages, signal}) {
+  async *chat({model, messages, signal, maxTokens = model.maxAnswerTokens}) {
     const response = await fetch(this.#url, {
       method: 'POST', redirect: 'error', signal,
       headers: {'content-type': 'application/json', authorization: `Bearer ${this.#key}`},
-      body: JSON.stringify({model: model.id, messages, stream: true, [this.#maxTokensField]: model.maxAnswerTokens,
+      body: JSON.stringify({model: model.id, messages, stream: true, [this.#maxTokensField]: maxTokens,
         stream_options: {include_usage: true}}),
-    });
+    }).catch(error => { throw NOT_SENT.has(error.cause?.code) ? Object.assign(error, {refused: true}) : error; });
     if (!response.ok) {
       await response.body?.cancel();
       throw Object.assign(new Error(`Cloud AI returned HTTP ${response.status}`), {refused: true});

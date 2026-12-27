@@ -384,7 +384,7 @@ export function outlineOf(files, maxTokens) {
   return {text: lines.join('\n'), parts};
 }
 
-export function reportMarkdown({title, offTopic, sections, sources, stats, periods, otherTimes}, {topic, model}) {
+export function reportMarkdown({title, offTopic, sections, sources, stats, periods, otherTimes}, {topic, model, cloud = false}) {
   const out = [`# ${title}`, '', `> Request: ${topic.replace(/\s+/g, ' ')}`, ''];
   if (periods) out.push(`Time covered: ${periods.map(p => `${p.words ? `“${p.words}” = ` : ''}${p.from} to ${p.to}`).join('; ')}. ${otherTimes} sentence${otherTimes === 1 ? '' : 's'} about other times not used.`, '');
   if (offTopic) out.push('**Warning: your files may not cover this request. Check that this report answers it.**', '');
@@ -401,6 +401,6 @@ export function reportMarkdown({title, offTopic, sections, sources, stats, perio
     ...rejected.map(r => `- ${r}`), '');
   if (sources.length) out.push('## Sources', '', ...sources.map((s, i) => `${i + 1}. ${s.name}, ${s.page ? [/\.[ct]sv$/i.test(s.name) ? '' : `${/\.p[po][ts][xm]?$/i.test(s.name) ? 'slide' : hasTables(s.name) ? 'sheet' : 'page'} ${s.page}`, s.rows && `rows ${s.rows.join('–')}`].filter(Boolean).join(', ') : `lines ${s.startLine}–${s.endLine}`}`), '');
   if (sawPartOfTable(sources)) out.push('This report saw only some rows of a longer table. Do not rely on its sums, counts or comparisons.', '');
-  out.push(`*Written and checked by ${model} on this computer. ${stats.modelCalls} model calls. AI checks can be wrong: verify important facts in the sources.*`, '');
+  out.push(`*Written and checked by ${model}${cloud ? ', a cloud model' : ' on this computer'}. ${stats.modelCalls} model calls. AI checks can be wrong: verify important facts in the sources.*`, '');
   return out.join('\n');
 }

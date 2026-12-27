@@ -7,6 +7,7 @@ import {openDatabase} from '../server/db.mjs';
 import {Ledger} from '../server/ledger.mjs';
 import {CloudAI} from '../server/cloud-ai.mjs';
 import {Billing, paidPlans, validSignature} from '../server/billing.mjs';
+import {paidCalls, reportLimit} from '../server/paid-calls.mjs';
 import {createApp} from '../server/app.mjs';
 import {LocalAI} from '../server/local-ai.mjs';
 
@@ -26,13 +27,14 @@ const checkout = (userId, extra = {}) => event('checkout.session.completed', {cl
 const charge = (extra = {}, type = 'charge.succeeded') => event(type,
   {id: 'ch_1', customer: 'cus_1', status: 'succeeded', currency: 'usd', amount: 2000, amount_captured: 2000, amount_refunded: 0, ...extra});
 
-async function start(t, {cloudReply, config = CONFIG, ...options} = {}) {
+async function start(t, {cloudReply, config = CONFIG, model = MODEL, ...options} = {}) {
   const calls = {cloud: [], local: 0}, logged = [];
   const behaviour = {cloud: cloudReply ?? (res => res.end(sse(delta('Hel'), delta('lo', 'stop'), usage(100, 20), '[DONE]')))};
   const cloudServer = createServer(async (req, res) => {
     let raw = ''; for await (const part of req) raw += part;
-    calls.cloud.push({url: req.url, key: req.headers.authorization, body: JSON.parse(raw)});
-    behaviour.cloud(res);
+    const body = JSON.parse(raw);
+    calls.cloud.push({url: req.url, key: req.headers.authorization, body});
+    behaviour.cloud(res, body);
   });
   const localServer = createServer((req, res) => {
     if (req.url === '/v1/models') return res.end(JSON.stringify({data: [{id: 'tiny'}]}));
@@ -41,7 +43,7 @@ async function start(t, {cloudReply, config = CONFIG, ...options} = {}) {
   });
   const db = openDatabase(), ledger = new Ledger(db);
   const app = createApp({db, ai: new LocalAI({url: await listen(localServer), maxTokens: 100}), log: e => logged.push(e.message),
-    cloud: new CloudAI({url: `${await listen(cloudServer)}/v1`, models: [MODEL]}, KEY), billing: {config, secret: SECRET},
+    cloud: new CloudAI({url: `${await listen(cloudServer)}/v1`, models: [model]}, KEY), billing: {config, secret: SECRET},
     plans: {free: {weeklyUnits: 2, monthlyUnits: 5, maxConcurrent: 2}}, ...options});
   const base = await listen(app);
   t.after(() => { for (const s of [app, cloudServer, localServer]) { s.closeAllConnections(); s.close(); } });
@@ -64,7 +66,7 @@ async function start(t, {cloudReply, config = CONFIG, ...options} = {}) {
   const enable = (dollars = 1000) => ledger.setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: dollars * 1e6});
   const pay = async () => { for (const body of [checkout(userId), charge()]) assert.equal(await hook(body), 200); };
   return {db, ledger, calls, behaviour, logged, call, json, hook, chat, enable, pay, userId, conversation: id, base,
-    balance: () => ledger.balance(userId).availableMicroUsd};
+    cookie: () => cookie, balance: () => ledger.balance(userId).availableMicroUsd};
 }
 
 test('cloud AI is called only after a customer has paid, and costs exactly what was used', async t => {
@@ -231,6 +233,13 @@ test('failures: a refusal is free, an unknown cost is charged in full and report
   assert.equal(s.ledger.spendControl().paidEnabled, true);
 });
 
+test('a provider that cannot be reached costs nothing', async () => {
+  const gone = createServer(), url = await listen(gone);
+  gone.close(); await once(gone, 'close');
+  const cloud = new CloudAI({url: `${url}/v1`, models: [MODEL]}, KEY);
+  await assert.rejects(cloud.chat({model: cloud.model('cloud:big'), messages: []}).next(), {refused: true});
+});
+
 test('customers cannot spend more than their credit, even with many requests at once', async t => {
   const s = await start(t, {cloudReply: res => setTimeout(() => res.end(sse(delta('x', 'stop'), usage(50, 1000), '[DONE]')), 10),
     plans: {free: {weeklyUnits: 2, monthlyUnits: 5, maxConcurrent: 50}}});
@@ -287,4 +296,98 @@ test('a cut off answer of a cloud model can be finished on this computer, never 
   assert.equal((await s.chat({goOn: true, model: 'tiny'})).last.type, 'done');
   const {messages} = await s.json('GET', `/api/conversations/${s.conversation}`);
   assert.deepEqual([messages.at(-1).content, messages.at(-1).model, s.calls.cloud.length, s.balance()], ['Hallocal', 'Big model + tiny', 1, before]);
+});
+
+const REPORTS = {...MODEL, reports: true};
+// A cloud model that writes a report about the file below. Every call uses 100 tokens in and 20 out: $0.0003.
+const writer = (res, {messages}) => {
+  const prompt = messages[0].content;
+  const text = prompt.startsWith('Plan a') ? JSON.stringify({title: 'Coffee', sections: [{heading: 'Care', materials: [1], question: 'descale days'}]})
+    : /yes or no\.$/.test(prompt) ? 'Yes' : prompt.includes('Which language is') ? 'English' : 'Descale every 60 days. [1]';
+  res.end(sse(delta(text, 'stop'), usage(100, 20), '[DONE]'));
+};
+async function startReports(t, options) {
+  const s = await start(t, {cloudReply: writer, model: REPORTS, ...options});
+  s.enable();
+  s.report = (extra = {}) => s.json('POST', '/api/reports', {topic: 'Coffee care', model: 'cloud:big', ...extra});
+  s.finished = async id => { for (;;) { const r = await s.json('GET', `/api/reports/${id}`); if (r.state !== 'running') return r; await new Promise(resolve => setTimeout(resolve, 10)); } };
+  const r = await fetch(`${s.base}/api/files?name=coffee.md`, {method: 'POST', body: '# Coffee\nDescale every 60 days.\n', headers: {origin: s.base, cookie: s.cookie()}});
+  assert.equal(r.status, 201);
+  return s;
+}
+
+test('a customer pays a report by a cloud model with exactly what its calls cost', async t => {
+  const s = await startReports(t), limit = reportLimit(REPORTS);
+  assert.equal((await s.json('GET', '/api/models')).cloud[0].reportLimitMicroUsd, limit);
+  const refused = await s.report();
+  assert.deepEqual([refused.status, refused.error, s.calls.cloud.length], [402, 'insufficient_credit', 0]);
+  await s.pay();
+  const before = s.balance(), report = await s.finished((await s.report()).id), calls = s.calls.cloud.length;
+  assert.equal(report.state, 'done', report.error);
+  assert.deepEqual(report.result.sections[0].claims.map(c => c.text), ['Descale every 60 days.']);
+  assert.deepEqual([report.model, report.cloud, report.costMicroUsd, before - s.balance()], ['Big model', true, calls * 300, calls * 300]);
+  assert.ok(calls >= 5 && report.costMicroUsd < limit);
+  assert.deepEqual([s.calls.local, s.ledger.balance(s.userId).heldMicroUsd, (await s.json('GET', '/api/usage')).weekly.used], [0, 0, 0]);
+  assert.match(await (await s.call('GET', `/api/reports/${report.id}.md`)).text(), /by Big model, a cloud model\./);
+  // Only what every provider understands is sent: no format, temperature or likelihoods.
+  for (const {body} of s.calls.cloud) assert.deepEqual(Object.keys(body).sort(), ['max_tokens', 'messages', 'model', 'stream', 'stream_options']);
+  assert.match(s.calls.cloud.find(c => c.body.messages[0].content.startsWith('Plan a')).body.messages[1].content, /JSON schema/);
+});
+
+test('a cloud report that stops takes only what was used, and says so', async t => {
+  const s = await startReports(t);
+  await s.pay();
+  const run = async (reply, during) => {
+    const before = s.balance(), from = s.calls.cloud.length;
+    s.behaviour.cloud = (res, body) => reply(res, body, s.calls.cloud.length - from);
+    const {id} = await s.report();
+    await during?.(id, from);
+    const report = await s.finished(id);
+    assert.equal(report.costMicroUsd, before - s.balance());
+    assert.equal(s.ledger.balance(s.userId).heldMicroUsd, 0);
+    return report;
+  };
+  // The connection breaks in the third call: its cost is unknown, so its ceiling is taken.
+  const broken = await run((res, body, n) => n < 3 ? writer(res, body) : (res.write(sse(delta('par'))), setTimeout(() => res.destroy(), 20)));
+  assert.equal(broken.error, 'cloud_stopped');
+  assert.ok(broken.costMicroUsd > 600 && broken.costMicroUsd < 600 + 10_000, String(broken.costMicroUsd));
+  // The operator switches paid AI off while the report runs.
+  const off = await run((res, body, n) => { if (n === 2) s.ledger.setSpendControl({paidEnabled: false, monthlyLimitMicroUsd: 1e9}); writer(res, body); });
+  assert.deepEqual([off.error, off.costMicroUsd], ['paid_usage_disabled', 600]);
+  s.enable();
+  // The customer cancels while the model writes.
+  const cancelled = await run((res, body, n) => n < 2 ? writer(res, body) : res.write(sse(delta('par'))),
+    async (id, from) => { while (s.calls.cloud.length < from + 2) await new Promise(r => setTimeout(r, 5)); await s.call('DELETE', `/api/reports/${id}`); });
+  assert.equal(cancelled.error, 'cancelled');
+  assert.ok(cancelled.costMicroUsd > 300);
+});
+
+test('a cloud model writes reports only if the operator allows it', async t => {
+  const s = await startReports(t, {model: MODEL});
+  await s.pay();
+  assert.equal((await s.json('GET', '/api/models')).cloud[0].reportLimitMicroUsd, undefined);
+  assert.equal((await s.report()).error, 'model_unavailable');
+  assert.equal(s.calls.cloud.length, 0);
+});
+
+test('paid calls: a busy provider is asked again for free, and the limit of a report holds', async () => {
+  const db = openDatabase(), ledger = new Ledger(db), plan = {weeklyUnits: 1, monthlyUnits: 1, maxConcurrent: 1};
+  ledger.setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 1e9});
+  ledger.credit('u', 'test', 1e6);
+  let busy = 2, sent = 0;
+  const cloud = {maxCost: () => 1000, cost: () => 400, async *chat() {
+    sent++;
+    if (busy-- > 0) throw Object.assign(new Error('429'), {refused: true});
+    yield {text: 'x'}; yield {done: true, inputTokens: 1, outputTokens: 1};
+  }};
+  const ai = paidCalls({cloud, ledger, accountId: 'u', id: 'r', model: REPORTS, plan, limitMicroUsd: 1900, pausesMs: [1, 1]});
+  const ask = async () => { for await (const part of ai.chat({messages: [], signal: new AbortController().signal, maxTokens: 4})) void part; };
+  await ask();
+  assert.deepEqual([sent, ledger.costOf('u', 'r')], [3, 400]);
+  busy = 3;
+  await assert.rejects(ask(), /429/);
+  assert.deepEqual([sent, ledger.costOf('u', 'r')], [6, 400]);
+  await ask(); await ask();
+  await assert.rejects(ask(), {code: 'report_cost_limit'}); // 1,200 spent, and a call could cost 1,000
+  assert.deepEqual([sent, ledger.costOf('u', 'r'), ledger.balance('u').availableMicroUsd], [8, 1200, 1e6 - 1200]);
 });

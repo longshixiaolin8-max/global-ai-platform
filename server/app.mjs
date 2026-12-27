@@ -3,6 +3,7 @@ import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {tx} from './db.mjs';
 import {Billing} from './billing.mjs';
+import {reportLimit} from './paid-calls.mjs';
 import {Auth} from './auth.mjs';
 import {ChatStore, MAX_TITLE} from './chat-store.mjs';
 import {Ledger} from './ledger.mjs';
@@ -72,7 +73,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
   const limiter = createLimiter(15 * 60_000);
   const inputTokens = contextTokens - maxAnswerTokens;
   if (inputTokens < 256) throw new Error('contextTokens must exceed maxAnswerTokens by at least 256');
-  const reports = new ReportJobs({db, ai, ledger, knowledge, embeddings, timeoutMs: reportTimeoutMs, maxInputTokens: inputTokens, log});
+  const reports = new ReportJobs({db, ai, cloud, ledger, knowledge, embeddings, timeoutMs: reportTimeoutMs, maxInputTokens: inputTokens, log});
   const publicUrl = publicOrigin ? new URL(publicOrigin) : null;
 
   const server = createServer(async (req, res) => {
@@ -175,7 +176,10 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     if (key === 'GET /api/models') {
       const models = await ai.models();
       return send(res, 200, {models, preferred: MEASURED_MODELS.find(id => models.includes(id)) ?? null,
-        cloud: cloud && ledger.spendControl().paidEnabled ? cloud.models() : []});
+        cloud: cloud && ledger.spendControl().paidEnabled ? cloud.models().map(m => {
+          const settings = cloud.model(m.id);
+          return {...m, ...(settings.reports === true && {reportLimitMicroUsd: reportLimit(settings)})};
+        }) : []});
     }
     if (key === 'GET /api/billing') return send(res, 200, billing ? billingState(user.id) : {available: false});
     if (key === 'GET /api/export') {
@@ -273,9 +277,10 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       if (typeof timeZone !== 'string' || timeZone.length > 100) throw new HttpError(400, 'invalid_request');
       if (typeof topic !== 'string' || !topic.trim()) throw new HttpError(400, 'empty_message');
       if (estimateTokens(topic) > 500) throw new HttpError(413, 'message_too_long');
-      if (!(await ai.models()).includes(model)) throw new HttpError(503, 'model_unavailable');
-      const started = reports.start(user, plan, {topic: topic.trim(), model, today: todayIn(timeZone)});
-      if (!started.ok) throw new HttpError(started.reason === 'no_files' ? 400 : started.reason === 'report_running' ? 409 : 429,
+      const paid = cloud?.model(model) ?? null;
+      if (paid ? paid.reports !== true : !(await ai.models()).includes(model)) throw new HttpError(503, 'model_unavailable');
+      const started = reports.start(user, plan, {topic: topic.trim(), model, paid, today: todayIn(timeZone)});
+      if (!started.ok) throw new HttpError(started.reason === 'no_files' ? 400 : started.reason === 'report_running' ? 409 : REFUSED[started.reason] ?? 429,
         started.reason, started.resetsAt ? {resetsAt: started.resetsAt} : {});
       return send(res, 201, started);
     }

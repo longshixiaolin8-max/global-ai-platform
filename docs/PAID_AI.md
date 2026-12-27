@@ -25,6 +25,12 @@ $1.00 hosting, $1.00 support and $6.00 profit. **These are placeholders, not che
 - Who reaches the free limit or picks a cloud model without a subscription is told so and gets a button to the plans. Who already subscribes sees no "Subscribe" button, so that nobody pays twice by mistake.
 - Optional `topUp`: a second Payment Link for one payment of extra credit, shown only to subscribers. It does not extend the plan and does not pay the hosting a second time.
 
+## Reports with a cloud model
+- Set `"reports": true` for a model after you have tried it. It must be able to answer with one word and with plain JSON, because the app sends only settings that every provider accepts. A model that thinks at length before it answers is not suitable: it would use up the short answers.
+- The customer sees the most a report can cost before starting it. With the example prices that is $0.27. No call is started that could go above it, and the credit must cover it at the start.
+- Each call is held and settled on its own. The real cost is taken also when a report fails or is cancelled, and is shown to the customer.
+- With the example prices, three reports by free models would have cost $0.007 to $0.010 each. A better model may write more.
+
 ## What this protects against, and what it does not
 Someone who has not paid cannot cause a cloud AI cost, and that includes the operator. A customer cannot
 use more than the credit from their own payments.
@@ -67,7 +73,7 @@ node server/operator.mjs status
 ## Not done
 - A test with Stripe itself, a real provider, or a public HTTPS address.
 - Terms of service, privacy policy, refund policy and tax registration. Cloud models send chats to another company, so these need professional review before launch.
-- Reports with cloud models: reports always use a model on this computer.
+- A report by a real cloud model. The way through the cloud client was tried with two free models on our own computer; quality and cost with a paid model were not measured.
 - Credit has no expiry date. Prepaid balances are regulated in some countries.
 - If Stripe uses the same customer for the subscription and for extra credit, the extra payment also extends the plan and pays the hosting share. Look at this in test mode.
 - Payments in other currencies, and giving credit back when a dispute is won. The latter needs a manual entry.

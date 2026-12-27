@@ -9,7 +9,8 @@
         "inputUsdPerMillion": 1.0,
         "outputUsdPerMillion": 5.0,
         "contextTokens": 32000,
-        "maxAnswerTokens": 2000
+        "maxAnswerTokens": 2000,
+        "reports": true
       }
     ]
   },

@@ -175,7 +175,9 @@
   <form id="report-form">
     <p class="hint">The report uses all your files. Every sentence is checked against them, and unconfirmed sentences are left out.</p>
     <label>What should the report cover? <textarea name="topic" dir="auto" rows="4" required maxlength="2000"></textarea></label>
-    <p class="hint">Uses 10 messages. A report can take several minutes. You can close this page while it runs.</p>
+    <label id="report-writer" hidden>Written and checked by <select name="writer"></select></label>
+    <p id="report-cloud-note" class="hint" hidden>Your request, the headings of your files and the passages the report needs are sent to the provider of this model. Only the actual AI cost is taken from your credit, also when a report fails or is cancelled.</p>
+    <p class="hint"><span id="report-units">Uses 10 messages.</span> <span>A report can take several minutes. You can close this page while it runs.</span></p>
     <p id="report-error" class="error" role="alert"></p>
     <div class="actions"><button class="primary">Start report</button><button type="button" data-close>Close</button></div>
   </form>

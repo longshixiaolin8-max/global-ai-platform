@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.50.0-alpha — 2026-12-27
+- Paying customers can have a report written and checked by a cloud model. The choice stands in "New report" with the most it can cost, and the finished report says what it did cost. Models on the server's computer work as before.
+- Every call is held and paid on its own, so a crash or a cancelled report takes at most one call too much, and switching paid AI off stops a running report. A busy provider is asked again without cost.
+- A cloud model that cannot be reached at all no longer takes its highest cost from the credit, also in chats.
+- Only models that the operator marks with `"reports": true` are offered.
+
 ## 0.49.0-alpha — 2026-12-27
 - A small free plan and a paid plan, for an operator who offers the app to customers. The first subscription payment brings the higher message limits and the credit for cloud models at once; a full refund or the end of the paid month takes the limits away. The limits stand in the operator's settings (example: 20 messages a week free, 500 paid). On your own computer nothing changes.
 - "Plan" shows both plans side by side. Who has used up the free messages, or picks a cloud model without a subscription, gets a button that leads there.

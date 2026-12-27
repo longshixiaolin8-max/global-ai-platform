@@ -1,4 +1,4 @@
-# State — 2026-12-27 (0.49.0-alpha)
+# State — 2026-12-27 (0.50.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -27,6 +27,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
 ## Built and tested only with stand-ins
 - A small free plan and a paid plan: a subscription payment brings the higher message limits and credit for cloud models, a refund or the end of the paid month takes them away. Limits and prices are in the operator's file. Extra credit can be bought once. On your own computer without that file nothing changes.
+- Reports by a cloud model, paid from the customer's credit call by call, with a limit shown before and the cost after.
 - Cloud models for paying customers: signed Stripe events → credit after costs and profit → held maximum cost → real cost. Off by default. No real payment or cloud call has been made. See `docs/PAID_AI.md`.
 
 ## Built, but not connected to anything
@@ -67,7 +68,7 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 - **Failed answers do not use quota.** Stopped answers with text do.
 
 ## Known debt
-- Plans: without verified email addresses, one person can open several free accounts. The texts say "this computer" also when the app is offered on the internet, where it means the server. Reports always use a model on the server, also for paying customers.
+- Plans: without verified email addresses, one person can open several free accounts. The texts say "this computer" also when the app is offered on the internet, where it means the server.
 - Language: Llama 3.2 3B still fails about one in five requests to translate or to write in another language, most often a passage from a file; its translations themselves were not judged. The question's language is recognised for English, German, French, Spanish, Portuguese, Italian, Dutch, Swedish, Polish, Turkish, Indonesian and languages with their own script except Cyrillic and Arabic ones; for others nothing is added. Nor is anything added when a skill is used or a language was named earlier in the chat or in the notes.
 - Dates: written-out numbers ("in six weeks"), working days and holidays are not counted, and 03/04/2026 is left alone because it means two different days. The model can still misread the question, for example whether the first day counts. Dates found in files get only today's date, no counting. What the program worked out is not shown to the user. In plans, small models can still leave out a day or take the wrong one: on 12 new requests Qwen 3.5 4B got 2 wrong and Llama 3.2 3B 3.
 - Time in reports: only fixed words count ("last month"), not "the last three months", "recently" or a business year. Requests that compare, or say "since" or "until", use everything. A sentence without a date after one from another time is left out with it, which can be wrong. Weeks start on Monday. "Overdue" and the like are left to the model, and the check of each sentence does not know today's date, so a true "is overdue" is left out and the due date is quoted instead. Chat answers do not use these limits. Without a graphics card a report takes about 1 to 3 minutes. With Llama 3.2 3B the warning that files may not cover the request is still wrong for some reports that fit (1 of 5 and 3 of 7 in two tests), and it missed 1 of 6 that did not fit. One of about 40 test reports failed because the model gave no usable plan; it could not be repeated.

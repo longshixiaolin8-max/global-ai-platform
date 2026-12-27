@@ -21,15 +21,17 @@ const fake = createServer(async (req, res) => {
   if (req.url === '/v1/models') return res.end('{"data":[{"id":"local-model"}]}');
   let body = '';
   for await (const part of req) body += part;
-  const {model} = JSON.parse(body);
+  const {model, messages, max_tokens: most} = JSON.parse(body), prompt = messages[0].content;
   assert.ok(['m', 'local-model'].includes(model));
   if (model === 'm') calls++;
-  res.end(events({choices: [{delta: {content: 'An answer from the stand-in.'}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: 900, completion_tokens: 400}}, '[DONE]'));
+  const answer = prompt.startsWith('Plan a') ? JSON.stringify({title: 'Caring for the machine', sections: [{heading: 'Descaling', materials: [1], question: 'descale days'}]})
+    : /yes or no\.$/.test(prompt) ? 'Yes' : prompt.includes('Which language is') ? 'English' : prompt.includes('Report request:') ? 'Descale every 60 days. [1]' : 'An answer from the stand-in.';
+  res.end(events({choices: [{delta: {content: answer}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: most < 2000 ? 100 : 900, completion_tokens: Math.min(400, most)}}, '[DONE]'));
 });
 const url = await listen(fake), db = openDatabase(), ledger = new Ledger(db);
 ledger.setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
 const app = createApp({db, ai: new LocalAI({url, maxTokens: 100}), plans: paidPlans({free: {weeklyMessages: 1, monthlyMessages: 60}, paid: {weeklyMessages: 500, monthlyMessages: 2000}}),
-  cloud: new CloudAI({url: `${url}/v1`, models: [{id: 'm', name: 'Example cloud model', inputUsdPerMillion: 1, outputUsdPerMillion: 5, contextTokens: 32000, maxAnswerTokens: 2000}]}, 'key'),
+  cloud: new CloudAI({url: `${url}/v1`, models: [{id: 'm', name: 'Example cloud model', inputUsdPerMillion: 1, outputUsdPerMillion: 5, contextTokens: 32000, maxAnswerTokens: 2000, reports: true}]}, 'key'),
   billing: {secret: SECRET, config: {testMode: true, priceCents: 2000, paymentLink: 'https://buy.example/abc', portalLink: 'https://billing.example/p', topUp: {priceCents: 1000, paymentLink: 'https://buy.example/more'},
     feeBps: 400, feeFixedCents: 30, taxReserveBps: 1000, refundReserveBps: 500, fixedCostCents: 100, supportCents: 100, marginBps: 3000}}});
 const base = await listen(app);
@@ -99,7 +101,26 @@ try {
   await shot('24-after-payment');
   console.log('ok - after a payment it answers and its real cost is taken from the credit');
 
-  await page.locator('#billing').getByRole('button', {name: 'Close'}).click();
+  await close();
+  await page.getByRole('button', {name: 'Files', exact: true}).click();
+  await page.locator('#files input[type=file]').setInputFiles({name: 'coffee.md', mimeType: 'text/markdown', buffer: Buffer.from('# Coffee\nDescale every 60 days.\n')});
+  await page.locator('#files').getByText('coffee.md').first().waitFor();
+  await page.locator('#files').getByRole('button', {name: 'Close'}).click();
+  await page.getByRole('button', {name: 'New report'}).click();
+  const form = page.locator('#report-form');
+  await form.locator('[name=topic]').fill('How do I care for the coffee machine?');
+  assert.equal(await form.locator('[name=writer]').inputValue(), 'cloud:m'); // the model chosen for the chat
+  await form.getByText('are sent to the provider').waitFor();
+  assert.equal(await page.locator('#report-units').isVisible(), false);
+  await shot('27-cloud-report-start');
+  await form.getByRole('button', {name: 'Start report'}).click();
+  await page.locator('#report').getByText('Descale every 60 days.').waitFor();
+  await page.locator('#report').getByText('AI cost taken from your credit: $0.0').waitFor();
+  await shot('28-cloud-report');
+  await page.getByText('1 / 500 messages').waitFor(); // paid from the credit, not from the messages
+  console.log('ok - a report by the cloud model shows its limit before and its cost after');
+
+  await page.getByRole('button', {name: 'New chat'}).click();
   await page.getByRole('button', {name: 'Account', exact: true}).click();
   await page.getByLabel('Language').selectOption('ja');
   await page.setViewportSize({width: 375, height: 740});

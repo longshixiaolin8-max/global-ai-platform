@@ -135,6 +135,12 @@ export class Ledger {
     return {settledMicroUsd: settled, heldMicroUsd: held, availableMicroUsd: settled - held};
   }
 
+  /** What the requests "<id>:1", "<id>:2" ... of one job cost so far. */
+  costOf(accountId, jobId) {
+    return this.#db.prepare(`SELECT COALESCE(SUM(actual_cost_micro_usd),0) AS n FROM reservations
+      WHERE account_id=? AND request_id>? AND request_id<?`).get(accountId, `${jobId}:`, `${jobId};`).n; // ";" follows ":"
+  }
+
   /** Use of the message quota. Requests paid from the balance are not part of it. */
   usage(accountId, plan, now = Date.now()) {
     const result = {};

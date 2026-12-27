@@ -4,7 +4,7 @@ import {CALCULATED, calculationText, chatMarkdown, citedSources, fileName, parse
 
 translatePage();
 const $ = id => document.getElementById(id);
-const state = {conversation: null, conversations: [], models: [], files: [], skills: [], reports: [], cloud: [], billing: {available: false}, report: null, poll: null, abort: null, registering: false};
+const state = {conversation: null, conversations: [], models: [], files: [], skills: [], reports: [], cloud: [], writers: [], billing: {available: false}, report: null, poll: null, abort: null, registering: false};
 
 const ERRORS = {
   invalid_email: 'Enter a valid email address.',
@@ -49,7 +49,7 @@ const ERRORS = {
   invalid_recovery_code: 'This email and recovery code do not match.',
   same_password: 'The new password is the same as the current one.',
   wrong_password: 'That password is not correct.',
-  timeout: 'The model took too long. Nothing was counted. Try a smaller model.',
+  timeout: 'The model took too long. No messages were counted. Try a smaller model.',
   conversation_busy: 'This chat is still answering. Wait for it to finish.',
   too_many_active_requests: 'Two requests are already in progress. Wait for one to finish.',
   report_running: 'A report is already being written. Wait for it to finish or cancel it.',
@@ -64,15 +64,17 @@ const ERRORS = {
   memory_too_long: 'A note can have at most 300 characters.',
   memory_empty: 'Write something first.',
   no_files: 'Add files first. Reports are written only from your files.',
-  nothing_in_time: 'Nothing in your files could be confirmed for the time in your request. Nothing was counted. Try exact dates, or leave the time out.',
-  nothing_confirmed: 'Nothing the model wrote could be confirmed in your files. Nothing was counted. Try a more specific request or a larger model.',
-  interrupted: 'The server stopped while this report was being written. Nothing was counted.',
-  cancelled: 'You cancelled this report. Nothing was counted.',
-  insufficient_credit: 'You do not have enough credit for this message. Add credit, or choose a model on this computer.',
+  nothing_in_time: 'Nothing in your files could be confirmed for the time in your request. No messages were counted. Try exact dates, or leave the time out.',
+  nothing_confirmed: 'Nothing the model wrote could be confirmed in your files. No messages were counted. Try a more specific request or a larger model.',
+  interrupted: 'The server stopped while this report was being written. No messages were counted.',
+  cancelled: 'You cancelled this report. No messages were counted.',
+  insufficient_credit: 'You do not have enough credit for this. Add credit, or choose a model on this computer.',
   paid_usage_disabled: 'Cloud models are switched off at the moment. Choose a model on this computer.',
   platform_limit: 'Cloud models have reached their limit for this month. Choose a model on this computer.',
   cloud_failed: 'The cloud model did not answer. No credit was used. Try again later.',
   cloud_failed_charged: 'The cloud model stopped before finishing. It may have been billed, so its highest possible cost was taken from your credit.',
+  cloud_stopped: 'The cloud model stopped before the report was finished. Try again later.',
+  report_cost_limit: 'This report would have become more expensive than its limit, so it was stopped. Try a narrower request.',
   invalid_title: 'Enter a name of up to 200 characters.',
   invalid_query: 'Enter up to 200 characters.',
   assist_failed: 'The local model could not do this. Try again, or continue without it.',
@@ -180,7 +182,7 @@ async function start() {
 
 async function loadModels() {
   const {models, preferred, cloud} = await api('GET', '/api/models');
-  Object.assign(state, {models, preferred: preferred ?? models[0], cloud: cloud.map(m => m.id)});
+  Object.assign(state, {models, preferred: preferred ?? models[0], cloud: cloud.map(m => m.id), writers: cloud.filter(m => m.reportLimitMicroUsd)});
   const previous = [$('model').value, localStorage.getItem('model'), preferred].find(id => id && [...models, ...state.cloud].includes(id));
   const local = models.map(id => new Option(id, id));
   if (cloud.length) {
@@ -194,11 +196,11 @@ async function loadModels() {
 const isCloud = () => state.cloud.includes($('model').value);
 $('model').onchange = () => { localStorage.setItem('model', $('model').value); renderEmpty(); showLastActions(); };
 
+const usd = (value, digits = 2) => new Intl.NumberFormat(language, {style: 'currency', currency: 'USD', maximumFractionDigits: digits}).format(value);
 async function loadBilling() {
   const billing = state.billing = await api('GET', '/api/billing');
   $('open-billing').hidden = $('cancel-first').hidden = !billing.available;
   if (!billing.available) return;
-  const usd = (value, digits = 2) => new Intl.NumberFormat(language, {style: 'currency', currency: 'USD', maximumFractionDigits: digits}).format(value);
   const {paidUntil, topUp, canBuy, messages} = billing, credit = usd(billing.balanceMicroUsd / 1e6, 4);
   $('billing-balance').textContent = credit;
   $('billing-plan').textContent = paidUntil
@@ -726,13 +728,24 @@ $('new-report').onclick = () => {
   toggleMenu(false);
   if (!state.files.length) { $('open-files').click(); $('files-error').textContent = t(ERRORS.no_files); return; }
   $('report-error').textContent = '';
+  const {writer} = $('report-form');
+  writer.replaceChildren(...(state.models.length ? [new Option(t('Model on this computer'), '')] : []),
+    ...state.writers.map(m => new Option(t('{0} (cloud, at most {1} of credit)', m.name, usd(Math.ceil(m.reportLimitMicroUsd / 1e4) / 100)), m.id)));
+  if (state.writers.some(m => m.id === $('model').value)) writer.value = $('model').value;
+  $('report-writer').hidden = !state.writers.length;
+  writer.onchange();
   $('report-dialog').showModal();
+};
+$('report-form').writer.onchange = () => {
+  const cloud = Boolean($('report-form').writer.value);
+  $('report-cloud-note').hidden = !cloud;
+  $('report-units').hidden = cloud;
 };
 $('report-form').onsubmit = async event => {
   event.preventDefault();
   const form = event.target;
   try {
-    const {id} = await api('POST', '/api/reports', {topic: form.topic.value, model: localModel(), timeZone: timeZone()});
+    const {id} = await api('POST', '/api/reports', {topic: form.topic.value, model: form.writer.value || localModel(), timeZone: timeZone()});
     form.reset();
     $('report-dialog').close();
     await Promise.all([loadReports(), loadUsage()]);
@@ -750,6 +763,9 @@ async function showReport(id) {
     $('scroll').scrollTop = 0;
   } catch (error) { notice(message(error)); }
 }
+
+/** What a report by a cloud model took from the credit, also when it failed. */
+const costOf = ({costMicroUsd}) => costMicroUsd === undefined ? [] : [element('p', 'hint', t('AI cost taken from your credit: {0}.', usd(costMicroUsd / 1e6, 4)))];
 
 function drawReport() {
   const {report} = state, {result} = report, box = $('report');
@@ -785,7 +801,7 @@ function drawReport() {
   if (report.state === 'failed') {
     const retry = element('button', '', t('Try again'));
     retry.onclick = () => { $('new-report').click(); $('report-form').topic.value = report.topic; };
-    box.replaceChildren(element('h2', '', report.topic), element('p', 'error', message({code: report.error})), retry);
+    box.replaceChildren(element('h2', '', report.topic), element('p', 'error', message({code: report.error})), ...costOf(report), retry);
     return;
   }
   const rejected = result.sections.flatMap(s => s.rejected);
@@ -838,7 +854,7 @@ function drawReport() {
     list.append(item);
   }
   if (sawPartOfTable(result.sources)) box.append(element('p', 'warning', t('This report saw only some rows of a longer table. Do not rely on its sums, counts or comparisons.')));
-  box.append(list, element('p', 'hint', t('AI checks can be wrong. Verify important facts in the sources.')));
+  box.append(list, element('p', 'hint', t('AI checks can be wrong. Verify important facts in the sources.')), ...costOf(report));
 }
 
 async function refreshReport(id) {
@@ -848,7 +864,7 @@ async function refreshReport(id) {
     if (state.report?.id !== id) return;
     state.report = report;
     drawReport();
-    if (report.state !== 'running') await Promise.all([loadReports(), loadUsage()]);
+    if (report.state !== 'running') await Promise.all([loadReports(), loadUsage(), state.billing.available && loadBilling()]);
   } catch (error) {
     if (state.report?.id !== id) return;
     notice(message(error));
