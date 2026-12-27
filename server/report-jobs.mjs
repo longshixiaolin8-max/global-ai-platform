@@ -2,7 +2,7 @@
 // One quota hold covers the whole report and is returned if no report is delivered.
 import {randomUUID} from 'node:crypto';
 import {tx} from './db.mjs';
-import {createCaller, outlineOf, reportMarkdown, writeReport} from './report.mjs';
+import {createCaller, reportMarkdown, writeReport} from './report.mjs';
 
 export const REPORT_UNITS = 10;
 
@@ -18,7 +18,7 @@ export class ReportJobs {
       this.#fail(userId, id, 'interrupted');
   }
 
-  start(user, plan, {topic, model}) {
+  start(user, plan, {topic, model, today = null}) {
     if (this.#running.has(user.id)) return {ok: false, reason: 'report_running'};
     const files = this.#knowledge.export(user.id);
     if (!files.length) return {ok: false, reason: 'no_files'};
@@ -31,25 +31,25 @@ export class ReportJobs {
       .run(id, user.id, topic, model, Date.now());
     const job = {id, controller: new AbortController()};
     this.#running.set(user.id, job);
-    job.finished = this.#run(user.id, job, {topic, model, files}).finally(() => this.#running.delete(user.id));
+    job.finished = this.#run(user.id, job, {topic, model, today, files}).finally(() => this.#running.delete(user.id));
     return {ok: true, id};
   }
 
-  async #run(userId, {id, controller}, {topic, model, files}) {
+  async #run(userId, {id, controller}, {topic, model, today, files}) {
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; controller.abort(); }, this.#timeoutMs);
     try {
       const caller = createCaller(this.#ai, model, controller.signal);
       const saveProgress = this.#db.prepare('UPDATE reports SET progress=? WHERE id=?');
       const result = await writeReport({caller, topic,
-        outline: outlineOf(files, Math.floor(this.#maxInputTokens / 2)),
+        today, files, maxOutlineTokens: Math.floor(this.#maxInputTokens / 2),
         maxPassageTokens: Math.floor(this.#maxInputTokens / 2),
         search: async (question, options) => this.#knowledge.search(userId, question,
           {...options, vector: await this.#embeddings?.query(question, controller.signal)}),
         locate: ({name, line}) => this.#knowledge.passageAtLine(userId, name, line),
         onProgress: progress => saveProgress.run(JSON.stringify(progress), id)});
       controller.signal.throwIfAborted();
-      if (!result.sections.some(s => s.claims.length)) return this.#fail(userId, id, 'nothing_confirmed');
+      if (!result.sections.some(s => s.claims.length)) return this.#fail(userId, id, result.periods ? 'nothing_in_time' : 'nothing_confirmed');
       tx(this.#db, () => {
         this.#ledger.settle(userId, id, {actualCostMicroUsd: 0,
           inputTokens: result.stats.inputTokens, outputTokens: result.stats.outputTokens});

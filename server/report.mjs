@@ -2,9 +2,12 @@
 // Every sentence is compared with the passages it cites, and a sentence that is not
 // supported never reaches the report body: the file's own sentence is quoted instead.
 // The reader sees what was left out.
+import {setImmediate} from 'node:timers/promises';
 import {estimateTokens} from './local-ai.mjs';
+import {todayLine} from './dates.mjs';
 import {terms} from './knowledge.mjs';
 import {SCRIPT_LANGUAGES} from './languages.mjs';
+import {headingsAbove, periodsIn, sentencesIn, within} from './periods.mjs';
 import {hasTables, rowsOf} from './sheets.mjs';
 import {sawPartOfTable} from './web/markdown.js';
 
@@ -48,11 +51,11 @@ export function createCaller(ai, model, signal) {
   return {call, json, stats};
 }
 
-export async function planReport({caller, topic, outline}) {
+export async function planReport({caller, topic, request = topic, outline}) {
   const text = v => typeof v === 'string' && v.trim().length > 0;
   const language = await detectLanguage(caller, topic);
   const plan = await caller.json(
-    `Plan a short report for this request:\n${topic}\n\nThe only material is these numbered parts of files:\n${outline.text}\n\n` +
+    `Plan a short report for this request:\n${request}\n\nThe only material is these numbered parts of files:\n${outline.text}\n\n` +
     `Choose 1 to ${MAX_SECTIONS} sections that the material can answer and that the request needs. ` +
     'Do not add introduction or conclusion sections. For each section write a heading, list the numbers of the parts it needs, and write one search question that uses ' +
     'the exact wording of the files. ' +
@@ -86,7 +89,7 @@ export function splitClaims(text) {
   for (const line of joined.split('\n')) {
     const plain = line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').replace(/\*\*/g, '').trim();
     if (!plain || /^#/.test(plain) || /[:：]$/.test(plain)) continue;
-    for (const {segment} of new Intl.Segmenter('en', {granularity: 'sentence'}).segment(plain)) {
+    for (const segment of sentencesIn(plain)) {
       const citations = [...segment.matchAll(/\[([\d,\s]+)\]/g)].flatMap(m => m[1].split(',').map(Number));
       const claim = segment.replace(/\s*\[[\d,\s]+\]/g, '').trim().replace(/,(?=[.!?]$)/, '');
       if (/[\p{L}\p{N}]/u.test(claim)) claims.push({text: claim, citations: [...new Set(citations)]});
@@ -173,7 +176,7 @@ function covers(whole, part) {
 // The sentences of the passages, exactly as they stand in the files.
 function sentencesOf(passages) {
   return passages.flatMap((p, passage) => p.content.split('\n').filter(line => !/^\s*#/.test(line)).flatMap(line =>
-    [...new Intl.Segmenter('en', {granularity: 'sentence'}).segment(line)].map(({segment}) => ({passage, text: segment.replace(/\s*\t\s*/g, ' | ').trim()}))))
+    sentencesIn(line).map(sentence => ({passage, text: sentence.replace(/\s*\t\s*/g, ' | ').trim()}))))
     .filter(s => /[\p{L}\p{N}]/u.test(s.text) && s.text.length <= 400);
 }
 
@@ -231,18 +234,37 @@ async function* findPassages({search, locate}, {materials, question, heading}, m
   if (byQuestion.length) yield byQuestion;
 }
 
+const isoDay = date => date.toISOString().slice(0, 10);
+
 /** onProgress({step, done, total}) reports steps; resolves to the finished report. */
-export async function writeReport({caller, topic, outline, search, locate, maxPassageTokens, onProgress = () => {}}) {
+export async function writeReport({caller, topic, today = null, files, maxOutlineTokens, search, locate, maxPassageTokens, onProgress = () => {}}) {
   onProgress({step: 'planning'});
-  const plan = await planReport({caller, topic, outline});
+  // What belongs to another time is taken out before the model sees it: told the date, small models still mixed the years.
+  const periods = today ? periodsIn(topic, today) : [], left = new Set();
+  const inTime = passage => {
+    const {text, dropped} = within(passage.content, periods, headingsAbove(files.find(f => f.name === passage.name)?.content ?? '', passage.startLine ?? 1));
+    for (const sentence of dropped) left.add(`${passage.documentId}\n${sentence}`);
+    return {...passage, content: text, whole: passage.content};
+  };
+  const hasFacts = passage => passage.content.split('\n').some(line => line.trim() && !/^\s*#/.test(line));
+  const time = periods.length ? {periods: periods.map(p => ({words: p.words, from: isoDay(p.from), to: isoDay(p.to)}))} : {};
+  const current = [];
+  for (const file of files) {
+    current.push({...file, content: within(file.content, periods).text});
+    if (periods.length) await setImmediate(); // a megabyte can take a second: let others in between
+  }
+  if (periods.length && !current.some(hasFacts)) return {title: topic, sections: [], sources: [], stats: caller.stats, ...time, otherTimes: 0};
+  const outline = outlineOf(current, maxOutlineTokens);
+  const request = today ? `${topic}\n(${todayLine(today).trim()}${periods.filter(p => p.words).map(p => ` “${p.words}” means ${isoDay(p.from)} to ${isoDay(p.to)}.`).join('')})` : topic;
+  const plan = await planReport({caller, topic, request, outline});
   const sources = [], sections = [], seen = new Set(), quoted = new Set(), written = [];
   const said = text => written.includes(text) || repeats(text, written);
   let onTopic = false;
   const sourceNumber = passage => {
     let index = sources.findIndex(s => s.documentId === passage.documentId && s.position === passage.position);
     if (index < 0) {
-      const {documentId, name, position, startLine, endLine, page} = passage;
-      index = sources.push({documentId, name, position, startLine, endLine, page, ...(page && hasTables(name) && rowsOf(passage.content))}) - 1;
+      const {documentId, name, position, startLine, endLine, page, whole} = passage;
+      index = sources.push({documentId, name, position, startLine, endLine, page, ...(page && hasTables(name) && rowsOf(whole))}) - 1;
     }
     return index + 1;
   };
@@ -255,14 +277,16 @@ export async function writeReport({caller, topic, outline, search, locate, maxPa
     sections.push(section);
     const write = passages => caller.call(
       `${DATA_NOTE}\n<passages>\n${passages.map((p, i) => `[${i + 1}] ${p.name}\n${p.content.trim()}`).join('\n\n')}\n</passages>\n\n` +
-      `Report request: ${topic}\nSection: ${heading}\nQuestion: ${question}\n\n` +
+      `Report request: ${request}\nSection: ${heading}\nQuestion: ${question}\n\n` +
       `Write this section in 2 to 5 short factual sentences, in ${plan.language}. Use only facts from the passages ` +
       'that answer the question. End every sentence with its passage number, like [1]. ' +
       `Write only the sentences, and write them in ${plan.language} even if the passages are in another language. ` +
       'If the passages have no facts for this section, write only NONE.', {maxTokens: 500});
     let passages = null, text, complete;
     const tried = new Set();
-    for await (const found of findPassages({search, locate}, planned, maxPassageTokens)) {
+    for await (const all of findPassages({search, locate}, planned, maxPassageTokens)) {
+      const found = all.map(inTime).filter(hasFacts);
+      if (!found.length) continue;
       const key = found.map(p => `${p.documentId}:${p.position}`).sort().join();
       if (tried.has(key)) continue;
       tried.add(key);
@@ -272,7 +296,7 @@ export async function writeReport({caller, topic, outline, search, locate, maxPa
       break;
     }
     if (!passages) continue; // shown as a gap, never filled from the model's own knowledge
-    onTopic ||= await answersRequest(caller, topic, passages);
+    onTopic ||= await answersRequest(caller, request, passages);
     // Small models sometimes copy a line of the request or add the agreed "NONE" after their sentences.
     const claims = splitClaims(text).filter(c => !/^\W*none\W*$/i.test(c.text) && !/^(?:Report request|Section|Question): /.test(c.text));
     if (!complete) claims.pop(); // the last sentence was cut off
@@ -310,7 +334,7 @@ export async function writeReport({caller, topic, outline, search, locate, maxPa
     // No shared words, for example because the file is in another language: let the model point.
     if (!section.claims.length && !section.repeated && sentences.length) for (const sentence of await pickSentences(caller, planned, sentences)) quote(sentence);
   }
-  return {title: plan.title, offTopic: !onTopic, sections, sources, stats: caller.stats};
+  return {title: plan.title, offTopic: !onTopic, sections, sources, stats: caller.stats, ...time, ...(periods.length && {otherTimes: left.size})};
 }
 
 /** Numbered headings of the files: {text} for the plan, {parts: [{name, line}]} to look the choices up. */
@@ -334,8 +358,9 @@ export function outlineOf(files, maxTokens) {
   return {text: lines.join('\n'), parts};
 }
 
-export function reportMarkdown({title, offTopic, sections, sources, stats}, {topic, model}) {
+export function reportMarkdown({title, offTopic, sections, sources, stats, periods, otherTimes}, {topic, model}) {
   const out = [`# ${title}`, '', `> Request: ${topic.replace(/\s+/g, ' ')}`, ''];
+  if (periods) out.push(`Time covered: ${periods.map(p => `${p.words ? `“${p.words}” = ` : ''}${p.from} to ${p.to}`).join('; ')}. ${otherTimes} sentence${otherTimes === 1 ? '' : 's'} about other times not used.`, '');
   if (offTopic) out.push('**Warning: your files may not cover this request. Check that this report answers it.**', '');
   for (const s of sections) {
     out.push(`## ${s.heading}`, '');

@@ -1,4 +1,4 @@
-# State — 2026-12-27 (0.44.0-alpha)
+# State — 2026-12-27 (0.45.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -18,7 +18,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - While the model reads, the chat shows the passages found, which can be opened at once, and the seconds passed.
 - Scanned PDF pages, PNG and JPEG: read in the background on this computer, marked as read from a picture, unreliable pages left out.
 - File search by words and by meaning, across languages, with the optional model EmbeddingGemma.
-- Reports from files: runs in the background, checks each sentence, quotes the file when the model's own wording is not confirmed, lists what was left out, warns when the files may not cover the request, Markdown download. Uses 10 messages; failed or cancelled reports use none.
+- Reports from files: runs in the background, checks each sentence, quotes the file when the model's own wording is not confirmed, lists what was left out, warns when the files may not cover the request, Markdown download. Reports know today's date; words such as "last month" limit them to exact days (`server/periods.mjs`: English, German, French, Spanish, Portuguese, Italian, Dutch, Japanese, Chinese, Korean). Uses 10 messages; failed or cancelled reports use none.
 - Skills: five built in and the user's own, chosen by hand or automatically, `SKILL.md` import and download, name and description suggested from the user's instructions. Only the one in use is sent.
 - Backup command for operators, checked by opening the copy and reading a chat from it.
 - Behind a real HTTPS proxy (Caddy) on one computer: protected cookie, answers bit by bit, stop, one sign-in limit per visitor.
@@ -66,7 +66,8 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 
 ## Known debt
 - Language: Llama 3.2 3B still fails about one in five requests to translate or to write in another language, most often a passage from a file; its translations themselves were not judged. The question's language is recognised for English, German, French, Spanish, Portuguese, Italian, Dutch, Swedish, Polish, Turkish, Indonesian and languages with their own script except Cyrillic and Arabic ones; for others nothing is added. Nor is anything added when a skill is used or a language was named earlier in the chat or in the notes.
-- Dates: written-out numbers ("in six weeks"), working days and holidays are not counted, and 03/04/2026 is left alone because it means two different days. The model can still misread the question, for example whether the first day counts. Dates found in files get only today's date, no counting. What the program worked out is not shown to the user. Reports do not know the date.
+- Dates: written-out numbers ("in six weeks"), working days and holidays are not counted, and 03/04/2026 is left alone because it means two different days. The model can still misread the question, for example whether the first day counts. Dates found in files get only today's date, no counting. What the program worked out is not shown to the user.
+- Time in reports: only fixed words count ("last month"), not "the last three months", "recently" or a business year. Requests that compare, or say "since" or "until", use everything. A sentence without a date after one from another time is left out with it, which can be wrong. Weeks start on Monday. "Overdue" and the like are left to the model, and the check of each sentence does not know today's date, so a true "is overdue" is left out and the due date is quoted instead. Chat answers do not use these limits. Without a graphics card a report takes about 1 to 3 minutes, and the start of it shows no progress.
 - Memory: Llama 3.2 3B almost never suggests a note, so with small models notes are added by hand. Gemma 3 4B offers a needless one in 4 of 14 messages. Similar or contradicting notes are not detected; the newest stands last. Reports do not use memory.
 - Ask me first: only at the start of a chat, because it reads just the new message. It can offer made-up names or addresses as replies; the field for an own answer is meant for those. Questions take 14 to 21 seconds on 4 CPU cores.
 - Built-in skills: measured on 13 tasks written by the developers, two runs each, graded by patterns. For summaries and translations there was hardly any difference, because the tasks were easy. Japanese business replies are still weak with both models (wrong side, missing apology).

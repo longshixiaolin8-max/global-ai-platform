@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.45.0-alpha — 2026-12-27
+Found by making a report, a skill and deleting an account as a new person:
+- A report about "this year", "last month", "next week" and the like contains only that time. The program works out the exact days and takes out sentences that name another time before the model sees them. Before, last year's sales stood in a report about this year. The report says which days it used and how many sentences it did not use.
+- If the files say nothing about that time, the report ends at once, says why and uses no messages.
+- After deleting an account, the app says that it was deleted. The report window says that a report can take several minutes.
+- German dates such as "3. Februar" no longer cut a quoted sentence in two.
+
 ## 0.44.0-alpha — 2026-12-27
 - "Write the rest" appears under an answer that was cut off, because it reached the length limit or you stopped it. The answer goes on from the very place, in the middle of a sentence, a list or a table, with the same files and source numbers. It counts as one message.
 - Only models on this computer can do this. They can also finish an answer that a cloud model began, at no cost.

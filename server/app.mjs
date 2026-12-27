@@ -268,11 +268,12 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     }
     if (key === 'GET /api/reports') return send(res, 200, {reports: reports.list(user.id)});
     if (key === 'POST /api/reports') {
-      const {topic, model} = await readJson(req);
+      const {topic, model, timeZone = 'UTC'} = await readJson(req);
+      if (typeof timeZone !== 'string' || timeZone.length > 100) throw new HttpError(400, 'invalid_request');
       if (typeof topic !== 'string' || !topic.trim()) throw new HttpError(400, 'empty_message');
       if (estimateTokens(topic) > 500) throw new HttpError(413, 'message_too_long');
       if (!(await ai.models()).includes(model)) throw new HttpError(503, 'model_unavailable');
-      const started = reports.start(user, plan, {topic: topic.trim(), model});
+      const started = reports.start(user, plan, {topic: topic.trim(), model, today: todayIn(timeZone)});
       if (!started.ok) throw new HttpError(started.reason === 'no_files' ? 400 : started.reason === 'report_running' ? 409 : 429,
         started.reason, started.resetsAt ? {resetsAt: started.resetsAt} : {});
       return send(res, 201, started);

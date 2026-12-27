@@ -17,7 +17,7 @@ const ANSWERS = {
   Arabic: '## خطة\n\n1. الوصول\n2. الغداء مع **الأصدقاء**\n\n| الوقت | المكان |\n|---|---|\n| 10:00 | الحديقة |',
 };
 let fail = false, hold = null, cut = null;
-let choice = null;
+let choice = null, writing = null;
 const ai = {models: async () => ['stand-in', ...(choice ? ['qwen3.5:4b'] : [])], embeddingModel: async () => null,
   async *chat({messages, format, schema}) {
     if (fail) throw new Error('stand-in failure');
@@ -28,7 +28,7 @@ const ai = {models: async () => ['stand-in', ...(choice ? ['qwen3.5:4b'] : [])],
       await cut.promise;
       return yield {done: true, finishReason: half.startsWith('Here') ? 'length' : 'stop'};
     }
-    const text = schema && choice ? JSON.stringify(choice) : format ? '{}' : ANSWERS[messages.at(-1).content] ?? 'NONE';
+    const text = writing ? writing(messages[0].content, schema) : schema && choice ? JSON.stringify(choice) : format ? '{}' : ANSWERS[messages.at(-1).content] ?? 'NONE';
     for (let i = 0; i < text.length; i += 7) yield {text: text.slice(i, i + 7)};
     yield {done: true, finishReason: 'stop'};
   }};
@@ -343,6 +343,35 @@ try {
   await page.locator('#notice', {hasText: 'recovery code is used up'}).waitFor();
   assert.equal(await page.locator('code.recovery').count(), 0);
   ok('a forgotten password is replaced with the recovery code');
+
+  const year = new Date().getFullYear(), sent = [];
+  writing = (prompt, schema) => {
+    sent.push(prompt);
+    return schema ? JSON.stringify({title: 'The shop this year', sections: [{heading: 'Shop diary', materials: [1], question: 'shop diary'}]})
+      : /language is the text/.test(prompt) ? 'English' : prompt.startsWith('Data') || prompt.includes('<passages>') ? `The oven broke in March ${year} [1].` : 'Yes';
+  };
+  await page.locator('#open-files').click();
+  await page.locator('#file-input').setInputFiles({name: 'diary.md', mimeType: 'text/markdown', buffer: Buffer.from(`# Shop diary\nIn May ${year - 1} we bought a fridge.\nIn March ${year} the oven broke.\n`)});
+  await page.locator('#files li', {hasText: 'diary.md'}).waitFor();
+  await page.locator('#files [data-close]').click();
+  await page.locator('#new-report').click();
+  await page.locator('#report-form [name=topic]').fill('What happened in the shop diary this year?');
+  await page.locator('#report-form .primary').click();
+  await page.locator('#report', {hasText: 'The oven broke'}).waitFor();
+  assert.match(await page.locator('#report').innerText(), new RegExp(`“this year” was read as January 1\\s–\\sDecember 31, ${year}\\. Sentences about other times that were not used: 1\\.`));
+  assert.ok(!sent.some(prompt => prompt.includes('fridge')));
+  await shot('report-this-year');
+  writing = null;
+  ok('a report about this year leaves out last year and says so');
+
+  await page.locator('#open-account').click();
+  await page.locator('#delete-account [name=password]').fill('a different password');
+  await page.locator('#delete-account .danger').click();
+  await page.locator('#auth-note', {hasText: 'were deleted'}).waitFor();
+  await shot('account-deleted');
+  await page.locator('#auth-switch').click();
+  assert.equal(await page.locator('#auth-note').innerText(), '');
+  ok('deleting the account is confirmed');
   assert.deepEqual(problems, []);
   ok('no page or console errors');
 } finally {

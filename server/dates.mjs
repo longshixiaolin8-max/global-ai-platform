@@ -1,12 +1,12 @@
 // Dates, worked out by the program. Models do not know what day it is and miscount days (docs/EXPERIMENTS.md).
 // The names of months and units come from Intl, so this works for the languages below without word lists.
-const LANGUAGES = ['en', 'de', 'fr', 'es', 'pt', 'it', 'nl', 'sv', 'da', 'nb', 'fi', 'pl', 'cs', 'ro', 'hu', 'tr', 'el', 'ru', 'uk', 'id', 'vi', 'hi'];
+export const LANGUAGES = ['en', 'de', 'fr', 'es', 'pt', 'it', 'nl', 'sv', 'da', 'nb', 'fi', 'pl', 'cs', 'ro', 'hu', 'tr', 'el', 'ru', 'uk', 'id', 'vi', 'hi'];
 const MAX_QUESTION = 1500, MAX_DATES = 3, MAX_AMOUNTS = 2; // a long text with many dates is a document, not a question about days
 const DAY_MS = 86_400_000;
 
-const lower = text => text.normalize('NFKC').toLowerCase();
+export const lower = text => text.normalize('NFKC').toLowerCase();
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const anyOf = names => [...names.keys()].sort((a, b) => b.length - a.length).map(escape).join('|');
+export const anyOf = names => [...names.keys()].sort((a, b) => b.length - a.length).map(escape).join('|');
 
 /** word -> value; a word that means different things in two languages is left out. */
 function dictionary(entries) {
@@ -20,7 +20,7 @@ function dictionary(entries) {
   for (const word of unclear) found.delete(word);
   return found;
 }
-const MONTHS = dictionary(LANGUAGES.flatMap(language => Array.from({length: 12}, (_, month) => ['long', 'short'].flatMap(style => [{month: style}, {day: 'numeric', month: style}]
+export const MONTHS = dictionary(LANGUAGES.flatMap(language => Array.from({length: 12}, (_, month) => ['long', 'short'].flatMap(style => [{month: style}, {day: 'numeric', month: style}]
   .map(options => [new Intl.DateTimeFormat(language, {...options, timeZone: 'UTC'}).formatToParts(new Date(Date.UTC(2026, month, 15))).find(p => p.type === 'month').value, month + 1]))).flat()));
 const UNITS = dictionary([...LANGUAGES.flatMap(language => ['day', 'week', 'month', 'year'].flatMap(unit => [1, 2, 5, 100]
   .map(n => [new Intl.NumberFormat(language, {style: 'unit', unit, unitDisplay: 'long'}).formatToParts(n).filter(p => p.type === 'unit').map(p => p.value).join('').trim(), unit])))]);
@@ -30,7 +30,7 @@ const CJK_UNITS = {日: 'day', 天: 'day', 일: 'day', 週: 'week', 周: 'week',
 
 const START = '(?<![\\p{L}\\p{N}.,/-])', END = '(?![\\p{L}\\p{N}])';
 const re = source => new RegExp(source, 'gu');
-const DATES = [
+export const DATES = [
   [re(`${START}(\\d{4})([-/.])(\\d{1,2})\\2(\\d{1,2})(?![\\p{N}])`), m => [m[1], m[3], m[4]]],
   [re('(?:(\\d{4})\\s*[年년]\\s*)?(\\d{1,2})\\s*[月월]\\s*(\\d{1,2})\\s*[日号일]'), m => [m[1], m[2], m[3]]],
   [re(`${START}(\\d{1,2})\\.\\s?(\\d{1,2})\\.\\s?(\\d{4})${END}`), m => [m[3], m[2], m[1]]],
@@ -47,7 +47,7 @@ const AMOUNTS = [
 const WEEKDAY = [[re(`(?<![\\p{L}\\p{N}])(${anyOf(WEEKDAYS)})${END}`), m => WEEKDAYS.get(m[1])], [/([日月火水木金土])曜/gu, m => '日月火水木金土'.indexOf(m[1])],
   [/(?:星期|礼拜|周|週)([日天一二三四五六])/gu, m => m[1] === '天' ? 0 : '日一二三四五六'.indexOf(m[1])]];
 
-const dayOf = (year, month, day) => {
+export const dayOf = (year, month, day) => {
   const date = new Date(0);
   date.setUTCFullYear(year, month - 1, day);
   return date.getUTCMonth() === month - 1 && date.getUTCDate() === Number(day) ? date : null;

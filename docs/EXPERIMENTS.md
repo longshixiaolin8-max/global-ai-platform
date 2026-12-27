@@ -29,6 +29,22 @@ The model fills in calculation, column, conditions and groups; the program does 
 - With a text field, Qwen twice wrote `}` instead of a number. Allowing numbers as well solved both cases.
 - The two last-check tables have now been read and are tuning tables from here on.
 
+## 0.45.0 (2026-12-27): reports about "this year" or "last month"
+`server/e2e/report-dates.mjs`, requests and files written by the developers, today set to 27 December 2026, one run each. Counted by finding words of each fact in the report.
+
+| Set and way | Qwen 3.5 4B: facts wanted | from another time | Llama 3.2 3B: facts wanted | from another time |
+| --- | --- | --- | --- | --- |
+| Tuning, 2 requests, before | 6 of 6 | 3 of 7 | 4 of 6 | 2 of 7 |
+| The model is told today's date | 6 of 6 | **5 of 7** | 6 of 6 | 3 of 7 |
+| **The program takes out sentences about other times** | 6 of 6 | **0 of 7** | 6 of 6 | **0 of 7** |
+| Final, 3 requests that name a time, before | 5 of 6 | 6 of 9 | 4 of 6 | 9 of 9 |
+| **Final, the program** | 6 of 6 | **0 of 9** | 6 of 6 | **0 of 9** |
+
+- Telling a small model the date is not enough, not even with the years as headings. What it must not use, it must not see.
+- The final set was new to the models, but not to the program: a German date that broke a sentence was found there while building.
+- A fourth final request, "Which invoices are overdue?", names no time, so nothing is taken out. Both models then listed all four invoices, Qwen saying correctly which two are not overdue. The check left out their correct "is overdue" too, because it does not know the date. Open.
+- The warning that files may not cover the request came wrongly in 6 of 12 reports with the program and 11 of 12 before.
+
 ## 0.44.0 (2026-12-27): going on with an answer that was cut off
 Four answers (English, Japanese, code, a German table) were cut after 130 to 170 tokens and continued, joins read by hand (`server/e2e/continue.mjs`):
 

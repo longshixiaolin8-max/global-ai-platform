@@ -257,3 +257,33 @@ test('a report without sources lists none', () => {
     /1\. a\.pptx, slide 3\n2\. b\.pdf, page 4\n3\. c\.xlsx, sheet 1\n4\. d\.csv, rows 2–9\n[^]*only some rows of a longer table/);
   assert.doesNotMatch(reportMarkdown({title: 'T', sections: [], sources: [], stats: {modelCalls: 1}}, {topic: 'x', model: 'm'}), /## Sources/);
 });
+
+test('"last month" keeps other months away from the model, and the report says which days it used', async () => {
+  const log = '# Shop log\nIn November 2025 we bought a fridge. It cost 1,800 dollars.\nIn November 2026 the oven broke.\nThe shop is in Leeds.\n';
+  const topic = 'What happened last month?', today = new Date(Date.UTC(2026, 11, 27));
+  const answers = {plan: () => JSON.stringify({title: 'Log', sections: [{heading: 'Shop log', materials: [1], question: 'shop'}]}), write: () => 'The oven broke in November 2026 [1].'};
+  const ai = scripted(answers), s = setup(ai);
+  s.knowledge.add('u', 'log.md', Buffer.from(log));
+  const report = await s.finish(s.jobs.start(user, plan, {...request, topic, today}).id);
+  assert.deepEqual(report.result.periods, [{words: 'last month', from: '2026-11-01', to: '2026-11-30'}]);
+  assert.equal(report.result.otherTimes, 2);
+  const sent = ai.prompts.map(p => p[1]).join('\n');
+  assert.doesNotMatch(sent, /fridge|1,800/);
+  assert.match(sent, /oven broke\.\nThe shop is in Leeds/); // what names no time stays
+  assert.match(sent, /“last month” means 2026-11-01 to 2026-11-30/);
+  assert.match(s.jobs.markdown('u', report.id), /Time covered: “last month” = 2026-11-01 to 2026-11-30\. 2 sentences about other times not used\./);
+
+  // No words about time: everything is used, as before.
+  const all = scripted(answers), t = setup(all);
+  t.knowledge.add('u', 'log.md', Buffer.from(log));
+  const plain = await t.finish(t.jobs.start(user, plan, {...request, topic: 'Shop log', today}).id);
+  assert.equal(plain.result.periods, undefined);
+  assert.match(all.prompts.map(p => p[1]).join('\n'), /fridge/);
+});
+
+test('a report about a time the files say nothing about ends at once, without the model and without cost', async () => {
+  const ai = scripted(), s = setup(ai);
+  s.knowledge.add('u', 'log.md', Buffer.from('# 2024\nThe oven broke.\n'));
+  const report = await s.finish(s.jobs.start(user, plan, {...request, topic: '先月の出来事', today: new Date(Date.UTC(2026, 11, 27))}).id);
+  assert.deepEqual([report.state, report.error, s.used(), ai.prompts.length], ['failed', 'nothing_in_time', 0, 0]);
+});

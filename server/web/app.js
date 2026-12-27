@@ -63,6 +63,7 @@ const ERRORS = {
   memory_too_long: 'A note can have at most 300 characters.',
   memory_empty: 'Write something first.',
   no_files: 'Add files first. Reports are written only from your files.',
+  nothing_in_time: 'Nothing in your files could be confirmed for the time in your request. Nothing was counted. Try exact dates, or leave the time out.',
   nothing_confirmed: 'Nothing the model wrote could be confirmed in your files. Nothing was counted. Try a more specific request or a larger model.',
   interrupted: 'The server stopped while this report was being written. Nothing was counted.',
   cancelled: 'You cancelled this report. Nothing was counted.',
@@ -83,6 +84,8 @@ const message = error => {
     return t(`You have used all your messages for this ${error.code.startsWith('weekly') ? 'week' : 'month'}. More are available {0}.`, formatDate(error.resetsAt));
   return t(ERRORS[error.code] ?? 'Something went wrong. Try again.');
 };
+const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+const formatDays = ({from, to}) => new Intl.DateTimeFormat(language, {dateStyle: 'long', timeZone: 'UTC'}).formatRange(new Date(from), new Date(to));
 const formatDate = iso => new Intl.DateTimeFormat(language, {dateStyle: 'medium', timeStyle: 'short'}).format(new Date(iso));
 
 async function request(method, path, body, signal) {
@@ -126,6 +129,7 @@ function showAuth() {
 function setAuthMode(mode) {
   state.authMode = mode;
   const label = {login: 'Sign in', register: 'Create account', recover: 'Set a new password'}[mode], form = $('auth-form');
+  $('auth-note').textContent = '';
   $('auth-title').textContent = $('auth-submit').textContent = t(label);
   $('auth-switch').textContent = t({login: 'Create an account', register: 'I already have an account', recover: 'Back to sign in'}[mode]);
   $('auth-forgot').hidden = mode !== 'login';
@@ -456,6 +460,7 @@ $('delete-account').onsubmit = async event => {
     await api('DELETE', '/api/me', {password: form.password.value});
     form.reset();
     showAuth();
+    $('auth-note').textContent = t('Your account and everything in it were deleted.');
   } catch (error) { $('account-error').textContent = message(error); }
 };
 /** Office files: lines with tabs are the rows of a table. Elsewhere, for example in code, a tab is only space. */
@@ -701,7 +706,7 @@ $('report-form').onsubmit = async event => {
   event.preventDefault();
   const form = event.target;
   try {
-    const {id} = await api('POST', '/api/reports', {topic: form.topic.value, model: localModel()});
+    const {id} = await api('POST', '/api/reports', {topic: form.topic.value, model: localModel(), timeZone: timeZone()});
     form.reset();
     $('report-dialog').close();
     await Promise.all([loadReports(), loadUsage()]);
@@ -761,6 +766,8 @@ function drawReport() {
   download.setAttribute('download', '');
   meta.append(download);
   box.replaceChildren(element('h2', '', result.title), meta);
+  if (result.periods) box.append(element('p', 'hint', [...result.periods.map(p => p.words ? t('“{0}” was read as {1}.', p.words, formatDays(p)) : `${formatDays(p)}.`),
+    ...(result.otherTimes ? [t('Sentences about other times that were not used: {0}.', result.otherTimes)] : [])].join(' ')));
   if (result.offTopic) box.append(element('p', 'warning', t('Your files may not cover this request. Check that this report answers it.')));
   for (const section of result.sections) {
     box.append(element('h3', '', section.heading));
@@ -947,7 +954,7 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
       $('delete-chat').hidden = $('rename-chat').hidden = $('save-chat').hidden = false;
     }
     const response = await request('POST', `/api/conversations/${state.conversation.id}/messages`,
-      {requestId: crypto.randomUUID(), model, ...(unfinished ? {goOn: true} : {content, useFiles: $('use-files').checked, skill: $('skill').value || null, replaceLast: Boolean(replaceLast)}), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone}, abort.signal);
+      {requestId: crypto.randomUUID(), model, ...(unfinished ? {goOn: true} : {content, useFiles: $('use-files').checked, skill: $('skill').value || null, replaceLast: Boolean(replaceLast)}), timeZone: timeZone()}, abort.signal);
     for await (const part of ndjson(response.body)) {
       if (part.type === 'delta') { wait.stop(); text += part.text; follow(() => renderAnswer(body, text)); }
       else if (part.type === 'skill') { skill = part.name; $('status').textContent = t('Using skill: {0}', t(skill)); }
