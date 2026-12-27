@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.43.0-alpha — 2026-12-27
+Found by using the app as a new person, on a phone in Japanese and on a wide screen in English:
+- The first screen offers what the app can do: ask about files, write a report, tell the AI what to remember. On a phone these were hidden in the menu.
+- The sign-in page says what the app is.
+- The skill choice says "No skill" instead of a bare "None", which had no label on a phone.
+- The Files window is short. Which files work and what happens to them is one tap away.
+- "This computer" became "the computer that runs this app" where it says where messages and files stay, because it is wrong on a phone.
+
 ## 0.42.2-alpha — 2026-12-27
 - "Translate this into German" or "answer in Spanish" works far more often with the small model Llama 3.2 3B: 16 of 20 new test questions instead of 11.
 - The measuring scripts now use the very instruction the app gives to models, instead of nine copies of it.

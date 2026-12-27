@@ -50,7 +50,21 @@ try {
   await page.locator('#auth-switch').click();
   await page.locator('[name=email]').fill('a@example.com');
   await page.locator('#auth-form [name=password]').fill('correct horse battery');
+  assert.match(await page.locator('#auth-form').innerText(), /Global AI Platform[^]+files/, 'says what this is before asking for an account');
   await page.locator('#auth-submit').click();
+
+  await page.setViewportSize({width: 390, height: 844});
+  for (const [button, dialog] of [['Ask about your files', 'files'], ['Write a report from your files', 'files'], ['Tell the AI what to remember', 'memory']]) {
+    await page.getByRole('button', {name: button}).click();
+    await page.locator(`#${dialog}[open]`).waitFor();
+    await page.locator(`#${dialog} [data-close]`).click();
+  }
+  assert.equal(await page.locator('#skill option:checked').innerText(), 'No skill');
+  assert.ok(await fits());
+  await shot('first-screen-phone');
+  await page.setViewportSize({width: 1100, height: 1000});
+  await shot('first-screen');
+  ok('the first screen shows what the app can do');
 
   let answer = await ask('Plan');
   const count = selector => answer.locator(selector).count();

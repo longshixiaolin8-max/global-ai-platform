@@ -309,9 +309,10 @@ function renderEmpty() {
   $('empty').hidden = Boolean(state.report) || $('messages').children.length > 0;
   $('empty-title').textContent = t(ready ? 'What are you working on?' : 'Connect a local model');
   $('empty-text').textContent = t(isCloud() ? 'Answers come from a cloud model.' : ready
-    ? 'Answers come from a model on this computer. Your messages stay here.'
+    ? 'Answers come from a model on the computer that runs this app. Your messages stay there.'
     : 'No model server was found on this computer. Install Ollama, then download a model:');
   $('empty-command').hidden = $('retry-models').hidden = ready;
+  $('starts').hidden = !ready;
   $('model-label').hidden = !ready;
   $('send').disabled = !ready;
   $('ask-first').hidden = $('describe').hidden = !state.models.length;
@@ -391,6 +392,7 @@ async function loadFiles() {
 }
 $('open-files').onclick = () => { toggleMenu(false); $('files-error').textContent = ''; $('files').showModal(); loadFiles().catch(() => {}); };
 $('open-account').onclick = () => { toggleMenu(false); $('change-password').reset(); $('account-error').textContent = $('password-error').textContent = $('password-status').textContent = $('recovery-error').textContent = ''; $('recovery').reset(); $('recovery-new').replaceChildren(); $('account').showModal(); };
+for (const button of document.querySelectorAll('[data-opens]')) button.onclick = () => $(button.dataset.opens).click();
 for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close();
 $('add-files').onclick = () => $('file-input').click();
 $('file-input').onchange = async event => {
@@ -493,7 +495,7 @@ const skillName = ({name, builtIn}) => builtIn ? t(name) : name;
 async function loadSkills() {
   state.skills = (await api('GET', '/api/skills')).skills;
   const previous = $('skill').value || localStorage.getItem('skill') || 'none';
-  $('skill').replaceChildren(new Option(t('None'), ''), new Option(t('Automatic'), 'auto'),
+  $('skill').replaceChildren(new Option(t('No skill'), ''), new Option(t('Automatic'), 'auto'),
     ...state.skills.map(s => new Option(skillName(s), s.id)));
   $('skill').value = previous === 'none' ? '' : previous;
   if ($('skill').selectedIndex < 0) $('skill').value = '';

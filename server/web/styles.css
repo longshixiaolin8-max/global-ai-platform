@@ -29,6 +29,8 @@ a { color: var(--accent); }
 #auth { min-height: 100%; display: grid; place-items: center; padding: 24px; }
 #auth-form { width: min(360px, 100%); display: grid; gap: 14px; }
 #auth-form h1 { margin: 0; font-size: 1.6rem; }
+#about { margin: 0 0 10px; color: var(--muted); }
+#about strong { display: block; color: var(--text); font-size: 1.1rem; }
 #auth-form label { display: grid; gap: 4px; }
 #auth-form input { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 
@@ -61,6 +63,10 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
 #empty { padding-top: 12vh; }
 #empty h2 { margin: 0 0 8px; font-size: 1.6rem; }
 #empty p { margin: 0 0 14px; color: var(--muted); }
+#starts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+details.hint { margin-top: 8px; }
+details.hint summary { cursor: pointer; min-height: 32px; }
+details.hint p { margin: 0 0 8px; }
 #messages { list-style: none; padding: 0; margin-block: 0; display: grid; gap: 24px; }
 #messages > li { min-width: 0; overflow-wrap: anywhere; }
 .user { justify-self: end; max-width: 85%; padding: 10px 14px; border-radius: 12px; background: var(--panel); white-space: pre-wrap; }
@@ -149,6 +155,8 @@ dialog .choices label { display: flex; align-items: center; gap: 8px; margin: 0;
 #file-list small { display: block; margin: 0; }
 
 @media (max-width: 760px) {
+  #empty { padding-top: 3vh; }
+  #starts button { flex-basis: 100%; min-height: 44px; text-align: start; }
   #composer .model { font-size: 0; }
   .model select { font-size: .85rem; max-width: 110px; }
   #composer div { flex-wrap: wrap; }
