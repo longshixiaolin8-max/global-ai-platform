@@ -492,3 +492,47 @@ test('a long chat with an expensive model can use up the credit instead of being
   // The operator is told that one message can take a large part of a month's credit.
   assert.match(said.join('\n'), /Large model: one message can hold up to \$4\.02 of credit, 51% of what a monthly payment brings\. Set a lower contextTokens/);
 });
+
+test('a cancelled subscription is shown as such, and running ones cannot be forgotten', async t => {
+  const s = await start(t), now = Math.floor(Date.now() / 1000), day = 86_400;
+  const told = async (type, fields, created = now) => s.hook(JSON.stringify({type: `customer.subscription.${type}`, livemode: false, created,
+    data: {object: {id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: false, ...fields}}}));
+  const state = async () => { const b = await s.json('GET', '/api/billing'); return [b.subscription, Boolean(b.paidUntil), b.canBuy]; };
+  s.enable();
+  assert.deepEqual(await state(), [null, false, true]);
+  assert.equal(await told('created', {}, now - 60), 200); // may arrive before the checkout that names the account
+  await s.pay();
+  assert.deepEqual(await state(), ['running', true, false]);
+
+  // Both ways in which Stripe announces the end. What was paid stays usable.
+  assert.equal(await told('updated', {cancel_at_period_end: true, cancel_at: now + 30 * day}, now + 10), 200);
+  assert.deepEqual(await state(), ['cancelled', true, false]);
+  assert.equal(await told('updated', {}, now + 5), 200); // an older event arrives late
+  assert.deepEqual(await state(), ['cancelled', true, false]);
+  await told('updated', {}, now + 20); // the customer changed their mind
+  assert.deepEqual(await state(), ['running', true, false]);
+  await told('updated', {cancel_at: now + 30 * day}, now + 30);
+  assert.deepEqual(await state(), ['cancelled', true, false]);
+  await told('deleted', {status: 'canceled', ended_at: now + 40}, now + 40);
+  await told('updated', {}, now + 40); // in the same second: an ended subscription never comes back
+  assert.deepEqual(await state(), ['cancelled', true, false]);
+  assert.equal((await s.chat()).last.type, 'done');
+
+  // A second subscription that Stripe has only told of by its payment counts as running.
+  s.db.prepare("UPDATE payments SET created_at=created_at-? WHERE charge_id='ch_1'").run(40 * day * 1000);
+  assert.deepEqual(await state(), [null, false, true]);
+  await s.hook(checkout(s.userId, {customer: 'cus_2'}));
+  await s.hook(charge({id: 'ch_2', customer: 'cus_2'}));
+  assert.deepEqual(await state(), ['running', true, false]);
+  await told('updated', {id: 'sub_2', customer: 'cus_2'}, now + 50);
+  // Refunded, but it would charge again next month: not to be bought twice, nor forgotten when the account is deleted.
+  await s.hook(charge({id: 'ch_2', customer: 'cus_2', amount_refunded: 2000}, 'charge.refunded'));
+  assert.deepEqual(await state(), ['running', false, false]);
+  const remove = () => s.json('DELETE', '/api/me', {password: 'correct horse battery'});
+  assert.equal((await remove()).error, 'subscription_running');
+  await told('updated', {id: 'sub_2', customer: 'cus_2', cancel_at_period_end: true}, now + 60);
+  assert.equal((await remove()).status, 200); // no tick needed: Stripe said so
+
+  for (const broken of [{id: null}, {customer: {}}, {id: 'x'.repeat(300)}]) assert.equal(await told('updated', broken, now + 70), 200);
+  assert.equal(await told('updated', {status: 'active'}, 'soon'), 200);
+});

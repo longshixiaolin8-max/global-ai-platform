@@ -78,13 +78,16 @@ try {
   await offer.click();
   const link = new URL(await page.getByRole('link', {name: 'Subscribe'}).getAttribute('href'));
   await shot('23-credit');
-  for (const [type, object] of [
-    ['charge.succeeded', {id: 'ch_1', customer: 'cus_1', status: 'succeeded', currency: 'usd', amount: 2000, amount_refunded: 0}],
-    ['checkout.session.completed', {client_reference_id: link.searchParams.get('client_reference_id'), customer: 'cus_1', mode: 'subscription'}]]) {
-    const body = JSON.stringify({type, livemode: false, data: {object}}), time = Math.floor(Date.now() / 1000);
+  const stripe = async (type, object) => {
+    const body = JSON.stringify({type, livemode: false, created: Math.floor(Date.now() / 1000), data: {object}}), time = Math.floor(Date.now() / 1000);
     const {status} = await fetch(`${base}/api/webhooks/stripe`, {method: 'POST', body,
       headers: {'stripe-signature': `t=${time},v1=${createHmac('sha256', SECRET).update(`${time}.${body}`).digest('hex')}`}});
     assert.equal(status, 200);
+  };
+  for (const event of [
+    ['charge.succeeded', {id: 'ch_1', customer: 'cus_1', status: 'succeeded', currency: 'usd', amount: 2000, amount_refunded: 0}],
+    ['checkout.session.completed', {client_reference_id: link.searchParams.get('client_reference_id'), customer: 'cus_1', mode: 'subscription'}]]) {
+    await stripe(...event);
   }
   await close();
   await ask();
@@ -169,6 +172,17 @@ try {
   await rows.nth(2).scrollIntoViewIfNeeded();
   assert.equal(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth), true);
   await shot('30-history-ja-mobile');
+  await stripe('customer.subscription.updated', {id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: true});
+  await dialog.getByRole('button', {name: '閉じる'}).click();
+  await page.reload();
+  await page.locator('#menu').click();
+  await page.getByRole('button', {name: 'プラン', exact: true}).click();
+  await dialog.getByText('解約済みです').waitFor();
+  await shot('34-cancelled-ja-mobile');
+  await dialog.getByRole('button', {name: '閉じる'}).click();
+  assert.equal(await page.locator('#cancel-first').getAttribute('hidden'), ''); // nothing to confirm any more
+  assert.equal(await page.locator('#delete-account [name=cancelled]').evaluate(box => box.required), false);
+  console.log('ok - a cancellation told by Stripe is shown, and no longer asked for');
   assert.deepEqual(problems, []);
   console.log('ok - Japanese, 375px, no browser errors');
 } finally {

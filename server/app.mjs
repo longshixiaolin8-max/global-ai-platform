@@ -171,7 +171,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       if (!limiter(`email:${user.email}`, 10)) throw new HttpError(429, 'too_many_attempts');
       const {password, subscriptionCancelled} = await readJson(req);
       // Stripe would go on charging, and without the account nobody could use what is paid.
-      if (billing?.paidUntil(user.id) && subscriptionCancelled !== true) throw new HttpError(409, 'subscription_running');
+      if (billing?.subscription(user.id) === 'running' && subscriptionCancelled !== true) throw new HttpError(409, 'subscription_running');
       if ([...busy].some(id => chats.get(user.id, id))) throw new HttpError(409, 'conversation_busy');
       if (!await auth.checkPassword(user.id, password)) throw new HttpError(403, 'wrong_password');
       await reports.stopFor(user.id);
@@ -335,14 +335,14 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     const {paidEnabled, monthlyLimitMicroUsd} = ledger.spendControl();
     // Do not sell credit that the monthly limit would not let the customer use.
     const free = monthlyLimitMicroUsd - ledger.platformCommitted() - ledger.unusedCredit();
-    const {topUp, ...offer} = billing.offer(userId), paidUntil = billing.paidUntil(userId);
+    const {topUp, ...offer} = billing.offer(userId), paidUntil = billing.paidUntil(userId), subscription = billing.subscription(userId);
     const messages = plan => plan && {weekly: plan.weeklyUnits, monthly: plan.monthlyUnits};
     const balanceMicroUsd = ledger.balance(userId).availableMicroUsd, isCustomer = billing.isCustomer(userId);
     return {available: true, ...offer, balanceMicroUsd, isCustomer, creditLow: isCustomer && balanceMicroUsd < billing.creditPerPayment / 10,
-      paidUntil: paidUntil && new Date(paidUntil).toISOString(),
+      subscription, paidUntil: paidUntil && new Date(paidUntil).toISOString(),
       messages: {free: messages(plans.free), paid: messages(plans.paid ?? plans.free)},
       // Who already subscribes must not be able to start a second subscription by mistake.
-      canBuy: !paidUntil && paidEnabled && free >= billing.creditPerPayment,
+      canBuy: !paidUntil && subscription !== 'running' && paidEnabled && free >= billing.creditPerPayment,
       topUp: paidUntil && topUp && paidEnabled && free >= topUp.creditMicroUsd ? topUp : null};
   }
 

@@ -204,20 +204,24 @@ const usd = (value, digits = 2) => new Intl.NumberFormat(language, {style: 'curr
 async function loadBilling() {
   const billing = state.billing = await api('GET', '/api/billing');
   $('open-billing').hidden = !billing.available;
-  $('cancel-first').hidden = !billing.paidUntil;
-  $('delete-account').cancelled.required = Boolean(billing.paidUntil);
+  const running = billing.subscription === 'running';
+  $('cancel-first').hidden = !running;
+  $('delete-account').cancelled.required = running;
+  $('credit-lost').hidden = !(billing.balanceMicroUsd > 0);
   if (!billing.available) return;
   const {paidUntil, topUp, canBuy, messages} = billing, credit = usd(billing.balanceMicroUsd / 1e6, 4);
   $('billing-balance').textContent = credit;
   $('billing-plan').textContent = paidUntil
-    ? t('You have the paid plan until {0}. Each monthly payment extends it.', formatDay(paidUntil)) : t('You have the free plan.');
+    ? t(running ? 'You have the paid plan until {0}. Each monthly payment extends it.'
+      : 'Your subscription is cancelled, so there are no further monthly payments. You keep the paid plan until {0}. Credit that is left stays usable.', formatDay(paidUntil))
+    : t(running ? 'Your subscription is running, but its last payment is missing or was refunded, so you have the free plan. Check it under “Manage or cancel”.' : 'You have the free plan.');
   const cells = {'free-price': usd(0), 'paid-price': usd(billing.priceCents / 100), 'paid-credit': usd(billing.creditMicroUsd / 1e6)};
   for (const plan of ['free', 'paid']) for (const window of ['weekly', 'monthly'])
     cells[`${plan}-${window}`] = new Intl.NumberFormat(language).format(messages[plan][window]);
   for (const [id, text] of Object.entries(cells)) $(id).textContent = text;
   $('billing-buy').href = billing.paymentLink;
   $('billing-buy').hidden = !canBuy;
-  $('billing-closed').hidden = canBuy || Boolean(paidUntil);
+  $('billing-closed').hidden = canBuy || running || Boolean(paidUntil);
   $('billing-more').hidden = $('billing-topup').hidden = !topUp;
   if (topUp) {
     $('billing-more').href = topUp.paymentLink;

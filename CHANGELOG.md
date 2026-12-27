@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.55.0-alpha — 2026-12-27
+- The app understands Stripe's news about subscriptions. After a cancellation the plan dialog says that there are no further monthly payments and how long the paid plan stays, and deleting the account asks for no confirmation any more.
+- A subscription that still runs after its payment was refunded or failed is not offered for sale a second time, and is not forgotten when the account is deleted.
+- Operators must add three events to the webhook, see docs/PAID_AI.md. Without them everything works as before.
+
 ## 0.54.0-alpha — 2026-12-27
 - With little credit left, a long chat with a cloud model is shortened to what the credit covers. Before, the message was refused: with an expensive model and a long chat that could happen with a quarter of a month's credit unused. The answer says that older parts were left out.
 - At the start, the server names cloud models whose messages can hold more than a tenth of a month's credit, so that the operator can lower their contextTokens.

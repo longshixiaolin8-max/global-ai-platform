@@ -41,8 +41,12 @@ export const ja = {
   "You pay on Stripe's page. This app never sees your card. New credit appears once Stripe confirms the payment.": 'お支払いはStripeの画面で行います。このアプリがカード情報を受け取ることはありません。Stripeが支払いを確認した後に、クレジットが反映されます。',
   'The paid plan is not on sale at the moment.': '現在、有料プランの販売は停止しています。',
   'The price also covers payment fees, tax, hosting, support and our margin.': '月額には、決済手数料、税金、サーバー、サポート、当社の利益も含まれます。',
-  'Cancel your subscription first, under Plan, then "Manage or cancel". Deleting the account does not stop the payments. Unused credit is lost.':
-    '先に「プラン」の「契約の確認・解約」から解約してください。アカウントを削除しても、支払いは止まりません。未使用のクレジットは失われます。',
+  'Cancel your subscription first, under Plan, then "Manage or cancel". Deleting the account does not stop the payments.':
+    '先に「プラン」の「契約の確認・解約」から解約してください。アカウントを削除しても、支払いは止まりません。', 'Unused credit is lost.': '未使用のクレジットは失われます。',
+  'Your subscription is cancelled, so there are no further monthly payments. You keep the paid plan until {0}. Credit that is left stays usable.':
+    '解約済みです。今後、毎月の支払いはありません。有料プランは{0}まで使えます。残ったクレジットは、その後も使えます。',
+  'Your subscription is running, but its last payment is missing or was refunded, so you have the free plan. Check it under “Manage or cancel”.':
+    '契約は続いていますが、直近の支払いが確認できないか返金されたため、今は無料プランです。「契約の確認・解約」で確かめてください。',
   'I have cancelled my subscription': '解約しました', 'Your subscription is still running. Cancel it first, then tick the box.': '有料契約が続いています。先に解約してから、チェックを入れてください。',
   'Your credit is low: {0}.': 'クレジットの残りが少なくなっています：{0}',
   'This message can cost up to {0}, but your credit is {1}. Long chats and files cost more. Add credit, start a new chat, or choose a model that uses no credit.':

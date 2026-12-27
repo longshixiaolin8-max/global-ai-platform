@@ -149,6 +149,13 @@ export const MIGRATIONS = [`
   ALTER TABLE reports ADD COLUMN cloud INTEGER NOT NULL DEFAULT 0; -- 1 when a cloud model wrote it at the customer's cost
 `, `
   ALTER TABLE reservations ADD COLUMN model TEXT; -- name of the cloud model, for the customer's list of costs
+`, `
+  -- What Stripe said last about a subscription. ending: 1 when it is cancelled, even if the paid time still runs.
+  CREATE TABLE subscriptions (
+    subscription_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL,
+    ending INTEGER NOT NULL, ended INTEGER NOT NULL, told_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX subscriptions_by_customer ON subscriptions(customer_id);
 `];
 
 export function openDatabase(path = ':memory:') {

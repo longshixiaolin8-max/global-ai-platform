@@ -76,6 +76,20 @@ export class Billing {
     return last !== null && last + PAID_FOR_MS > now ? last + PAID_FOR_MS : null;
   }
 
+  /**
+   * 'running': there will be another charge. 'cancelled': there will be none, but the paid plan still runs. Otherwise null.
+   * Without word from Stripe a paid subscription counts as running, also when a payment came after the last word.
+   */
+  subscription(userId, now = Date.now()) {
+    if (this.#db.prepare(`SELECT 1 FROM subscriptions s JOIN payment_customers c USING (customer_id)
+      WHERE c.user_id=? AND s.ending=0`).get(userId)) return 'running';
+    if (!this.paidUntil(userId, now)) return null;
+    return this.#db.prepare(`SELECT 1 FROM payment_customers c JOIN payments p USING (customer_id)
+      WHERE c.user_id=? AND c.subscription=1 AND p.refunded_cents<p.amount_cents AND p.created_at>?
+        AND p.created_at>coalesce((SELECT max(told_at) FROM subscriptions s WHERE s.customer_id=c.customer_id),0)`)
+      .get(userId, now - PAID_FOR_MS) ? 'running' : 'cancelled';
+  }
+
   /** Whether this account ever paid, so that it can be sent to Stripe's page for its contract. */
   isCustomer(userId) { return Boolean(this.#db.prepare('SELECT 1 FROM payment_customers WHERE user_id=?').get(userId)); }
 
@@ -92,6 +106,7 @@ export class Billing {
       if (event.type === 'checkout.session.completed') this.#link(object, now);
       else if (event.type === 'charge.succeeded' || event.type === 'charge.refunded') this.#charge(object, now);
       else if (event.type === 'charge.dispute.created') return this.#dispute(object, now);
+      else if (['created', 'updated', 'deleted'].some(e => event.type === `customer.subscription.${e}`)) this.#subscription(object, whole(event.created) ? event.created * 1000 : now);
       return 200;
     });
   }
@@ -104,6 +119,16 @@ export class Billing {
     // Stripe does not promise an order: the charge often arrives before the checkout.
     for (const {charge_id} of this.#db.prepare('SELECT charge_id FROM payments WHERE customer_id=?').all(customer))
       this.#apply(charge_id, now);
+  }
+
+  /** Events can arrive in any order, so an older one changes nothing, and an ended subscription stays ended. */
+  #subscription({id: subscription, customer, status, cancel_at: at, cancel_at_period_end: atPeriodEnd}, toldAt) {
+    if (!id(subscription) || !id(customer)) return this.#log(new Error('A subscription event names no subscription or customer'));
+    const ended = status === 'canceled' || status === 'incomplete_expired';
+    this.#db.prepare(`INSERT INTO subscriptions (subscription_id,customer_id,ending,ended,told_at) VALUES (?,?,?,?,?)
+      ON CONFLICT (subscription_id) DO UPDATE SET ending=excluded.ending, ended=excluded.ended, told_at=excluded.told_at
+      WHERE excluded.ended>ended OR (excluded.ended=ended AND excluded.told_at>=told_at)`)
+      .run(subscription, customer, ended || at || atPeriodEnd ? 1 : 0, ended ? 1 : 0, toldAt);
   }
 
   #charge(charge, now) {
