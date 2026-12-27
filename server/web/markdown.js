@@ -196,3 +196,6 @@ export function fileName(title) {
   const clean = title.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').trim().slice(0, 80).toWellFormed().replaceAll('\uFFFD', '').replace(/[. ]+$/, '');
   return `${clean || 'chat'}.md`;
 }
+
+/** What a reader sees of a report: sections with sentences, and the headings of those for which nothing was confirmed. What only repeats is in neither. */
+export const readable = sections => ({full: sections.filter(s => s.claims.length), missing: sections.filter(s => !s.claims.length && !s.repeated).map(s => s.heading)});

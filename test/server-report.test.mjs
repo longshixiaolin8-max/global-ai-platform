@@ -4,7 +4,7 @@ import {openDatabase} from '../server/db.mjs';
 import {Knowledge} from '../server/knowledge.mjs';
 import {Ledger} from '../server/ledger.mjs';
 import {ReportJobs, REPORT_UNITS} from '../server/report-jobs.mjs';
-import {createCaller, isSupported, matchingSentence, numbersSupported, outlineOf, repeats, reportMarkdown, splitClaims} from '../server/report.mjs';
+import {createCaller, isSupported, matchingSentence, numbersSupported, outlineOf, planReport, repeats, reportMarkdown, splitClaims} from '../server/report.mjs';
 
 const plan = {weeklyUnits: 25, monthlyUnits: 100, maxConcurrent: 2};
 const user = {id: 'u'};
@@ -51,7 +51,8 @@ test('only confirmed sentences reach the report; the rest and any gaps are shown
   const markdown = s.jobs.markdown('u', report.id);
   assert.match(markdown, /Descale every 60 days\. \[1\]/);
   assert.ok(markdown.indexOf('90 days') > markdown.indexOf('## Left out'));
-  assert.match(markdown, /## Rent\n\n\*Nothing in the files matched/);
+  assert.doesNotMatch(markdown, /## Rent/); // no heading without a sentence below it
+  assert.match(markdown, /Planned, but nothing could be confirmed in the files: Rent\./);
   assert.match(markdown, /1\. coffee\.md, lines 1–5/);
 });
 
@@ -187,7 +188,7 @@ test('a report says each thing once, also across its sections', async () => {
   s.knowledge.add('u', 'coffee.md', Buffer.from(FILE.replace('Descale every', 'Descale the machine every')));
   const {result} = await s.finish(s.jobs.start(user, plan, request).id);
   assert.deepEqual(result.sections.map(x => x.claims.map(c => c.text)), [['Descale the machine every 60 days.'], ['The budget is 80 euros.'], []]);
-  assert.match(reportMarkdown(result, request), /## Cleaning\n\n\*What your files say about this is already written above/);
+  assert.doesNotMatch(reportMarkdown(result, request), /Cleaning/); // all of it stands above
 });
 
 test('without shared words the model points at sentences by number, and cannot add its own', async () => {
@@ -297,4 +298,22 @@ test('a plan in the wrong format is asked for once more, less strictly, because 
   assert.deepEqual(await caller('stop').json('p', {}, value => value.a === 1, 10), {a: 1});
   assert.deepEqual(temperatures, [0, 0.7]);
   await assert.rejects(caller('length').json('p', {}, () => false, 10), /cut off/);
+});
+
+test('a section planned again as "(summary)" from the same parts is written once', async () => {
+  const section = (heading, ...materials) => ({heading, materials, question: 'descale'});
+  const planned = async sections => (await planReport({topic: 'コーヒー', outline: outlineOf([{name: 'coffee.md', content: FILE}], 1000),
+    caller: createCaller(scripted({plan: () => JSON.stringify({title: 'T', sections})}), 'm', new AbortController().signal)})).sections.map(s => s.heading);
+  assert.deepEqual(await planned([section('Care', 1), section('Care (summary)', 1), section('Care（まとめ）', 1), section('Care (beans)', 2), section('(Notes)', 1)]), ['Care', 'Care (beans)', '(Notes)']);
+  assert.deepEqual(await planned([section('Care (daily)', 1, 2), section('Care (yearly)', 2, 1)]), ['Care (daily)', 'Care (yearly)']);
+});
+
+test('a remark about "the passages" is no fact, unless the file speaks of passages', async () => {
+  for (const [file, kept] of [[FILE, false], [FILE + 'The passages are closed.\n', true]]) {
+    const s = setup(scripted({check: () => 'Yes', write: () => 'Descale every 60 days [1]. The provided passages say nothing about roses [1].'}));
+    s.knowledge.add('u', 'coffee.md', Buffer.from(file));
+    const {result} = await s.finish(s.jobs.start(user, plan, request).id), [care] = result.sections;
+    assert.equal(care.claims.some(c => c.text.includes('roses')), kept);
+    assert.equal(care.rejected.some(text => text.includes('roses')), !kept); // still shown as left out
+  }
 });

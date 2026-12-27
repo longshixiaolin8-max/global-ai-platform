@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.45.2-alpha — 2026-12-27
+Found by reading 39 reports from our own tests, in which 50 of 124 headings had nothing below them:
+- A report no longer shows empty headings. What was planned but could not be confirmed is named in one line at the end; what only repeats an earlier section is not mentioned.
+- A section planned twice from the same parts, such as "Returns" and "Returns (summary)", is written once.
+- Remarks of the model such as "The provided passages contain nothing about roses" are no longer counted as confirmed sentences.
+
 ## 0.45.1-alpha — 2026-12-27
 - Reports warn less often without reason that your files may not cover the request. The finished report is judged as a whole. In a test with new requests, Qwen 3.5 4B warned about none of 5 reports that fitted and all 3 that did not, Llama 3.2 3B about 1 of 5 and 2 of 3.
 - If the model does not give a usable plan for a report, the second try is less strict instead of the same again.

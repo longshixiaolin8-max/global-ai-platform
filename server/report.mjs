@@ -9,7 +9,7 @@ import {terms} from './knowledge.mjs';
 import {SCRIPT_LANGUAGES} from './languages.mjs';
 import {headingsAbove, periodsIn, sentencesIn, within} from './periods.mjs';
 import {hasTables, rowsOf} from './sheets.mjs';
-import {sawPartOfTable} from './web/markdown.js';
+import {readable, sawPartOfTable} from './web/markdown.js';
 
 const MAX_SECTIONS = 5;
 const PASSAGES_PER_SECTION = 4;
@@ -65,10 +65,12 @@ export async function planReport({caller, topic, request = topic, outline}) {
     PLAN_SCHEMA, p => text(p?.title) && Array.isArray(p.sections) && p.sections.length > 0 &&
       p.sections.every(s => text(s?.heading) && text(s?.question) && Array.isArray(s.materials)), 600);
   const seen = new Set();
+  // "Returns (summary)" from the same parts as "Returns" is the same section.
+  const from = s => s.materials.map(m => `${m.name}:${m.line}`).sort().join(), plain = heading => heading.replace(/\s*[(（][^()（）]*[)）]$/, '');
   return {language, title: clean(plan.title), sections: plan.sections.slice(0, MAX_SECTIONS)
     .map(s => ({heading: clean(s.heading), question: s.question.trim().slice(0, 500),
       materials: [...new Set(s.materials)].map(n => outline.parts[n - 1]).filter(Boolean)}))
-    .filter(s => !seen.has(s.heading) && seen.add(s.heading))};
+    .filter(s => !seen.has(s.heading) && !seen.has(`${plain(s.heading)}\n${from(s)}`) && seen.add(s.heading).add(`${s.heading}\n${from(s)}`))};
 }
 
 // Small models drift into English unless the language is named. Where the script settles it, trust the script.
@@ -238,6 +240,10 @@ async function* findPassages({search, locate}, {materials, question, heading}, m
   if (byQuestion.length) yield byQuestion;
 }
 
+// "The passages contain nothing about roses" is a remark of the model to us, and the check would confirm it.
+const PASSAGES = /passage|pasaje|passagem|passaggi/i;
+const aboutPassages = (text, passages) => PASSAGES.test(text) && !passages.some(p => PASSAGES.test(p.content));
+
 const isoDay = date => date.toISOString().slice(0, 10);
 
 /** onProgress({step, done, total}) reports steps; resolves to the finished report. */
@@ -313,7 +319,7 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
       if (!cited.length) cited = [closestPassage(claim.text, passages)].filter(Boolean);
       const source = cited.map(n => `${passages[n - 1].name}\n${passages[n - 1].content.trim()}`).join('\n\n');
       checked.push({...claim, cited, original: matchingSentence(claim.text, sentences),
-        supported: cited.length > 0 && await isSupported(caller, claim.text, source)});
+        supported: cited.length > 0 && !aboutPassages(claim.text, passages) && await isSupported(caller, claim.text, source)});
     }
     // Where the model's wording could not be confirmed, the file's own sentence takes its place.
     // It is copied, not rewritten, so it needs no check.
@@ -366,13 +372,13 @@ export function reportMarkdown({title, offTopic, sections, sources, stats, perio
   const out = [`# ${title}`, '', `> Request: ${topic.replace(/\s+/g, ' ')}`, ''];
   if (periods) out.push(`Time covered: ${periods.map(p => `${p.words ? `“${p.words}” = ` : ''}${p.from} to ${p.to}`).join('; ')}. ${otherTimes} sentence${otherTimes === 1 ? '' : 's'} about other times not used.`, '');
   if (offTopic) out.push('**Warning: your files may not cover this request. Check that this report answers it.**', '');
-  for (const s of sections) {
+  const {full, missing} = readable(sections);
+  for (const s of full) {
     out.push(`## ${s.heading}`, '');
-    if (s.claims.length) out.push(s.claims.map(c => `${c.quote ? `> “${c.text}”` : c.text} ${c.sources.map(n => `[${n}]`).join('')}`).join('\n\n'));
-    else out.push(s.repeated ? '*What your files say about this is already written above.*' : s.rejected.length ? '*Nothing written for this section could be confirmed. See “Left out”.*'
-      : '*Nothing in the files matched this section.*');
+    out.push(s.claims.map(c => `${c.quote ? `> “${c.text}”` : c.text} ${c.sources.map(n => `[${n}]`).join('')}`).join('\n\n'));
     out.push('');
   }
+  if (missing.length) out.push(`*Planned, but nothing could be confirmed in the files: ${missing.join('; ')}.*`, '');
   const rejected = sections.flatMap(s => s.rejected);
   if (rejected.length) out.push('## Left out', '', 'These sentences were written but could not be confirmed in the files.', '',
     ...rejected.map(r => `- ${r}`), '');

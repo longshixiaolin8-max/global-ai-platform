@@ -1,5 +1,5 @@
 import {language, setLanguage, t, translatePage} from './i18n.js';
-import {CALCULATED, calculationText, chatMarkdown, citedSources, fileName, parseInline, parseMarkdown, SAW_PART, sawPartOfTable} from './markdown.js';
+import {CALCULATED, calculationText, chatMarkdown, citedSources, fileName, parseInline, parseMarkdown, readable, SAW_PART, sawPartOfTable} from './markdown.js';
 
 translatePage();
 const $ = id => document.getElementById(id);
@@ -773,10 +773,9 @@ function drawReport() {
   if (result.periods) box.append(element('p', 'hint', [...result.periods.map(p => p.words ? t('“{0}” was read as {1}.', p.words, formatDays(p)) : `${formatDays(p)}.`),
     ...(result.otherTimes ? [t('Sentences about other times that were not used: {0}.', result.otherTimes)] : [])].join(' ')));
   if (result.offTopic) box.append(element('p', 'warning', t('Your files may not cover this request. Check that this report answers it.')));
-  for (const section of result.sections) {
+  const {full, missing} = readable(result.sections);
+  for (const section of full) {
     box.append(element('h3', '', section.heading));
-    if (!section.claims.length) box.append(element('p', 'hint', t(section.repeated ? 'What your files say about this is already written above.' : section.rejected.length
-      ? 'Nothing written for this section could be confirmed. See “Left out” below.' : 'Nothing in your files matched this section.')));
     for (const claim of section.claims) {
       const paragraph = claim.quote ? element('blockquote', '', `“${claim.text}”`) : element('p', '', claim.text);
       for (const n of claim.sources) {
@@ -789,6 +788,7 @@ function drawReport() {
       box.append(paragraph);
     }
   }
+  if (missing.length) box.append(element('p', 'hint', t('Planned, but nothing could be confirmed in your files: {0}.', missing.join('; '))));
   if (rejected.length) {
     const details = element('details'), list = element('ul');
     list.append(...rejected.map(text => element('li', '', text)));
