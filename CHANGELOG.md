@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.58.0-alpha — 2026-12-27
+- "Write the rest" now works with models that start a new message instead of going on with their own text, such as Gemma 3 in Ollama. They write the unfinished line once more, and the program cuts off what is there already. If the model writes something else, the answer stays as it was and nothing is counted. Before, "I cannot provide a translation" could stand behind half an answer.
+
 ## 0.57.0-alpha — 2026-12-27
 - A weekday that does not fit its date ("Tuesday, 28 December 2026") is named below the answer, with the day from the calendar, also in chats saved earlier and in downloaded chats. The app counts; no model is asked. Dates in the languages of the date help, Japanese, Chinese and Korean; ranges and unclear dates are left alone.
 - With the next question, the model is told about the wrong weekdays of its earlier answer, as it already was about wrong sums.

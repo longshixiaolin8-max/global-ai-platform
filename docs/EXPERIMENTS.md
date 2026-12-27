@@ -13,6 +13,20 @@ More rounds are not automatically better. The sets are small: trying thousands o
 the one that suits those questions by luck. New questions, best from real users who agree, teach more than more rounds.
 Differences of one or two questions can be chance.
 
+## 0.58.0 (2026-12-27): the rest of an answer with Gemma 3
+Gemma 3 4B in Ollama closes its unfinished message and opens a new one. The four cut answers of 0.44.0, joins read by hand (`server/e2e/continue.mjs`):
+
+| Way | Goes on at the right place | Kept? |
+| --- | --- | --- |
+| The unfinished answer is the last message (as for other models) | 1 of 4; once "I cannot provide a translation" | No |
+| "Continue exactly where it stopped" | 2 of 4 | No |
+| The same with the last 80 characters | 2 of 4 | No |
+| "Begin with these last words of it" | 1 of 4 | No |
+| **"Write this line again in full, then the rest"; the program cuts off the repeated part** | **4 of 4** | **Yes** |
+
+- As the app does it, with eight new questions: 10 of 12 went on well. One wrote a paragraph of a letter a second time (open). One was refused because the cut line was only "4. **"; after a change for such lines it goes on as well.
+- Asking a small model to repeat something and removing it by program is more reliable than asking it not to repeat anything.
+
 ## 0.57.0 (2026-12-27): telling a model about its wrong weekdays
 16 real answers with wrong weekdays, followed by "make it shorter" or "write it as a message" (`server/e2e/weekday-corrections.mjs`). Answers that again had a wrong weekday, one run each:
 

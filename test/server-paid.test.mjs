@@ -37,8 +37,10 @@ async function start(t, {cloudReply, config = CONFIG, model = MODEL, ...options}
     calls.cloud.push({url: req.url, key: req.headers.authorization, body});
     behaviour.cloud(res, body);
   });
-  const localServer = createServer((req, res) => {
+  const localServer = createServer(async (req, res) => {
     if (req.url === '/v1/models') return res.end(JSON.stringify({data: [{id: 'tiny'}]}));
+    let raw = ''; for await (const part of req) raw += part;
+    if (raw.includes('"Count to five."')) return res.end(sse(delta('ree', 'stop'), '[DONE]')); // it goes on from its own text
     calls.local++;
     res.end(sse(delta('local', 'stop'), '[DONE]'));
   });

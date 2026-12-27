@@ -247,6 +247,7 @@ test('PDF, PowerPoint and Excel upload: stored by page, larger limit than text, 
 test('a total over a table is worked out by the program, and shown with how it came about', async t => {
   const {client, behaviour, db} = await start(t, {plans: {free: {weeklyUnits: 50, monthlyUnits: 50, maxConcurrent: 2}}});
   const c = client();
+  behaviour.continues = true;
   await c.signUp();
   const bytes = readFileSync(new URL('./fixtures/sheets/workshop.xlsx', import.meta.url));
   const upload = await fetch(`${c.base}/api/files?name=workshop.xlsx`, {method: 'POST', body: bytes, headers: {origin: c.base, cookie: c.cookie(), 'content-type': 'application/octet-stream'}});
@@ -657,6 +658,7 @@ test('an answer that was cut off can be continued', async t => {
   await c.signUp();
   const {id} = await c.json('POST', '/api/conversations'), messages = async () => (await c.json('GET', `/api/conversations/${id}`)).messages;
   const goOn = extra => c.chat(id, undefined, {goOn: true, ...extra});
+  behaviour.continues = true;
   assert.equal((await goOn()).status, 400, 'nothing to continue yet');
   await c.chat(id, 'Short');
   assert.equal((await goOn()).status, 400, 'a whole answer has no rest');
@@ -682,12 +684,33 @@ test('an answer that was cut off can be continued', async t => {
   behaviour.reply = normal;
 });
 
+test('a model that starts a new message is asked for the unfinished line, and only the new part is kept', async t => {
+  const {client, behaviour} = await start(t, {plans: {free: {weeklyUnits: 20, monthlyUnits: 20, maxConcurrent: 2}}});
+  const c = client();
+  await c.signUp();
+  const {id} = await c.json('POST', '/api/conversations'), last = async () => (await c.json('GET', `/api/conversations/${id}`)).messages.at(-1);
+  behaviour.reply = res => res.end(sse(delta('1. **Soil**: use pots\n2. **Water**: every sec', 'length'), '[DONE]'));
+  await c.chat(id, 'Balcony garden?');
+
+  behaviour.reply = res => res.end(sse(delta("I'm sorry, but I cannot provide a translation.", 'stop'), '[DONE]'));
+  assert.equal((await c.chat(id, undefined, {goOn: true})).last.error, 'model_failed');
+  assert.deepEqual([(await last()).content, (await last()).truncated], ['1. **Soil**: use pots\n2. **Water**: every sec', true], 'a new message is not put behind the old one');
+  assert.equal((await c.json('GET', '/api/usage')).weekly.used, 1);
+
+  behaviour.reply = res => res.end(sse(delta('2. **Wat'), delta('er**: every second'), delta(' day\n3. Sun', 'stop'), '[DONE]'));
+  const {lines} = await c.chat(id, undefined, {goOn: true});
+  assert.equal(lines.map(l => l.text ?? '').join(''), 'ond day\n3. Sun');
+  assert.equal((await last()).content, '1. **Soil**: use pots\n2. **Water**: every second day\n3. Sun');
+  assert.match(behaviour.requests.at(-1).messages.at(-1).content, /in this line:\n2\. \*\*Water\*\*: every sec\n/);
+});
+
 test('a continued answer keeps its sources and numbers', async t => {
   const {client, behaviour} = await start(t, {plans: {free: {weeklyUnits: 20, monthlyUnits: 20, maxConcurrent: 2}}});
   const c = client();
   await c.signUp();
   const add = (name, body) => fetch(`${c.base}/api/files?name=${name}`, {method: 'POST', body, headers: {origin: c.base, cookie: c.cookie()}});
   await add('pump.txt', 'The pump must be cleaned every 14 days.');
+  behaviour.continues = true;
   const {id} = await c.json('POST', '/api/conversations');
   behaviour.reply = res => res.end(sse(delta('Every 14 days [1], and', 'length'), '[DONE]'));
   await c.chat(id, 'How often must the pump be cleaned?', {useFiles: true});
@@ -708,6 +731,7 @@ test('a continued answer keeps its sources and numbers', async t => {
 
 test('only the end of a very long answer is sent to continue it', async t => {
   const {client, behaviour, db} = await start(t, {contextTokens: 600, maxAnswerTokens: 100});
+  behaviour.continues = true;
   const c = client();
   await c.signUp();
   const {id} = await c.json('POST', '/api/conversations'), long = Array.from({length: 400}, (_, i) => `Line ${i}\n`).join('') + 'and th';

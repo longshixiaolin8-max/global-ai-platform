@@ -14,6 +14,7 @@ import {isWord, readWord} from './word.mjs';
 import {isSlides, readSlides} from './slides.mjs';
 import {hasTables, isSheets, readSheets, rowsOf} from './sheets.mjs';
 import {chatWithResults} from './calculator.mjs';
+import {restTokens, writeRest} from './rest.mjs';
 import {calculateFor, CALCULATORS, resultText, withResult} from './tables.mjs';
 import {MAX_OFFICE_BYTES} from './office.mjs';
 import {isPicture} from './ocr.mjs';
@@ -511,8 +512,8 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       if (result) passages = withResult(passages, result);
       const asked = withDates(questionWithPassages(content, passages), dates);
       const question = s ? asked : withLanguage(asked, content, [last?.content, ...passages.map(p => p.content)], said); // a skill says itself what to write
-      const rest = goOn ? endOf(unfinished.content, maxInput - estimateTokens(system) - estimateTokens(question)) : '';
-      return {passages, rest, messages: buildContext({system, recall, history: conversation.messages, question, maxTokens: maxInput - (rest && estimateTokens(rest))})};
+      const more = goOn ? restTokens(unfinished.content) : 0, rest = goOn ? endOf(unfinished.content, maxInput - more - estimateTokens(system) - estimateTokens(question)) : '';
+      return {passages, rest, messages: buildContext({system, recall, history: conversation.messages, question, maxTokens: maxInput - more - (rest && estimateTokens(rest))})};
     };
     const candidates = !goOn && wanted === 'auto' && chooser ? skills.list(user.id).filter(skillFits) : [];
     // Local answers cost nothing and only use the message quota. For a cloud answer the highest
@@ -565,8 +566,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
         // On an ordinary computer a reasoning model can spend the whole answer length on thinking.
         costMicroUsd = maxCostMicroUsd; // until the provider reports the real use
         for await (const part of paid ? cloud.chat({model: paid, messages, signal})
-          // A model goes on writing an answer that ends the chat. Asked to continue, small models start again (docs/EXPERIMENTS.md).
-          : chatWithResults(ai, {model, messages, signal, thinking: false}, `${last?.content ?? ''}\n${content}`, rest)) {
+          : (goOn ? writeRest : chatWithResults)(ai, {model, messages, signal, thinking: false}, `${last?.content ?? ''}\n${content}`, rest)) {
           if (part.done) end = part;
           else { text += part.text; res.write(JSON.stringify({type: 'delta', text: part.text}) + '\n'); }
         }
