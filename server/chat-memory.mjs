@@ -4,8 +4,10 @@
 // that was tried, took minutes and lost the facts that mattered most (TEST_REPORT.md).
 import {MIN_SIMILARITY, similarity} from './embeddings.mjs';
 import {PASSAGE_TOKENS, splitPassages, terms} from './knowledge.mjs';
+import {say, todayIn} from './dates.mjs';
 import {estimateTokens} from './local-ai.mjs';
 import {wrongSums} from './web/arithmetic.js';
+import {wrongWeekdays} from './weekdays.mjs';
 
 // Shares of the model's input.
 const RECENT_MAX = 0.5, RECENT_AFTER_STEP = 0.25;
@@ -17,10 +19,12 @@ const MAX_RECALLED = 4; // more loosely related parts distracted a small model
 
 const cost = list => list.reduce((sum, m) => sum + estimateTokens(m.content), 0);
 
-// A model builds on its earlier answers, so it is told what the reader was told: which totals in them are wrong.
+// A model builds on its earlier answers, so it is told what the reader was told: which totals and weekdays in them are wrong.
 const corrected = m => {
   const wrong = m.role === 'assistant' ? wrongSums(m.content) : [];
-  return wrong.length ? {...m, content: `${m.content.trimEnd()}\n\n(Correction: ${wrong.map(w => `${w.sum} = ${w.right}, not ${w.wrong}`).join('; ')}.)`} : m;
+  const days = m.role === 'assistant' && m.createdAt ? wrongWeekdays(m.content, todayIn('UTC', m.createdAt)) : [];
+  const notes = [...wrong.map(w => `${w.sum} = ${w.right}, not ${w.wrong}`), ...days.map(d => `${d.written}: this date is a ${say(new Date(d.date))}`)];
+  return notes.length ? {...m, content: `${m.content.trimEnd()}\n\n(Correction: ${notes.join('; ')}.)`} : m;
 };
 
 /** The whole chat if it fits; otherwise see the top of this file. recall: result of ChatMemory.recall(). */

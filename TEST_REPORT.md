@@ -1,16 +1,16 @@
-# Test report — 2026-12-27 (0.56.0-alpha)
+# Test report — 2026-12-27 (0.57.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 292 passed, 0 failed |
-| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.56.0-alpha, at the first attempt. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
+| `npm test` | 297 passed, 0 failed |
+| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.57.0-alpha, at the first attempt. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 8 of 8 steps: a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
 | axe-core (WCAG 2.2 A and AA, and best practices), 11 screens and dialogs, light on desktop and dark on a phone | 0 violations. Automatic checks find only some problems; nobody has tested with a screen reader |
-| `node server/e2e/answers.mjs`, a stand-in for the model | 21 of 21 steps: a wrong total corrected, the first screen on a phone, a report about this year, deleting the account, writing the rest of an answer, PowerPoint, Excel and CSV files with calculated totals, menu, skills and reports without files on a phone, chat download, memory switches on two devices, passages shown while waiting, recovery code, try again and edit, chat search and rename, layout, phone width, right-to-left, hostile links, scripts and pictures |
+| `node server/e2e/answers.mjs`, a stand-in for the model | 22 of 22 steps: wrong weekdays named below an answer, a wrong total corrected, the first screen on a phone, a report about this year, deleting the account, writing the rest of an answer, PowerPoint, Excel and CSV files with calculated totals, menu, skills and reports without files on a phone, chat download, memory switches on two devices, passages shown while waiting, recovery code, try again and edit, chat search and rename, layout, phone width, right-to-left, hostile links, scripts and pictures |
 | Ledger race: 4 processes, 160 attempts for 10 available holds (measured on 0.17) | exactly 10 approved |
 | Ledger reserve + settle on disk, account with 5,000 requests (measured on 0.16) | median 1.5 ms, p95 2.8 ms |
 
@@ -22,6 +22,9 @@ Calculated with the code of the app, without any AI: a model for $5 and $25 per 
 
 ## Reports by a cloud model
 No paid service was called. With stand-ins: exact cost, too little credit, a broken connection, paid AI switched off and a cancelled report while it runs, a busy provider, the limit. With free models on our own computer in place of the cloud, through the same client: 3 of 3 reports were finished (Gemma 3 4B two, Llama 3.2 3B one), with 13 to 32 calls and about 3,900 to 6,600 tokens. In 52 earlier local reports the most was 28 calls; the limit allows for 70. One of the three warned without need that the files may not cover the request, a known weakness of Llama.
+
+## Wrong weekdays named below an answer
+Run over 1,253 different answers that local models gave during development, most of them not about dates: 45 were flagged. The developer read all 45, and each named weekday was really wrong. How many wrong ones it misses was not counted. Every date from 400 days back to 800 days ahead as `Intl` writes it in 27 languages and variants: none called wrong.
 
 ## Plans and messages with weekdays
 12 new requests in six languages, asked as if it were 27 December 2026 (`node server/e2e/date-plans.mjs <model> final [--without]`), one run each, read and judged by the developer. Right: the days asked for, each with its real weekday.

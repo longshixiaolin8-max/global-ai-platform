@@ -7,6 +7,7 @@ export const ja = {
   Remember: '覚える', 'Edit first': '直してから保存', No: 'いいえ', 'Remember this for all chats?': 'すべてのチャットのために覚えますか？', 'Saved to memory.': '記憶に保存しました。',
   'Memory is full. Shorten or delete a note first.': '記憶がいっぱいです。先にメモを短くするか、削除してください。',
   'A note can have at most 300 characters.': 'メモは300文字までです。', 'Write something first.': '内容を入力してください。',
+  'Weekdays in this answer do not fit their dates. Check which day is meant. The calendar says:': 'この回答には、日付と合わない曜日があります。どちらの日のことか確かめてください。カレンダーでは：',
   'Long chat: some older answers were left out': '長い会話のため、AIの古い回答の一部を省きました',
   'Search finds files by their words. To also find them by meaning and across languages, download this free model:': '今は言葉の一致で探しています。言い換えや別の言語でも見つけるには、次の無料モデルを入手してください：',
   'Preparing search by meaning: {0} passages left. You can already ask questions.': '意味で探す準備をしています（残り{0}件）。質問は今すぐできます。',

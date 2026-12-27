@@ -65,6 +65,16 @@ test('the correction goes with the chat into the next question and into the save
   assert.equal(sent[1].content, 'Is 2 + 2 = 5?');
   assert.equal(sent[2].content, 'The total is 50 + 30 = 90.\n\n(Correction: 50 + 30 = 80, not 90.)');
   assert.equal(history[1].content, 'The total is 50 + 30 = 90.');
-  const file = chatMarkdown({title: 'x', messages: history}, {t: (key, ...values) => key.replace(/\{(\d)\}/g, (_, i) => values[i]), placeOf: () => ''});
+  const file = chatMarkdown({title: 'x', messages: history}, {t: (key, ...values) => key.replace(/\{(\d)\}/g, (_, i) => values[i]), placeOf: () => '', fullDay: date => date});
   assert.match(file, /wrong calculation\. Checked by the app: 50 \\?\+ 30 = 80, not 90/);
+});
+
+test('wrong weekdays go the same way, seen from the day of the answer', () => {
+  const createdAt = Date.UTC(2026, 11, 27, 12), text = 'We meet on Tuesday, 28 December.';
+  const send = m => buildContext({system: 's', history: [{role: 'user', content: 'When?'}, m], question: 'Thanks', maxTokens: 1000})[2].content;
+  assert.equal(send({role: 'assistant', content: text, createdAt}), `${text}\n\n(Correction: Tuesday, 28 December: this date is a Monday 28 December 2026.)`);
+  assert.equal(send({role: 'assistant', content: 'We meet on Monday, 28 December.', createdAt}), 'We meet on Monday, 28 December.');
+  const file = chatMarkdown({title: 'x', messages: [{role: 'assistant', content: text, model: 'm', sources: null, weekdays: [{written: 'Tuesday, 28 December', date: '2026-12-28'}]}]},
+    {t: key => key, placeOf: () => '', fullDay: date => `<${date}>`});
+  assert.match(file, /do not fit their dates[^]*\n- Tuesday, 28 December → .*2026-12-28/);
 });

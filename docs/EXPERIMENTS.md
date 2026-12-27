@@ -13,6 +13,18 @@ More rounds are not automatically better. The sets are small: trying thousands o
 the one that suits those questions by luck. New questions, best from real users who agree, teach more than more rounds.
 Differences of one or two questions can be chance.
 
+## 0.57.0 (2026-12-27): telling a model about its wrong weekdays
+16 real answers with wrong weekdays, followed by "make it shorter" or "write it as a message" (`server/e2e/weekday-corrections.mjs`). Answers that again had a wrong weekday, one run each:
+
+| | Not told | Told ("Correction: ... this date is a Monday") |
+| --- | --- | --- |
+| Llama 3.2 3B | 16 of 16 | 10 of 16 |
+| Qwen 3.5 4B | 14 of 16 | 10 of 16 |
+
+- Read by the developer: of Qwen's 6 told answers without a finding, one still named a wrong day that the check cannot see ("Wednesday, January 21" without a year fits 2026). Told or not, about 6 in 10 are still wrong.
+- Of the 6 better ones of Llama, 5 had the right days and one simply left them out. In one, being told made it write more wrong days than before. So the note below the answer stays necessary.
+- The first version of the check called right answers wrong: it joined a date with the weekday at the start of the next line. Running it over all saved answers showed that at once; the made-up examples had not.
+
 ## 0.49.0 (2026-12-27): right weekdays in plans and invitations
 
 The model gets the days of the weeks a request is about. A program counted answers with at least one wrong pair of weekday and date, 12 requests each, one run:

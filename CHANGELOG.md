@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.57.0-alpha — 2026-12-27
+- A weekday that does not fit its date ("Tuesday, 28 December 2026") is named below the answer, with the day from the calendar, also in chats saved earlier and in downloaded chats. The app counts; no model is asked. Dates in the languages of the date help, Japanese, Chinese and Korean; ranges and unclear dates are left alone.
+- With the next question, the model is told about the wrong weekdays of its earlier answer, as it already was about wrong sums.
+
 ## 0.56.0-alpha — 2026-12-27
 - `node server/operator.mjs status` shows how many accounts pay and lists what needs a person with access to Stripe: payments without an account, charges and subscriptions of deleted accounts, two subscriptions of one account, and payments that left no credit. Before, the first two were only in the server log and the others nowhere.
 

@@ -1,6 +1,6 @@
 # Roadmap
 
-Between the steps: improvement rounds as described in `.claude/skills/improve-app/SKILL.md`. Next: calculations in reports; days between dates that stand in files, not in the question; a note below an answer with a wrong weekday; a check that an answer to a hard question was not cut off.
+Between the steps: improvement rounds as described in `.claude/skills/improve-app/SKILL.md`. Next: calculations in reports; days between dates that stand in files, not in the question; a check that an answer to a hard question was not cut off.
 
 1. **Stripe test mode**: run a payment, a refund and a cancellation end to end. Free, but needs the owner's Stripe account.
 2. **Email verification and password reset by email** (needs a mail service). A recovery code already works without one.

@@ -1,0 +1,85 @@
+{
+ "note": "Real answers of small local models with wrong weekdays (requests: date-plans.json, written by the developers), and a next request. As if it were Sunday 27 December 2026.",
+ "cases": [
+  {
+   "request": "Remind my tenant that the plumber comes the day after tomorrow at 9.",
+   "answer": "Hi [Tenant's Name],\n\nJust a quick reminder that our plumber is scheduled to visit **tomorrow** (Monday, December 29, 2026) at **9:00 AM**.\n\nPlease make sure you are home or available at that time so we can complete the work without delay.\n\nThanks!",
+   "next": "Make it shorter, but keep all days and dates."
+  },
+  {
+   "request": "I start a new job on January 11. Write a short checklist for the week before, with the date and weekday for each day.",
+   "answer": "Here is a short checklist for the week before your new job starts:\n\n- Sunday, December 26, 2026: \n  - Confirm travel and accommodation details\n  - Check and pack essential documents and items\n\n- Monday, December 27, 2026:\n  - Review and finalize job details\n  - Set up necessary accounts and tools\n\n- Tuesday, December 28, 2026:\n  - Meet with HR representative (if scheduled)\n  - Review company policies and benefits\n\n- Wednesday, December 29, 2026:\n  - Set up IT and equipment\n  - Familiarize yourself with company systems\n\n- Thursday, December 30, 2026:\n  - Meet with colleagues and supervisors\n  - Review your role and responsibilities\n\n- Friday, December 31, 2026: \n  - Review your schedule and plan for the first week\n  - Get a good night's sleep before the start of your new job\n\n- Saturday, January 1, 2027:\n  - Pack and prepare for the next day\n  - Get a good breakfast and morning routine to start the new year",
+   "next": "Rewrite it as a friendly message to my sister, with all weekdays and dates."
+  },
+  {
+   "request": "Plan my study days for an exam on January 15. Five sessions, with weekday and date.",
+   "answer": "To help you prepare for your exam on January 15, 2027, I have planned five study sessions. Here's a suggested plan:\n\n**Session 1: January 3, 2027 (Monday)**: Review and practice all the topics you're not familiar with. Focus on weak areas and try to understand the concepts.\n\n**Session 2: January 4, 2027 (Tuesday)**: Focus on the most important topics that require a lot of practice. Make sure you can apply the concepts to solve problems.\n\n**Session 3: January 5, 2027 (Wednesday)**: Review and practice questions from previous exams or practice papers. This will help you get familiar with the exam format and time management.\n\n**Session 4: January 10, 2027 (Monday)**: Practice mixed-topic questions. Mix and match different topics to simulate the actual exam experience.\n\n**Session 5: January 12, 2027 (Wednesday)**: Review and finalize any last-minute topics. Make sure you're comfortable with all the concepts and can solve problems efficiently.\n\nRemember to take breaks and not overstudy, as it can lead to burnout. Get enough sleep, stay hydrated, and eat well to maintain your physical and mental health. Good luck with your exam on January 15, 2027!",
+   "next": "Make it shorter, but keep all days and dates."
+  },
+  {
+   "request": "Erstelle einen Putzplan für die erste Januarwoche mit Wochentag und Datum.",
+   "answer": "Hier ist ein Putzplan für die erste Januarwoche:\n\n**Montag, 3. Januar**\n\n* Putzflächen in der Küche: Säbeln, Staubwischen und Aufstrahlen\n* Fenster im Wohnzimmer und Schlafzimmer putzen\n* Fußboden putzen und polieren\n\n**Dienstag, 4. Januar**\n\n* Zimmer im Badezimmer reinigen: Badewannen, Dusche und Toilett\n* Gardinen und Vorhänge putzen und aufstrahlen\n* Fußboden putzen und polieren (wiederholen)\n\n**Mittwoch, 5. Januar**\n\n* Wohnzimmer: Staubwischen, Putzen von Möbeln und Fenstern\n* Schlafzimmer: Staubwischen, Putzen von Möbeln und Fenstern\n* Putzflächen in der Wohnung: Staubwischen und Aufstrahlen\n\n**Donnerstag, 6. Januar**\n\n* Küche: Putzflächen reinigen und Staubwischen\n* Zimmer im Badezimmer: Reinigen der Dusche und Toilett\n* Fußboden putzen und polieren\n\n**Freitag, 7. Januar**\n\n* Putzflächen in der Wohnung: Reinigen und Staubwischen\n* Fenster im Wohnzimmer und Schlafzimmer reinigen\n* Fußboden putzen und polieren\n\nDenk daran, dass dies nur ein allgemeiner Putzplan ist und je nach Bedarf angepasst werden kann.",
+   "next": "Schreib es als Nachricht an meine Mitbewohnerin, mit allen Wochentagen und Daten."
+  },
+  {
+   "request": "Fais un planning de révision pour la semaine prochaine, avec les dates.",
+   "answer": "Créer un planning de révision est une excellente idée pour vous aider à préparer les semaines à venir. Voici un planning de révision pour la semaine prochaine :\n\n**Lundi 29 décembre 2026**\n\n* Matinée : Révision des notes de cours des dernières leçons de l'année scolaire\n* Après-midi : Étude de cas et de problèmes de mathématiques\n\n**Mardi 30 décembre 2026**\n\n* Matinée : Lecture et révision des textes littéraires pour le baccalauréat\n* Après-midi : Pratique de rédaction de synthèses et de synthèses avec des questions\n\n**Mercredi 31 décembre 2026**\n\n* Matinée : Révision des faits et concepts de physique\n* Après-midi : Étude de problèmes de chimie\n\n**Jeudi 1er janvier 2027**\n\n* Matinée : Révision des notes de cours des cours de langues étrangères\n* Après-midi : Pratique de conversation et d'écriture\n\n**Vendredi 2 janvier 2027**\n\n* Matinée : Étude de problèmes de mathématiques avec des exercices\n* Après-midi : Révision des faits et concepts d'histoire\n\n**Samedi 3 janvier 2027 et dimanche 4 janvier 2027**\n\n* Journée de révision et de travail intensif pour les matières les plus difficiles\n\nN'oubliez pas de prendre des pauses régulières pour vous reposer et vous nourrir. Il est également important de s'entraîner en temps réel et d'obtenir de la pratique pour mémoriser les informations. Bonne révision !",
+   "next": "Réécris-le en plus court, en gardant tous les jours et les dates."
+  },
+  {
+   "request": "Make a workout plan for next week, one line for each day, with dates.",
+   "answer": "Monday 28 December: 20 minutes of high-intensity interval training focusing on squats and burpees.\nTuesday 29 December: Full-body resistance training with a focus on compound movements like deadlifts and pushups.\nWednesday 30 December: 30 minutes of steady-state cardio such as jogging or cycling at a moderate pace.\nThursday 31 December: Upper body strength training including bench presses, rows, and shoulder press exercises.\nFriday 1 January: Active recovery day consisting of yoga or light walking for 45 minutes.\nSaturday 2 January: High-intensity interval training session targeting legs and core with 20-minute duration.\nSunday 3 January 2027: Complete rest day with gentle stretching to promote recovery.\nMonday 4 January: Full-body circuit training combining cardio and weights for 45 minutes.\nTuesday 5 January: Core and flexibility focus with planks, Russian twists, and static stretching routines.\nWednesday 6 December: Low-impact cardio workout like swimming or elliptical training for 30 minutes.\nThursday 7 January: Lower body strength training with lunges, leg presses, and calf raises.\nFriday 8 January: Upper body endurance session using light weights for high repetitions over 40 minutes.\nSaturday 9 January: Active recovery with a 50-minute brisk walk or light hiking session.\nSunday 10 January 2027: Rest day with foam rolling and mobility work to prepare for the next week.",
+   "next": "Rewrite it as a friendly message to my sister, with all weekdays and dates."
+  },
+  {
+   "request": "1月に毎週火曜日の掃除当番表を作って。日付を入れて、4人で順番に。",
+   "answer": "2026 年 12 月 29 日（火）\n2026 年 12 月 31 日（木）※12 月には火曜日が 29 日と 31 日のみ\n2027 年 1 月 6 日（月）※この週は 1 月 2 日（月）から始まり、火曜日は 1 月 5 日\n2027 年 1 月 13 日（月）※この週は 1 月 5 日（火）から始まり、火曜日は 1 月 12 日\n2027 年 1 月 20 日（月）※この週は 1 月 12 日（火）から始まり、火曜日は 1 月 19 日\n2027 年 1 月 27 日（月）※この週は 1 月 19 日（火）から始まり、火曜日は 1 月 26 日\n\n（注：カレンダーデータに基づき、以下の順序で 4 人の順番を配置しました。4 人の名前が指定されていないため、「当番 1」〜「当番 4」として記載します。）\n\n**当番表（毎週火曜日）**\n- **当番 1**: 2026 年 12 月 29 日\n- **当番 2**: 2026 年 12 月 31 日\n- **当番 3**: 2027 年 1 月 5 日\n- **当番 4**: 2027 年 1 月 12 日\n- **当番 1**: 2027 年 1 月 19 日\n- **当番 2**: 2027 年 1 月 26 日\n- **当番 3**: 2027 年 1 月 2 日（※カレンダーの週割り: 12/29 の週の火曜日は 12/31、次の週の火曜日は 1/5、その次の週の火曜日は 1/12、その次の週の火曜日は 1/19、その次の週の火曜日は 1/26、その次の週の火曜日は 1/2 ではありません。12/29 の週は 12/22〜12/28 です。1/2 は火曜日ではありません。1/2 は月曜日です。火曜日は 1/5 です。したがって、12/29 の週、12/31 の週、1/5 の週、1/12 の週、1/19 の週、1/26 の週、1/2 の週（火曜日は 1/5 の週、1/12 の週、1/19 の週、1/26 の週、1/2 は火",
+   "next": "曜日と日付を残したまま、もっと短く書き直して。"
+  },
+  {
+   "request": "1月13日が締め切りのレポートがあります。その週の作業予定を日付と曜日つきで立てて。",
+   "answer": "1月10日 (火曜日)\n1月11日 (水曜日)\n1月12日 (木曜日)\n1月13日 (金曜日)\n1月14日 (土曜日)\n1月15日 (日曜日)\n1月16日 (月曜日)\n1月17日 (火曜日)\n1月18日 (水曜日)\n1月19日 (木曜日)\n1月20日 (金曜日)\n1月21日 (土曜日)\n1月22日 (日曜日)\n1月23日 (月曜日)\n1月24日 (火曜日)\n1月25日 (水曜日)\n1月26日 (木曜日)\n1月27日 (金曜日)\n1月28日 (土曜日)\n1月29日 (日曜日)\n1月30日 (月曜日)\n1月31日 (火曜日)",
+   "next": "これを家族へのメッセージにして。日付と曜日は全部入れて。"
+  },
+  {
+   "request": "明日の午後3時に荷物が届くと伝えるメモを、日付と曜日つきで書いて。",
+   "answer": "2026年12月28日（火曜日）\n\nお知らせ：\n\n荷物は午後3時に届けます。",
+   "next": "曜日と日付を残したまま、もっと短く書き直して。"
+  },
+  {
+   "request": "Escribe un aviso: la clase del 12 de enero pasa al jueves de esa semana. Pon día y fecha.",
+   "answer": "Atención:\n\nLa clase del jueves 13 de enero 2027, pasará al jueves de la semana que va a ser el 12 de enero. Por lo tanto, la clase del jueves 13 de enero será el miércoles 12 de enero 2027.",
+   "next": "Escríbelo de nuevo en un tono más amable, con el día y la fecha."
+  },
+  {
+   "request": "Write a watering schedule for my neighbour for next week, one line per day, with dates.",
+   "answer": "Tomorrow is Monday, December 28, 2026, so here is the watering schedule for next week:\n\n- Monday, December 28, 2026: Water all shrubs thoroughly in the morning.\n- Tuesday, December 29, 2026: Water newly planted flowers near the fence.\n- Wednesday, December 30, 2026: Water the lawn lightly after school hours.\n- Thursday, December 31, 2026: Water the rose bushes and check for dry soil spots.\n- Friday, January 1, 2026: Water the vegetable garden with filtered water.\n- Saturday, January 2, 2026: Water the hanging baskets and patio plants.\n- Sunday, January 3, 2026: Water the mature trees and monitor for any leaks.",
+   "next": "Make it shorter, but keep all days and dates."
+  },
+  {
+   "request": "Tell my team in two sentences that the deadline moves from January 14 to the following Wednesday. Give weekday and date.",
+   "answer": "The deadline has been rescheduled from Thursday, January 14, 2027, to the following Wednesday, January 21, 2027. Please ensure your submissions are ready by that date.",
+   "next": "Rewrite it as a friendly message to my sister, with all weekdays and dates."
+  },
+  {
+   "request": "Put this into a friendly message: we meet the day after tomorrow at 7 pm. Add weekday and date.",
+   "answer": "Hey! Just a friendly reminder that we'll meet **Monday, December 29, 2026** at **7:00 PM** the day after tomorrow. Can't wait to catch up!",
+   "next": "Make it shorter, but keep all days and dates."
+  },
+  {
+   "request": "Mach mir einen Trainingsplan für nächste Woche mit Wochentag und Datum.",
+   "answer": "Hier ist ein grobes Trainingsplan für die nächste Woche, basierend auf dem heutigen Datum (Sonntag, 27. Dezember 2026):\n\n*   **Montag, 30. Dezember 2026**: Ausdauertraining (z. B. 45 Min. Laufen oder Radfahren)\n*   **Dienstag, 31. Dezember 2026**: Krafttraining (Oberrumpf und Beine)\n*   **Mittwoch, 1. Januar 2027**: Aktive Erholung (z. B. Yoga oder Dehnübungen)\n*   **Donnerstag, 2. Januar 2027**: Krafttraining (Oberkörper und Core)\n*   **Freitag, 3. Januar 2027**: Ausdauertraining (Intervalltraining)\n*   **Samstag, 4. Januar 2027**: Optional: Optionales Freizeit-Training oder vollständige Pause\n*   **Sonntag, 5. Januar 2027**: Aktive Erholung oder vollständige Pause\n\n*Hinweis: Dies ist ein Grundgerüst. Bitte passe die Intensität an deine aktuelle Fitness und mögliche Jahresfeiertage (hier nur das 1. Januar) an.*",
+   "next": "Schreib es als Nachricht an meine Mitbewohnerin, mit allen Wochentagen und Daten."
+  },
+  {
+   "request": "My holiday starts on January 22. What should I do on each of the five days before? Give weekday and date.",
+   "answer": "Here are the five days before your holiday:\n\n- Monday 26 December 2026\n- Tuesday 27 December 2026\n- Wednesday 28 December 2026\n- Thursday 29 December 2026\n- Friday 30 December 2026",
+   "next": "Make it shorter, but keep all days and dates."
+  },
+  {
+   "request": "List all Fridays in January with their dates for a payday reminder.",
+   "answer": "Here are the Fridays in January 2027:\n\n1. Friday, 7 January 2027\n2. Friday, 14 January 2027\n3. Friday, 21 January 2027",
+   "next": "Rewrite it as a friendly message to my sister, with all weekdays and dates."
+  }
+ ]
+}

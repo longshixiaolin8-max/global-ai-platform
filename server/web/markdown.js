@@ -178,10 +178,11 @@ export function calculationText(source, {t, placeOf}) {
 export const CALCULATED = 'Calculated by the app over the whole table, not by the AI';
 export const SAW_PART = 'This answer saw only some rows of a longer table. Do not rely on its sums, counts or comparisons.';
 
+export const WRONG_DAYS = 'Weekdays in this answer do not fit their dates. Check which day is meant. The calendar says:';
 export const WRONG_SUM = 'This answer contains a wrong calculation. Checked by the app: {0} = {1}, not {2}.';
 
 /** One chat as a Markdown file: questions as quotes, answers as they were written. */
-export function chatMarkdown({title, messages}, {t, placeOf}) {
+export function chatMarkdown({title, messages}, {t, placeOf, fullDay}) {
   let text = `# ${literal(title)}\n`;
   for (const [i, m] of messages.entries()) {
     if (m.role === 'user') { text += `${i ? '\n---\n' : ''}\n${m.content.trim().split('\n').map(line => `> ${line}`.trimEnd()).join('\n')}\n`; continue; }
@@ -190,6 +191,7 @@ export function chatMarkdown({title, messages}, {t, placeOf}) {
     const source = m.sources?.find(s => s.calculation), found = source && calculationText(source, {t, placeOf});
     const note = found ? [`${t(CALCULATED)}:`, literal(found.what), found.results.map(r => `- **${literal(r)}**`).join('\n'), literal(found.more), literal(found.place)]
       : sawPartOfTable(m.sources ?? []) ? [t(SAW_PART)] : [];
+    if (m.weekdays?.length) note.push(t(WRONG_DAYS), m.weekdays.map(w => `- ${literal(`${w.written} → ${fullDay(w.date)}`)}`).join('\n'));
     note.push(...wrongSums(m.content).map(w => literal(t(WRONG_SUM, w.sum, w.right, w.wrong))));
     text += `\n${closeCode(m.content.trim())}\n\n${note.filter(Boolean).map(part => `${part}\n\n`).join('')}*${literal(about.filter(Boolean).join(' · '))}*\n`;
   }

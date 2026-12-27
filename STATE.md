@@ -1,4 +1,4 @@
-# State — 2026-12-27 (0.56.0-alpha)
+# State — 2026-12-27 (0.57.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -11,6 +11,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - Answers with headings, lists, tables, quotes, code and safe links; no HTML and no pictures from a model.
 - Long chats: the user's own older messages and matching older answers stay available to the model.
 - Dates: the model is told today's date where the user is. If the question names dates, a number of days, weeks, months or years, or a weekday, it also gets the exact days, worked out by the program (`server/dates.mjs`), without a wait for another model. For plans and invitations it gets the weeks in question day by day. Month and unit names of 22 languages, and Chinese, Japanese and Korean.
+- Weekdays that do not fit their date are named below an answer, counted by the program (`server/weekdays.mjs`), and told to the model with the next question.
 - Answers in the language of the question, also when the chat before or the file is in another one: the program recognises the language and names it to the model (`server/languages.mjs`).
 - Memory: notes the user approves, sent with every message; add, change, delete, export, switch off for the whole account; suggestions after an answer.
 - Ask me first: at the start of a chat, up to three questions with replies to pick from. Local model only, uses no messages.
@@ -74,6 +75,7 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 ## Known debt
 - Plans: without verified email addresses, one person can open several free accounts.
 - Language: Llama 3.2 3B still fails about one in five requests to translate or to write in another language, most often a passage from a file; its translations themselves were not judged. The question's language is recognised for English, German, French, Spanish, Portuguese, Italian, Dutch, Swedish, Polish, Turkish, Indonesian and languages with their own script except Cyrillic and Arabic ones; for others nothing is added. Nor is anything added when a skill is used or a language was named earlier in the chat or in the notes.
+- Wrong weekdays: only a weekday directly beside a full date is checked, not a weekday in another cell of a table or a heading, and a date without a year only if it fits neither its last nor its next occurrence. Not in reports, and not in an answer that was stopped until the chat is opened again. A right weekday on the wrong day is not noticed.
 - Dates: written-out numbers ("in six weeks"), working days and holidays are not counted, and 03/04/2026 is left alone because it means two different days. The model can still misread the question, for example whether the first day counts. Dates found in files get only today's date, no counting. What the program worked out is not shown to the user. In plans, small models can still leave out a day or take the wrong one: on 12 new requests Qwen 3.5 4B got 2 wrong and Llama 3.2 3B 3.
 - Time in reports: only fixed words count ("last month"), not "the last three months", "recently" or a business year. Requests that compare, or say "since" or "until", use everything. A sentence without a date after one from another time is left out with it, which can be wrong. Weeks start on Monday. "Overdue" and the like are left to the model, and the check of each sentence does not know today's date, so a true "is overdue" is left out and the due date is quoted instead. Chat answers do not use these limits. Without a graphics card a report takes about 1 to 3 minutes. With Llama 3.2 3B the warning that files may not cover the request is still wrong for some reports that fit (1 of 5 and 3 of 7 in two tests), and it missed 1 of 6 that did not fit. One of about 40 test reports failed because the model gave no usable plan; it could not be repeated.
 - Small local models still set up calculations wrongly or give a total without one: on 12 new questions Qwen 3.5 4B got 2 wrong and Llama 3.2 3B 5, all of this kind. The app replaces only a wrong result of a written calculation.

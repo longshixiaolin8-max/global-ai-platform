@@ -20,6 +20,7 @@ import {isPicture} from './ocr.mjs';
 import {SYSTEM_PROMPT} from './prompt.mjs';
 import {withLanguage} from './languages.mjs';
 import {dateNotes, todayIn, todayLine, withDates} from './dates.mjs';
+import {wrongWeekdays} from './weekdays.mjs';
 import {OcrJobs} from './ocr-jobs.mjs';
 import {ReportJobs} from './report-jobs.mjs';
 import {chooseSkill, formatSkill, parseSkill, Skills} from './skills.mjs';
@@ -314,7 +315,8 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       const conversation = chats.get(user.id, match[1]);
       if (!conversation) throw new HttpError(404, 'not_found');
       if (match[2] && req.method === 'POST') return answer(req, res, user, plan, conversation.id);
-      if (!match[2] && req.method === 'GET') return send(res, 200, conversation);
+      if (!match[2] && req.method === 'GET') return send(res, 200, {...conversation,
+        messages: conversation.messages.map(m => m.role === 'assistant' ? {...m, weekdays: wrongWeekdays(m.content, todayIn('UTC', m.createdAt))} : m)});
       if (!match[2] && req.method === 'PUT') {
         const {title} = await readJson(req);
         const clean = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim() : '';
@@ -591,7 +593,8 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
         return chats.addTurn(user.id, conversationId, {question: content, answer: text, model: goOn ? writers(unfinished.model, model) : paid?.name ?? model, truncated, sources,
           skill: goOn ? unfinished.skill : skill?.name ?? null, replaceLast: replaceLast || goOn});
       });
-      return finish(res, {type: 'done', truncated, title: saved?.title, ...(messages.length < conversation.messages.length + 2 && {shortened: true}), ...(paid && {costMicroUsd})});
+      const weekdays = wrongWeekdays(text, today);
+      return finish(res, {type: 'done', truncated, title: saved?.title, ...(weekdays.length && {weekdays}), ...(messages.length < conversation.messages.length + 2 && {shortened: true}), ...(paid && {costMicroUsd})});
     } catch (error) {
       ledger.cancel(user.id, requestId);
       throw error;

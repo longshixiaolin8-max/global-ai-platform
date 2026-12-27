@@ -1,6 +1,6 @@
 import {hosted, language, setLanguage, t, translatePage} from './i18n.js';
 import {wrongSums} from './arithmetic.js';
-import {CALCULATED, calculationText, chatMarkdown, citedSources, fileName, parseInline, parseMarkdown, readable, SAW_PART, sawPartOfTable, WRONG_SUM} from './markdown.js';
+import {CALCULATED, calculationText, chatMarkdown, citedSources, fileName, parseInline, parseMarkdown, readable, SAW_PART, sawPartOfTable, WRONG_DAYS, WRONG_SUM} from './markdown.js';
 
 translatePage();
 const $ = id => document.getElementById(id);
@@ -95,6 +95,7 @@ const message = error => {
 };
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const formatDays = ({from, to}) => new Intl.DateTimeFormat(language, {dateStyle: 'long', timeZone: 'UTC'}).formatRange(new Date(from), new Date(to));
+const fullDay = date => new Intl.DateTimeFormat(language, {dateStyle: 'full', timeZone: 'UTC'}).format(new Date(date));
 const formatDay = iso => new Intl.DateTimeFormat(language, {dateStyle: 'medium'}).format(new Date(iso));
 const formatDate = iso => new Intl.DateTimeFormat(language, {dateStyle: 'medium', timeStyle: 'short'}).format(new Date(iso));
 
@@ -398,7 +399,7 @@ $('save-chat').onclick = async () => {
   if (state.abort) return notice(t(ERRORS.conversation_busy));
   try {
     const chat = await api('GET', `/api/conversations/${state.conversation.id}`), link = element('a');
-    link.href = URL.createObjectURL(new Blob([chatMarkdown(chat, {t, placeOf})], {type: 'text/markdown'}));
+    link.href = URL.createObjectURL(new Blob([chatMarkdown(chat, {t, placeOf, fullDay})], {type: 'text/markdown'}));
     link.download = fileName(chat.title);
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
@@ -1066,7 +1067,7 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
 
   const stopped = abort.signal.aborted;
   if (result || (stopped && (unfinished ? text !== unfinished.content : text.trim() && !replaceLast))) {
-    answered = answerItem({content: text, model: unfinished && !unfinished.model.split(' + ').includes(modelName) ? `${unfinished.model} + ${modelName}` : unfinished?.model ?? modelName, sources, skill, shortened: result?.shortened, truncated: stopped || result.truncated});
+    answered = answerItem({content: text, model: unfinished && !unfinished.model.split(' + ').includes(modelName) ? `${unfinished.model} + ${modelName}` : unfinished?.model ?? modelName, sources, skill, shortened: result?.shortened, weekdays: result?.weekdays, truncated: stopped || result.truncated});
     follow(() => reply.replaceWith(answered));
     if (result?.title) state.conversation.title = $('title').textContent = result.title;
   } else {
@@ -1128,11 +1129,17 @@ function follow(update) {
   if (pinned) box.scrollTop = box.scrollHeight;
 }
 
-function answerItem({content, model, truncated, sources, skill, shortened}) {
+function answerItem({content, model, truncated, sources, skill, shortened, weekdays = []}) {
   const item = element('li', 'assistant');
   item.saved = {content, model, truncated, sources, skill};
   renderAnswer(item, content);
   for (const {sum, right, wrong} of wrongSums(content)) item.append(element('p', 'warning', t(WRONG_SUM, sum, right, wrong)));
+  if (weekdays.length) {
+    const box = element('div', 'warning', t(WRONG_DAYS)), list = element('ul');
+    list.append(...weekdays.map(({written, date}) => element('li', '', `${written} → ${fullDay(date)}`)));
+    box.append(list);
+    item.append(box);
+  }
   const calculated = sources?.find(s => s.calculation);
   if (calculated) item.append(calculationBox(calculated));
   if (sources) item.append(sourceList(content, sources));

@@ -24,7 +24,7 @@ export const MONTHS = dictionary(LANGUAGES.flatMap(language => Array.from({lengt
   .map(options => [new Intl.DateTimeFormat(language, {...options, timeZone: 'UTC'}).formatToParts(new Date(Date.UTC(2026, month, 15))).find(p => p.type === 'month').value, month + 1]))).flat()));
 const UNITS = dictionary([...LANGUAGES.flatMap(language => ['day', 'week', 'month', 'year'].flatMap(unit => [1, 2, 5, 100]
   .map(n => [new Intl.NumberFormat(language, {style: 'unit', unit, unitDisplay: 'long'}).formatToParts(n).filter(p => p.type === 'unit').map(p => p.value).join('').trim(), unit])))]);
-const WEEKDAYS = dictionary(LANGUAGES.flatMap(language => Array.from({length: 7}, (_, day) =>
+export const WEEKDAYS = dictionary(LANGUAGES.flatMap(language => Array.from({length: 7}, (_, day) =>
   [new Intl.DateTimeFormat(language, {weekday: 'long', timeZone: 'UTC'}).format(new Date(Date.UTC(2026, 1, 1 + day))), day]))); // 1 February 2026 is a Sunday
 const CJK_UNITS = {日: 'day', 天: 'day', 일: 'day', 週: 'week', 周: 'week', 주: 'week', 月: 'month', 개월: 'month', 年: 'year', 년: 'year'};
 
@@ -52,7 +52,7 @@ export const dayOf = (year, month, day) => {
   date.setUTCFullYear(year, month - 1, day);
   return date.getUTCMonth() === month - 1 && date.getUTCDate() === Number(day) ? date : null;
 };
-const say = date => new Intl.DateTimeFormat('en-GB', {dateStyle: 'full', timeZone: 'UTC'}).format(date).replace(',', '');
+export const say = date => new Intl.DateTimeFormat('en-GB', {dateStyle: 'full', timeZone: 'UTC'}).format(date).replace(',', '');
 const between = (from, to) => Math.round((to - from) / DAY_MS);
 const count = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 

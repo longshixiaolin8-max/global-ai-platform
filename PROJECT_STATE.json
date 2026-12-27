@@ -1,5 +1,5 @@
 {
-  "version": "0.56.0-alpha",
+  "version": "0.57.0-alpha",
   "updated": "2026-12-27",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
@@ -50,6 +50,7 @@
       "list of credit use",
       "cancelled subscriptions shown",
       "operator list of payments that need attention",
+      "wrong weekdays named below an answer",
       "long chats shortened to the credit that is left",
       "low credit note, no deletion with a running subscription",
       "Stripe webhook",
