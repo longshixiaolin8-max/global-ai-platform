@@ -53,6 +53,42 @@ async function start(t, options = {}) {
   return {base, db, behaviour, client};
 }
 
+test('a model is made ready while the person types, without using messages', async t => {
+  const {client, behaviour} = await start(t);
+  const c = client(), ready = model => c.call('POST', '/api/models/ready', {model}).then(r => r.status);
+  assert.equal(await ready('tiny'), 401);
+  await c.signUp();
+  let release;
+  const held = new Promise(resolve => { release = resolve; }), normal = behaviour.reply;
+  behaviour.reply = async (res, body) => { await held; normal(res, body); };
+  assert.equal(await ready('tiny'), 202, 'answers before the model is loaded');
+  assert.equal(await ready('tiny'), 202);
+  assert.equal(await ready('big:120b-cloud'), 503);
+  release();
+  assert.equal(behaviour.requests.length, 1, 'once is enough');
+  assert.equal(behaviour.requests[0].max_tokens, 1);
+  assert.equal((await c.json('GET', '/api/usage')).weekly.used, 0);
+  behaviour.reply = normal;
+  const {id} = await c.json('POST', '/api/conversations');
+  assert.equal((await c.chat(id)).last.type, 'done');
+  assert.equal(behaviour.requests[1].messages[0].content.startsWith(behaviour.requests[0].messages[0].content), true, 'the start of the prompt is reused');
+});
+
+test('a model that cannot be made ready is tried again', async t => {
+  const {client, behaviour} = await start(t);
+  const c = client(), normal = behaviour.reply;
+  await c.signUp();
+  behaviour.reply = res => { res.statusCode = 500; res.end(); };
+  await c.call('POST', '/api/models/ready', {model: 'tiny'});
+  for (let i = 0; i < 50 && !behaviour.requests.length; i++) await new Promise(r => setTimeout(r, 10));
+  await new Promise(r => setTimeout(r, 30));
+  behaviour.reply = normal;
+  const before = behaviour.requests.length;
+  await c.call('POST', '/api/models/ready', {model: 'tiny'});
+  for (let i = 0; i < 50 && behaviour.requests.length === before; i++) await new Promise(r => setTimeout(r, 10));
+  assert.ok(behaviour.requests.length > before);
+});
+
 test('sign up, chat, history, usage and export work end to end', async t => {
   const {client, behaviour} = await start(t);
   const c = client();

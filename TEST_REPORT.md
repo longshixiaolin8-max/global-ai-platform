@@ -1,12 +1,12 @@
-# Test report — 2026-12-27 (0.43.0-alpha)
+# Test report — 2026-12-27 (0.43.1-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 243 passed, 0 failed |
-| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.43.0-alpha, at the first attempt. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
+| `npm test` | 245 passed, 0 failed |
+| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.43.1-alpha, at the first attempt. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 3 of 3 steps |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 3 of 3 steps |
 | axe-core (WCAG 2.2 A and AA, and best practices), 11 screens and dialogs, light on desktop and dark on a phone | 0 violations. Automatic checks find only some problems; nobody has tested with a screen reader |
@@ -335,3 +335,23 @@ quota hold. Cause: Node's `fetch` can lose an abort after a garbage collection. 
 Any real payment, Stripe's own test mode, any cloud AI, models above 4B, reports on long files, a larger or independent question set, a native-speaker review of the Japanese interface, load with many users, power loss during a write, Safari and Firefox,
 screen readers, Windows and macOS, HTTPS reverse proxy setup, independent security review,
 any comparison with competitors.
+
+## Waiting for the first words (2026-12-27)
+
+On this machine, without a graphics card. Seconds until the first words, one question each:
+
+| Model | Never loaded since the start | Loaded before, but not now | Loaded |
+| --- | --- | --- | --- |
+| Qwen 3.5 4B | 11.5 | 6.3 | 0.9 |
+| Llama 3.2 3B | 8.3 | 6.2 | 0.7 |
+
+Loading was not the main part of the long wait seen earlier: whole answers took 37 to 159 seconds, because they are written at 7 to 10 tokens a second. One of eight answers reached the limit of 1,024 tokens and was cut off.
+
+In the browser, three English questions typed at 150 ms a key, the model taken out of memory before each. Seconds from sending to the first words:
+
+| Model | Loading starts when the message is sent | Loading starts with the first key |
+| --- | --- | --- |
+| Qwen 3.5 4B | 8.1, 7.7, 8.0 | 3.3, 5.3, 6.2 |
+| Llama 3.2 3B | 7.2, 6.3, 6.3 | 1.3, 1.1, 2.0 |
+
+The longer the typing, the more is gained. When the message is pasted and sent at once, nothing is gained.

@@ -814,7 +814,15 @@ async function refreshReport(id) {
 // ---- Chat ----
 const input = $('input');
 const resize = () => { input.style.height = 'auto'; input.style.height = `${input.scrollHeight}px`; };
-input.oninput = resize;
+input.oninput = () => { resize(); getReady(); };
+
+// The model is loaded while the person types. The server ignores this when it was used a moment ago.
+function getReady() {
+  const model = $('model').value;
+  if (!input.value.trim() || !model || isCloud() || state.abort || Date.now() < state.readyUntil?.[model]) return;
+  state.readyUntil = {...state.readyUntil, [model]: Date.now() + 60_000};
+  api('POST', '/api/models/ready', {model}).catch(() => {});
+}
 input.onkeydown = event => {
   // isComposing: Enter confirms an IME candidate (Japanese, Chinese, Korean) and must not send.
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); $('composer').requestSubmit(); }

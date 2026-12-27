@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.43.1-alpha — 2026-12-27
+- The first words of an answer come sooner after a break: the app loads the model while you type. From a model that was not in memory, Qwen 3.5 4B took 4.9 seconds instead of 7.9 after the message was sent, Llama 3.2 3B 1.5 instead of 6.6. It uses no messages of your allowance and never happens for a cloud model.
+
 ## 0.43.0-alpha — 2026-12-27
 Found by using the app as a new person, on a phone in Japanese and on a wide screen in English:
 - The first screen offers what the app can do: ask about files, write a report, tell the AI what to remember. On a phone these were hidden in the menu.

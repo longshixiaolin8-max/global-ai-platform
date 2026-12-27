@@ -66,6 +66,11 @@ try {
   await shot('first-screen');
   ok('the first screen shows what the app can do');
 
+  const asked = [];
+  page.on('request', r => { if (r.method() === 'POST' && r.url().includes('/api/models/ready')) asked.push(r.postData()); });
+  await page.locator('#input').pressSequentially('Plan');
+  assert.deepEqual(asked, ['{"model":"stand-in"}'], 'the model is loaded once, while the person types');
+
   let answer = await ask('Plan');
   const count = selector => answer.locator(selector).count();
   assert.deepEqual([await count('h2'), await count('h3'), await count('ol > li'), await count('ol ul > li'), await count('td'), await count('blockquote'), await count('hr'), await count('.code pre')], [1, 1, 3, 2, 8, 1, 1, 1]);

@@ -29,6 +29,7 @@ import {citedSources} from './web/markdown.js';
 
 const MAX_BODY_BYTES = 128 * 1024;
 const LANGUAGE_TOKENS = 15;
+const STAYS_LOADED_MS = 4 * 60_000; // Ollama takes a model out of memory after five idle minutes
 const PASSAGE_PROMPT_TOKENS = 150; // wording and [n] labels added by questionWithPassages
 const REFUSED = {duplicate_request: 409, insufficient_credit: 402, paid_usage_disabled: 503, platform_limit: 503}; // others: 429
 const COOKIE = 'gap_session';
@@ -61,7 +62,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
   const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
   const billing = billingOptions && new Billing({db, ledger, log, ...billingOptions});
-  const busy = new Set(), suggesting = new Set(), assisting = new Set();
+  const busy = new Set(), suggesting = new Set(), assisting = new Set(), lastUsed = new Map();
   const embeddings = new Embeddings({db, ai, log, busy: () => busy.size > 0});
   embeddings.start(); // files added before the search model was installed
   const scans = new OcrJobs({db, knowledge, log, onText: () => embeddings.start(), ...ocr});
@@ -259,6 +260,12 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       return send(res, 200, {ok: true});
     }
 
+    if (key === 'POST /api/models/ready') {
+      const {model} = await readJson(req);
+      if (!(await ai.models()).includes(model)) throw new HttpError(503, 'model_unavailable');
+      getReady(model);
+      return send(res, 202, {ok: true});
+    }
     if (key === 'GET /api/reports') return send(res, 200, {reports: reports.list(user.id)});
     if (key === 'POST /api/reports') {
       const {topic, model} = await readJson(req);
@@ -342,6 +349,17 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     if (scans.full(user.id)) return {ok: false, reason: 'too_many_scans'};
     const stored = knowledge.addPages(user.id, name, pages, {onStored: id => scans.add(id, bytes, waiting)});
     return stored.ok ? {ok: true, id: stored.id, pages: stored.pages, scannedPages: waiting.length} : stored;
+  }
+
+  // Loading a model takes seconds, so it starts while the person still types. One word on the usual instruction
+  // loads it on any server, and that instruction does not have to be read again. Always local, so it costs nothing.
+  function getReady(model) {
+    if (busy.size || Date.now() - (lastUsed.get(model) ?? 0) < STAYS_LOADED_MS) return;
+    lastUsed.set(model, Date.now());
+    (async () => {
+      const messages = [{role: 'system', content: SYSTEM_PROMPT}, {role: 'user', content: 'Hi'}];
+      for await (const part of ai.chat({model, messages, maxTokens: 1, thinking: false, signal: AbortSignal.timeout(60_000)})) void part;
+    })().catch(error => { lastUsed.delete(model); log(error); });
   }
 
   function withScans(userId) {
@@ -535,6 +553,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       clearTimeout(timer);
       res.off('close', onClose);
       busy.delete(conversationId);
+      if (!paid) lastUsed.set(model, Date.now());
     }
   }
 
