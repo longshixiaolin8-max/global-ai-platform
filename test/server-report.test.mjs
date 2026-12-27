@@ -319,6 +319,19 @@ test('a remark about "the passages" is no fact, unless the file speaks of passag
   }
 });
 
+test('nor is a remark on what the file does not mention', async () => {
+  const run = async (remark, extra = '') => {
+    const s = setup(scripted({check: () => 'Yes', write: () => `Descale every 60 days [1]. ${remark} [1].`}));
+    s.knowledge.add('u', 'coffee.md', Buffer.from(FILE + extra));
+    return (await s.finish(s.jobs.start(user, plan, request).id)).result.sections[0].claims.length;
+  };
+  for (const remark of ['No other staff members are mentioned in the log', 'The total number of days is not fully specified', 'Ein Termin wird nicht genannt', 'La fecha no se menciona', '期限は記載されていません'])
+    assert.equal(await run(remark), 1, remark);
+  for (const remark of ['The output is not safe to drink', 'Beans must be specified by name', '担当者の名前を記載してください', 'No visitor may use the machine'])
+    assert.equal(await run(remark), 2, remark);
+  assert.equal(await run('Repairs not mentioned here cost extra', 'Repairs that are not mentioned here cost extra.\n'), 2);
+});
+
 test('sections about something else are moved to the end, not deleted', async () => {
   const plan2 = JSON.stringify({title: 'Coffee', sections: [{heading: 'Care', materials: [1], question: 'descale days'}, {heading: 'Money', materials: [2], question: 'budget euros'}]});
   const run = async overrides => {

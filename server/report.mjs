@@ -254,7 +254,10 @@ async function* findPassages({search, locate}, {materials, question, heading}, m
 
 // "The passages contain nothing about roses" is a remark of the model to us, and the check would confirm it.
 const PASSAGES = /passage|pasaje|passagem|passaggi/i;
-const aboutPassages = (text, passages) => PASSAGES.test(text) && !passages.some(p => PASSAGES.test(p.content));
+// The same goes for "There is no specific deadline mentioned". A file that says so itself uses the word itself.
+const SILENT = /\b(?:no|not|never|none|nothing|nicht|kein\w*|no se|ningun[ao]?|pas|aucune?|não|non)\b.*\b(?:mention(?:ed|s)?|specified|stated|erwähnt|angegeben|genannt|menciona\w*|especifica\w*|mentionn\w*|précis\w*|menzionat\w*|specificat\w*)\b|(?:記載|言及|明記)(?:(?:されて|して)(?:いない|いません|おらず|おりません)|[がは](?:ない|なく|ありません|無い))/iu;
+const SAYS = /mention|specif|stated|erwähnt|angegeben|genannt|menciona|especifica|précis|menzion|記載|言及|明記/iu;
+const aboutPassages = (text, passages) => [[PASSAGES, PASSAGES], [SILENT, SAYS]].some(([remark, own]) => remark.test(text) && !passages.some(p => own.test(p.content)));
 
 const isoDay = date => date.toISOString().slice(0, 10);
 

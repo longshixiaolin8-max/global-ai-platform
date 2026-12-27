@@ -2,7 +2,7 @@
 
 An AI workspace that runs on your own computer, with free models.
 
-- **Totals you can trust.** Ask for a sum, a count, an average or the highest value of an Excel or CSV table. The AI only says what to calculate; the app works it out over every row and shows how.
+- **Totals you can trust.** Ask for a sum, a count, an average or the highest value of an Excel or CSV table. The AI only says what to calculate; the app works it out over every row and shows how. Calculations that a model writes in any other answer are worked out again by the app, and a wrong one is corrected below the answer.
 - **Answers from your files.** Ask about your PDF, Word, PowerPoint, Excel and text files, and about scans and photos of pages, and open the exact passage behind an answer. It finds the right place even if you use other words or another language: 24 of 24 in our [test](TEST_REPORT.md), against 3 of 24 with word search alone.
 - **Long chats that remember.** When a chat gets too long for the model, your own messages stay available word for word, and older answers are found again when you ask about them.
 - **Memory you control.** The AI remembers only the notes you approve. You can read, change and delete every one.

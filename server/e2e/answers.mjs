@@ -14,6 +14,7 @@ const ANSWERS = {
     '| Time | Place | Price | Note |\n|---|---|--:|---|\n| 10:00 | Kenroku-en garden | 320 yen | Wheelchair paths near the main gate |\n| 13:00 | Omicho market | free | Busy at noon |\n\n' +
     '> Check the opening hours.\n\n---\n```js\nconst city = "Kanazawa"; // a long line that must scroll inside its box and never push the whole page wider\n```\nSee [the garden](https://example.com/garden).',
   Hostile: '<img src=x onerror="window.hacked=1"><script>window.hacked=1</script>\n\n![x](https://evil.example/p.png)\n\n[click](javascript:window.hacked=1)\n\n[https://bank.example](https://evil.example/?q=secret)',
+  'Add up my trips': '**Total: 340,000 yen**\n\n- Tokyo and Osaka: 50,000 + 53,000 = 103,000 yen\n- All: 50,000 + 53,000 + 52,000 + 70,000 + 45,000 = **340,000 yen**',
   Arabic: '## خطة\n\n1. الوصول\n2. الغداء مع **الأصدقاء**\n\n| الوقت | المكان |\n|---|---|\n| 10:00 | الحديقة |',
 };
 let fail = false, hold = null, cut = null;
@@ -119,6 +120,17 @@ try {
   assert.deepEqual(outside, []);
   ok('hostile answers run nothing and load nothing');
 
+  answer = await ask('Add up my trips');
+  const corrected = 'This answer contains a wrong calculation. Checked by the app: 50,000 + 53,000 + 52,000 + 70,000 + 45,000 = 270,000, not 340,000 yen.';
+  assert.deepEqual(await answer.locator('.warning').allInnerTexts(), [corrected]);
+  assert.ok(await fits());
+  await shot('wrong-sum-phone');
+  await page.reload();
+  await page.locator('#conversations button').first().waitFor({state: 'attached'});
+  await page.evaluate(() => document.querySelector('#conversations button').click());
+  await page.getByText(corrected).waitFor();
+  ok('a wrong total in an answer is corrected below it');
+
   await page.setViewportSize({width: 1100, height: 800});
   await page.locator('#search').fill('kanazawa');
   await page.getByText('1 chat found').waitFor();
@@ -137,7 +149,7 @@ try {
   assert.match(saved, /^# My weekend\n\n> Plan\n\n## Weekend in Kanazawa[^]*\| 10:00 \|[^]*\*stand-in\*\n$/);
   ok('a chat can be downloaded as one readable file');
   await page.locator('#search').fill('');
-  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 2);
+  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 3);
   await page.getByRole('button', {name: 'Edit question'}).click();
   assert.equal(await page.locator('#input').inputValue(), 'Plan');
   await page.locator('#cancel-edit').click();

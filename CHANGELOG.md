@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.47.0-alpha — 2026-12-27
+- The app checks the calculations that an answer writes out, such as "50,000 + 53,000 + 52,000 = 165,000". If one is wrong, the right result stands below the answer, in the downloaded chat, and is told to the model with the next question. It needs no AI and costs nothing, works with every model and with 1,234.50 as well as 1.234,50, and says nothing where a calculation could be read in two ways. In a test with three small local models 28 of 72 answers to everyday calculations were wrong; 21 of them got a correction.
+- Reports no longer count remarks such as "There is no specific deadline mentioned" as confirmed sentences.
+
 ## 0.46.0-alpha — 2026-12-27
 - Sections of a report that are about something else than the request, such as travel insurance in a report on an error of the coffee machine, now stand folded at the end under "Probably not about your request". Nothing is deleted. In a test with 16 new reports by two small local models, 16 of 28 such sections were moved and none of the 29 that fitted.
 - They no longer count when the app decides whether to warn that the files may not cover the request.

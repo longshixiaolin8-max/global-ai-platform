@@ -1,5 +1,7 @@
 // Reads the Markdown that models write into a plain tree. It never produces HTML, and pictures are not
 // supported on purpose: loading one would tell another server what is in the chat.
+import {wrongSums} from './arithmetic.js';
+
 const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^`]*)$/;
 const HEADING = /^ {0,3}(#{1,6})\s+(\S.*)$/;
 const RULE = /^ {0,3}(?:(?:- ?){3,}|(?:\* ?){3,}|(?:_ ?){3,})\s*$/;
@@ -176,6 +178,8 @@ export function calculationText(source, {t, placeOf}) {
 export const CALCULATED = 'Calculated by the app over the whole table, not by the AI';
 export const SAW_PART = 'This answer saw only some rows of a longer table. Do not rely on its sums, counts or comparisons.';
 
+export const WRONG_SUM = 'This answer contains a wrong calculation. Checked by the app: {0} = {1}, not {2}.';
+
 /** One chat as a Markdown file: questions as quotes, answers as they were written. */
 export function chatMarkdown({title, messages}, {t, placeOf}) {
   let text = `# ${literal(title)}\n`;
@@ -186,6 +190,7 @@ export function chatMarkdown({title, messages}, {t, placeOf}) {
     const source = m.sources?.find(s => s.calculation), found = source && calculationText(source, {t, placeOf});
     const note = found ? [`${t(CALCULATED)}:`, literal(found.what), found.results.map(r => `- **${literal(r)}**`).join('\n'), literal(found.more), literal(found.place)]
       : sawPartOfTable(m.sources ?? []) ? [t(SAW_PART)] : [];
+    note.push(...wrongSums(m.content).map(w => literal(t(WRONG_SUM, w.sum, w.right, w.wrong))));
     text += `\n${closeCode(m.content.trim())}\n\n${note.filter(Boolean).map(part => `${part}\n\n`).join('')}*${literal(about.filter(Boolean).join(' · '))}*\n`;
   }
   return text;

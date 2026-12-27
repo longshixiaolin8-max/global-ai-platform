@@ -5,6 +5,7 @@
 import {MIN_SIMILARITY, similarity} from './embeddings.mjs';
 import {PASSAGE_TOKENS, splitPassages, terms} from './knowledge.mjs';
 import {estimateTokens} from './local-ai.mjs';
+import {wrongSums} from './web/arithmetic.js';
 
 // Shares of the model's input.
 const RECENT_MAX = 0.5, RECENT_AFTER_STEP = 0.25;
@@ -16,8 +17,15 @@ const MAX_RECALLED = 4; // more loosely related parts distracted a small model
 
 const cost = list => list.reduce((sum, m) => sum + estimateTokens(m.content), 0);
 
+// A model builds on its earlier answers, so it is told what the reader was told: which totals in them are wrong.
+const corrected = m => {
+  const wrong = m.role === 'assistant' ? wrongSums(m.content) : [];
+  return wrong.length ? {...m, content: `${m.content.trimEnd()}\n\n(Correction: ${wrong.map(w => `${w.sum} = ${w.right}, not ${w.wrong}`).join('; ')}.)`} : m;
+};
+
 /** The whole chat if it fits; otherwise see the top of this file. recall: result of ChatMemory.recall(). */
-export function buildContext({system, history, question, maxTokens, recall = []}) {
+export function buildContext({system, history: saved, question, maxTokens, recall = []}) {
+  const history = saved.map(corrected);
   const room = maxTokens - estimateTokens(system) - estimateTokens(question);
   const start = cost(history) <= room ? 0 : newestThatFit(history, recentStart(history, maxTokens), room);
   const messages = history.slice(start).map(({role, content}) => ({role, content}));

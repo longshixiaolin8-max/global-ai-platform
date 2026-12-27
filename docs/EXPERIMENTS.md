@@ -29,6 +29,25 @@ The model fills in calculation, column, conditions and groups; the program does 
 - With a text field, Qwen twice wrote `}` instead of a number. Allowing numbers as well solved both cases.
 - The two last-check tables have now been read and are tuning tables from here on.
 
+## 0.47.0 (2026-12-27): wrong totals in a chat
+
+Found by using the app on a phone: Qwen 3.5 4B set up 50,000 + 53,000 + 52,000 + 70,000 + 45,000 correctly, wrote 340,000 (right: 270,000), and "corrected" itself to 342,000 when thanked.
+`server/e2e/arithmetic.mjs` asks 24 everyday questions without a file (bills, wages, discounts, averages; five languages; written by the developers). One run each. No prompt was changed: ordinary code (`server/web/arithmetic.js`) works out every "a + b = c" in the answer again.
+
+| | Qwen 3.5 4B | Llama 3.2 3B | Gemma 3 4B |
+| --- | --- | --- | --- |
+| Wrong answers, tuning | 3 of 12 | 7 of 12 | 8 of 12 |
+| of these corrected, first version | 1 | 4 | 1 |
+| of these corrected, final version | 3 | 7 | 5 |
+| **Wrong answers, new questions** | **1 of 12** | **5 of 12** | **4 of 12** |
+| **of these corrected** | **0** | **3** | **3** |
+
+- No correction was itself wrong in these 72 answers. Two stand below an answer whose end result was right or a cent off; the calculation in it was wrong. Of 379 lines with a calculation in our older results, 4 were marked, all rightly.
+- **One "correction" was wrong while this was built**: "1.480 euros * 0.21 = 310.80" uses the point for thousands and for decimals. So every calculation is read in three ways, and it is marked only if it is wrong in all of them. Mixed units, 200 + 10%, unknowns, powers and remainders are left alone.
+- What is missed: a total without its calculation, and a wrong way (a tax on the discount instead of the price).
+- With the correction in the chat, the next answer used the right total 4 times out of 4 (Qwen and Llama, two questions each), without it 0 of 4.
+- Not tried yet: asking models to write out every calculation, so that more can be checked.
+
 ## 0.46.0 (2026-12-27): sections about something else
 
 With nine files in the account, the plan for a narrow request is filled up with whatever else the files hold: a report on an error of the coffee machine had sections on travel insurance, passwords and the lease. Of 63 written sections in 16 new reports, 29 fitted, 28 were about something else and 6 could be seen either way (left out below).

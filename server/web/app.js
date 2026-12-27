@@ -1,5 +1,6 @@
 import {language, setLanguage, t, translatePage} from './i18n.js';
-import {CALCULATED, calculationText, chatMarkdown, citedSources, fileName, parseInline, parseMarkdown, readable, SAW_PART, sawPartOfTable} from './markdown.js';
+import {wrongSums} from './arithmetic.js';
+import {CALCULATED, calculationText, chatMarkdown, citedSources, fileName, parseInline, parseMarkdown, readable, SAW_PART, sawPartOfTable, WRONG_SUM} from './markdown.js';
 
 translatePage();
 const $ = id => document.getElementById(id);
@@ -1050,6 +1051,7 @@ function answerItem({content, model, truncated, sources, skill, shortened}) {
   const item = element('li', 'assistant');
   item.saved = {content, model, truncated, sources, skill};
   renderAnswer(item, content);
+  for (const {sum, right, wrong} of wrongSums(content)) item.append(element('p', 'warning', t(WRONG_SUM, sum, right, wrong)));
   const calculated = sources?.find(s => s.calculation);
   if (calculated) item.append(calculationBox(calculated));
   if (sources) item.append(sourceList(content, sources));

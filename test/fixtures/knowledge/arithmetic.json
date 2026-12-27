@@ -1,0 +1,31 @@
+{
+"note": "Written by the developers. [question, right result]. Everyday calculations without a file, to see how often models are wrong and how often the arithmetic check of the app notices.",
+"tuning": [
+["My trip costs: flight 412, hotel 386, food 145, taxi 67, museum 38 dollars. What is the total?", 1048],
+["東京50,000円、大阪53,000円、福岡52,000円、札幌70,000円、名古屋45,000円。出張費の合計は？", 270000],
+["A freelancer worked 7.5, 6, 8.25, 5.5 and 9 hours at 48 dollars an hour. How much is the invoice?", 1740],
+["Ich habe 1.250 € Miete, 184 € Strom, 59 € Internet und 437 € Lebensmittel. Wie viel ist das zusammen?", 1930],
+["We sell 340 cups a week at 3.80 dollars, and each cup costs us 1.15 dollars. What is the weekly profit?", 901],
+["時給1,130円で、月に86時間働きました。給料はいくらですか？", 97180],
+["Una factura de 1.480 euros más 21% de IVA, ¿cuánto es en total?", 1790.8],
+["A phone costs 899 dollars. With 15% off and then 8.5% sales tax, what do I pay?", 829.1],
+["Split a dinner of 286.50 dollars plus 18% tip between 6 people. How much each?", 56.35],
+["売上が1月384,000円、2月412,500円、3月398,700円、4月441,300円でした。平均はいくら？", 409125],
+["I save 175 dollars a month and already have 2,340. How much do I have after 14 months?", 4790],
+["Quel est le total de 23 chaises à 47 € et 6 tables à 189 € ?", 2215]
+],
+"final": [
+["Add up these expenses: 1,284.50, 316.75, 92.40, 1,077.00 and 458.35 dollars.", 3229],
+["参加費は大人3,500円が27人、子ども1,200円が14人です。集まるお金は全部でいくらですか？", 111300],
+["Our team logged 126, 98, 143, 87, 112 and 139 tickets in six months. What is the total?", 705],
+["Ein Auto verbraucht 6,8 Liter auf 100 km. Wie viel kosten 450 km bei 1,75 € pro Liter?", 53.55],
+["The rent is 1,365 dollars for three people: Ana pays 40%, Ben 35%, and Cy the rest. How much does Cy pay?", 341.25],
+["¿Cuánto gano al año si cobro 1.685 euros en 14 pagas?", 23590],
+["定価24,800円の30%引きで、さらに消費税10%がかかります。支払いはいくらですか？", 19096],
+["I bought 3 shirts for 24.99 each, 2 pairs of jeans for 59.50 each and a belt for 18.25 dollars. Total?", 212.22],
+["A pool holds 48,600 litres and loses 2.5% each week. How many litres are lost in the first week?", 1215],
+["Combien coûtent 17 jours de location à 64 € par jour avec une remise de 120 € ?", 968],
+["家計は収入312,000円、家賃84,000円、食費52,300円、光熱費18,700円、通信費9,800円、貯金60,000円です。残りはいくら？", 87200],
+["A bakery made 18 trays of 24 rolls and sold 397 rolls. How many are left?", 35]
+]
+}
