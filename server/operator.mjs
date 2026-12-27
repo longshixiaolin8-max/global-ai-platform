@@ -1,5 +1,5 @@
 // Operator commands, run where the server's database is:
-//   node server/operator.mjs status        money in, AI cost, credit owed
+//   node server/operator.mjs status        money in, AI cost, credit owed, payments that need attention
 //   node server/operator.mjs on <dollars>  allow paid AI up to this much per month, for all customers together
 //   node server/operator.mjs off           stop paid AI at once
 //   node server/operator.mjs backup <file> copy the whole database while the server runs
@@ -8,12 +8,13 @@ import {dirname} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {openDatabase} from './db.mjs';
 import {Ledger} from './ledger.mjs';
+import {paymentStatus} from './subscriptions.mjs';
 
 const path = process.env.DATABASE_PATH ?? 'data/platform.sqlite';
 const [command = 'status', limit] = process.argv.slice(2);
 if (!existsSync(path)) fail(`No database at ${path}. Start the server once first.`);
 if (command === 'backup') backup(limit);
-const ledger = new Ledger(openDatabase(path));
+const db = openDatabase(path), ledger = new Ledger(db);
 if (command === 'on') {
   if (!/^\d{1,7}(\.\d{1,2})?$/.test(limit ?? '') || Number(limit) <= 0) fail('Give the monthly limit in US dollars, for example: on 50');
   ledger.setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: Math.round(Number(limit) * 1e6)});
@@ -22,15 +23,20 @@ else if (command !== 'status') fail('Use: status, on <dollars>, off or backup <f
 
 const usd = micro => `$${(micro / 1e6).toFixed(2)}`;
 const {paidEnabled, monthlyLimitMicroUsd} = ledger.spendControl(), m = ledger.money();
+const {running, cancelled, attention} = paymentStatus(db);
 console.log(`Paid AI:                    ${paidEnabled ? `on, up to ${usd(monthlyLimitMicroUsd)} a month` : 'off'}
 AI cost this month:         ${usd(ledger.platformCommitted())} (including requests in progress)
+Paying customers:           ${running + cancelled}${cancelled ? `, ${cancelled} of them cancelled` : ''}
 
 Since the start
 Received from customers:    ${usd(m.receivedMicroUsd)}
 Refunded or disputed:       ${usd(m.refundedMicroUsd)}
 AI cost:                    ${usd(m.aiCostMicroUsd)}
 Unused credit of customers: ${usd(m.unusedCreditMicroUsd)}
-Left if all credit is used: ${usd(m.receivedMicroUsd - m.refundedMicroUsd - m.aiCostMicroUsd - m.unusedCreditMicroUsd)}, before payment fees, tax, hosting and support`);
+Left if all credit is used: ${usd(m.receivedMicroUsd - m.refundedMicroUsd - m.aiCostMicroUsd - m.unusedCreditMicroUsd)}, before payment fees, tax, hosting and support
+`);
+console.log(attention.length ? [`Needs your attention (${attention.length})`, ...attention.map(line => `- ${line}`)].join('\n')
+  : 'No payment needs your attention.');
 
 // One consistent copy, also while people are chatting. It is opened and checked before it counts as a backup.
 function backup(file) {

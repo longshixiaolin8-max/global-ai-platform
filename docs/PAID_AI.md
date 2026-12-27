@@ -82,6 +82,8 @@ See money received, AI cost and credit still owed:
 node server/operator.mjs status
 ```
 
+The same command counts the paying customers and lists what needs you, with Stripe's ids: a payment that belongs to no account (after an hour), a charge or a running subscription of a deleted account, two running subscriptions of one account, and a payment too small to leave credit. A line disappears when Stripe reports the refund or the cancellation. Payments in another currency or without a customer are not in the list, only in the server log.
+
 7. Test a payment, extra credit, a refund and a cancellation in Stripe test mode before using `"testMode": false`.
 
 ## Not done

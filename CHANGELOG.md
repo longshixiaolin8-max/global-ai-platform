@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.56.0-alpha — 2026-12-27
+- `node server/operator.mjs status` shows how many accounts pay and lists what needs a person with access to Stripe: payments without an account, charges and subscriptions of deleted accounts, two subscriptions of one account, and payments that left no credit. Before, the first two were only in the server log and the others nowhere.
+
 ## 0.55.0-alpha — 2026-12-27
 - The app understands Stripe's news about subscriptions. After a cancellation the plan dialog says that there are no further monthly payments and how long the paid plan stays, and deleting the account asks for no confirmation any more.
 - A subscription that still runs after its payment was refunded or failed is not offered for sale a second time, and is not forgotten when the account is deleted.

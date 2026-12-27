@@ -18,6 +18,10 @@ test('a backup taken while the server has the database open can be opened again'
   const run = (...args) => spawnSync(process.execPath, ['--no-warnings', fileURLToPath(new URL('../server/operator.mjs', import.meta.url)), ...args],
     {encoding: 'utf8', env: {...process.env, DATABASE_PATH: path}});
 
+  assert.match(run('status').stdout, /No payment needs your attention/);
+  live.exec("INSERT INTO payments (charge_id,customer_id,amount_cents,refunded_cents,created_at) VALUES ('ch_x','cus_x',2000,0,0)");
+  assert.match(run('status').stdout, /Paying customers: +0\n[^]*Needs your attention \(1\)\n- Payment ch_x of 1970-01-01, \$20\.00/);
+
   const saved = run('backup', file);
   assert.equal(saved.status, 0, saved.stderr);
   assert.match(saved.stdout, /1 accounts, .* checked/);

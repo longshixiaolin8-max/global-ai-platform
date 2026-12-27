@@ -8,6 +8,7 @@ import {Ledger} from '../server/ledger.mjs';
 import {CloudAI} from '../server/cloud-ai.mjs';
 import {Billing, paidPlans, validSignature} from '../server/billing.mjs';
 import {paidCalls, reportLimit} from '../server/paid-calls.mjs';
+import {paymentStatus} from '../server/subscriptions.mjs';
 import {createApp} from '../server/app.mjs';
 import {LocalAI} from '../server/local-ai.mjs';
 
@@ -535,4 +536,46 @@ test('a cancelled subscription is shown as such, and running ones cannot be forg
 
   for (const broken of [{id: null}, {customer: {}}, {id: 'x'.repeat(300)}]) assert.equal(await told('updated', broken, now + 70), 200);
   assert.equal(await told('updated', {status: 'active'}, 'soon'), 200);
+});
+
+test('the operator sees who pays and which payments need a refund or a look', async t => {
+  const s = await start(t), later = Date.now() + 2 * 3_600_000;
+  const status = now => paymentStatus(s.db, now);
+  let created = Math.floor(Date.now() / 1000) + 10;
+  const plan = (id, customer, extra = {}) => s.hook(JSON.stringify({type: 'customer.subscription.updated', livemode: false, created: created++,
+    data: {object: {id, customer, status: 'active', cancel_at: null, cancel_at_period_end: false, ...extra}}}));
+  assert.deepEqual(status(), {running: 0, cancelled: 0, attention: []});
+  await s.pay();
+  assert.deepEqual(status(later), {running: 1, cancelled: 0, attention: []});
+
+  // The checkout may follow the charge by a moment, so a payment without an account is reported after an hour.
+  await s.hook(charge({id: 'ch_lost', customer: 'cus_lost'}));
+  assert.deepEqual(status().attention, []);
+  assert.match(status(later).attention.join('\n'), /^Payment ch_lost of \S+, \$20\.00: no account/);
+  await s.hook(charge({id: 'ch_lost', customer: 'cus_lost', amount_refunded: 500}, 'charge.refunded'));
+  assert.match(status(later).attention.join('\n'), /^Payment ch_lost of \S+, \$15\.00: no account/);
+  await s.hook(charge({id: 'ch_lost', customer: 'cus_lost', amount_refunded: 2000}, 'charge.refunded'));
+  assert.deepEqual(status(later).attention, []);
+
+  await plan('sub_1', 'cus_1');
+  await s.hook(checkout(s.userId, {customer: 'cus_2'}));
+  await plan('sub_2', 'cus_2');
+  assert.match(status().attention.join('\n'), /^One account has 2 running subscriptions: sub_1, sub_2\./);
+  await plan('sub_2', 'cus_2', {cancel_at_period_end: true});
+  assert.deepEqual(status(), {running: 1, cancelled: 0, attention: []});
+  await plan('sub_1', 'cus_1', {cancel_at_period_end: true});
+  assert.deepEqual(status(), {running: 0, cancelled: 1, attention: []});
+
+  await s.hook(charge({id: 'ch_tiny', amount: 50, amount_captured: 50}));
+  assert.match(status().attention.join('\n'), /^Payment ch_tiny of \S+, \$0\.50: it left no credit/);
+  await s.hook(charge({id: 'ch_tiny', amount: 50, amount_captured: 50, amount_refunded: 50}, 'charge.refunded'));
+
+  // The account is deleted, but Stripe still has a subscription and charges again.
+  await plan('sub_3', 'cus_1');
+  assert.equal((await s.json('DELETE', '/api/me', {password: 'correct horse battery', subscriptionCancelled: true})).status, 200);
+  assert.match(status().attention.join('\n'), /^Subscription sub_3 still runs for a deleted account\. Cancel it in Stripe\.$/);
+  await s.hook(charge({id: 'ch_after'}));
+  const {running, cancelled, attention} = status();
+  assert.deepEqual([running, cancelled, attention.length], [0, 0, 2]); // the payment from before the deletion is settled
+  assert.match(attention[0], /^Payment ch_after of \S+, \$20\.00: charged for a deleted account/);
 });

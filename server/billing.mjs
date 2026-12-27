@@ -2,12 +2,11 @@
 // Stripe Payment Link, and Stripe reports the result to the webhook. No card data passes through here.
 import {createHmac, timingSafeEqual} from 'node:crypto';
 import {tx} from './db.mjs';
+import {paidUntil, subscriptionState} from './subscriptions.mjs';
 import {calculateProfitBudget} from '../src/profit-policy.mjs';
 
 const MICRO_PER_CENT = 10_000;
 const TOLERANCE_S = 300;
-/** A payment keeps the paid plan for its month and three days more, in case the next charge is late. */
-const PAID_FOR_MS = 34 * 86_400_000;
 const whole = v => Number.isSafeInteger(v) && v >= 0;
 const id = v => typeof v === 'string' && v.length > 0 && v.length <= 200;
 
@@ -69,26 +68,9 @@ export class Billing {
       topUp: topUp ? {priceCents: topUp.priceCents, paymentLink: own(topUp.paymentLink), creditMicroUsd: this.creditPerTopUp} : null};
   }
 
-  /** When the paid plan ends if nothing more is paid; null without a subscription payment that still counts. */
-  paidUntil(userId, now = Date.now()) {
-    const {last} = this.#db.prepare(`SELECT max(p.created_at) AS last FROM payment_customers c JOIN payments p USING (customer_id)
-      WHERE c.user_id=? AND c.subscription=1 AND p.refunded_cents<p.amount_cents`).get(userId);
-    return last !== null && last + PAID_FOR_MS > now ? last + PAID_FOR_MS : null;
-  }
+  paidUntil(userId) { return paidUntil(this.#db, userId); }
 
-  /**
-   * 'running': there will be another charge. 'cancelled': there will be none, but the paid plan still runs. Otherwise null.
-   * Without word from Stripe a paid subscription counts as running, also when a payment came after the last word.
-   */
-  subscription(userId, now = Date.now()) {
-    if (this.#db.prepare(`SELECT 1 FROM subscriptions s JOIN payment_customers c USING (customer_id)
-      WHERE c.user_id=? AND s.ending=0`).get(userId)) return 'running';
-    if (!this.paidUntil(userId, now)) return null;
-    return this.#db.prepare(`SELECT 1 FROM payment_customers c JOIN payments p USING (customer_id)
-      WHERE c.user_id=? AND c.subscription=1 AND p.refunded_cents<p.amount_cents AND p.created_at>?
-        AND p.created_at>coalesce((SELECT max(told_at) FROM subscriptions s WHERE s.customer_id=c.customer_id),0)`)
-      .get(userId, now - PAID_FOR_MS) ? 'running' : 'cancelled';
-  }
+  subscription(userId) { return subscriptionState(this.#db, userId); }
 
   /** Whether this account ever paid, so that it can be sent to Stripe's page for its contract. */
   isCustomer(userId) { return Boolean(this.#db.prepare('SELECT 1 FROM payment_customers WHERE user_id=?').get(userId)); }
