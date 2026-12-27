@@ -356,7 +356,15 @@ try {
   await page.locator('#files [data-close]').click();
   await page.locator('#new-report').click();
   await page.locator('#report-form [name=topic]').fill('What happened in the shop diary this year?');
+  hold = Promise.withResolvers();
   await page.locator('#report-form .primary').click();
+  await page.locator('#report .hint', {hasText: /^\d+ s$/}).waitFor();
+  await page.getByRole('button', {name: 'Cancel report'}).focus();
+  await page.locator('#report .hint', {hasText: /^[2-9] s$/}).waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Cancel report', 'the keyboard stays on the button while the seconds count');
+  await shot('report-running');
+  hold.resolve();
+  hold = null;
   await page.locator('#report', {hasText: 'The oven broke'}).waitFor();
   assert.match(await page.locator('#report').innerText(), new RegExp(`“this year” was read as January 1\\s–\\sDecember 31, ${year}\\. Sentences about other times that were not used: 1\\.`));
   assert.ok(!sent.some(prompt => prompt.includes('fridge')));

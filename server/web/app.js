@@ -747,8 +747,12 @@ function drawReport() {
       try { await api('DELETE', `/api/reports/${report.id}`); await refreshReport(report.id); }
       catch (error) { notice(message(error)); }
     };
-    box.replaceChildren(element('h2', '', report.topic), status, bar,
-      element('p', 'hint', total ? t('Section {0} of {1}', done + 1, total) : ''), cancel);
+    const passed = element('span', '', t('{0} s', report.seconds)), hint = element('p', 'hint', total ? `${t('Section {0} of {1}', done + 1, total)} · ` : '');
+    passed.setAttribute('aria-hidden', 'true'); // a screen reader should not count along
+    hint.append(passed);
+    const onCancel = box.contains(document.activeElement); // the page is drawn again while the keyboard may be on the button
+    box.replaceChildren(element('h2', '', report.topic), status, bar, hint, cancel);
+    if (onCancel) cancel.focus();
     state.poll = setTimeout(() => refreshReport(report.id), 1500);
     return;
   }

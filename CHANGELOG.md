@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.45.1-alpha — 2026-12-27
+- Reports warn less often without reason that your files may not cover the request. The finished report is judged as a whole. In a test with new requests, Qwen 3.5 4B warned about none of 5 reports that fitted and all 3 that did not, Llama 3.2 3B about 1 of 5 and 2 of 3.
+- If the model does not give a usable plan for a report, the second try is less strict instead of the same again.
+- While a report is written, the seconds passed are shown, and the keyboard stays on "Cancel report".
+
 ## 0.45.0-alpha — 2026-12-27
 Found by making a report, a skill and deleting an account as a new person:
 - A report about "this year", "last month", "next week" and the like contains only that time. The program works out the exact days and takes out sentences that name another time before the model sees them. Before, last year's sales stood in a report about this year. The report says which days it used and how many sentences it did not use.

@@ -29,6 +29,33 @@ The model fills in calculation, column, conditions and groups; the program does 
 - With a text field, Qwen twice wrote `}` instead of a number. Allowing numbers as well solved both cases.
 - The two last-check tables have now been read and are tuning tables from here on.
 
+## 0.45.1 (2026-12-27): the warning that files may not cover the request
+First, single questions about a request and its material (`server/e2e/report-warning.mjs`, written by the developers). "Fits" should give no warning; another subject, or the same field without the facts asked for, should. One run each; "yes" counts from a likelihood of 0.5 unless marked.
+
+| Question to the model | Llama 3.2 3B: warned though it fits | caught | Qwen 3.5 4B: warned though it fits | caught |
+| --- | --- | --- | --- | --- |
+| Tuning: "contain information that the request asks for?" (before) | 11 of 20 | 10 of 10 | 5 of 20 | 10 of 10 |
+| "answer at least a part of the request?" | 14 of 20 | 10 of 10 | 4 of 20 | 10 of 10 |
+| The same, warning only below 0.07 | 7 of 20 | 10 of 10 | 0 of 20 | 9 of 10 |
+| The same, request before the material | 12 of 20 | 9 of 10 | 1 of 20 | 10 of 10 |
+| "help with the request, at least a little?" | 5 of 20 | 8 of 10 | 2 of 20 | 10 of 10 |
+| **"Is there anything in the notes that belongs in the answer?"** | **4 of 20** | 9 of 10 | **0 of 20** | 9 of 10 |
+| Final sets, before | 26 of 30 | 18 of 18 | 9 of 30 | 18 of 18 |
+| Final sets, the best question | 13 of 30 | 18 of 18 | 0 of 30 | 17 of 18 |
+
+**Then whole reports, and the best question failed there**: three of four reports about something the files do not cover got no warning. It was asked for every section, and one "yes" was enough, so a wrong report had up to five chances to pass.
+Now the finished report is judged once, by the mean of two questions: the best one above, and "Does the report answer the request, at least in part?"
+
+| Whole reports, the way kept | Llama: warned though it fits | caught | Qwen: warned though it fits | caught |
+| --- | --- | --- | --- | --- |
+| Reports used to choose it | 3 of 7 | 3 of 3 | 0 of 7 | 3 of 3 |
+| **New requests and other files** | **1 of 5** | **2 of 3** | **0 of 5** | **3 of 3** |
+
+- Measure the whole way the app goes, not only its best part. The good numbers for pairs did not show how several answers are put together.
+- The numbers are small, and the old way was not run on the new requests. On the four requests of the final set of 0.45.0 the old way warned wrongly in 4 (Llama) and 1 (Qwen), the new one in 3 and 0.
+- 26 of the 48 final pairs had been used once before, to check the limit of 0.07.
+- One report failed because Qwen gave no usable plan twice. 23 tries with the same request, in other orders of the files, all worked. The second try used to repeat the first at temperature 0; now it uses 0.7. Whether that helps is not measured.
+
 ## 0.45.0 (2026-12-27): reports about "this year" or "last month"
 `server/e2e/report-dates.mjs`, requests and files written by the developers, today set to 27 December 2026, one run each. Counted by finding words of each fact in the report.
 

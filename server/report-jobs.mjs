@@ -78,7 +78,7 @@ export class ReportJobs {
   get(userId, id) {
     const row = this.#db.prepare(`SELECT id, topic, model, state, progress, result, error, created_at AS createdAt,
       finished_at AS finishedAt FROM reports WHERE id=? AND user_id=?`).get(id, userId);
-    return row ? {...row, progress: row.progress && JSON.parse(row.progress), result: row.result && JSON.parse(row.result)} : null;
+    return row ? {...row, ...(row.state === 'running' && {seconds: Math.round((Date.now() - row.createdAt) / 1000)}), progress: row.progress && JSON.parse(row.progress), result: row.result && JSON.parse(row.result)} : null;
   }
 
   markdown(userId, id) {

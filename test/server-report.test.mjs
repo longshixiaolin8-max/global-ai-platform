@@ -4,7 +4,7 @@ import {openDatabase} from '../server/db.mjs';
 import {Knowledge} from '../server/knowledge.mjs';
 import {Ledger} from '../server/ledger.mjs';
 import {ReportJobs, REPORT_UNITS} from '../server/report-jobs.mjs';
-import {isSupported, matchingSentence, numbersSupported, outlineOf, repeats, reportMarkdown, splitClaims} from '../server/report.mjs';
+import {createCaller, isSupported, matchingSentence, numbersSupported, outlineOf, repeats, reportMarkdown, splitClaims} from '../server/report.mjs';
 
 const plan = {weeklyUnits: 25, monthlyUnits: 100, maxConcurrent: 2};
 const user = {id: 'u'};
@@ -19,7 +19,7 @@ function scripted(overrides = {}) {
   return {prompts, async *chat({messages, signal}) {
     const prompt = messages[0].content;
     const step = prompt.startsWith('Plan a') ? 'plan' : prompt.startsWith('Text:') ? 'check'
-      : prompt.startsWith('Material:') ? 'relevant'
+      : /^(?:Someone asked|Request):/.test(prompt) ? 'relevant'
       : prompt.includes('Which of these numbered') ? 'pick' : prompt.includes('Which language is') ? 'language' : 'write';
     prompts.push([step, prompt]);
     yield {text: await steps[step](prompt, signal)};
@@ -46,7 +46,7 @@ test('only confirmed sentences reach the report; the rest and any gaps are shown
   assert.deepEqual(care.rejected, ['Descale every 90 days.', 'It extends machine life.']);
   assert.deepEqual([rent.claims, rent.rejected], [[], []]);
   // The wrong figure was refused without asking the model, and the empty section was never written.
-  assert.deepEqual(ai.prompts.map(p => p[0]), ['language', 'plan', 'write', 'relevant', 'check', 'check']);
+  assert.deepEqual(ai.prompts.map(p => p[0]), ['language', 'plan', 'write', 'check', 'check', 'relevant', 'relevant']);
   assert.equal(s.used(), REPORT_UNITS);
   const markdown = s.jobs.markdown('u', report.id);
   assert.match(markdown, /Descale every 60 days\. \[1\]/);
@@ -286,4 +286,15 @@ test('a report about a time the files say nothing about ends at once, without th
   s.knowledge.add('u', 'log.md', Buffer.from('# 2024\nThe oven broke.\n'));
   const report = await s.finish(s.jobs.start(user, plan, {...request, topic: '先月の出来事', today: new Date(Date.UTC(2026, 11, 27))}).id);
   assert.deepEqual([report.state, report.error, s.used(), ai.prompts.length], ['failed', 'nothing_in_time', 0, 0]);
+});
+
+test('a plan in the wrong format is asked for once more, less strictly, because the same request would fail the same way', async () => {
+  const temperatures = [], caller = finishReason => createCaller({async *chat({temperature}) {
+    temperatures.push(temperature);
+    yield {text: temperature ? '{"a":1}' : '{"a":'};
+    yield {done: true, finishReason};
+  }}, 'm');
+  assert.deepEqual(await caller('stop').json('p', {}, value => value.a === 1, 10), {a: 1});
+  assert.deepEqual(temperatures, [0, 0.7]);
+  await assert.rejects(caller('length').json('p', {}, () => false, 10), /cut off/);
 });

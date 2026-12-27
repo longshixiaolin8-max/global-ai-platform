@@ -25,10 +25,10 @@ const PLAN_SCHEMA = {type: 'object', required: ['title', 'sections'], additional
 /** Wraps the streaming client for whole answers and adds up what the report cost. */
 export function createCaller(ai, model, signal) {
   const stats = {modelCalls: 0, inputTokens: 0, outputTokens: 0};
-  const call = async (prompt, {maxTokens, schema, likelihoods, until} = {}) => {
+  const call = async (prompt, {maxTokens, schema, likelihoods, until, temperature = 0} = {}) => {
     let text = '', end;
     stats.modelCalls++;
-    for await (const part of ai.chat({model, signal, maxTokens, schema, likelihoods, thinking: false, temperature: 0, messages: [{role: 'user', content: prompt}]})) {
+    for await (const part of ai.chat({model, signal, maxTokens, schema, likelihoods, thinking: false, temperature, messages: [{role: 'user', content: prompt}]})) {
       if (part.done) end = part; else text += part.text;
       if (until?.test(text)) return {text, stopped: true}; // leaving the loop also stops the model
     }
@@ -38,15 +38,17 @@ export function createCaller(ai, model, signal) {
   };
   /** until: a pattern that settles the matter early; the result is then null. */
   const json = async (prompt, schema, valid, maxTokens, until) => {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const {text, stopped} = await call(prompt, {schema, maxTokens, until});
+    let complete;
+    for (const temperature of [0, 0.7]) { // the same prompt at 0 would mostly fail in the same way again
+      const {text, stopped, ...end} = await call(prompt, {schema, maxTokens, until, temperature});
       if (stopped) return null;
+      ({complete} = end);
       try {
         const value = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ''));
         if (valid(value)) return value;
       } catch { /* small models sometimes break the format; try once more */ }
     }
-    throw new Error('Model did not return the requested format');
+    throw new Error(`Model did not return the requested format${complete ? '' : ': the answer was cut off'}`);
   };
   return {call, json, stats};
 }
@@ -136,12 +138,14 @@ export async function isSupported(caller, claim, source) {
     'Does the text support the statement? Answer with one word: yes or no.') >= 0.5;
 }
 
-// Checking sentences cannot catch a true but irrelevant report. In tests this question never
-// approved unrelated files but missed some related ones, so it leads to a warning, not a refusal.
-async function answersRequest(caller, topic, passages) {
-  const {text} = await caller.call(`Material:\n${passages.map(p => p.content.trim()).join('\n\n')}\n\nRequest: ${topic}\n\n` +
-    'Does the material contain information that the request asks for? Answer with one word: yes or no.', {maxTokens: 4});
-  return /^\W*yes\b/i.test(text);
+// Checking sentences cannot catch a true but irrelevant report. This leads to a warning, not a refusal, because
+// small models still doubt some reports that fit. The finished report is judged once: asking about every section
+// gave an unrelated report several chances to pass. Two questions together are steadier (docs/EXPERIMENTS.md, 0.45.1).
+export async function answersRequest(caller, request, text) {
+  const end = 'Answer with one word: yes or no.';
+  const notes = await likelyYes(caller, `Someone asked: ${request}\n\nThey have these notes:\n${text}\n\nIs there anything in the notes that belongs in the answer? ${end}`);
+  const report = await likelyYes(caller, `Request: ${request}\n\nReport:\n${text}\n\nDoes the report answer the request, at least in part? ${end}`);
+  return (notes + report) / 2 >= 0.5;
 }
 
 const NEGATION = /\b(?:no|not|never|without|non|nicht|kein\w*|ohne|nunca|sin|ne|pas|jamais|sans|não|sem)\b|n['’]t\b|ない|なく|ません|ずに|禁止|不可/iu;
@@ -259,7 +263,6 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
   const plan = await planReport({caller, topic, request, outline});
   const sources = [], sections = [], seen = new Set(), quoted = new Set(), written = [];
   const said = text => written.includes(text) || repeats(text, written);
-  let onTopic = false;
   const sourceNumber = passage => {
     let index = sources.findIndex(s => s.documentId === passage.documentId && s.position === passage.position);
     if (index < 0) {
@@ -296,7 +299,6 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
       break;
     }
     if (!passages) continue; // shown as a gap, never filled from the model's own knowledge
-    onTopic ||= await answersRequest(caller, request, passages);
     // Small models sometimes copy a line of the request or add the agreed "NONE" after their sentences.
     const claims = splitClaims(text).filter(c => !/^\W*none\W*$/i.test(c.text) && !/^(?:Report request|Section|Question): /.test(c.text));
     if (!complete) claims.pop(); // the last sentence was cut off
@@ -334,6 +336,8 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
     // No shared words, for example because the file is in another language: let the model point.
     if (!section.claims.length && !section.repeated && sentences.length) for (const sentence of await pickSentences(caller, planned, sentences)) quote(sentence);
   }
+  const text = sections.flatMap(s => s.claims.map(c => c.text)).join('\n');
+  const onTopic = text !== '' && await answersRequest(caller, request, text);
   return {title: plan.title, offTopic: !onTopic, sections, sources, stats: caller.stats, ...time, ...(periods.length && {otherTimes: left.size})};
 }
 
