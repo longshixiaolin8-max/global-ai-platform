@@ -11,27 +11,37 @@ export const ja = {
   'Search finds files by their words. To also find them by meaning and across languages, download this free model:': '今は言葉の一致で探しています。言い換えや別の言語でも見つけるには、次の無料モデルを入手してください：',
   'Preparing search by meaning: {0} passages left. You can already ask questions.': '意味で探す準備をしています（残り{0}件）。質問は今すぐできます。',
   'Search finds files by words and by meaning, also across languages.': '言葉の一致と意味の両方で探します。別の言語の資料も見つかります。',
-  'Written and checked by': '作成と確認をするAI', 'Model on this computer': 'このパソコン内のモデル', '{0} (cloud, at most {1} of credit)': '{0}（クラウド・最大{1}のクレジット）',
+  'Written and checked by': '作成と確認をするAI', '{0} (counts as {1} messages)': '{0}（メッセージ{1}件分）', '{0} (cloud, at most {1} of credit)': '{0}（クラウド・最大{1}のクレジット）',
   'Your request, the headings of your files and the passages the report needs are sent to the provider of this model. Only the actual AI cost is taken from your credit, also when a report fails or is cancelled.': '依頼文、ファイルの見出し、レポートに必要な箇所が、このモデルの提供元に送られます。クレジットから引くのは実際にかかったAI費用だけです。途中で失敗・中止した場合も、それまでの費用は引きます。',
   'Uses 10 messages.': '10件分の利用枠を使います。', 'A report can take several minutes. You can close this page while it runs.': '数分かかることがあります。作成中にページを閉じても構いません。',
   'AI cost taken from your credit: {0}.': 'クレジットから引いたAI費用：{0}', 'The cloud model stopped before the report was finished. Try again later.': 'レポートの途中でクラウドAIが止まりました。後でもう一度お試しください。',
   'This report would have become more expensive than its limit, so it was stopped. Try a narrower request.': '費用が上限を超えそうになったため、レポートを止めました。内容をしぼってお試しください。',
+  'pictures cannot be read at the moment. Try again later.': '現在、画像の文字を読み取れません。後でもう一度お試しください。',
+  'no text was found in this PDF. Its pages are pictures, which cannot be read at the moment.': 'PDFに文字がありません。ページが画像で、現在は画像の文字を読み取れません。',
+  'PDF files cannot be read at the moment. Try again later.': '現在、PDFを読み取れません。後でもう一度お試しください。',
+  'Included in your plan': 'プランに含まれるモデル', 'No model is available right now': '現在、使えるモデルがありません',
+  'Answers come from a model on the server of this service. Your messages are not sent to another AI provider.': '回答は、このサービスのサーバーにあるAIが作成します。メッセージが他社のAIに送られることはありません。',
+  'This is a problem on our side. Try again in a few minutes.': 'サービス側の問題です。数分後にもう一度お試しください。',
+  'That model is not available right now. Choose another one, or try again later.': 'そのモデルは現在使えません。別のモデルを選ぶか、後でもう一度お試しください。',
+  'Search finds files by their words.': 'ファイルは言葉の一致で探します。',
+  'Only the text is kept, on the server of this service. Scans and photos of pages are read in the background, then deleted.': '文字だけを、このサービスのサーバーに保存します。スキャンや写真のページは裏で読み取り、終わると画像を削除します。',
+  'Ask for totals, counts and averages of Excel and .csv tables. Check important ones in the file itself.': 'Excelと.csvの表の合計、件数、平均を質問できます。大事な数字は、元のファイルで確かめてください。',
   Plan: 'プラン', 'Your plan': 'ご利用のプラン', 'You have the free plan.': '現在は無料プランです。', 'Free plan': '無料プラン', 'Paid plan, credit {0}': '有料プラン・残高{0}',
   'You have the paid plan until {0}. Each monthly payment extends it.': '有料プランは{0}まで有効です。毎月のお支払いで延長されます。',
   Free: '無料', Paid: '有料', 'Price a month': '月額', 'Messages a week': '1週間のメッセージ数', 'Messages a month': '1か月のメッセージ数', 'Credit for cloud models a month': '毎月つくクラウドAI用クレジット',
   'See the paid plan': '有料プランを見る', 'Add credit': 'クレジットを追加', 'Used up your credit? {0} once adds {1} of credit.': 'クレジットを使い切った場合は、1回{0}のお支払いで{1}分を追加できます。',
-  'Cloud models are part of the paid plan. You can go on with a model on this computer.': 'クラウドAIは有料プランで使えます。このパソコン内のモデルなら、このまま続けられます。',
+  'Cloud models are part of the paid plan. You can go on with a model that uses no credit.': 'クラウドAIは有料プランで使えます。クレジットを使わないモデルなら、このまま続けられます。',
   'Your credit:': '残高：', Subscribe: '申し込む', 'Manage or cancel': '契約の確認・解約',
   'This model runs at a cloud provider. This chat, your saved memory and any file passages it uses are sent there, and each message uses credit.': 'このモデルは外部のクラウドで動きます。このチャット、保存した記憶、使用するファイルの該当箇所が外部に送られ、メッセージごとにクレジットを使います。',
-  'The messages above are for models on this computer. A report counts as 10 of them. Cloud models use credit instead: each message takes its actual AI cost from your credit, and stops when the credit is used up. If you stop an answer, its highest possible cost is taken, because the provider does not report the real one.': '上のメッセージ数は、このパソコン内のモデル用です。レポートは1件で10通分です。クラウドAIでは代わりにクレジットを使います。メッセージごとに実際のAI費用を残高から引き、残高がなくなると止まります。回答を途中で止めた場合は、提供元から実費が通知されないため、想定される最大の費用を引きます。',
+  'The messages above are for models that use no credit. A report counts as 10 of them. Cloud models use credit instead: each message takes its actual AI cost from your credit, and stops when the credit is used up. If you stop an answer, its highest possible cost is taken, because the provider does not report the real one.': '上のメッセージ数は、クレジットを使わないモデル用です。レポートは1件で10通分です。クラウドAIでは代わりにクレジットを使います。メッセージごとに実際のAI費用を残高から引き、残高がなくなると止まります。回答を途中で止めた場合は、提供元から実費が通知されないため、想定される最大の費用を引きます。',
   "You pay on Stripe's page. This app never sees your card. New credit appears once Stripe confirms the payment.": 'お支払いはStripeの画面で行います。このアプリがカード情報を受け取ることはありません。Stripeが支払いを確認した後に、クレジットが反映されます。',
   'The paid plan is not on sale at the moment.': '現在、有料プランの販売は停止しています。',
   'The price also covers payment fees, tax, hosting, support and our margin.': '月額には、決済手数料、税金、サーバー、サポート、当社の利益も含まれます。',
   'Cancel a paid subscription first, under Plan. Unused credit is lost.': '有料契約がある場合は、先に「プラン」から解約してください。未使用のクレジットは失われます。',
   'On this computer (free)': 'このパソコン内（無料）', 'Cloud (uses credit)': 'クラウド（クレジットを使用）', 'Answers come from a cloud model.': '回答はクラウドのAIが作成します。',
-  'You do not have enough credit for this. Add credit, or choose a model on this computer.': 'クレジットが足りません。追加するか、このパソコン内のモデルを選んでください。',
-  'Cloud models are switched off at the moment. Choose a model on this computer.': '現在、クラウドAIは停止しています。このパソコン内のモデルを選んでください。',
-  'Cloud models have reached their limit for this month. Choose a model on this computer.': 'クラウドAIが今月の上限に達しました。このパソコン内のモデルを選んでください。',
+  'You do not have enough credit for this. Add credit, or choose a model that uses no credit.': 'クレジットが足りません。追加するか、クレジットを使わないモデルを選んでください。',
+  'Cloud models are switched off at the moment. Choose a model that uses no credit.': '現在、クラウドAIは停止しています。クレジットを使わないモデルを選んでください。',
+  'Cloud models have reached their limit for this month. Choose a model that uses no credit.': 'クラウドAIが今月の上限に達しました。クレジットを使わないモデルを選んでください。',
   'The cloud model did not answer. No credit was used. Try again later.': 'クラウドAIが応答しませんでした。クレジットは使っていません。後でもう一度お試しください。',
   'The cloud model stopped before finishing. It may have been billed, so its highest possible cost was taken from your credit.': 'クラウドAIが途中で止まりました。費用が発生した可能性があるため、想定される最大の費用を残高から引きました。',
   Skill: 'スキル', Skills: 'スキル', Automatic: '自動', 'No skill': 'スキルなし', Name: '名前', 'When to use it': 'どんなときに使うか', Instructions: '手順',
@@ -117,7 +127,7 @@ export const ja = {
   'Too many attempts. Wait 15 minutes, then try again.': '試行回数が多すぎます。15分待ってからお試しください。',
   'This message is too long for the model. Shorten it and send again.': '文章が長すぎます。短くしてもう一度送信してください。',
   'That model is not running. Start your local model server, then send again.': 'モデルが起動していません。AIサーバーを起動してからお試しください。',
-  'The local model stopped before finishing. Nothing was counted. Send again to retry.': 'AIが途中で停止しました。利用枠は減っていません。もう一度お試しください。',
+  'The model stopped before finishing. Nothing was counted. Send again to retry.': 'AIが途中で停止しました。利用枠は減っていません。もう一度お試しください。',
   'The model returned an empty answer. Nothing was counted. Try rephrasing your message.': '回答が空でした。利用枠は減っていません。言い方を変えてお試しください。',
   'The model took too long. No messages were counted. Try a smaller model.': '時間がかかりすぎました。利用枠は減っていません。小さいモデルをお試しください。',
   'This chat is still answering. Wait for it to finish.': '回答中です。完了するまでお待ちください。',
@@ -162,7 +172,7 @@ export const ja = {
   'Your request is clear. There is nothing to ask.': 'ご依頼は十分に明確です。質問はありません。', 'Your own answer': '自分で書く',
   'Instructions, in your own words': '指示（普通の言葉で大丈夫です）', 'Fill in the rest for me': '残りを自動で入力',
   'Reading your instructions…': '指示を読んでいます…', 'Done. Check both fields, then save.': 'できました。2つの欄を確認してから保存してください。',
-  'The local model could not do this. Try again, or continue without it.': 'AIがうまく処理できませんでした。もう一度試すか、このまま進めてください。',
+  'The model could not do this. Try again, or continue without it.': 'AIがうまく処理できませんでした。もう一度試すか、このまま進めてください。',
   'The model is still working on your last request. Wait a moment, then try again.': '前の依頼を処理中です。少し待ってからお試しください。',
   'You cancelled this report. No messages were counted.': '作成を中止しました。利用枠は減っていません。',
   'Search chats': 'チャットを検索', '1 chat found': '1件見つかりました', '{0} chats found': '{0}件見つかりました', 'No chat has all of these words.': 'すべての言葉を含むチャットはありません。',
@@ -184,10 +194,33 @@ export const ja = {
     '新しいパスワードを設定しました。復旧コードは使用済みです。「アカウント」で新しく作ってください。',
 };
 
+/** True for customers of a service on the internet. The server accepts only its own computer and PUBLIC_ORIGIN as address. */
+export const hosted = Boolean(globalThis.location) && !['localhost', '127.0.0.1'].includes(location.hostname);
+/** Texts for the person at the computer that runs the app, and what customers see instead. Both are keys of `ja`. */
+export const forCustomers = {
+  'On this computer (free)': 'Included in your plan',
+  'Answers come from a model on the computer that runs this app. Your messages stay there.':
+    'Answers come from a model on the server of this service. Your messages are not sent to another AI provider.',
+  'Connect a local model': 'No model is available right now',
+  'No model server was found on this computer. Install Ollama, then download a model:': 'This is a problem on our side. Try again in a few minutes.',
+  'That model is not running. Start your local model server, then send again.': 'That model is not available right now. Choose another one, or try again later.',
+  'Search finds files by their words. To also find them by meaning and across languages, download this free model:': 'Search finds files by their words.',
+  'Only the text is kept, on the computer that runs this app. Scans and photos of pages are read in the background, then deleted.':
+    'Only the text is kept, on the server of this service. Scans and photos of pages are read in the background, then deleted.',
+  'Totals, counts and averages of Excel and .csv tables are calculated by the app if the model Qwen 3.5 4B is installed. Without it, check them in the file itself.':
+    'Ask for totals, counts and averages of Excel and .csv tables. Check important ones in the file itself.',
+  'reading pictures is not installed. Run “npm install” where the server is, then try again.': 'pictures cannot be read at the moment. Try again later.',
+  'no text was found in this PDF. Its pages are pictures, and reading those is not installed. Run “npm install” where the server is, then try again.':
+    'no text was found in this PDF. Its pages are pictures, which cannot be read at the moment.',
+  'PDF support is not installed. Run “npm install” where the server is, then try again.': 'PDF files cannot be read at the moment. Try again later.',
+};
+
 const stored = localStorage.getItem('language');
 export const language = stored ?? (navigator.language?.startsWith('ja') ? 'ja' : 'en');
-export const t = (text, ...values) =>
-  ((language === 'ja' && ja[text]) || text).replace(/\{(\d)\}/g, (_, i) => values[i]);
+export const t = (text, ...values) => {
+  if (hosted && Object.hasOwn(forCustomers, text)) text = forCustomers[text];
+  return ((language === 'ja' && ja[text]) || text).replace(/\{(\d)\}/g, (_, i) => values[i]);
+};
 export function setLanguage(value) { localStorage.setItem('language', value); location.reload(); }
 
 /** Translates the static page: text, plus the attributes people read or hear. */

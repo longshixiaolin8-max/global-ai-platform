@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.51.0-alpha — 2026-12-27
+- Offered on the internet, the app no longer tells customers about "this computer", Ollama or `npm install`, which they cannot do anything about. They read where their text goes ("the server of this service") and, without a model, that the problem is on our side. On your own computer the texts are as before.
+- Texts about credit say "a model that uses no credit". The report dialog names the model and that a report counts as 10 messages.
+
 ## 0.50.0-alpha — 2026-12-27
 - Paying customers can have a report written and checked by a cloud model. The choice stands in "New report" with the most it can cost, and the finished report says what it did cost. Models on the server's computer work as before.
 - Every call is held and paid on its own, so a crash or a cancelled report takes at most one call too much, and switching paid AI off stops a running report. A busy provider is asked again without cost.

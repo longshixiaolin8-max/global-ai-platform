@@ -12,9 +12,9 @@ import {createApp} from '../app.mjs';
 const {chromium} = createRequire(import.meta.url)('playwright');
 if (!process.argv[2]) throw new Error('Give the path to caddy');
 
-const dir = mkdtempSync(join(tmpdir(), 'proxy-')), origin = 'https://localhost:8443', step = name => console.log(`ok - ${name}`);
-let stopped = false;
-const ai = {models: async () => ['stand-in'], embeddingModel: async () => null, continues: async () => false,
+const dir = mkdtempSync(join(tmpdir(), 'proxy-')), origin = 'https://ai.localhost:8443' /* a name other than localhost, as for customers */, step = name => console.log(`ok - ${name}`);
+let stopped = false, models = ['stand-in'];
+const ai = {models: async () => models, embeddingModel: async () => null, continues: async () => false,
   async *chat({signal, schema}) {
     try {
       for (let i = 0; i < (schema ? 1 : 40); i++) { yield {text: schema ? '{}' : `part${i} `}; await new Promise(r => setTimeout(r, 100)); signal?.throwIfAborted(); }
@@ -26,7 +26,7 @@ app.listen(0, '127.0.0.1');
 await once(app, 'listening');
 // The same site block as in docs/PUBLISHING.md, with a local certificate instead of a public one.
 const site = /```caddyfile\n([^]*?)```/.exec(readFileSync(new URL('../../docs/PUBLISHING.md', import.meta.url), 'utf8'))[1]
-  .replace('ai.example.com {', 'localhost:8443 {\n\ttls internal').replace('127.0.0.1:3000', `127.0.0.1:${app.address().port}`);
+  .replace('ai.example.com {', 'ai.localhost:8443 {\n\ttls internal').replace('127.0.0.1:3000', `127.0.0.1:${app.address().port}`);
 writeFileSync(join(dir, 'Caddyfile'), `{\n\tadmin off\n\tskip_install_trust\n\tauto_https disable_redirects\n}\n${site}`);
 const caddy = spawn(process.argv[2], ['run', '--config', join(dir, 'Caddyfile')], {env: {...process.env, HOME: dir, XDG_DATA_HOME: dir, XDG_CONFIG_HOME: dir}, stdio: ['ignore', 'ignore', 'pipe']});
 let output = '';
@@ -49,6 +49,27 @@ try {
   const [cookie] = await context.cookies();
   assert.deepEqual([cookie.secure, cookie.httpOnly, cookie.sameSite], [true, true, 'Strict']);
   step('sign up over HTTPS with a protected cookie');
+
+  // A customer has no access to the server: no text may speak of "this computer" or ask them to install something.
+  const texts = async lang => {
+    await page.evaluate(lang => localStorage.setItem('language', lang), lang);
+    await page.reload();
+    await page.locator('#email', {hasText: 'a@example.com'}).waitFor();
+    await page.locator('#files').evaluate(async dialog => { document.querySelector('#open-files').click(); await new Promise(r => setTimeout(r, 300)); dialog.close(); });
+    const text = await page.evaluate(() => document.body.innerText + [...document.querySelectorAll('dialog, dialog *, #empty *')].filter(e => !e.closest('[hidden]') && !e.children.length).map(e => e.textContent).join('\n'));
+    assert.doesNotMatch(text, /this computer|the computer|ollama|local model|installed|このパソコン|動いているパソコン|ローカル/i);
+    if (process.argv[3]) await page.screenshot({path: join(process.argv[3], `hosted-${lang}-${models.length}.png`)});
+    return text;
+  };
+  assert.match(await texts('ja'), /このサービスのサーバー/);
+  assert.match(await texts('en'), /server of this service/);
+  models = [];
+  assert.match(await texts('ja'), /現在、使えるモデルがありません/);
+  assert.match(await texts('en'), /No model is available right now/);
+  models = ['stand-in'];
+  await page.reload();
+  await page.locator('#model option').first().waitFor({state: 'attached'});
+  step('the texts fit a service on the internet, also without a model');
 
   await page.locator('#input').fill('Hello');
   await page.locator('#send').click();

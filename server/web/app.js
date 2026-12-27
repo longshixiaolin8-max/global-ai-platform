@@ -1,4 +1,4 @@
-import {language, setLanguage, t, translatePage} from './i18n.js';
+import {hosted, language, setLanguage, t, translatePage} from './i18n.js';
 import {wrongSums} from './arithmetic.js';
 import {CALCULATED, calculationText, chatMarkdown, citedSources, fileName, parseInline, parseMarkdown, readable, SAW_PART, sawPartOfTable, WRONG_SUM} from './markdown.js';
 
@@ -15,7 +15,7 @@ const ERRORS = {
   message_too_long: 'This message is too long for the model. Shorten it and send again.',
   body_too_large: 'This message is too long for the model. Shorten it and send again.',
   model_unavailable: 'That model is not running. Start your local model server, then send again.',
-  model_failed: 'The local model stopped before finishing. Nothing was counted. Send again to retry.',
+  model_failed: 'The model stopped before finishing. Nothing was counted. Send again to retry.',
   empty_answer: 'The model returned an empty answer. Nothing was counted. Try rephrasing your message.',
   file_exists: 'a file with this name is already here. Delete it first to replace it.',
   not_a_text_file: 'this file type is not supported. Use text, PDF, Word, PowerPoint, Excel, PNG or JPEG files.',
@@ -68,16 +68,16 @@ const ERRORS = {
   nothing_confirmed: 'Nothing the model wrote could be confirmed in your files. No messages were counted. Try a more specific request or a larger model.',
   interrupted: 'The server stopped while this report was being written. No messages were counted.',
   cancelled: 'You cancelled this report. No messages were counted.',
-  insufficient_credit: 'You do not have enough credit for this. Add credit, or choose a model on this computer.',
-  paid_usage_disabled: 'Cloud models are switched off at the moment. Choose a model on this computer.',
-  platform_limit: 'Cloud models have reached their limit for this month. Choose a model on this computer.',
+  insufficient_credit: 'You do not have enough credit for this. Add credit, or choose a model that uses no credit.',
+  paid_usage_disabled: 'Cloud models are switched off at the moment. Choose a model that uses no credit.',
+  platform_limit: 'Cloud models have reached their limit for this month. Choose a model that uses no credit.',
   cloud_failed: 'The cloud model did not answer. No credit was used. Try again later.',
   cloud_failed_charged: 'The cloud model stopped before finishing. It may have been billed, so its highest possible cost was taken from your credit.',
   cloud_stopped: 'The cloud model stopped before the report was finished. Try again later.',
   report_cost_limit: 'This report would have become more expensive than its limit, so it was stopped. Try a narrower request.',
   invalid_title: 'Enter a name of up to 200 characters.',
   invalid_query: 'Enter up to 200 characters.',
-  assist_failed: 'The local model could not do this. Try again, or continue without it.',
+  assist_failed: 'The model could not do this. Try again, or continue without it.',
   assist_busy: 'The model is still working on your last request. Wait a moment, then try again.',
   sources_changed: 'A file this answer uses was deleted. Try again to get a new answer.',
   offline: 'Cannot reach the server. Check that it is running, then try again.',
@@ -86,7 +86,7 @@ const message = error => {
   if (/_quota_exceeded$/.test(error.code))
     return t(`You have used all your messages for this ${error.code.startsWith('weekly') ? 'week' : 'month'}. More are available {0}.`, formatDate(error.resetsAt));
   if (error.code === 'insufficient_credit' && !state.billing.paidUntil && !state.billing.balanceMicroUsd)
-    return t('Cloud models are part of the paid plan. You can go on with a model on this computer.');
+    return t('Cloud models are part of the paid plan. You can go on with a model that uses no credit.');
   return t(ERRORS[error.code] ?? 'Something went wrong. Try again.');
 };
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -344,7 +344,8 @@ function renderEmpty() {
   $('empty-text').textContent = t(isCloud() ? 'Answers come from a cloud model.' : ready
     ? 'Answers come from a model on the computer that runs this app. Your messages stay there.'
     : 'No model server was found on this computer. Install Ollama, then download a model:');
-  $('empty-command').hidden = $('retry-models').hidden = ready;
+  $('empty-command').hidden = ready || hosted;
+  $('retry-models').hidden = ready;
   $('starts').hidden = !ready;
   $('model-label').hidden = !ready;
   $('send').disabled = !ready;
@@ -397,7 +398,7 @@ async function loadFiles() {
   clearTimeout(state.meaningPoll);
   const {files, meaning} = await api('GET', '/api/files');
   state.files = files;
-  $('meaning-command').hidden = meaning.available;
+  $('meaning-command').hidden = meaning.available || hosted;
   $('meaning').textContent = !meaning.available ? t('Search finds files by their words. To also find them by meaning and across languages, download this free model:')
     : meaning.pending ? t('Preparing search by meaning: {0} passages left. You can already ask questions.', meaning.pending)
       : t('Search finds files by words and by meaning, also across languages.');
@@ -729,7 +730,7 @@ $('new-report').onclick = () => {
   if (!state.files.length) { $('open-files').click(); $('files-error').textContent = t(ERRORS.no_files); return; }
   $('report-error').textContent = '';
   const {writer} = $('report-form');
-  writer.replaceChildren(...(state.models.length ? [new Option(t('Model on this computer'), '')] : []),
+  writer.replaceChildren(...(state.models.length ? [new Option(t('{0} (counts as {1} messages)', localModel(), 10), '')] : []),
     ...state.writers.map(m => new Option(t('{0} (cloud, at most {1} of credit)', m.name, usd(Math.ceil(m.reportLimitMicroUsd / 1e4) / 100)), m.id)));
   if (state.writers.some(m => m.id === $('model').value)) writer.value = $('model').value;
   $('report-writer').hidden = !state.writers.length;

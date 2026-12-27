@@ -401,6 +401,6 @@ export function reportMarkdown({title, offTopic, sections, sources, stats, perio
     ...rejected.map(r => `- ${r}`), '');
   if (sources.length) out.push('## Sources', '', ...sources.map((s, i) => `${i + 1}. ${s.name}, ${s.page ? [/\.[ct]sv$/i.test(s.name) ? '' : `${/\.p[po][ts][xm]?$/i.test(s.name) ? 'slide' : hasTables(s.name) ? 'sheet' : 'page'} ${s.page}`, s.rows && `rows ${s.rows.join('–')}`].filter(Boolean).join(', ') : `lines ${s.startLine}–${s.endLine}`}`), '');
   if (sawPartOfTable(sources)) out.push('This report saw only some rows of a longer table. Do not rely on its sums, counts or comparisons.', '');
-  out.push(`*Written and checked by ${model}${cloud ? ', a cloud model' : ' on this computer'}. ${stats.modelCalls} model calls. AI checks can be wrong: verify important facts in the sources.*`, '');
+  out.push(`*Written and checked by ${model}${cloud ? ', a cloud model' : ''}. ${stats.modelCalls} model calls. AI checks can be wrong: verify important facts in the sources.*`, '');
   return out.join('\n');
 }

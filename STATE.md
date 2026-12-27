@@ -1,4 +1,4 @@
-# State — 2026-12-27 (0.50.0-alpha)
+# State — 2026-12-27 (0.51.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -21,7 +21,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - Reports from files: runs in the background, checks each sentence, quotes the file when the model's own wording is not confirmed, lists what was left out, warns when the files may not cover the request, Markdown download. Reports know today's date; words such as "last month" limit them to exact days (`server/periods.mjs`: English, German, French, Spanish, Portuguese, Italian, Dutch, Japanese, Chinese, Korean). Uses 10 messages; failed or cancelled reports use none.
 - Skills: five built in and the user's own, chosen by hand or automatically, `SKILL.md` import and download, name and description suggested from the user's instructions. Only the one in use is sent.
 - Backup command for operators, checked by opening the copy and reading a chat from it.
-- Behind a real HTTPS proxy (Caddy) on one computer: protected cookie, answers bit by bit, stop, one sign-in limit per visitor.
+- Behind a real HTTPS proxy (Caddy) on one computer: texts for customers instead of for the owner of the computer (`forCustomers` in `server/web/i18n.js`), protected cookie, answers bit by bit, stop, one sign-in limit per visitor.
 - Interface in English and Japanese. File search in space-separated languages and in Chinese, Japanese, Korean and Thai.
 - `server/ledger.mjs`: durable, atomic quota and prepaid ledger. Quota is live in the app.
 
@@ -68,7 +68,7 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 - **Failed answers do not use quota.** Stopped answers with text do.
 
 ## Known debt
-- Plans: without verified email addresses, one person can open several free accounts. The texts say "this computer" also when the app is offered on the internet, where it means the server.
+- Plans: without verified email addresses, one person can open several free accounts.
 - Language: Llama 3.2 3B still fails about one in five requests to translate or to write in another language, most often a passage from a file; its translations themselves were not judged. The question's language is recognised for English, German, French, Spanish, Portuguese, Italian, Dutch, Swedish, Polish, Turkish, Indonesian and languages with their own script except Cyrillic and Arabic ones; for others nothing is added. Nor is anything added when a skill is used or a language was named earlier in the chat or in the notes.
 - Dates: written-out numbers ("in six weeks"), working days and holidays are not counted, and 03/04/2026 is left alone because it means two different days. The model can still misread the question, for example whether the first day counts. Dates found in files get only today's date, no counting. What the program worked out is not shown to the user. In plans, small models can still leave out a day or take the wrong one: on 12 new requests Qwen 3.5 4B got 2 wrong and Llama 3.2 3B 3.
 - Time in reports: only fixed words count ("last month"), not "the last three months", "recently" or a business year. Requests that compare, or say "since" or "until", use everything. A sentence without a date after one from another time is left out with it, which can be wrong. Weeks start on Monday. "Overdue" and the like are left to the model, and the check of each sentence does not know today's date, so a true "is overdue" is left out and the due date is quoted instead. Chat answers do not use these limits. Without a graphics card a report takes about 1 to 3 minutes. With Llama 3.2 3B the warning that files may not cover the request is still wrong for some reports that fit (1 of 5 and 3 of 7 in two tests), and it missed 1 of 6 that did not fit. One of about 40 test reports failed because the model gave no usable plan; it could not be repeated.
