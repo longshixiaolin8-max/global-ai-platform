@@ -85,7 +85,7 @@
     </div>
     <p id="notice" class="error" role="alert"></p>
     <p id="notice-plan" hidden><button type="button" class="link"></button></p>
-    <p id="cloud-note" class="hint" hidden>This model runs at a cloud provider. This chat, your saved memory and any file passages it uses are sent there, and each message uses credit.</p>
+    <p id="cloud-note" class="hint" hidden>This model runs at a cloud provider. This chat, your saved memory and any file passages it uses are sent there, and each message uses credit. <span id="credit-low" hidden><strong></strong> <button type="button" class="link"></button></span></p>
     <p id="editing" class="hint" hidden>You are changing your last message. Its answer will be replaced. <button type="button" class="link" id="cancel-edit">Cancel</button></p>
     <form id="composer">
       <textarea id="input" dir="auto" rows="1" aria-label="Message" placeholder="Ask anything"></textarea>
@@ -246,7 +246,10 @@
   <form id="delete-account">
     <h3>Delete account</h3>
     <p class="hint">Permanently deletes your account, chats, files, reports and skills. Export first if you want a copy.</p>
-    <p id="cancel-first" class="hint" hidden>Cancel a paid subscription first, under Plan. Unused credit is lost.</p>
+    <div id="cancel-first" hidden>
+      <p class="hint">Cancel your subscription first, under Plan, then "Manage or cancel". Deleting the account does not stop the payments. Unused credit is lost.</p>
+      <label class="check"><input type="checkbox" name="cancelled"> I have cancelled my subscription</label>
+    </div>
     <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
     <p id="account-error" class="error" role="alert"></p>
     <div class="actions"><button class="danger">Delete account</button><button type="button" data-close>Close</button></div>

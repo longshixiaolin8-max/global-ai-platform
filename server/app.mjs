@@ -164,7 +164,9 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     }
     if (key === 'DELETE /api/me') {
       if (!limiter(`email:${user.email}`, 10)) throw new HttpError(429, 'too_many_attempts');
-      const {password} = await readJson(req);
+      const {password, subscriptionCancelled} = await readJson(req);
+      // Stripe would go on charging, and without the account nobody could use what is paid.
+      if (billing?.paidUntil(user.id) && subscriptionCancelled !== true) throw new HttpError(409, 'subscription_running');
       if ([...busy].some(id => chats.get(user.id, id))) throw new HttpError(409, 'conversation_busy');
       if (!await auth.checkPassword(user.id, password)) throw new HttpError(403, 'wrong_password');
       await reports.stopFor(user.id);
@@ -330,8 +332,9 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     const free = monthlyLimitMicroUsd - ledger.platformCommitted() - ledger.unusedCredit();
     const {topUp, ...offer} = billing.offer(userId), paidUntil = billing.paidUntil(userId);
     const messages = plan => plan && {weekly: plan.weeklyUnits, monthly: plan.monthlyUnits};
-    return {available: true, ...offer, balanceMicroUsd: ledger.balance(userId).availableMicroUsd,
-      isCustomer: billing.isCustomer(userId), paidUntil: paidUntil && new Date(paidUntil).toISOString(),
+    const balanceMicroUsd = ledger.balance(userId).availableMicroUsd, isCustomer = billing.isCustomer(userId);
+    return {available: true, ...offer, balanceMicroUsd, isCustomer, creditLow: isCustomer && balanceMicroUsd < billing.creditPerPayment / 10,
+      paidUntil: paidUntil && new Date(paidUntil).toISOString(),
       messages: {free: messages(plans.free), paid: messages(plans.paid ?? plans.free)},
       // Who already subscribes must not be able to start a second subscription by mistake.
       canBuy: !paidUntil && paidEnabled && free >= billing.creditPerPayment,
@@ -507,7 +510,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     const maxCostMicroUsd = paid ? Math.max(...[skill, ...candidates].map(s => cloud.maxCost(paid, context(s).messages))) : 0;
     const hold = ledger.reserve({accountId: user.id, requestId, maxCostMicroUsd, model: paid?.name, plan, ttlMs: requestTimeoutMs + 30_000});
     if (!hold.ok) throw new HttpError(REFUSED[hold.reason] ?? 429, hold.reason,
-      hold.resetsAt ? {resetsAt: hold.resetsAt} : {});
+      hold.resetsAt ? {resetsAt: hold.resetsAt} : hold.reason === 'insufficient_credit' ? {maxCostMicroUsd, balanceMicroUsd: ledger.balance(user.id).availableMicroUsd} : {});
 
     busy.add(conversationId);
     // One plain controller: AbortSignal.any() and timeout() can be garbage collected before they fire.

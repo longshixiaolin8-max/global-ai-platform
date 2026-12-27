@@ -28,6 +28,10 @@ $1.00 hosting, $1.00 support and $6.00 profit. **These are placeholders, not che
 ## What customers can check
 "Where your credit went" in the plan dialog lists every answer, report, payment and refund with its amount in credit. A payment is listed with the credit it brought, not with its price. The list comes from the same ledger as the balance, so both always agree.
 
+They are told that credit is low when less than a tenth of a month's credit is left.
+
+An account with a payment that still counts is deleted only after the customer ticks "I have cancelled my subscription". The app does not check this with Stripe. If Stripe charges for a deleted account all the same, the server log says so and you have to refund it.
+
 ## Reports with a cloud model
 - Set `"reports": true` for a model after you have tried it. It must be able to answer with one word and with plain JSON, because the app sends only settings that every provider accepts. A model that thinks at length before it answers is not suitable: it would use up the short answers.
 - The customer sees the most a report can cost before starting it. With the example prices that is $0.27. No call is started that could go above it, and the credit must cover it at the start.

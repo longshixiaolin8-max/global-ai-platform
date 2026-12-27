@@ -75,6 +75,7 @@ const ERRORS = {
   cloud_failed_charged: 'The cloud model stopped before finishing. It may have been billed, so its highest possible cost was taken from your credit.',
   cloud_stopped: 'The cloud model stopped before the report was finished. Try again later.',
   report_cost_limit: 'This report would have become more expensive than its limit, so it was stopped. Try a narrower request.',
+  subscription_running: 'Your subscription is still running. Cancel it first, then tick the box.',
   invalid_title: 'Enter a name of up to 200 characters.',
   invalid_query: 'Enter up to 200 characters.',
   assist_failed: 'The model could not do this. Try again, or continue without it.',
@@ -87,6 +88,9 @@ const message = error => {
     return t(`You have used all your messages for this ${error.code.startsWith('weekly') ? 'week' : 'month'}. More are available {0}.`, formatDate(error.resetsAt));
   if (error.code === 'insufficient_credit' && !state.billing.paidUntil && !state.billing.balanceMicroUsd)
     return t('Cloud models are part of the paid plan. You can go on with a model that uses no credit.');
+  if (error.code === 'insufficient_credit' && error.maxCostMicroUsd)
+    return t('This message can cost up to {0}, but your credit is {1}. Long chats and files cost more. Add credit, start a new chat, or choose a model that uses no credit.',
+      usd(error.maxCostMicroUsd / 1e6, 4), usd(error.balanceMicroUsd / 1e6, 4));
   return t(ERRORS[error.code] ?? 'Something went wrong. Try again.');
 };
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -106,7 +110,7 @@ async function request(method, path, body, signal) {
   if (response.ok) return response;
   const detail = await response.json().catch(() => ({}));
   if (detail.error === 'unauthenticated') showAuth();
-  throw Object.assign(new Error(detail.error), {code: detail.error, resetsAt: detail.resetsAt});
+  throw Object.assign(new Error(detail.error), {...detail, code: detail.error});
 }
 const api = async (...args) => (await request(...args)).json();
 
@@ -199,7 +203,9 @@ $('model').onchange = () => { localStorage.setItem('model', $('model').value); r
 const usd = (value, digits = 2) => new Intl.NumberFormat(language, {style: 'currency', currency: 'USD', maximumFractionDigits: digits}).format(value);
 async function loadBilling() {
   const billing = state.billing = await api('GET', '/api/billing');
-  $('open-billing').hidden = $('cancel-first').hidden = !billing.available;
+  $('open-billing').hidden = !billing.available;
+  $('cancel-first').hidden = !billing.paidUntil;
+  $('delete-account').cancelled.required = Boolean(billing.paidUntil);
   if (!billing.available) return;
   const {paidUntil, topUp, canBuy, messages} = billing, credit = usd(billing.balanceMicroUsd / 1e6, 4);
   $('billing-balance').textContent = credit;
@@ -222,6 +228,10 @@ async function loadBilling() {
   $('plan').hidden = false;
   $('plan-name').textContent = paidUntil ? t('Paid plan, credit {0}', credit) : t('Free plan');
   $('plan-open').hidden = !canBuy;
+  $('credit-low').hidden = !billing.creditLow;
+  $('credit-low').firstElementChild.textContent = t('Your credit is low: {0}.', credit);
+  $('credit-low').lastElementChild.textContent = t(topUp ? 'Add credit' : 'See the paid plan');
+  $('credit-low').lastElementChild.hidden = !topUp && !canBuy;
   renderEmpty();
 }
 const CHANGES = {chat: 'Chat', report: 'Report', credit: 'Credit from a payment', refund: 'Refunded or disputed payment'};
@@ -253,7 +263,7 @@ function offerPlan(code) {
   $('notice-plan').hidden = !label;
   if (label) $('notice-plan').firstElementChild.textContent = t(label);
 }
-$('open-billing').onclick = $('plan-open').onclick = $('notice-plan').firstElementChild.onclick = async () => {
+$('open-billing').onclick = $('plan-open').onclick = $('credit-low').lastElementChild.onclick = $('notice-plan').firstElementChild.onclick = async () => {
   toggleMenu(false);
   try { await loadBilling(); $('billing-history').open = false; $('billing').showModal(); } catch (error) { notice(message(error)); }
 };
@@ -508,11 +518,14 @@ $('delete-account').onsubmit = async event => {
   event.preventDefault();
   const form = event.target;
   try {
-    await api('DELETE', '/api/me', {password: form.password.value});
+    await api('DELETE', '/api/me', {password: form.password.value, subscriptionCancelled: form.cancelled.checked});
     form.reset();
     showAuth();
     $('auth-note').textContent = t('Your account and everything in it were deleted.');
-  } catch (error) { $('account-error').textContent = message(error); }
+  } catch (error) {
+    $('account-error').textContent = message(error);
+    if (error.code === 'subscription_running') loadBilling().catch(() => {}); // shows the box to tick
+  }
 };
 /** Office files: lines with tabs are the rows of a table. Elsewhere, for example in code, a tab is only space. */
 function withTables(name, text) {

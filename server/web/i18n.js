@@ -41,7 +41,12 @@ export const ja = {
   "You pay on Stripe's page. This app never sees your card. New credit appears once Stripe confirms the payment.": 'お支払いはStripeの画面で行います。このアプリがカード情報を受け取ることはありません。Stripeが支払いを確認した後に、クレジットが反映されます。',
   'The paid plan is not on sale at the moment.': '現在、有料プランの販売は停止しています。',
   'The price also covers payment fees, tax, hosting, support and our margin.': '月額には、決済手数料、税金、サーバー、サポート、当社の利益も含まれます。',
-  'Cancel a paid subscription first, under Plan. Unused credit is lost.': '有料契約がある場合は、先に「プラン」から解約してください。未使用のクレジットは失われます。',
+  'Cancel your subscription first, under Plan, then "Manage or cancel". Deleting the account does not stop the payments. Unused credit is lost.':
+    '先に「プラン」の「契約の確認・解約」から解約してください。アカウントを削除しても、支払いは止まりません。未使用のクレジットは失われます。',
+  'I have cancelled my subscription': '解約しました', 'Your subscription is still running. Cancel it first, then tick the box.': '有料契約が続いています。先に解約してから、チェックを入れてください。',
+  'Your credit is low: {0}.': 'クレジットの残りが少なくなっています：{0}',
+  'This message can cost up to {0}, but your credit is {1}. Long chats and files cost more. Add credit, start a new chat, or choose a model that uses no credit.':
+    'このメッセージには最大{0}かかる可能性がありますが、残高は{1}です。長いチャットやファイルほど費用が増えます。クレジットを追加するか、新しいチャットを始めるか、クレジットを使わないモデルを選んでください。',
   'On this computer (free)': 'このパソコン内（無料）', 'Cloud (uses credit)': 'クラウド（クレジットを使用）', 'Answers come from a cloud model.': '回答はクラウドのAIが作成します。',
   'You do not have enough credit for this. Add credit, or choose a model that uses no credit.': 'クレジットが足りません。追加するか、クレジットを使わないモデルを選んでください。',
   'Cloud models are switched off at the moment. Choose a model that uses no credit.': '現在、クラウドAIは停止しています。クレジットを使わないモデルを選んでください。',

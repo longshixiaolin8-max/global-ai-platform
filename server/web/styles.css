@@ -187,6 +187,7 @@ dialog .choices label { display: flex; align-items: center; gap: 8px; margin: 0;
 
 .button { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); text-decoration: none; }
 .button[hidden] { display: none; }
+#notice-plan:not([hidden]) ~ #cloud-note #credit-low { display: none; } /* the notice says it already */
 #cloud-note { width: min(760px, 100%); margin: 0 auto; padding: 0 16px 8px; }
 .actions { flex-wrap: wrap; }
 .actions > * { white-space: nowrap; }

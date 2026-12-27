@@ -132,7 +132,29 @@ try {
   console.log('ok - the plan lists what the credit was used for');
 
   await page.getByRole('button', {name: 'New chat'}).click();
+  assert.equal(await page.locator('#credit-low').isVisible(), false);
+  const {id: user} = db.prepare('SELECT id FROM users').get();
+  ledger.clawback(user, 'test:low', ledger.balance(user).availableMicroUsd - 500_000);
+  await ask();
+  await page.locator('#credit-low').getByText('Your credit is low: $0.49').waitFor();
+  await shot('31-credit-low');
+  await page.locator('#credit-low').getByRole('button', {name: 'Add credit'}).click();
+  await dialog.getByRole('link', {name: 'Add credit'}).waitFor();
+  await close();
+  ledger.clawback(user, 'test:lower', ledger.balance(user).availableMicroUsd - 5_000);
+  await ask();
+  await page.locator('#notice').getByText(/This message can cost up to \$0\.01\d*, but your credit is \$0\.005\./).waitFor();
+  assert.equal(await page.getByRole('button', {name: 'Add credit'}).count(), 1);
+  await shot('32-too-little-credit');
+  console.log('ok - low credit is said in time, and a refused message names its highest cost');
+
   await page.getByRole('button', {name: 'Account', exact: true}).click();
+  const account = page.locator('#delete-account'), cancelled = account.getByLabel('I have cancelled my subscription');
+  await account.getByLabel('Password').fill('correct horse battery');
+  await account.getByRole('button', {name: 'Delete account'}).click();
+  assert.equal(await cancelled.evaluate(box => box.validity.valueMissing), true); // the browser asks for the tick
+  assert.equal(db.prepare('SELECT count(*) AS n FROM users').get().n, 1);
+  await shot('33-delete-with-subscription');
   await page.getByLabel('Language').selectOption('ja');
   await page.setViewportSize({width: 375, height: 740});
   await page.locator('#cloud-note').waitFor();
@@ -142,6 +164,7 @@ try {
   await page.getByRole('button', {name: 'プラン', exact: true}).click();
   await page.locator('#billing[open]').waitFor();
   await shot('26-credit-ja-mobile');
+  assert.equal(await dialog.getByRole('link', {name: '契約の確認・解約'}).isVisible(), true); // the name that the text about deleting uses
   await dialog.getByText('クレジットの使い道').click();
   await rows.nth(2).scrollIntoViewIfNeeded();
   assert.equal(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth), true);

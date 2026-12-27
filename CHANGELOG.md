@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.53.0-alpha — 2026-12-27
+- Deleting an account with a running subscription now needs the confirmation that it was cancelled. Before, only a hint said so, and Stripe would have gone on charging for an account that no longer exists.
+- Customers see that their credit is low when less than a tenth of a month's credit is left, only next to a cloud model.
+- A message refused for too little credit says what it could cost, what is left, and that long chats and files cost more.
+
 ## 0.52.0-alpha — 2026-12-27
 - "Where your credit went" in the plan dialog: every chat answer, report, payment and refund with time, model and amount. The amounts add up to the balance. An entry says so when the highest possible cost was taken because the provider reported none.
 - The export of an account holds the whole list; the dialog shows the newest 50 entries.

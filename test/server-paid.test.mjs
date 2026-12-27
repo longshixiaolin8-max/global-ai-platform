@@ -430,3 +430,33 @@ test('the list of credit shows the newest part and says when there is more', asy
   assert.deepEqual([entries.length, entries[0].amountMicroUsd, entries[49].amountMicroUsd, more], [50, 51, 2, true]);
   assert.equal((await s.json('GET', '/api/export')).credit.length, 51);
 });
+
+test('customers learn that their credit is low before it is used up, and what a refused message could cost', async t => {
+  const s = await start(t), low = async () => (await s.json('GET', '/api/billing')).creditLow;
+  s.enable();
+  assert.equal(await low(), false); // never paid: there is nothing to run out of
+  await s.pay();
+  s.ledger.clawback(s.userId, 'test:1', 7_900_000 - 790_000);
+  assert.equal(await low(), false); // a tenth of a month's credit is left
+  await s.chat();
+  assert.equal(await low(), true);
+  s.ledger.clawback(s.userId, 'test:2', s.balance() - 5_000);
+  const calls = s.calls.cloud.length, {status, last} = await s.chat();
+  assert.deepEqual([status, last.error, s.calls.cloud.length], [402, 'insufficient_credit', calls]);
+  assert.equal(last.balanceMicroUsd, 5_000);
+  assert.ok(last.maxCostMicroUsd > 10_000 && last.maxCostMicroUsd < 20_000, String(last.maxCostMicroUsd));
+  s.ledger.clawback(s.userId, 'test:3', 5_000);
+  assert.equal(await low(), true);
+});
+
+test('an account with a running subscription is deleted only after the customer says it is cancelled', async t => {
+  const s = await start(t), password = 'correct horse battery', remove = extra => s.json('DELETE', '/api/me', {password, ...extra});
+  await s.pay();
+  for (const extra of [{}, {subscriptionCancelled: 'yes'}, {subscriptionCancelled: false}]) {
+    const refused = await remove(extra);
+    assert.deepEqual([refused.status, refused.error], [409, 'subscription_running']);
+  }
+  assert.equal((await s.json('GET', '/api/me')).status, 200);
+  assert.equal((await remove({subscriptionCancelled: true})).status, 200);
+  assert.equal((await s.json('GET', '/api/me')).status, 401);
+});
