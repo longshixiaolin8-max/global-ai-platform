@@ -773,9 +773,9 @@ function drawReport() {
   if (result.periods) box.append(element('p', 'hint', [...result.periods.map(p => p.words ? t('“{0}” was read as {1}.', p.words, formatDays(p)) : `${formatDays(p)}.`),
     ...(result.otherTimes ? [t('Sentences about other times that were not used: {0}.', result.otherTimes)] : [])].join(' ')));
   if (result.offTopic) box.append(element('p', 'warning', t('Your files may not cover this request. Check that this report answers it.')));
-  const {full, missing} = readable(result.sections);
-  for (const section of full) {
-    box.append(element('h3', '', section.heading));
+  const {full, aside, missing} = readable(result.sections);
+  const write = (section, into, level) => {
+    into.append(element(level, '', section.heading));
     for (const claim of section.claims) {
       const paragraph = claim.quote ? element('blockquote', '', `“${claim.text}”`) : element('p', '', claim.text);
       for (const n of claim.sources) {
@@ -785,10 +785,17 @@ function drawReport() {
         cite.onclick = () => openPassage(source);
         paragraph.append(cite);
       }
-      box.append(paragraph);
+      into.append(paragraph);
     }
-  }
+  };
+  for (const section of full) write(section, box, 'h3');
   if (missing.length) box.append(element('p', 'hint', t('Planned, but nothing could be confirmed in your files: {0}.', missing.join('; '))));
+  if (aside.length) {
+    const details = element('details');
+    details.append(element('summary', '', `${t('Probably not about your request')} (${aside.length})`));
+    for (const section of aside) write(section, details, 'h4');
+    box.append(details);
+  }
   if (rejected.length) {
     const details = element('details'), list = element('ul');
     list.append(...rejected.map(text => element('li', '', text)));

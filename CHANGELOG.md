@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.46.0-alpha — 2026-12-27
+- Sections of a report that are about something else than the request, such as travel insurance in a report on an error of the coffee machine, now stand folded at the end under "Probably not about your request". Nothing is deleted. In a test with 16 new reports by two small local models, 16 of 28 such sections were moved and none of the 29 that fitted.
+- They no longer count when the app decides whether to warn that the files may not cover the request.
+
 ## 0.45.2-alpha — 2026-12-27
 Found by reading 39 reports from our own tests, in which 50 of 124 headings had nothing below them:
 - A report no longer shows empty headings. What was planned but could not be confirmed is named in one line at the end; what only repeats an earlier section is not mentioned.

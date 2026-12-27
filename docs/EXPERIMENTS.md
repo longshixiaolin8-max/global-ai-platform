@@ -29,6 +29,28 @@ The model fills in calculation, column, conditions and groups; the program does 
 - With a text field, Qwen twice wrote `}` instead of a number. Allowing numbers as well solved both cases.
 - The two last-check tables have now been read and are tuning tables from here on.
 
+## 0.46.0 (2026-12-27): sections about something else
+
+With nine files in the account, the plan for a narrow request is filled up with whatever else the files hold: a report on an error of the coffee machine had sections on travel insurance, passwords and the lease. Of 63 written sections in 16 new reports, 29 fitted, 28 were about something else and 6 could be seen either way (left out below).
+Each section was labelled by the developers before the judgements of the model were seen. Every section is judged alone, one question each. One run.
+
+Tuning (24 earlier reports, each with two foreign sections added; 46 fit, 54 do not). "Moved" is what the rule would take out of the report.
+
+| Question, rule | Llama 3.2 3B: fits, but moved | rightly moved | Qwen 3.5 4B: fits, but moved | rightly moved |
+| --- | --- | --- | --- | --- |
+| "Is there anything in the notes that belongs in the answer?", yes below 0.5 | 8 of 26 | 20 of 28 | 2 of 20 | 24 of 26 |
+| "Does this section belong in a report that answers the request?", yes below 0.5 | 26 of 26 | 28 of 28 | 4 of 20 | 25 of 26 |
+| "Is the text about what they asked for?", yes below 0.5 | 26 of 26 | 28 of 28 | 10 of 20 | 26 of 26 |
+| "Is the text about something else than the request?", no below 0.5 | 6 of 26 | 6 of 28 | 3 of 20 | 24 of 26 |
+| "Does this section belong", below a tenth of the best section | 0 of 26 | 13 of 28 | 2 of 20 | 24 of 26 |
+| **The same, below a twentieth** | **0 of 26** | 7 of 28 | **1 of 20** | 22 of 26 |
+| **New requests, a twentieth (fixed before)** | **0 of 12** | **8 of 16** | **0 of 17** | **8 of 12** |
+
+- **Compare within the report, not with a fixed limit.** Llama says "no" to every section, fitting or not, but it is far surer about the wrong ones. The same rule then serves both models.
+- The threshold is careful on purpose, and a moved section stays readable, because some requests name several things ("working hours, leave and the coffee machine"), and there a fitting section can look far worse than the best.
+- Taking such sections out before the report is judged as a whole: on 32 reports that fit, 5 needless warnings instead of 6; on 12 that do not, 11 caught both ways.
+- Cost: one short question for each section, 0.5 to 1 second each here.
+
 ## 0.45.1 (2026-12-27): the warning that files may not cover the request
 First, single questions about a request and its material (`server/e2e/report-warning.mjs`, written by the developers). "Fits" should give no warning; another subject, or the same field without the facts asked for, should. One run each; "yes" counts from a likelihood of 0.5 unless marked.
 

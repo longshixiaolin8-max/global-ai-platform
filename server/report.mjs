@@ -150,6 +150,18 @@ export async function answersRequest(caller, request, text) {
   return (notes + report) / 2 >= 0.5;
 }
 
+// To fill its plan, a small model adds sections about other things in the files. How likely it calls one fitting depends
+// more on the model than on the section, so only the distance to the best section of the same report counts.
+const FAR = 20;
+export async function setAside(caller, request, sections) {
+  const written = sections.filter(s => s.claims.length), fits = [];
+  if (written.length < 2) return;
+  for (const s of written) fits.push(await likelyYes(caller, `Request: ${request}\n\nSection of a report:\n${s.claims.map(c => c.text).join('\n')}\n\n` +
+    'Does this section belong in a report that answers the request? Answer with one word: yes or no.'));
+  const best = Math.max(...fits);
+  written.forEach((s, i) => { if (fits[i] < best / FAR) s.aside = true; });
+}
+
 const NEGATION = /\b(?:no|not|never|without|non|nicht|kein\w*|ohne|nunca|sin|ne|pas|jamais|sans|não|sem)\b|n['’]t\b|ない|なく|ません|ずに|禁止|不可/iu;
 
 /**
@@ -342,7 +354,8 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
     // No shared words, for example because the file is in another language: let the model point.
     if (!section.claims.length && !section.repeated && sentences.length) for (const sentence of await pickSentences(caller, planned, sentences)) quote(sentence);
   }
-  const text = sections.flatMap(s => s.claims.map(c => c.text)).join('\n');
+  await setAside(caller, request, sections); // first, because what is about something else made the model doubt the rest
+  const text = readable(sections).full.flatMap(s => s.claims.map(c => c.text)).join('\n');
   const onTopic = text !== '' && await answersRequest(caller, request, text);
   return {title: plan.title, offTopic: !onTopic, sections, sources, stats: caller.stats, ...time, ...(periods.length && {otherTimes: left.size})};
 }
@@ -372,13 +385,14 @@ export function reportMarkdown({title, offTopic, sections, sources, stats, perio
   const out = [`# ${title}`, '', `> Request: ${topic.replace(/\s+/g, ' ')}`, ''];
   if (periods) out.push(`Time covered: ${periods.map(p => `${p.words ? `“${p.words}” = ` : ''}${p.from} to ${p.to}`).join('; ')}. ${otherTimes} sentence${otherTimes === 1 ? '' : 's'} about other times not used.`, '');
   if (offTopic) out.push('**Warning: your files may not cover this request. Check that this report answers it.**', '');
-  const {full, missing} = readable(sections);
-  for (const s of full) {
-    out.push(`## ${s.heading}`, '');
-    out.push(s.claims.map(c => `${c.quote ? `> “${c.text}”` : c.text} ${c.sources.map(n => `[${n}]`).join('')}`).join('\n\n'));
-    out.push('');
-  }
+  const {full, aside, missing} = readable(sections);
+  const write = (s, level) => out.push(`${level} ${s.heading}`, '', s.claims.map(c => `${c.quote ? `> “${c.text}”` : c.text} ${c.sources.map(n => `[${n}]`).join('')}`).join('\n\n'), '');
+  for (const s of full) write(s, '##');
   if (missing.length) out.push(`*Planned, but nothing could be confirmed in the files: ${missing.join('; ')}.*`, '');
+  if (aside.length) {
+    out.push('## Probably not about your request', '');
+    for (const s of aside) write(s, '###');
+  }
   const rejected = sections.flatMap(s => s.rejected);
   if (rejected.length) out.push('## Left out', '', 'These sentences were written but could not be confirmed in the files.', '',
     ...rejected.map(r => `- ${r}`), '');

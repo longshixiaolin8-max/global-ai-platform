@@ -197,5 +197,6 @@ export function fileName(title) {
   return `${clean || 'chat'}.md`;
 }
 
-/** What a reader sees of a report: sections with sentences, and the headings of those for which nothing was confirmed. What only repeats is in neither. */
-export const readable = sections => ({full: sections.filter(s => s.claims.length), missing: sections.filter(s => !s.claims.length && !s.repeated).map(s => s.heading)});
+/** What a reader sees of a report: sections with sentences, those probably about something else, and the headings of those for which nothing was confirmed. What only repeats is in none. */
+export const readable = sections => ({full: sections.filter(s => s.claims.length && !s.aside), aside: sections.filter(s => s.claims.length && s.aside),
+  missing: sections.filter(s => !s.claims.length && !s.repeated).map(s => s.heading)});

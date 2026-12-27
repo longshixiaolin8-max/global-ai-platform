@@ -4,7 +4,7 @@ import {openDatabase} from '../server/db.mjs';
 import {Knowledge} from '../server/knowledge.mjs';
 import {Ledger} from '../server/ledger.mjs';
 import {ReportJobs, REPORT_UNITS} from '../server/report-jobs.mjs';
-import {createCaller, isSupported, matchingSentence, numbersSupported, outlineOf, planReport, repeats, reportMarkdown, splitClaims} from '../server/report.mjs';
+import {createCaller, isSupported, matchingSentence, numbersSupported, outlineOf, planReport, repeats, setAside, reportMarkdown, splitClaims} from '../server/report.mjs';
 
 const plan = {weeklyUnits: 25, monthlyUnits: 100, maxConcurrent: 2};
 const user = {id: 'u'};
@@ -13,12 +13,13 @@ const PLAN = JSON.stringify({title: 'Coffee', sections: [{heading: 'Care', mater
 
 // Scripted model: decides by prompt type. Overrides replace a single step.
 function scripted(overrides = {}) {
-  const steps = {pick: () => 'none', relevant: () => 'Yes', language: () => 'English.', plan: () => PLAN, write: () => 'Descale every 60 days. [1] Descale every 90 days [1]. It extends machine life [1].',
+  const steps = {pick: () => 'none', relevant: () => 'Yes', belongs: () => 'Yes', language: () => 'English.', plan: () => PLAN, write: () => 'Descale every 60 days. [1] Descale every 90 days [1]. It extends machine life [1].',
     check: prompt => /Statement: It extends/.test(prompt) ? 'No' : 'Yes', ...overrides};
   const prompts = [];
   return {prompts, async *chat({messages, signal}) {
     const prompt = messages[0].content;
     const step = prompt.startsWith('Plan a') ? 'plan' : prompt.startsWith('Text:') ? 'check'
+      : prompt.includes('Does this section belong') ? 'belongs'
       : /^(?:Someone asked|Request):/.test(prompt) ? 'relevant'
       : prompt.includes('Which of these numbered') ? 'pick' : prompt.includes('Which language is') ? 'language' : 'write';
     prompts.push([step, prompt]);
@@ -316,4 +317,35 @@ test('a remark about "the passages" is no fact, unless the file speaks of passag
     assert.equal(care.claims.some(c => c.text.includes('roses')), kept);
     assert.equal(care.rejected.some(text => text.includes('roses')), !kept); // still shown as left out
   }
+});
+
+test('sections about something else are moved to the end, not deleted', async () => {
+  const plan2 = JSON.stringify({title: 'Coffee', sections: [{heading: 'Care', materials: [1], question: 'descale days'}, {heading: 'Money', materials: [2], question: 'budget euros'}]});
+  const run = async overrides => {
+    const s = setup(scripted({plan: () => plan2, check: () => 'Yes', write: prompt => prompt.includes('Section: Care') ? 'Descale every 60 days [1].' : 'The budget is 80 euros [1].', ...overrides}));
+    s.knowledge.add('u', 'coffee.md', Buffer.from(FILE));
+    const {id, result} = await s.finish(s.jobs.start(user, plan, request).id);
+    return {aside: result.sections.map(x => Boolean(x.aside)), text: s.jobs.markdown('u', id)};
+  };
+  const mixed = await run({belongs: prompt => /budget/.test(prompt) ? 'No' : 'Yes'});
+  assert.deepEqual(mixed.aside, [false, true]);
+  assert.match(mixed.text, /## Care\n\nDescale every 60 days\. \[1\]\n\n## Probably not about your request\n\n### Money\n\nThe budget is 80 euros\. \[1\]/);
+  assert.deepEqual((await run({belongs: () => 'No'})).aside, [false, false]); // a doubtful model doubts all of them alike
+  const judged = [];
+  await run({relevant: prompt => { judged.push(prompt); return 'Yes'; }, belongs: prompt => /budget/.test(prompt) ? 'No' : 'Yes'});
+  assert.ok(judged.length && judged.every(prompt => prompt.includes('60 days') && !prompt.includes('budget'))); // the warning is about what is left
+});
+
+test('a section is moved only when it fits far less than the best one', async () => {
+  const run = async (...fits) => {
+    const sections = fits.map((p, i) => ({p, claims: [{text: `Fact ${i}.`}]})).concat({claims: []});
+    await setAside({call: async prompt => {
+      const {p} = sections[Number(/Fact (\d)/.exec(prompt)[1])];
+      return {text: 'No', firstToken: [{token: 'Yes', logprob: Math.log(p)}, {token: 'No', logprob: Math.log(1 - p)}]};
+    }}, 'Request', sections);
+    return sections.map(s => Boolean(s.aside));
+  };
+  assert.deepEqual(await run(0.9, 0.1, 0.01), [false, false, true, false]);
+  assert.deepEqual(await run(0.1, 0.01, 0.001), [false, false, true, false]);
+  assert.deepEqual(await run(0.0001), [false, false]); // nothing to compare with
 });

@@ -30,12 +30,12 @@ const halt = child => new Promise(resolve => { child.once('exit', resolve); chil
 
 let server = await boot({LOCAL_AI_URL: 'http://127.0.0.1:9'});
 const browser = await chromium.launch();
+const page = await browser.newPage({viewport: {width: 1280, height: 800}, deviceScaleFactor: 2});
+const shot = name => shots && page.screenshot({path: join(shots, `${name}.png`)});
 try {
-  const page = await browser.newPage({viewport: {width: 1280, height: 800}, deviceScaleFactor: 2});
   const problems = [];
   page.on('pageerror', e => problems.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/status of (400|401|404)/.test(m.text())) problems.push(m.text()); });
-  const shot = name => shots && page.screenshot({path: join(shots, `${name}.png`)});
   const answered = () => page.locator('#send').waitFor({state: 'visible', timeout: 120_000});
   const step = name => console.log(`ok - ${name}`);
 

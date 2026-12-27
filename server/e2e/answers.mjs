@@ -347,11 +347,12 @@ try {
   const year = new Date().getFullYear(), sent = [];
   writing = (prompt, schema) => {
     sent.push(prompt);
-    return schema ? JSON.stringify({title: 'The shop this year', sections: [{heading: 'Shop diary', materials: [1], question: 'shop diary'}]})
-      : /language is the text/.test(prompt) ? 'English' : prompt.startsWith('Data') || prompt.includes('<passages>') ? `The oven broke in March ${year} [1].` : 'Yes';
+    return schema ? JSON.stringify({title: 'The shop this year', sections: [{heading: 'Shop diary', materials: [1], question: 'shop diary'}, {heading: 'Parking', materials: [1], question: 'parking places'}]})
+      : /language is the text/.test(prompt) ? 'English' : prompt.startsWith('Data') || prompt.includes('<passages>') ? prompt.includes('Section: Parking') ? 'Parking has 12 places [1].' : `The oven broke in March ${year} [1].`
+      : prompt.includes('Does this section belong') && prompt.includes('12 places') ? 'No' : 'Yes';
   };
   await page.locator('#open-files').click();
-  await page.locator('#file-input').setInputFiles({name: 'diary.md', mimeType: 'text/markdown', buffer: Buffer.from(`# Shop diary\nIn May ${year - 1} we bought a fridge.\nIn March ${year} the oven broke.\n`)});
+  await page.locator('#file-input').setInputFiles({name: 'diary.md', mimeType: 'text/markdown', buffer: Buffer.from(`# Shop diary\nIn May ${year - 1} we bought a fridge.\nIn March ${year} the oven broke.\nParking has 12 places.\n`)});
   await page.locator('#files li', {hasText: 'diary.md'}).waitFor();
   await page.locator('#files [data-close]').click();
   await page.locator('#new-report').click();
@@ -368,9 +369,13 @@ try {
   await page.locator('#report', {hasText: 'The oven broke'}).waitFor();
   assert.match(await page.locator('#report').innerText(), new RegExp(`“this year” was read as January 1\\s–\\sDecember 31, ${year}\\. Sentences about other times that were not used: 1\\.`));
   assert.ok(!sent.some(prompt => prompt.includes('fridge')));
+  const aside = page.locator('#report details', {hasText: 'Probably not about your request (1)'});
+  assert.equal(await aside.getByText('Parking has 12 places').isVisible(), false);
+  await aside.locator('summary').click();
+  await aside.getByText('Parking has 12 places').waitFor();
   await shot('report-this-year');
   writing = null;
-  ok('a report about this year leaves out last year and says so');
+  ok('a report about this year leaves out last year and says so, and folds away what is about something else');
 
   await page.locator('#open-account').click();
   await page.locator('#delete-account [name=password]').fill('a different password');

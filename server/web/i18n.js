@@ -92,6 +92,7 @@ export const ja = {
   'Planned, but nothing could be confirmed in your files: {0}.': '予定していたが、ファイルで確認できる内容がなかった項目: {0}',
   '{0} sentences confirmed, {1} quoted from your files, {2} left out': '確認できた文 {0}件、ファイルからの引用 {1}件、除外した文 {2}件',
   'Your files may not cover this request. Check that this report answers it.': 'ファイルの内容が依頼に合っていない可能性があります。求めた内容になっているか確認してください。',
+  'Probably not about your request': '依頼と関係がなさそうな項目',
   'Left out': '除外した文', 'These sentences were written but could not be confirmed in your files.': 'AIが書いたものの、ファイルで確認できなかった文です。',
   'AI checks can be wrong. Verify important facts in the sources.': 'AIの照合が間違うこともあります。重要な内容は出典で確認してください。',
   '{0} / {1} messages': '{0} / {1} 件', 'Week resets {0}': '週の利用枠は{0}に更新', 'line {0}': '{0}行目', 'lines {0}–{1}': '{0}〜{1}行目',
