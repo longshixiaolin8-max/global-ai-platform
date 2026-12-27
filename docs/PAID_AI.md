@@ -13,6 +13,18 @@ It is off until the operator does all of the steps below. Developing and testing
 With the example numbers, $20.00 becomes $7.90 of AI credit after $1.10 fees, $2.00 tax, $1.00 refunds,
 $1.00 hosting, $1.00 support and $6.00 profit. **These are placeholders, not checked prices or tax rates.**
 
+## The two plans
+| | Free | Paid |
+| --- | --- | --- |
+| Models on the server's own computer | few messages (example: 20 a week, 60 a month) | many (example: 500 a week, 2,000 a month) |
+| Cloud models | none | from the credit that each payment adds |
+
+- The limits stand under `plans` in the settings file. The numbers in the example are a proposal, not the result of a measurement. A report counts as 10 messages.
+- An account has the paid plan for 34 days after its last subscription payment: the month and three days in case the next charge is late. Nobody has to switch it on or off. A full refund or a dispute ends it at once; a cancellation lets the paid month run out.
+- Credit that is left stays usable after the plan has ended.
+- Who reaches the free limit or picks a cloud model without a subscription is told so and gets a button to the plans. Who already subscribes sees no "Subscribe" button, so that nobody pays twice by mistake.
+- Optional `topUp`: a second Payment Link for one payment of extra credit, shown only to subscribers. It does not extend the plan and does not pay the hosting a second time.
+
 ## What this protects against, and what it does not
 Someone who has not paid cannot cause a cloud AI cost, and that includes the operator. A customer cannot
 use more than the credit from their own payments.
@@ -21,14 +33,16 @@ A profit is still **not guaranteed**. These can cause a loss:
 - fixed costs before there are enough customers;
 - a refund or dispute after the credit was used, and the bank's dispute fee;
 - real fees, taxes or provider prices above the numbers in the settings;
+- messages to the server's own models. They have no price per message, so only `fixedCostCents` covers them. Check it against the real hosting bill;
+- people who open several free accounts, because email addresses are not verified yet;
 - a provider that bills more than its published price, or more tokens than the text has bytes. A charge above the hold turns paid AI off.
 
 ## Turning it on
 Each step has a cost or legal effect, so each is the owner's decision.
 1. Choose a model with [MODEL_SELECTION.md](MODEL_SELECTION.md). Read its current price and terms on the provider's own page. Set a spending limit at the provider too.
-2. In Stripe test mode, create a monthly subscription product in US dollars, a Payment Link and a customer portal link.
+2. In Stripe test mode, create a monthly subscription product in US dollars, a Payment Link and a customer portal link. For extra credit, add a second Payment Link with a one-time price that always creates a customer (`customer_creation: always`); without a customer the payment cannot be matched, and the server writes that to its log.
 3. Add a webhook for `checkout.session.completed`, `charge.succeeded`, `charge.refunded` and `charge.dispute.created`.
-4. Copy `paid-config.example.json` outside the repository and fill it in. The server does not start if the price leaves nothing for AI.
+4. Copy `paid-config.example.json` outside the repository and fill it in, with the limits of both plans. The server does not start if the price leaves nothing for AI.
 5. Set `PAID_CONFIG` to that file, and `PAID_AI_KEY` and `STRIPE_WEBHOOK_SECRET` as environment variables. Never commit them.
 6. Start the server, then allow spending up to a monthly total for all customers:
 
@@ -48,12 +62,13 @@ See money received, AI cost and credit still owed:
 node server/operator.mjs status
 ```
 
-7. Test a payment, a refund and a cancellation in Stripe test mode before using `"testMode": false`.
+7. Test a payment, extra credit, a refund and a cancellation in Stripe test mode before using `"testMode": false`.
 
 ## Not done
 - A test with Stripe itself, a real provider, or a public HTTPS address.
 - Terms of service, privacy policy, refund policy and tax registration. Cloud models send chats to another company, so these need professional review before launch.
 - Reports with cloud models: reports always use a model on this computer.
 - Credit has no expiry date. Prepaid balances are regulated in some countries.
+- If Stripe uses the same customer for the subscription and for extra credit, the extra payment also extends the plan and pays the hosting share. Look at this in test mode.
 - Payments in other currencies, and giving credit back when a dispute is won. The latter needs a manual entry.
 - Deleting an account does not cancel its subscription; the app asks the customer to cancel first.

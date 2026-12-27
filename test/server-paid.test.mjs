@@ -6,14 +6,14 @@ import {once} from 'node:events';
 import {openDatabase} from '../server/db.mjs';
 import {Ledger} from '../server/ledger.mjs';
 import {CloudAI} from '../server/cloud-ai.mjs';
-import {Billing, validSignature} from '../server/billing.mjs';
+import {Billing, paidPlans, validSignature} from '../server/billing.mjs';
 import {createApp} from '../server/app.mjs';
 import {LocalAI} from '../server/local-ai.mjs';
 
 // Everything here is a stand-in on this machine: no real payment and no real cloud AI is used.
 const SECRET = 'whsec_test', KEY = 'test-key';
 const CONFIG = {testMode: true, priceCents: 2000, paymentLink: 'https://buy.example/abc', portalLink: 'https://billing.example/p',
-  feeBps: 400, feeFixedCents: 30, taxReserveBps: 1000, refundReserveBps: 500, fixedCostCents: 100, supportCents: 100, marginBps: 3000};
+  topUp: {priceCents: 1000, paymentLink: 'https://buy.example/more'}, feeBps: 400, feeFixedCents: 30, taxReserveBps: 1000, refundReserveBps: 500, fixedCostCents: 100, supportCents: 100, marginBps: 3000};
 const MODEL = {id: 'big', name: 'Big model', inputUsdPerMillion: 1, outputUsdPerMillion: 10, contextTokens: 8000, maxAnswerTokens: 1000};
 const listen = async server => { server.listen(0, '127.0.0.1'); await once(server, 'listening'); return `http://127.0.0.1:${server.address().port}`; };
 const sse = (...chunks) => chunks.map(c => `data: ${typeof c === 'string' ? c : JSON.stringify(c)}\n\n`).join('');
@@ -22,7 +22,7 @@ const usage = (prompt_tokens, completion_tokens) => ({choices: [], usage: {promp
 const sign = (body, time = Math.floor(Date.now() / 1000), secret = SECRET) =>
   `t=${time},v1=${createHmac('sha256', secret).update(`${time}.${body}`).digest('hex')}`;
 const event = (type, object, livemode = false) => JSON.stringify({id: `evt_${randomUUID()}`, type, livemode, data: {object}});
-const checkout = userId => event('checkout.session.completed', {client_reference_id: userId, customer: 'cus_1'});
+const checkout = (userId, extra = {}) => event('checkout.session.completed', {client_reference_id: userId, customer: 'cus_1', mode: 'subscription', ...extra});
 const charge = (extra = {}, type = 'charge.succeeded') => event(type,
   {id: 'ch_1', customer: 'cus_1', status: 'succeeded', currency: 'usd', amount: 2000, amount_captured: 2000, amount_refunded: 0, ...extra});
 
@@ -81,7 +81,7 @@ test('cloud AI is called only after a customer has paid, and costs exactly what 
   const {creditMicroUsd, paymentLink, canBuy} = await s.json('GET', '/api/billing');
   assert.equal(s.balance(), creditMicroUsd);
   assert.equal(new URL(paymentLink).searchParams.get('client_reference_id'), s.userId);
-  assert.equal(canBuy, true);
+  assert.equal(canBuy, false); // a second subscription by mistake is not possible
   // $20: 1.10 fees, 2.00 tax, 1.00 refunds, 1.00 hosting, 1.00 support and 6.00 profit leave 7.90.
   assert.equal(creditMicroUsd, 7_900_000);
 
@@ -97,6 +97,57 @@ test('cloud AI is called only after a customer has paid, and costs exactly what 
   assert.equal((await s.json('GET', `/api/conversations/${s.conversation}`)).messages[1].model, 'Big model');
   // The key never reaches the browser.
   for (const path of ['/api/models', '/api/billing', '/api/export']) assert.ok(!(await (await s.call('GET', path)).text()).includes(KEY));
+});
+
+test('a subscription brings the paid plan, and it ends with the refund or the paid month', async t => {
+  const plans = {free: {weeklyUnits: 2, monthlyUnits: 5, maxConcurrent: 2}, paid: {weeklyUnits: 50, monthlyUnits: 200, maxConcurrent: 2}};
+  const s = await start(t, {plans}), billing = () => s.json('GET', '/api/billing'), local = () => s.chat({model: 'tiny'});
+  const limit = async () => (await s.json('GET', '/api/usage')).weekly.limit, day = 86_400_000;
+  s.enable();
+  for (let i = 0; i < 2; i++) assert.equal((await local()).status, 200);
+  assert.deepEqual((({status, last}) => [status, last.error])(await local()), [429, 'weekly_quota_exceeded']);
+  const free = await billing();
+  assert.deepEqual([free.paidUntil, free.isCustomer, free.canBuy, free.topUp, free.messages],
+    [null, false, true, null, {free: {weekly: 2, monthly: 5}, paid: {weekly: 50, monthly: 200}}]);
+
+  await s.pay();
+  assert.equal((await local()).status, 200);
+  const paid = await billing(), left = Date.parse(paid.paidUntil) - Date.now();
+  assert.ok(left > 33 * day && left <= 34 * day, String(left));
+  assert.deepEqual([await limit(), paid.isCustomer, paid.canBuy], [50, true, false]);
+  // $10: 0.70 fees, 1.00 tax, 0.50 refunds, 1.00 support and 3.00 profit leave 3.80. The subscription pays the hosting.
+  assert.equal(paid.topUp.creditMicroUsd, 3_800_000);
+  assert.equal(new URL(paid.topUp.paymentLink).searchParams.get('client_reference_id'), s.userId);
+
+  // Extra credit is a payment too, but not for the plan.
+  await s.hook(charge({id: 'ch_more', customer: 'cus_2', amount: 1000, amount_captured: 1000}));
+  await s.hook(checkout(s.userId, {customer: 'cus_2', mode: 'payment'}));
+  assert.equal(s.balance(), 7_900_000 + 3_800_000);
+  s.db.prepare("UPDATE payments SET created_at=created_at-? WHERE charge_id='ch_1'").run(35 * day);
+  assert.deepEqual([await limit(), (await billing()).paidUntil, (await billing()).canBuy, (await billing()).topUp], [2, null, true, null]);
+  assert.equal((await local()).last.error, 'weekly_quota_exceeded');
+  assert.equal((await s.chat()).status, 200); // credit that was paid for stays usable
+
+  await s.hook(checkout(s.userId, {customer: 'cus_2'})); // the same customer subscribes later
+  assert.equal(await limit(), 50);
+  s.db.prepare("UPDATE payments SET created_at=created_at-? WHERE charge_id='ch_more'").run(35 * day);
+  assert.equal(await limit(), 2);
+
+  await s.hook(charge({id: 'ch_2'})); // the next month
+  assert.equal(await limit(), 50);
+  await s.hook(charge({id: 'ch_2', amount_refunded: 1000}, 'charge.refunded'));
+  assert.equal(await limit(), 50);
+  await s.hook(charge({id: 'ch_2', amount_refunded: 2000}, 'charge.refunded'));
+  assert.equal(await limit(), 2);
+});
+
+test('the limits of both plans must be given, and the paid plan must be the larger one', () => {
+  const free = {weeklyMessages: 20, monthlyMessages: 60}, paid = {weeklyMessages: 500, monthlyMessages: 2000};
+  assert.deepEqual(paidPlans({free, paid}).free, {weeklyUnits: 20, monthlyUnits: 60, maxConcurrent: 2});
+  assert.throws(() => paidPlans(undefined), /plans.free/);
+  assert.throws(() => paidPlans({free, paid: {weeklyMessages: 500}}), /plans.paid/);
+  assert.throws(() => paidPlans({free: {weeklyMessages: 20, monthlyMessages: 10}, paid}), /plans.free/);
+  assert.throws(() => paidPlans({free, paid: free}), /more messages/);
 });
 
 test('payment events: order, repeats, refunds and disputes', async t => {
@@ -136,7 +187,7 @@ test('forged, old, wrong-mode and unusable payment events give no credit', async
   await s.hook(charge({customer: null}));
   await s.hook(charge({id: 'ch_small', amount: 100, amount_captured: 100}));
   assert.equal(s.balance(), 0);
-  assert.match(s.logged.join('\n'), /other mode[\s\S]*only US dollar[\s\S]*nonviable_plan/);
+  assert.match(s.logged.join('\n'), /other mode[\s\S]*only US dollar[\s\S]*does not create a customer[\s\S]*nonviable_plan/);
   assert.equal(await s.hook('{', sign('{')), 400);
 });
 
@@ -212,6 +263,8 @@ test('the held cost covers any text, and unsafe settings stop the start', async 
   assert.throws(billing({taxReserveBps: undefined}), /taxReserveBps/);
   assert.throws(billing({testMode: undefined}), /testMode/);
   assert.throws(billing({paymentLink: 'http://buy.example'}), /https/);
+  assert.throws(billing({topUp: {priceCents: 100, paymentLink: 'https://buy.example/more'}}), /leaves nothing for AI/);
+  assert.throws(billing({topUp: {priceCents: 1000, paymentLink: 'http://buy.example'}}), /topUp.paymentLink must use https/);
   assert.throws(billing({}, ''), /secret/);
   assert.throws(() => createApp({db, ai: {}, cloud, plans: {}}), /both/);
 });

@@ -83,10 +83,13 @@ const ERRORS = {
 const message = error => {
   if (/_quota_exceeded$/.test(error.code))
     return t(`You have used all your messages for this ${error.code.startsWith('weekly') ? 'week' : 'month'}. More are available {0}.`, formatDate(error.resetsAt));
+  if (error.code === 'insufficient_credit' && !state.billing.paidUntil && !state.billing.balanceMicroUsd)
+    return t('Cloud models are part of the paid plan. You can go on with a model on this computer.');
   return t(ERRORS[error.code] ?? 'Something went wrong. Try again.');
 };
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const formatDays = ({from, to}) => new Intl.DateTimeFormat(language, {dateStyle: 'long', timeZone: 'UTC'}).formatRange(new Date(from), new Date(to));
+const formatDay = iso => new Intl.DateTimeFormat(language, {dateStyle: 'medium'}).format(new Date(iso));
 const formatDate = iso => new Intl.DateTimeFormat(language, {dateStyle: 'medium', timeStyle: 'short'}).format(new Date(iso));
 
 async function request(method, path, body, signal) {
@@ -196,20 +199,42 @@ async function loadBilling() {
   $('open-billing').hidden = $('cancel-first').hidden = !billing.available;
   if (!billing.available) return;
   const usd = (value, digits = 2) => new Intl.NumberFormat(language, {style: 'currency', currency: 'USD', maximumFractionDigits: digits}).format(value);
-  $('billing-balance').textContent = usd(billing.balanceMicroUsd / 1e6, 4);
-  $('billing-offer').textContent = t('{0} a month adds {1} of credit for AI use. The rest covers payment fees, tax, hosting, support and our margin.',
-    usd(billing.priceCents / 100), usd(billing.creditMicroUsd / 1e6));
+  const {paidUntil, topUp, canBuy, messages} = billing, credit = usd(billing.balanceMicroUsd / 1e6, 4);
+  $('billing-balance').textContent = credit;
+  $('billing-plan').textContent = paidUntil
+    ? t('You have the paid plan until {0}. Each monthly payment extends it.', formatDay(paidUntil)) : t('You have the free plan.');
+  const cells = {'free-price': usd(0), 'paid-price': usd(billing.priceCents / 100), 'paid-credit': usd(billing.creditMicroUsd / 1e6)};
+  for (const plan of ['free', 'paid']) for (const window of ['weekly', 'monthly'])
+    cells[`${plan}-${window}`] = new Intl.NumberFormat(language).format(messages[plan][window]);
+  for (const [id, text] of Object.entries(cells)) $(id).textContent = text;
   $('billing-buy').href = billing.paymentLink;
+  $('billing-buy').hidden = !canBuy;
+  $('billing-closed').hidden = canBuy || Boolean(paidUntil);
+  $('billing-more').hidden = $('billing-topup').hidden = !topUp;
+  if (topUp) {
+    $('billing-more').href = topUp.paymentLink;
+    $('billing-topup').textContent = t('Used up your credit? {0} once adds {1} of credit.', usd(topUp.priceCents / 100), usd(topUp.creditMicroUsd / 1e6));
+  }
   $('billing-portal').href = billing.portalLink;
-  $('billing-buy').hidden = !billing.canBuy;
-  $('billing-closed').hidden = billing.canBuy;
+  $('billing-portal').hidden = !billing.isCustomer;
+  $('plan').hidden = false;
+  $('plan-name').textContent = paidUntil ? t('Paid plan, credit {0}', credit) : t('Free plan');
+  $('plan-open').hidden = !canBuy;
+  renderEmpty();
 }
-$('open-billing').onclick = async () => {
+/** An error that a paid plan or more credit would solve gets a button that leads there. */
+function offerPlan(code) {
+  const {available, canBuy, topUp} = state.billing, credit = code === 'insufficient_credit';
+  const label = !available ? null : canBuy && (credit || /_quota_exceeded$/.test(code)) ? 'See the paid plan' : topUp && credit ? 'Add credit' : null;
+  $('notice-plan').hidden = !label;
+  if (label) $('notice-plan').firstElementChild.textContent = t(label);
+}
+$('open-billing').onclick = $('plan-open').onclick = $('notice-plan').firstElementChild.onclick = async () => {
   toggleMenu(false);
   try { await loadBilling(); $('billing').showModal(); } catch (error) { notice(message(error)); }
 };
 // Back from Stripe's page: show the new balance without a reload.
-document.addEventListener('visibilitychange', () => { if (!document.hidden && $('billing').open) loadBilling().catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && $('billing').open) Promise.all([loadBilling(), loadUsage()]).catch(() => {}); });
 $('retry-models').onclick = () => loadModels().catch(error => notice(message(error)));
 
 async function loadConversations() {
@@ -994,7 +1019,7 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
     $('messages').append(...replaced);
     if (wasEditing) setEditing(content);
     else if (!replaceLast && !input.value) { input.value = content; resize(); }
-    if (!stopped) notice(message(failure));
+    if (!stopped) { notice(message(failure)); offerPlan(failure.code); }
   }
   state.abort = null;
   $('send').hidden = false; $('stop').hidden = true;
@@ -1184,6 +1209,6 @@ function element(tag, className = '', text = '') {
   if (text) node.textContent = text;
   return node;
 }
-function notice(text) { $('notice').textContent = text; }
+function notice(text) { $('notice').textContent = text; $('notice-plan').hidden = true; }
 
 start().catch(error => { if (error.code !== 'unauthenticated') { showAuth(); $('auth-error').textContent = message(error); } });

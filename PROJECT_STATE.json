@@ -1,5 +1,5 @@
 {
-  "version": "0.48.0-alpha",
+  "version": "0.49.0-alpha",
   "updated": "2026-12-27",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
@@ -45,6 +45,7 @@
     "production_ready": false,
     "tested_with_stand_ins_only": [
       "cloud models for paying customers",
+      "free and paid plan, extra credit",
       "Stripe webhook",
       "operator spending command"
     ]

@@ -1,18 +1,29 @@
-# Test report — 2026-12-27 (0.48.0-alpha)
+# Test report — 2026-12-27 (0.49.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 276 passed, 0 failed |
-| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.48.0-alpha, at the first attempt. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
-| `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 3 of 3 steps |
+| `npm test` | 279 passed, 0 failed |
+| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.49.0-alpha, at the first attempt. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
+| `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 4 of 4 steps: the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 3 of 3 steps |
 | axe-core (WCAG 2.2 A and AA, and best practices), 11 screens and dialogs, light on desktop and dark on a phone | 0 violations. Automatic checks find only some problems; nobody has tested with a screen reader |
 | `node server/e2e/answers.mjs`, a stand-in for the model | 21 of 21 steps: a wrong total corrected, the first screen on a phone, a report about this year, deleting the account, writing the rest of an answer, PowerPoint, Excel and CSV files with calculated totals, menu, skills and reports without files on a phone, chat download, memory switches on two devices, passages shown while waiting, recovery code, try again and edit, chat search and rename, layout, phone width, right-to-left, hostile links, scripts and pictures |
 | Ledger race: 4 processes, 160 attempts for 10 available holds (measured on 0.17) | exactly 10 approved |
 | Ledger reserve + settle on disk, account with 5,000 requests (measured on 0.16) | median 1.5 ms, p95 2.8 ms |
+
+## Free and paid plan
+Tested with stand-ins only, no real payment: limits before and after a payment, a payment 35 days ago, half and full refund, extra credit that does not extend the plan, events in the wrong order, and opening a database of 0.48 with this version. Not tested: Stripe itself.
+
+## Plans and messages with weekdays
+12 new requests in six languages, asked as if it were 27 December 2026 (`node server/e2e/date-plans.mjs <model> final [--without]`), one run each, read and judged by the developer. Right: the days asked for, each with its real weekday.
+
+| | Qwen 3.5 4B | Llama 3.2 3B |
+| --- | --- | --- |
+| 0.48 | 3 of 12 | 4 of 12 |
+| 0.49 | **10 of 12** | **9 of 12** |
 
 ## PowerPoint files
 Two real files, one made with python-pptx and one saved by LibreOffice, are read exactly as expected: titles, levels, a table, a chart, speaker notes, Japanese.

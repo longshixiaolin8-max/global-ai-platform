@@ -8,6 +8,7 @@ import {createRequire} from 'node:module';
 import {openDatabase} from '../db.mjs';
 import {Ledger} from '../ledger.mjs';
 import {CloudAI} from '../cloud-ai.mjs';
+import {paidPlans} from '../billing.mjs';
 import {LocalAI} from '../local-ai.mjs';
 import {createApp} from '../app.mjs';
 
@@ -27,9 +28,9 @@ const fake = createServer(async (req, res) => {
 });
 const url = await listen(fake), db = openDatabase(), ledger = new Ledger(db);
 ledger.setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
-const app = createApp({db, ai: new LocalAI({url, maxTokens: 100}), plans: {free: {weeklyUnits: 200, monthlyUnits: 600, maxConcurrent: 2}},
+const app = createApp({db, ai: new LocalAI({url, maxTokens: 100}), plans: paidPlans({free: {weeklyMessages: 1, monthlyMessages: 60}, paid: {weeklyMessages: 500, monthlyMessages: 2000}}),
   cloud: new CloudAI({url: `${url}/v1`, models: [{id: 'm', name: 'Example cloud model', inputUsdPerMillion: 1, outputUsdPerMillion: 5, contextTokens: 32000, maxAnswerTokens: 2000}]}, 'key'),
-  billing: {secret: SECRET, config: {testMode: true, priceCents: 2000, paymentLink: 'https://buy.example/abc', portalLink: 'https://billing.example/p',
+  billing: {secret: SECRET, config: {testMode: true, priceCents: 2000, paymentLink: 'https://buy.example/abc', portalLink: 'https://billing.example/p', topUp: {priceCents: 1000, paymentLink: 'https://buy.example/more'},
     feeBps: 400, feeFixedCents: 30, taxReserveBps: 1000, refundReserveBps: 500, fixedCostCents: 100, supportCents: 100, marginBps: 3000}}});
 const base = await listen(app);
 const browser = await chromium.launch();
@@ -37,7 +38,7 @@ try {
   const page = await browser.newPage({viewport: {width: 1280, height: 800}});
   const problems = [];
   page.on('pageerror', e => problems.push(e.message));
-  page.on('console', m => m.type() === 'error' && !/40[12]/.test(m.text()) && problems.push(m.text()));
+  page.on('console', m => m.type() === 'error' && !/40[12]|429/.test(m.text()) && problems.push(m.text()));
   const shot = name => folder && page.screenshot({path: `${folder}/${name}.png`});
   await page.goto(base);
   await page.getByRole('button', {name: 'Create an account'}).click();
@@ -48,33 +49,53 @@ try {
   await model.waitFor();
   assert.equal(await model.inputValue(), 'local-model'); // a cloud model is never the default
   assert.equal(await page.locator('#cloud-note').isVisible(), false);
+  const offer = page.locator('#notice-plan button'), dialog = page.locator('#billing'), close = () => dialog.getByRole('button', {name: 'Close'}).click();
+  await page.locator('#plan').getByText('Free plan').waitFor();
+  await ask();
+  await page.getByText('An answer from the stand-in.').waitFor();
+  await page.getByText('1 / 1 messages').waitFor();
+  assert.equal(await offer.isVisible(), false);
+  await ask();
+  await page.getByText('You have used all your messages for this week').waitFor();
+  await offer.click();
+  await dialog.getByText('You have the free plan.').waitFor();
+  assert.deepEqual(await dialog.locator('tbody td').allTextContents(), ['$0.00', '$20.00', '1', '500', '60', '2,000', '–', '$7.90']);
+  assert.deepEqual(await dialog.locator('.actions > :visible').allTextContents(), ['Subscribe', 'Close']);
+  await shot('21-free-plan-used-up');
+  await close();
+  console.log('ok - the free plan is small, and its end leads to the paid plan');
+
   await model.selectOption({label: 'Example cloud model'});
   await page.locator('#cloud-note').waitFor();
   await ask();
-  await page.getByText('You do not have enough credit').waitFor();
+  await page.getByText('Cloud models are part of the paid plan').waitFor();
   assert.equal(calls, 0);
   await shot('22-no-credit');
   console.log('ok - without a payment the cloud model is not called');
 
-  await page.getByRole('button', {name: 'Credit', exact: true}).click();
+  await offer.click();
   const link = new URL(await page.getByRole('link', {name: 'Subscribe'}).getAttribute('href'));
   await shot('23-credit');
   for (const [type, object] of [
     ['charge.succeeded', {id: 'ch_1', customer: 'cus_1', status: 'succeeded', currency: 'usd', amount: 2000, amount_refunded: 0}],
-    ['checkout.session.completed', {client_reference_id: link.searchParams.get('client_reference_id'), customer: 'cus_1'}]]) {
+    ['checkout.session.completed', {client_reference_id: link.searchParams.get('client_reference_id'), customer: 'cus_1', mode: 'subscription'}]]) {
     const body = JSON.stringify({type, livemode: false, data: {object}}), time = Math.floor(Date.now() / 1000);
     const {status} = await fetch(`${base}/api/webhooks/stripe`, {method: 'POST', body,
       headers: {'stripe-signature': `t=${time},v1=${createHmac('sha256', SECRET).update(`${time}.${body}`).digest('hex')}`}});
     assert.equal(status, 200);
   }
-  await page.locator('#billing').getByRole('button', {name: 'Close'}).click();
+  await close();
   await ask();
-  await page.getByText('An answer from the stand-in.').waitFor();
+  await page.locator('.meta').getByText('Example cloud model').waitFor();
   assert.equal(calls, 1);
   await page.waitForTimeout(500);
   assert.equal(calls, 1); // the suggestion after the answer did not use the cloud
-  await page.getByRole('button', {name: 'Credit', exact: true}).click();
+  await page.locator('#plan').getByText('Paid plan, credit $7.8971').waitFor();
+  assert.equal(await page.locator('#plan-open').isVisible(), false);
+  await page.getByRole('button', {name: 'Plan', exact: true}).click();
   await page.locator('#billing-balance').getByText('$7.8971').waitFor(); // 7.90 - 900 x $1/M - 400 x $5/M
+  await dialog.getByText('You have the paid plan until').waitFor();
+  assert.deepEqual(await dialog.locator('.actions > :visible').allTextContents(), ['Add credit', 'Manage or cancel', 'Close']); // no second subscription
   await shot('24-after-payment');
   console.log('ok - after a payment it answers and its real cost is taken from the credit');
 
@@ -86,7 +107,7 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await shot('25-cloud-ja-mobile');
   await page.locator('#menu').click();
-  await page.getByRole('button', {name: 'クレジット', exact: true}).click();
+  await page.getByRole('button', {name: 'プラン', exact: true}).click();
   await page.locator('#billing[open]').waitFor();
   await shot('26-credit-ja-mobile');
   assert.deepEqual(problems, []);

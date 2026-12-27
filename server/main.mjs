@@ -4,6 +4,7 @@ import {dirname} from 'node:path';
 import {openDatabase} from './db.mjs';
 import {LocalAI} from './local-ai.mjs';
 import {CloudAI} from './cloud-ai.mjs';
+import {paidPlans} from './billing.mjs';
 import {createApp} from './app.mjs';
 
 const number = (name, fallback) => {
@@ -25,7 +26,8 @@ const paid = process.env.PAID_CONFIG ? JSON.parse(readFileSync(process.env.PAID_
 const server = createApp({
   db, ai, ...(paid && {cloud: new CloudAI(paid.ai, process.env.PAID_AI_KEY),
     billing: {config: paid.billing, secret: process.env.STRIPE_WEBHOOK_SECRET}}), contextTokens, maxAnswerTokens, publicOrigin: process.env.PUBLIC_ORIGIN || null,
-  plans: {free: {weeklyUnits: number('WEEKLY_MESSAGES', 200), monthlyUnits: number('MONTHLY_MESSAGES', 600), maxConcurrent: 2}},
+  // For your own computer, or for customers: then the free plan is small and a subscription brings the paid one.
+  plans: paid ? paidPlans(paid.plans) : {free: {weeklyUnits: number('WEEKLY_MESSAGES', 200), monthlyUnits: number('MONTHLY_MESSAGES', 600), maxConcurrent: 2}},
 });
 
 // Loopback only. To publish it, put an HTTPS reverse proxy in front and set PUBLIC_ORIGIN.

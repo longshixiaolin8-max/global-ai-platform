@@ -43,13 +43,14 @@
       <div><span>This month</span><span id="monthly-text"></span></div>
       <progress id="monthly-bar" aria-label="Messages used this month"></progress>
       <p id="resets" class="hint"></p>
+      <p id="plan" hidden><span id="plan-name"></span> <button id="plan-open" class="link">See the paid plan</button></p>
     </section>
     <footer>
       <span id="email"></span>
       <button id="open-files" class="link">Files</button>
       <button id="open-memory" class="link">Memory</button>
       <button id="open-skills" class="link">Skills</button>
-      <button id="open-billing" class="link" hidden>Credit</button>
+      <button id="open-billing" class="link" hidden>Plan</button>
       <button id="open-account" class="link">Account</button>
       <button id="sign-out" class="link">Sign out</button>
     </footer>
@@ -83,6 +84,7 @@
       <article id="report" hidden></article>
     </div>
     <p id="notice" class="error" role="alert"></p>
+    <p id="notice-plan" hidden><button type="button" class="link"></button></p>
     <p id="cloud-note" class="hint" hidden>This model runs at a cloud provider. This chat, your saved memory and any file passages it uses are sent there, and each message uses credit.</p>
     <p id="editing" class="hint" hidden>You are changing your last message. Its answer will be replaced. <button type="button" class="link" id="cancel-edit">Cancel</button></p>
     <form id="composer">
@@ -188,13 +190,24 @@
 </dialog>
 
 <dialog id="billing" aria-labelledby="billing-title">
-  <h2 id="billing-title">Credit for cloud models</h2>
+  <h2 id="billing-title" tabindex="-1" autofocus>Your plan</h2>
+  <p id="billing-plan"></p>
+  <div class="table"><table>
+    <thead><tr><td></td><th scope="col">Free</th><th scope="col">Paid</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Price a month</th><td id="free-price"></td><td id="paid-price"></td></tr>
+      <tr><th scope="row">Messages a week</th><td id="free-weekly"></td><td id="paid-weekly"></td></tr>
+      <tr><th scope="row">Messages a month</th><td id="free-monthly"></td><td id="paid-monthly"></td></tr>
+      <tr><th scope="row">Credit for cloud models a month</th><td>–</td><td id="paid-credit"></td></tr>
+    </tbody>
+  </table></div>
   <p>Your credit: <strong id="billing-balance"></strong></p>
-  <p class="hint">Models on this computer stay free. Cloud models are optional: each message takes its actual AI cost from your credit, and stops when the credit is used up. If you stop an answer, its highest possible cost is taken, because the provider does not report the real one.</p>
-  <p id="billing-offer"></p>
+  <p class="hint">The messages above are for models on this computer. A report counts as 10 of them. Cloud models use credit instead: each message takes its actual AI cost from your credit, and stops when the credit is used up. If you stop an answer, its highest possible cost is taken, because the provider does not report the real one.</p>
+  <p id="billing-offer" class="hint">The price also covers payment fees, tax, hosting, support and our margin.</p>
+  <p id="billing-topup" class="hint" hidden></p>
   <p class="hint">You pay on Stripe's page. This app never sees your card. New credit appears once Stripe confirms the payment.</p>
-  <p id="billing-closed" class="hint" hidden>Credit is not on sale at the moment.</p>
-  <div class="actions"><a id="billing-buy" class="button primary" target="_blank" rel="noopener">Subscribe</a><a id="billing-portal" class="button" target="_blank" rel="noopener">Manage or cancel</a><button data-close>Close</button></div>
+  <p id="billing-closed" class="hint" hidden>The paid plan is not on sale at the moment.</p>
+  <div class="actions"><a id="billing-buy" class="button primary" target="_blank" rel="noopener">Subscribe</a><a id="billing-more" class="button primary" target="_blank" rel="noopener" hidden>Add credit</a><a id="billing-portal" class="button" target="_blank" rel="noopener">Manage or cancel</a><button data-close>Close</button></div>
 </dialog>
 
 <dialog id="account" aria-labelledby="account-title">
@@ -222,7 +235,7 @@
   <form id="delete-account">
     <h3>Delete account</h3>
     <p class="hint">Permanently deletes your account, chats, files, reports and skills. Export first if you want a copy.</p>
-    <p id="cancel-first" class="hint" hidden>Cancel a paid subscription first, under Credit. Unused credit is lost.</p>
+    <p id="cancel-first" class="hint" hidden>Cancel a paid subscription first, under Plan. Unused credit is lost.</p>
     <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
     <p id="account-error" class="error" role="alert"></p>
     <div class="actions"><button class="danger">Delete account</button><button type="button" data-close>Close</button></div>

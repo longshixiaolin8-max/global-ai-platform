@@ -141,6 +141,10 @@ export const MIGRATIONS = [`
     page INTEGER NOT NULL, first_row INTEGER NOT NULL, last_row INTEGER NOT NULL, data TEXT NOT NULL,
     PRIMARY KEY (document_id, page, first_row)
   ) STRICT;
+`, `
+  -- 0 for a customer who only bought extra credit once. Before this column there were only subscriptions.
+  ALTER TABLE payment_customers ADD COLUMN subscription INTEGER NOT NULL DEFAULT 1;
+  CREATE INDEX payment_customers_by_user ON payment_customers(user_id);
 `];
 
 export function openDatabase(path = ':memory:') {

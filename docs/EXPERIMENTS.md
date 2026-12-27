@@ -13,6 +13,21 @@ More rounds are not automatically better. The sets are small: trying thousands o
 the one that suits those questions by luck. New questions, best from real users who agree, teach more than more rounds.
 Differences of one or two questions can be chance.
 
+## 0.49.0 (2026-12-27): right weekdays in plans and invitations
+
+The model gets the days of the weeks a request is about. A program counted answers with at least one wrong pair of weekday and date, 12 requests each, one run:
+
+| Way | Tuning, Qwen 3.5 4B / Llama 3.2 3B | Second set, Qwen / Llama | Kept? |
+| --- | --- | --- | --- |
+| Only facts about named dates (0.48) | 4 / 4 | 5 / 2 | |
+| All weeks up to the date, in English | 2 / 3 | not run | No: Japanese answers mixed up day and month ("28月28日") |
+| The same in the language of the request | 1 / 1 | 1 / 4 | No: Llama started from the first row or copied all of them |
+| Only the week of the date and the one before; "write only the days needed" | 1 / 1 | 1 / 1 | No: Qwen then wrote bare lists of dates without the plan |
+| The same; "still write everything the message asks for" | not finished | 0 / 4 | **Yes** |
+
+- On a **third, new set** (read by a person, right answers): Qwen 3 before, 10 after; Llama 4 before, 9 after. The program misses answers without weekdays and once counted right ones as wrong, so the final set was read.
+- The list made plain questions worse: of 17 older questions such as "How many days until 9 April?" Qwen missed 3 that it had right before; twice it went on explaining until the answer was cut off. Such questions now get the facts only, and all 40 older questions the same text as in 0.48.
+
 ## 0.40.0 (2026-12-26): letting the program calculate
 The model fills in calculation, column, conditions and groups; the program does the arithmetic. 16 tuning questions about one table, one run each, right / no result / wrong:
 

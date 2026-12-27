@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.49.0-alpha — 2026-12-27
+- A small free plan and a paid plan, for an operator who offers the app to customers. The first subscription payment brings the higher message limits and the credit for cloud models at once; a full refund or the end of the paid month takes the limits away. The limits stand in the operator's settings (example: 20 messages a week free, 500 paid). On your own computer nothing changes.
+- "Plan" shows both plans side by side. Who has used up the free messages, or picks a cloud model without a subscription, gets a button that leads there.
+- Subscribers no longer see "Subscribe", which could have started a second subscription. They can buy extra credit once instead, if the operator offers it.
+- A payment that names no customer is written to the log instead of being dropped silently.
+- Plans, menus and invitations get the right weekdays: the model now receives the days of the weeks the request is about, and a list such as every Tuesday in January. On 12 new requests Qwen 3.5 4B got 10 right instead of 3, and Llama 3.2 3B 9 instead of 4.
+
 ## 0.48.0-alpha — 2026-12-27
 - Local models calculate right far more often. The app reads along: when a model writes "50,000 + 53,000 = 340,000", it is stopped, the right result is put there, and it goes on from the right number. On 12 new everyday questions Qwen 3.5 4B got 10 right instead of 7 and Llama 3.2 3B 7 instead of 2, in about the same time. A right number, an empty "5 + 3 = ___" or anything unclear is left alone.
 - Works only with models that go on from their own unfinished text; the app tries that once for each model. Gemma 3 in Ollama does not, so its wrong totals are still corrected below the answer. Paid models are not stopped, because every new start would cost the customer.

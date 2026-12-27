@@ -6,8 +6,24 @@ import {calculateProfitBudget} from '../src/profit-policy.mjs';
 
 const MICRO_PER_CENT = 10_000;
 const TOLERANCE_S = 300;
+/** A payment keeps the paid plan for its month and three days more, in case the next charge is late. */
+const PAID_FOR_MS = 34 * 86_400_000;
 const whole = v => Number.isSafeInteger(v) && v >= 0;
 const id = v => typeof v === 'string' && v.length > 0 && v.length <= 200;
+
+/** Message limits from the operator's settings: {free: {weeklyMessages, monthlyMessages}, paid: {...}}. */
+export function paidPlans(config, maxConcurrent = 2) {
+  const plans = {};
+  for (const name of ['free', 'paid']) {
+    const {weeklyMessages: weekly, monthlyMessages: monthly} = config?.[name] ?? {};
+    if (!whole(weekly) || !whole(monthly) || !weekly || monthly < weekly)
+      throw new Error(`plans.${name} needs weeklyMessages and monthlyMessages, and the month cannot be smaller than the week`);
+    plans[name] = {weeklyUnits: weekly, monthlyUnits: monthly, maxConcurrent};
+  }
+  if (plans.paid.weeklyUnits <= plans.free.weeklyUnits || plans.paid.monthlyUnits <= plans.free.monthlyUnits)
+    throw new Error('plans.paid must allow more messages than plans.free');
+  return plans;
+}
 
 /** Stripe's documented scheme: HMAC-SHA256 of "<t>.<raw body>", sent as v1. */
 export function validSignature(header, body, secret, now = Date.now()) {
@@ -23,28 +39,45 @@ export class Billing {
 
   /**
    * config: {testMode, priceCents, paymentLink, portalLink, feeBps, feeFixedCents, taxReserveBps,
-   * refundReserveBps, fixedCostCents, supportCents, marginBps}. US dollars only, like the AI prices.
+   * refundReserveBps, fixedCostCents, supportCents, marginBps, topUp: {priceCents, paymentLink}}.
+   * US dollars only, like the AI prices. topUp is optional: extra credit for customers who already subscribe.
    */
   constructor({db, ledger, config, secret, log = console.error}) {
     const amounts = ['priceCents', 'feeBps', 'feeFixedCents', 'taxReserveBps', 'refundReserveBps', 'fixedCostCents', 'supportCents', 'marginBps'];
     for (const name of amounts) if (!whole(config?.[name])) throw new Error(`billing.${name} must be a whole number, 0 or more`);
     if (typeof config.testMode !== 'boolean') throw new Error('billing.testMode must be true or false');
     if (typeof secret !== 'string' || !secret.startsWith('whsec_')) throw new Error('The Stripe webhook secret is missing');
-    for (const name of ['paymentLink', 'portalLink'])
-      if (new URL(config[name]).protocol !== 'https:') throw new Error(`billing.${name} must use https`);
+    const {topUp = null} = config;
+    if (topUp && !whole(topUp.priceCents)) throw new Error('billing.topUp.priceCents must be a whole number');
+    for (const [name, link] of Object.entries({paymentLink: config.paymentLink, portalLink: config.portalLink, ...(topUp && {'topUp.paymentLink': topUp.paymentLink})}))
+      if (new URL(link).protocol !== 'https:') throw new Error(`billing.${name} must use https`);
     this.#db = db; this.#ledger = ledger; this.#config = config; this.#secret = secret; this.#log = log;
-    const budget = calculateProfitBudget(this.#costs(config.priceCents));
-    if (!budget.allowed) throw new Error(`This price leaves nothing for AI after costs and profit (${budget.reason})`);
-    this.creditPerPayment = budget.spendableMinor;
+    const credit = (cents, subscription) => {
+      const budget = calculateProfitBudget(this.#costs(cents, subscription));
+      if (!budget.allowed) throw new Error(`The price of ${cents} cents leaves nothing for AI after costs and profit (${budget.reason})`);
+      return budget.spendableMinor;
+    };
+    this.creditPerPayment = credit(config.priceCents, true);
+    this.creditPerTopUp = topUp && credit(topUp.priceCents, false);
   }
 
   /** The link carries the account id, which Stripe returns with the finished payment. */
   offer(userId) {
-    const link = new URL(this.#config.paymentLink);
-    link.searchParams.set('client_reference_id', userId);
-    return {priceCents: this.#config.priceCents, paymentLink: link.href, portalLink: this.#config.portalLink,
-      creditMicroUsd: this.creditPerPayment};
+    const {topUp, priceCents, paymentLink, portalLink} = this.#config;
+    const own = href => { const link = new URL(href); link.searchParams.set('client_reference_id', userId); return link.href; };
+    return {priceCents, paymentLink: own(paymentLink), portalLink, creditMicroUsd: this.creditPerPayment,
+      topUp: topUp ? {priceCents: topUp.priceCents, paymentLink: own(topUp.paymentLink), creditMicroUsd: this.creditPerTopUp} : null};
   }
+
+  /** When the paid plan ends if nothing more is paid; null without a subscription payment that still counts. */
+  paidUntil(userId, now = Date.now()) {
+    const {last} = this.#db.prepare(`SELECT max(p.created_at) AS last FROM payment_customers c JOIN payments p USING (customer_id)
+      WHERE c.user_id=? AND c.subscription=1 AND p.refunded_cents<p.amount_cents`).get(userId);
+    return last !== null && last + PAID_FOR_MS > now ? last + PAID_FOR_MS : null;
+  }
+
+  /** Whether this account ever paid, so that it can be sent to Stripe's page for its contract. */
+  isCustomer(userId) { return Boolean(this.#db.prepare('SELECT 1 FROM payment_customers WHERE user_id=?').get(userId)); }
 
   /** Returns an HTTP status. Stripe sends an event again after anything but 2xx. */
   receive(header, body, now = Date.now()) {
@@ -63,10 +96,11 @@ export class Billing {
     });
   }
 
-  #link({client_reference_id: userId, customer}, now) {
+  #link({client_reference_id: userId, customer, mode}, now) {
     if (!id(userId) || !id(customer) || !this.#db.prepare('SELECT 1 FROM users WHERE id=?').get(userId))
       return this.#log(new Error('A checkout has no matching account'));
-    this.#db.prepare('INSERT OR IGNORE INTO payment_customers VALUES (?,?)').run(customer, userId);
+    this.#db.prepare(`INSERT INTO payment_customers (customer_id,user_id,subscription) VALUES (?,?,?)
+      ON CONFLICT (customer_id) DO UPDATE SET subscription=max(subscription, excluded.subscription)`).run(customer, userId, mode === 'payment' ? 0 : 1);
     // Stripe does not promise an order: the charge often arrives before the checkout.
     for (const {charge_id} of this.#db.prepare('SELECT charge_id FROM payments WHERE customer_id=?').all(customer))
       this.#apply(charge_id, now);
@@ -74,7 +108,8 @@ export class Billing {
 
   #charge(charge, now) {
     const amount = charge.amount_captured ?? charge.amount, refunded = charge.amount_refunded ?? 0;
-    if (!id(charge.id) || !id(charge.customer) || charge.status !== 'succeeded') return;
+    if (!id(charge.id) || charge.status !== 'succeeded') return;
+    if (!id(charge.customer)) return this.#log(new Error(`Charge ${charge.id} was not credited: its payment link does not create a customer`));
     if (charge.currency !== 'usd' || !whole(amount) || !amount || !whole(refunded))
       return this.#log(new Error(`Charge ${charge.id} was not credited: only US dollar payments are supported`));
     // Refund totals only grow, so a late or repeated event cannot undo a newer one.
@@ -93,12 +128,12 @@ export class Billing {
   }
 
   #apply(chargeId, now) {
-    const p = this.#db.prepare(`SELECT p.*, u.id AS user_id FROM payments p JOIN payment_customers c USING (customer_id)
+    const p = this.#db.prepare(`SELECT p.*, c.subscription, u.id AS user_id FROM payments p JOIN payment_customers c USING (customer_id)
       LEFT JOIN users u ON u.id=c.user_id WHERE charge_id=?`).get(chargeId);
     if (!p) return;
     if (!p.user_id) return this.#log(new Error(`Charge ${chargeId} belongs to a deleted account`));
     if (p.credit_micro_usd === null) {
-      const paid = this.#ledger.creditPayment(p.user_id, `stripe:${chargeId}`, this.#costs(p.amount_cents), now);
+      const paid = this.#ledger.creditPayment(p.user_id, `stripe:${chargeId}`, this.#costs(p.amount_cents, p.subscription === 1), now);
       if (!paid.ok) this.#log(new Error(`Charge ${chargeId} gave no credit: ${paid.reason}`));
       p.credit_micro_usd = paid.ok ? paid.creditMicroUsd : 0;
     }
@@ -107,11 +142,12 @@ export class Billing {
     this.#db.prepare('UPDATE payments SET credit_micro_usd=?, taken_micro_usd=? WHERE charge_id=?').run(p.credit_micro_usd, taken, chargeId);
   }
 
-  #costs(cents) {
+  /** The monthly hosting is paid by the subscription, so extra credit does not pay it a second time. */
+  #costs(cents, subscription) {
     const c = this.#config, share = bps => Math.ceil(cents * MICRO_PER_CENT * bps / 10_000);
     return {collectedMinor: cents * MICRO_PER_CENT, paymentFeeMinor: share(c.feeBps) + c.feeFixedCents * MICRO_PER_CENT,
       taxReserveMinor: share(c.taxReserveBps), refundReserveMinor: share(c.refundReserveBps),
-      fixedCostAllocationMinor: c.fixedCostCents * MICRO_PER_CENT, supportReserveMinor: c.supportCents * MICRO_PER_CENT,
+      fixedCostAllocationMinor: subscription ? c.fixedCostCents * MICRO_PER_CENT : 0, supportReserveMinor: c.supportCents * MICRO_PER_CENT,
       targetProfitMinor: 0, targetMarginBps: c.marginBps};
   }
 }

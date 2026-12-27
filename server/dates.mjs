@@ -44,7 +44,7 @@ const AMOUNTS = [
   [re('(?<![\\p{N}.,月월])(\\d{1,4})\\s*(?:(日|天|일)(?:間|间|간)?|(週|周|주)(?:間|间|간)?|(?:か|ヶ|カ|ケ|ヵ|箇|个|個)(月)|(개월)|(年|년)(?:間|间|간)?)(?![\\p{N}本曜])'), m => CJK_UNITS[m.slice(2).find(Boolean)]],
 ];
 
-const WEEKDAY = [[re(`(?<![\\p{L}\\p{N}])(${anyOf(WEEKDAYS)})${END}`), m => WEEKDAYS.get(m[1])], [/([日月火水木金土])曜/gu, m => '日月火水木金土'.indexOf(m[1])],
+const WEEKDAY = [[re(`(?<![\\p{L}\\p{N}])(${anyOf(WEEKDAYS)})s?${END}`), m => WEEKDAYS.get(m[1])], [/([日月火水木金土])曜/gu, m => '日月火水木金土'.indexOf(m[1])],
   [/(?:星期|礼拜|周|週)([日天一二三四五六])/gu, m => m[1] === '天' ? 0 : '日一二三四五六'.indexOf(m[1])]];
 
 export const dayOf = (year, month, day) => {
@@ -86,9 +86,64 @@ export function todayIn(timeZone, now = Date.now()) {
 }
 export const todayLine = today => ` Today is ${say(today)}.`;
 
+// "tomorrow" and "next week" in the languages above and three more, as Intl says them.
+const phrases = units => [...new Set([...LANGUAGES, 'ja', 'zh', 'zh-TW', 'ko'].flatMap(language => units
+  .map(([n, unit]) => lower(new Intl.RelativeTimeFormat(language, {numeric: 'auto'}).format(n, unit)))))].filter(words => !/\d/.test(words));
+const HAN = /[\p{Script=Han}\p{Script=Hangul}]/u; // written without spaces between words
+const anyPhrase = (units, more = []) => new RegExp(`(?<![\\p{L}\\p{N}])(?<!guten )(?:${[...more, ...phrases(units)].filter(w => !HAN.test(w)).map(escape).join('|')})${END}|${phrases(units).filter(w => HAN.test(w)).map(escape).join('|')}`, 'u');
+const TOMORROW = [[2, anyPhrase([[2, 'day']], ['day after tomorrow'])], [1, anyPhrase([[1, 'day']])]], THESE_WEEKS = anyPhrase([[0, 'week'], [1, 'week']]);
+// A month without a day. "May" and "March" are ordinary words too.
+const MONTH_NAME = re(`(?<![\\p{L}\\p{N}])(${anyOf(new Map([...MONTHS].filter(([name]) => name.length > 3 && name !== 'march')))})(?:${END}|(?=woche))|(?<!\\p{N})(1[0-2]|[1-9])[月월]`);
+const MAX_WEEKS = 6; // a whole month
+const ASKS = /(?:[?？؟]|か。)[\s"'”’»」)]*$/u;
+const LISTS_DAYS = /(?:,[^.,]*){3}\./; // the rows of weeks(); a sentence with facts has fewer commas
+
+/** "Monday 28 December" or "12月28日(月)": small models mix up days when they must also translate them. With the year where it is new. */
+function sayDays(days, language) {
+  const parts = {weekday: language ? 'short' : 'long', day: 'numeric', month: 'long', timeZone: 'UTC'};
+  return days.map((day, i) => new Intl.DateTimeFormat(language ?? 'en-GB', {...parts,
+    ...(day.getUTCFullYear() !== days[language ? i - 1 : i + 1]?.getUTCFullYear() && {year: 'numeric'})}).format(day).replace(',', '')).join(', ');
+}
+
+/** The weeks a question is about, day by day, so that a plan or an invitation gets the right weekdays. `text`: without its dates. */
+function weeks(text, dates, today, language) {
+  const found = new Set(), monday = date => move(date, -((date.getUTCDay() + 6) % 7), 'day'), add = (date, n = 0) => found.add(move(monday(date), n, 'week').getTime());
+  for (const {date} of dates) if (date >= today && between(today, date) < 400) {
+    add(date, -1);
+    add(date);
+  }
+  const weekdays = new Set(WEEKDAY.flatMap(([pattern, read]) => [...text.matchAll(pattern)].map(read))), month = [];
+  const months = new Set([...text.matchAll(MONTH_NAME)].map(([, name, number]) => name ? MONTHS.get(name) : Number(number)));
+  if (months.size < 3) for (const at of months) { // more are a table or a story
+    const year = today.getUTCFullYear() + (at < today.getUTCMonth() + 1);
+    for (let day = dayOf(year, at, 1); day.getUTCMonth() === at - 1; day = move(day, 1, 'day')) month.push(day);
+  }
+  // "every Tuesday in January"
+  if (weekdays.size && weekdays.size < 3 && month.length)
+    return [...weekdays].map(weekday => `${sayDays(month.filter(day => day.getUTCDay() === weekday), language)}.`);
+  for (const day of month) add(day);
+  if (!found.size && (weekdays.size || THESE_WEEKS.test(text))) for (const n of [0, 1]) add(today, n);
+  const now = monday(today).getTime(), name = new Intl.RelativeTimeFormat(language ?? 'en', {numeric: 'auto'});
+  return [...found].sort((a, b) => a - b).filter(week => week >= now && week + 6 * DAY_MS > today).slice(0, MAX_WEEKS).map(week => {
+    const from = Math.round((week - now) / DAY_MS / 7);
+    return `${from < 2 ? `${name.format(from, 'week')}: ` : ''}${sayDays(Array.from({length: 7}, (_, n) => move(new Date(week), n, 'day')), language)}.`;
+  });
+}
+
 /** Exact facts about the days a question names, or '' if it names none. */
 export function dateNotes(question, today) {
   if (question.length > MAX_QUESTION) return '';
+  const {lines: known, dates, text} = facts(question, today), lines = [...known];
+  const language = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text) ? 'ja' : /\p{Script=Hangul}/u.test(text) ? 'ko' : /\p{Script=Han}/u.test(text) ? 'zh' : null;
+  // "the day after tomorrow" must not be taken for "tomorrow".
+  let rest = text;
+  for (const [n, words] of TOMORROW) rest = rest.replace(words, found => { lines.push(`${found}: ${sayDays([move(today, n, 'day')], language)}`); return ' ; '; });
+  // "How many days until 9 April?" is answered by the facts. A list of days would only distract from them.
+  const answered = known.length > 0 && ASKS.test(question) && !THESE_WEEKS.test(text);
+  return [...lines, ...(answered || dates.length > MAX_DATES ? [] : weeks(text, dates, today, language))].join('\n');
+}
+
+function facts(question, today) {
   let text = lower(question);
   const dates = [], amounts = [];
   for (const [pattern, read] of DATES) text = text.replace(pattern, (...found) => {
@@ -106,12 +161,12 @@ export function dateNotes(question, today) {
   for (const [pattern, unitOf] of AMOUNTS) for (const m of text.matchAll(pattern)) if (Number(m[1])) amounts.push({amount: Number(m[1]), unit: unitOf(m)});
   if (!dates.length && !amounts.length) {
     const days = new Set(WEEKDAY.flatMap(([pattern, read]) => [...text.matchAll(pattern)].map(read)));
-    return days.size > 2 ? '' : [...days].map(day => {
+    return {text, dates, lines: days.size > 2 || text.search(MONTH_NAME) >= 0 ? [] : [...days].map(day => {
       const ahead = (day - today.getUTCDay() + 7) % 7 || 7, first = move(today, ahead, 'day');
       return `The coming ${say(first).split(' ')[0]} is ${say(first)}, ${distance(today, first)}. The one after it is ${say(move(first, 1, 'week'))}, the one before it ${say(move(first, -1, 'week'))}.`;
-    }).join('\n');
+    })};
   }
-  if (dates.length > MAX_DATES || (!dates.length && amounts.length !== 1)) return '';
+  if (dates.length > MAX_DATES || (!dates.length && amounts.length !== 1)) return {text, dates, lines: []};
   const lines = dates.sort((a, b) => a.at - b.at).map(({date, last}) => last
     ? `The next ${say(date).replace(/^\S+ | \d+$/g, '')} is ${say(date)}, ${distance(today, date)}. The last one was ${say(last)}, ${distance(today, last)}.`
     : `${say(date)} is ${distance(today, date)}.`);
@@ -124,8 +179,10 @@ export function dateNotes(question, today) {
     const [from, to] = a.date <= b.date ? [a.date, b.date] : [b.date, a.date], days = between(from, to);
     lines.push(`From ${say(from)} to ${say(to)}: ${count(days, 'day')}${inYears(from, to)}, or ${count(days + 1, 'day')} if both days count.`);
   }
-  return [...new Set(lines)].join('\n');
+  return {text, dates, lines: [...new Set(lines)]};
 }
 
 /** The question with the facts, for the model only. Below the question a small model uses them more often than above it. */
-export const withDates = (question, notes) => notes ? `${question}\n\n<calendar>\n${notes}\n</calendar>\nThe calendar is exact. If the answer is in it, copy it from there and do not count days yourself. Do not mention the calendar.` : question;
+export const withDates = (question, notes) => notes ? `${question}\n\n<calendar>\n${notes}\n</calendar>\n${LISTS_DAYS.test(notes)
+  ? 'The calendar is exact: take every date and weekday from it and do not count days yourself. It is only a help, so still write everything the message above asks for, and do not mention the calendar.'
+  : 'The calendar is exact. If the answer is in it, copy it from there and do not count days yourself. Do not mention the calendar.'}` : question;

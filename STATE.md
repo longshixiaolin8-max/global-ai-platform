@@ -1,4 +1,4 @@
-# State — 2026-12-27 (0.48.0-alpha)
+# State — 2026-12-27 (0.49.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -10,7 +10,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - Chat with a local model: streaming, stop, try again, edit the newest question, history, search, rename, download one chat as Markdown, delete, export, weekly and monthly limits, desktop and mobile UI.
 - Answers with headings, lists, tables, quotes, code and safe links; no HTML and no pictures from a model.
 - Long chats: the user's own older messages and matching older answers stay available to the model.
-- Dates: the model is told today's date where the user is. If the question names dates, a number of days, weeks, months or years, or a weekday, it also gets the exact days, worked out by the program (`server/dates.mjs`), without a wait for another model. Month and unit names of 22 languages, and Chinese, Japanese and Korean.
+- Dates: the model is told today's date where the user is. If the question names dates, a number of days, weeks, months or years, or a weekday, it also gets the exact days, worked out by the program (`server/dates.mjs`), without a wait for another model. For plans and invitations it gets the weeks in question day by day. Month and unit names of 22 languages, and Chinese, Japanese and Korean.
 - Answers in the language of the question, also when the chat before or the file is in another one: the program recognises the language and names it to the model (`server/languages.mjs`).
 - Memory: notes the user approves, sent with every message; add, change, delete, export, switch off for the whole account; suggestions after an answer.
 - Ask me first: at the start of a chat, up to three questions with replies to pick from. Local model only, uses no messages.
@@ -26,6 +26,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - `server/ledger.mjs`: durable, atomic quota and prepaid ledger. Quota is live in the app.
 
 ## Built and tested only with stand-ins
+- A small free plan and a paid plan: a subscription payment brings the higher message limits and credit for cloud models, a refund or the end of the paid month takes them away. Limits and prices are in the operator's file. Extra credit can be bought once. On your own computer without that file nothing changes.
 - Cloud models for paying customers: signed Stripe events → credit after costs and profit → held maximum cost → real cost. Off by default. No real payment or cloud call has been made. See `docs/PAID_AI.md`.
 
 ## Built, but not connected to anything
@@ -39,6 +40,7 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 - **Loopback only, for the web server and the local model server.** `LocalAI` cannot reach a billable service. Ollama `*-cloud` models are hidden because they run remotely on a metered account.
 - **The recommended model is chosen by measurement**: `docs/MODEL_SELECTION.md`.
 - **Skills are chosen by name, then doubted only if needed.** Qwen chooses well alone and a second question makes it worse; Llama never answers "none", so it gets the second question. Each model is tried once to find out. Automatic choice is not the default because it adds 2 to 3 seconds on a CPU.
+- **Free is small, use is paid** (owner, 2026-12-27). The plan is worked out from the payments each time, not stored, so it cannot be forgotten in the wrong state.
 - **Paid messages do not use the message quota**, and free messages never touch the credit.
 - **Words and meaning, merged by rank.** Word search finds codes and names; meaning finds other wording and languages. EmbeddingGemma was the best and fastest of three models tried. Its two limits (0.42 to match, below 0.32 to veto shared words) were set on the tuning set and hold only for this model, so no other embedding model is used.
 - **Only the user writes to memory.** The model picks the number of a sentence the user wrote; it cannot invent or reword a note. Choosing a number worked better than yes-or-no questions on the tuning set (9 of 10 facts found instead of 5).
@@ -65,8 +67,9 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 - **Failed answers do not use quota.** Stopped answers with text do.
 
 ## Known debt
+- Plans: without verified email addresses, one person can open several free accounts. The texts say "this computer" also when the app is offered on the internet, where it means the server. Reports always use a model on the server, also for paying customers.
 - Language: Llama 3.2 3B still fails about one in five requests to translate or to write in another language, most often a passage from a file; its translations themselves were not judged. The question's language is recognised for English, German, French, Spanish, Portuguese, Italian, Dutch, Swedish, Polish, Turkish, Indonesian and languages with their own script except Cyrillic and Arabic ones; for others nothing is added. Nor is anything added when a skill is used or a language was named earlier in the chat or in the notes.
-- Dates: written-out numbers ("in six weeks"), working days and holidays are not counted, and 03/04/2026 is left alone because it means two different days. The model can still misread the question, for example whether the first day counts. Dates found in files get only today's date, no counting. What the program worked out is not shown to the user.
+- Dates: written-out numbers ("in six weeks"), working days and holidays are not counted, and 03/04/2026 is left alone because it means two different days. The model can still misread the question, for example whether the first day counts. Dates found in files get only today's date, no counting. What the program worked out is not shown to the user. In plans, small models can still leave out a day or take the wrong one: on 12 new requests Qwen 3.5 4B got 2 wrong and Llama 3.2 3B 3.
 - Time in reports: only fixed words count ("last month"), not "the last three months", "recently" or a business year. Requests that compare, or say "since" or "until", use everything. A sentence without a date after one from another time is left out with it, which can be wrong. Weeks start on Monday. "Overdue" and the like are left to the model, and the check of each sentence does not know today's date, so a true "is overdue" is left out and the due date is quoted instead. Chat answers do not use these limits. Without a graphics card a report takes about 1 to 3 minutes. With Llama 3.2 3B the warning that files may not cover the request is still wrong for some reports that fit (1 of 5 and 3 of 7 in two tests), and it missed 1 of 6 that did not fit. One of about 40 test reports failed because the model gave no usable plan; it could not be repeated.
 - Small local models still set up calculations wrongly or give a total without one: on 12 new questions Qwen 3.5 4B got 2 wrong and Llama 3.2 3B 5, all of this kind. The app replaces only a wrong result of a written calculation.
 - Gemma 3 4B in Ollama starts a new message instead of going on from its own text. So its results are not replaced (only corrected below), and "Continue" after a cut-off answer probably reads badly with it (seen in a direct test, not tried in the app).

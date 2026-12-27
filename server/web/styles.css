@@ -59,7 +59,7 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
 #chat-actions { display: flex; gap: 12px; position: static; margin: 0; padding: 0; border: 0; background: none; color: inherit; }
 #title { flex: 1; min-width: 0; margin: 0; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #scroll { flex: 1; overflow-y: auto; padding: 24px 20px; }
-#messages, #empty, #report, #composer, #notice, #editing { width: 100%; max-width: 760px; margin-inline: auto; }
+#messages, #empty, #report, #composer, #notice, #notice-plan, #editing { width: 100%; max-width: 760px; margin-inline: auto; }
 #empty { padding-top: 12vh; }
 #empty h2 { margin: 0 0 8px; font-size: 1.6rem; }
 #empty p { margin: 0 0 14px; color: var(--muted); }
@@ -100,7 +100,9 @@ p code { background: var(--panel); padding: 2px 5px; border-radius: 4px; }
 .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; color: var(--muted); font-size: .85rem; }
 .meta button { min-height: 28px; padding: 0; }
 .recovery { display: inline-block; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 1rem; user-select: all; }
-#notice, #editing { padding: 0 20px 8px; }
+#notice, #notice-plan, #editing { padding: 0 20px 8px; }
+#notice:has(+ #notice-plan:not([hidden])) { margin-bottom: 0; padding-bottom: 0; }
+#billing-title { outline: none; }
 .last-actions { display: contents; }
 #composer { margin-bottom: 18px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; width: calc(100% - 40px); }
 #composer:focus-within { border-color: var(--accent); }

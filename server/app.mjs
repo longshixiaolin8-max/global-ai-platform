@@ -55,7 +55,7 @@ class HttpError extends Error {
 }
 
 /**
- * plans: {free: {weeklyUnits, monthlyUnits, maxConcurrent}}; ai: LocalAI-compatible client.
+ * plans: {free: {weeklyUnits, monthlyUnits, maxConcurrent}, paid: {...}}; paid is for subscribers, when there is billing; ai: LocalAI-compatible client.
  * cloud: CloudAI, and billing: {config, secret}. Both or neither: paid AI is only for paying customers.
  */
 export function createApp({db, ai, cloud = null, billing: billingOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
@@ -138,7 +138,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     const user = auth.user(token);
     if (!user) throw new HttpError(pathname.startsWith('/api/') ? 401 : 404,
       pathname.startsWith('/api/') ? 'unauthenticated' : 'not_found');
-    const plan = plans[user.plan];
+    const plan = plans[plans.paid && billing?.paidUntil(user.id) ? 'paid' : user.plan];
     if (!plan) throw new Error('User has an unknown plan');
 
     if (key === 'POST /api/logout') {
@@ -318,8 +318,14 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     const {paidEnabled, monthlyLimitMicroUsd} = ledger.spendControl();
     // Do not sell credit that the monthly limit would not let the customer use.
     const free = monthlyLimitMicroUsd - ledger.platformCommitted() - ledger.unusedCredit();
-    return {available: true, ...billing.offer(userId), balanceMicroUsd: ledger.balance(userId).availableMicroUsd,
-      canBuy: paidEnabled && free >= billing.creditPerPayment};
+    const {topUp, ...offer} = billing.offer(userId), paidUntil = billing.paidUntil(userId);
+    const messages = plan => plan && {weekly: plan.weeklyUnits, monthly: plan.monthlyUnits};
+    return {available: true, ...offer, balanceMicroUsd: ledger.balance(userId).availableMicroUsd,
+      isCustomer: billing.isCustomer(userId), paidUntil: paidUntil && new Date(paidUntil).toISOString(),
+      messages: {free: messages(plans.free), paid: messages(plans.paid ?? plans.free)},
+      // Who already subscribes must not be able to start a second subscription by mistake.
+      canBuy: !paidUntil && paidEnabled && free >= billing.creditPerPayment,
+      topUp: paidUntil && topUp && paidEnabled && free >= topUp.creditMicroUsd ? topUp : null};
   }
 
   function addWord(user, name, bytes) {

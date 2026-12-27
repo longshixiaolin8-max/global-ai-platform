@@ -13,6 +13,10 @@
       }
     ]
   },
+  "plans": {
+    "free": {"weeklyMessages": 20, "monthlyMessages": 60},
+    "paid": {"weeklyMessages": 500, "monthlyMessages": 2000}
+  },
   "billing": {
     "testMode": true,
     "priceCents": 2000,
@@ -24,6 +28,7 @@
     "refundReserveBps": 500,
     "fixedCostCents": 100,
     "supportCents": 100,
-    "marginBps": 3000
+    "marginBps": 3000,
+    "topUp": {"priceCents": 1000, "paymentLink": "https://buy.stripe.com/test_replace_me_too"}
   }
 }
