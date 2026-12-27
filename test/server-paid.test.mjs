@@ -460,3 +460,35 @@ test('an account with a running subscription is deleted only after the customer 
   assert.equal((await remove({subscriptionCancelled: true})).status, 200);
   assert.equal((await s.json('GET', '/api/me')).status, 401);
 });
+
+const LARGE = {id: 'big', name: 'Large model', inputUsdPerMillion: 5, outputUsdPerMillion: 25, contextTokens: 200_000, maxAnswerTokens: 4000};
+test('a long chat with an expensive model can use up the credit instead of being refused early', async t => {
+  const said = [], s = await start(t, {model: LARGE, log: text => said.push(String(text))});
+  s.enable();
+  await s.pay();
+  const add = s.db.prepare('INSERT INTO messages (conversation_id,role,content,created_at) VALUES (?,?,?,1)');
+  for (let i = 0; i < 60; i++) for (const role of ['user', 'assistant']) add.run(s.conversation, role, `${i} ${'新しい機械の納品は来週です。'.repeat(100)}`);
+  const sent = () => s.calls.cloud.at(-1).body.messages, leave = amount => s.ledger.clawback(s.userId, `test:${amount}`, s.balance() - amount);
+  const all = (await s.chat()).last;
+  assert.equal(all.type, 'done');
+  assert.ok(!all.shortened && sent().length > 120);
+
+  leave(500_000); // the whole chat could cost more than $2
+  const some = (await s.chat()).last;
+  assert.deepEqual([some.type, some.shortened], ['done', true]);
+  assert.ok(sent().length > 4 && sent().length < 60, String(sent().length)); // the newest part is still there
+  assert.match(sent().at(-3).content, /^Hi/);
+  assert.equal(sent().at(-1).content.includes('Hi'), true);
+
+  // A long question counts first, and what is too little for a useful answer is refused as before.
+  assert.equal((await s.chat({content: 'word '.repeat(12_000)})).last.type, 'done');
+  leave(130_000);
+  const calls = s.calls.cloud.length, refused = await s.chat({content: 'word '.repeat(12_000)});
+  assert.deepEqual([refused.status, refused.last.error, s.calls.cloud.length], [402, 'insufficient_credit', calls]);
+  assert.equal((await s.chat()).last.type, 'done'); // a short one still fits
+  leave(100_500); // the longest answer alone holds 100,000
+  assert.equal((await s.chat()).last.error, 'insufficient_credit');
+  assert.ok(s.balance() >= 0);
+  // The operator is told that one message can take a large part of a month's credit.
+  assert.match(said.join('\n'), /Large model: one message can hold up to \$4\.02 of credit, 51% of what a monthly payment brings\. Set a lower contextTokens/);
+});

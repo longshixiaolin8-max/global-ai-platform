@@ -1,4 +1,4 @@
-# State — 2026-12-27 (0.53.0-alpha)
+# State — 2026-12-27 (0.54.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -27,6 +27,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
 ## Built and tested only with stand-ins
 - A small free plan and a paid plan: a subscription payment brings the higher message limits and credit for cloud models, a refund or the end of the paid month takes them away. Limits and prices are in the operator's file. Extra credit can be bought once. On your own computer without that file nothing changes.
+- With little credit a long chat is shortened instead of refused (at least 3,000 tokens are sent); the server warns of cloud models that are too expensive for the plan.
 - Low credit is said before it is used up; an account with a running subscription is deleted only after the customer confirms the cancellation (the app cannot see a cancellation itself).
 - A list of what a customer's credit was used for, which adds up to the balance, also in the export. Costs from before 0.52 have no model name.
 - Reports by a cloud model, paid from the customer's credit call by call, with a limit shown before and the cost after.

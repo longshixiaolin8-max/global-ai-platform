@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.54.0-alpha — 2026-12-27
+- With little credit left, a long chat with a cloud model is shortened to what the credit covers. Before, the message was refused: with an expensive model and a long chat that could happen with a quarter of a month's credit unused. The answer says that older parts were left out.
+- At the start, the server names cloud models whose messages can hold more than a tenth of a month's credit, so that the operator can lower their contextTokens.
+
 ## 0.53.0-alpha — 2026-12-27
 - Deleting an account with a running subscription now needs the confirmation that it was cancelled. Before, only a hint said so, and Stripe would have gone on charging for an account that no longer exists.
 - Customers see that their credit is low when less than a tenth of a month's credit is left, only next to a cloud model.

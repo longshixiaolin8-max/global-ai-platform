@@ -35,9 +35,10 @@ const STAYS_LOADED_MS = 4 * 60_000; // Ollama takes a model out of memory after 
 const PASSAGE_PROMPT_TOKENS = 150; // wording and [n] labels added by questionWithPassages
 const REFUSED = {duplicate_request: 409, insufficient_credit: 402, paid_usage_disabled: 503, platform_limit: 503}; // others: 429
 const COOKIE = 'gap_session';
+const HISTORY = 50; // entries of the list of credit in the app; the export has all
+const MIN_PAID_INPUT = 3000; // tokens; about what the models on the server's computer get
 // Best first by our own measurements (docs/MODEL_SELECTION.md). Only decides which installed model is
 // selected until the user picks one.
-const HISTORY = 50; // entries of the list of credit in the app; the export has all
 const MEASURED_MODELS = ['qwen3.5:4b', 'gemma3:4b', 'llama3.2:3b'];
 const STATIC = Object.fromEntries([
   ['/', 'index.html', 'text/html'], ['/app.js', 'app.js', 'text/javascript'],
@@ -65,6 +66,10 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
   const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
   const billing = billingOptions && new Billing({db, ledger, log, ...billingOptions});
+  for (const {id, name} of billing ? cloud.models() : []) {
+    const highest = cloud.highestCost(cloud.model(id)), percent = Math.round(100 * highest / billing.creditPerPayment);
+    if (percent > 10) log(`${name}: one message can hold up to $${(highest / 1e6).toFixed(2)} of credit, ${percent}% of what a monthly payment brings. Set a lower contextTokens for it.`);
+  }
   const busy = new Set(), suggesting = new Set(), assisting = new Set(), lastUsed = new Map();
   const embeddings = new Embeddings({db, ai, log, busy: () => busy.size > 0});
   embeddings.start(); // files added before the search model was installed
@@ -451,9 +456,12 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     if (typeof timeZone !== 'string' || timeZone.length > 100) throw new HttpError(400, 'invalid_request');
     const paid = cloud?.model(model) ?? null;
     if (goOn && paid) throw new HttpError(400, 'local_only'); // providers differ in whether they accept an unfinished answer
-    const maxInput = paid ? paid.contextTokens - paid.maxAnswerTokens : inputTokens;
+    const today = todayIn(timeZone), about = SYSTEM_PROMPT + todayLine(today);
+    // With little credit left, a long chat is shortened to what the credit covers, but not so far that the answer suffers.
+    const maxInput = paid ? Math.min(paid.contextTokens - paid.maxAnswerTokens, Math.max(MIN_PAID_INPUT, estimateTokens(about) + estimateTokens(content) + 1000,
+      cloud.affordableInput(paid, ledger.balance(user.id).availableMicroUsd))) : inputTokens;
     // Notes never push out the question itself.
-    const today = todayIn(timeZone), about = SYSTEM_PROMPT + todayLine(today), base = about + memories.prompt(user.id, Math.min(MAX_MEMORY_TOKENS + 60, maxInput / 5,
+    const base = about + memories.prompt(user.id, Math.min(MAX_MEMORY_TOKENS + 60, maxInput / 5,
       maxInput - estimateTokens(about) - estimateTokens(content)));
     const maxQuestion = maxInput - estimateTokens(base);
     if (estimateTokens(content) > maxQuestion) throw new HttpError(413, 'message_too_long');

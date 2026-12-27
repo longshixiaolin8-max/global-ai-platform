@@ -32,6 +32,11 @@ They are told that credit is low when less than a tenth of a month's credit is l
 
 An account with a payment that still counts is deleted only after the customer ticks "I have cancelled my subscription". The app does not check this with Stripe. If Stripe charges for a deleted account all the same, the server log says so and you have to refund it.
 
+## Choosing contextTokens
+Every message sends the chat so far, up to contextTokens. A provider may allow 200,000, but then one message in a long chat can cost many times a short one. contextTokens may be lower than what the provider allows; older parts of a chat are then shortened, as with the models on the server.
+
+The app holds the highest possible cost before each message, by our estimate about four times the real one. The server prints a line at the start for every model whose messages can hold more than a tenth of a month's credit. With the example prices and 32,000 tokens it is $0.13, 2% of the credit.
+
 ## Reports with a cloud model
 - Set `"reports": true` for a model after you have tried it. It must be able to answer with one word and with plain JSON, because the app sends only settings that every provider accepts. A model that thinks at length before it answers is not suitable: it would use up the short answers.
 - The customer sees the most a report can cost before starting it. With the example prices that is $0.27. No call is started that could go above it, and the credit must cover it at the start.

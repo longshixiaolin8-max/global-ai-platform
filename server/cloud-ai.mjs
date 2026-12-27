@@ -5,6 +5,7 @@ import {readCompletion} from './local-ai.mjs';
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 /** The connection was never made, so nothing was sent that could cost something. */
 const NOT_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
+const BYTES_PER_TOKEN = 4; // what estimateTokens() counts as one token has at most this many bytes, apart from very short messages
 const positive = v => Number.isSafeInteger(v) && v > 0;
 /** Dollars per million tokens is the same number as micro-dollars per token. */
 const price = v => typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 10_000;
@@ -37,6 +38,16 @@ export class CloudAI {
   maxCost(model, messages, maxTokens = model.maxAnswerTokens) {
     const input = messages.reduce((n, m) => n + Buffer.byteLength(m.content) + 32, 64);
     return Math.ceil(input * model.inputUsdPerMillion + maxTokens * model.outputUsdPerMillion);
+  }
+
+  /** The most tokens, as estimateTokens() counts them, that a request may send so that it costs no more than this. */
+  affordableInput(model, microUsd) {
+    return Math.floor((microUsd - model.maxAnswerTokens * model.outputUsdPerMillion) / model.inputUsdPerMillion / BYTES_PER_TOKEN);
+  }
+
+  /** The most that a message in the longest chat can cost. */
+  highestCost(model) {
+    return Math.ceil((model.contextTokens - model.maxAnswerTokens) * BYTES_PER_TOKEN * model.inputUsdPerMillion + model.maxAnswerTokens * model.outputUsdPerMillion);
   }
 
   /** Null when the provider did not report usage. Cache discounts are ignored, so this is never too low. */
