@@ -29,6 +29,18 @@ The model fills in calculation, column, conditions and groups; the program does 
 - With a text field, Qwen twice wrote `}` instead of a number. Allowing numbers as well solved both cases.
 - The two last-check tables have now been read and are tuning tables from here on.
 
+## 0.44.0 (2026-12-27): going on with an answer that was cut off
+Four answers (English, Japanese, code, a German table) were cut after 130 to 170 tokens and continued, joins read by hand (`server/e2e/continue.mjs`):
+
+| Way | Llama 3.2 3B, goes on at the right place | Qwen 3.5 4B | Kept? |
+| --- | --- | --- | --- |
+| **The unfinished answer is the last message of the chat** | 4 of 4 | 4 of 4 | **Yes** |
+| "Your last message was cut off. Continue exactly where it stopped. Do not repeat anything." | 0 of 4 | 0 of 4 | No |
+| The same, with the last 80 characters shown | 1 of 4 | 0 of 3 (one not run) | No |
+
+- Asked to continue, both models began the sentence, the function or the whole table again. Left alone with their own unfinished text, they just wrote on.
+- It depends on the model server accepting an answer as the last message. Ollama does; other servers and cloud providers were not tried.
+
 ## 0.42.2 (2026-12-27): when the user asks for a language
 "Translate into Japanese: …" often came back in English. The app's instruction "Answer … in the language the user writes in" was suspected (`SET=wishes server/e2e/languages.mjs`). Llama 3.2 3B, tuning set, two runs, counted after reading:
 

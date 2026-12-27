@@ -16,12 +16,18 @@ const ANSWERS = {
   Hostile: '<img src=x onerror="window.hacked=1"><script>window.hacked=1</script>\n\n![x](https://evil.example/p.png)\n\n[click](javascript:window.hacked=1)\n\n[https://bank.example](https://evil.example/?q=secret)',
   Arabic: '## خطة\n\n1. الوصول\n2. الغداء مع **الأصدقاء**\n\n| الوقت | المكان |\n|---|---|\n| 10:00 | الحديقة |',
 };
-let fail = false, hold = null;
+let fail = false, hold = null, cut = null;
 let choice = null;
 const ai = {models: async () => ['stand-in', ...(choice ? ['qwen3.5:4b'] : [])], embeddingModel: async () => null,
   async *chat({messages, format, schema}) {
     if (fail) throw new Error('stand-in failure');
     await hold?.promise;
+    if (cut) {
+      const half = messages.at(-1).role === 'assistant' ? ' rest of the list, all of it.' : 'Here is the';
+      yield {text: half};
+      await cut.promise;
+      return yield {done: true, finishReason: half.startsWith('Here') ? 'length' : 'stop'};
+    }
     const text = schema && choice ? JSON.stringify(choice) : format ? '{}' : ANSWERS[messages.at(-1).content] ?? 'NONE';
     for (let i = 0; i < text.length; i += 7) yield {text: text.slice(i, i + 7)};
     yield {done: true, finishReason: 'stop'};
@@ -151,6 +157,26 @@ try {
   assert.deepEqual([await page.locator('.user').allInnerTexts(), await page.locator('.assistant').count(), await page.locator('.last-actions').count()], [['Short'], 1, 1]);
   fail = false;
   ok('try again, edit the last question, and keep both when it fails');
+  const later = () => { let go; const promise = new Promise(resolve => { go = resolve; }); return {promise, go}; };
+  cut = later(); cut.go();
+  await page.getByRole('button', {name: 'Try again'}).click();
+  await page.locator('.meta', {hasText: 'Incomplete answer'}).waitFor();
+  const rest = page.getByRole('button', {name: 'Write the rest'});
+  await shot('cut-off');
+  fail = true;
+  await rest.click();
+  await page.locator('#notice:not(:empty)').waitFor();
+  assert.match(await page.locator('.assistant').innerText(), /^Here is the\n/, 'a failure changes nothing');
+  fail = false;
+  cut = later();
+  await rest.click();
+  await page.locator('.assistant', {hasText: 'Here is the rest of the list'}).waitFor();
+  cut.go();
+  await page.locator('#status', {hasText: 'Answer complete'}).waitFor();
+  assert.deepEqual([await page.locator('.user').allInnerTexts(), await page.locator('.assistant').count(), await rest.count()], [['Short'], 1, 0]);
+  assert.doesNotMatch(await page.locator('.assistant').innerText(), /Incomplete/);
+  cut = null;
+  ok('an answer that was cut off is written to its end');
   await page.setViewportSize({width: 375, height: 800});
   ok('search in chats and rename one');
 

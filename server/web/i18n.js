@@ -156,6 +156,7 @@ export const ja = {
   'Search chats': 'チャットを検索', '1 chat found': '1件見つかりました', '{0} chats found': '{0}件見つかりました', 'No chat has all of these words.': 'すべての言葉を含むチャットはありません。',
   'More actions': 'その他の操作', 'Rename': '名前を変更', 'Rename chat': 'チャットの名前を変更', 'Enter a name of up to 200 characters.': '200文字以内で名前を入力してください。',
   'Enter up to 200 characters.': '200文字以内で入力してください。',
+  'Write the rest': '続きを書く', 'A file this answer uses was deleted. Try again to get a new answer.': 'この回答が使っているファイルは削除されています。「もう一度作成」で新しい回答を作れます。',
   'Edit question': '質問を直す', 'Cancel': 'キャンセル',
   'You are changing your last message. Its answer will be replaced.': '最後のメッセージを直しています。回答は新しいものに置き換わります。',
   'Recovery code': '復旧コード', 'Create a code': 'コードを作る', 'Forgot your password?': 'パスワードを忘れた場合', 'Set a new password': '新しいパスワードを設定',

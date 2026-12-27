@@ -223,3 +223,15 @@ test('without the paid setup there is no webhook, no cloud model and nothing to 
   assert.deepEqual((await s.json('GET', '/api/models')).cloud, []);
   assert.equal((await s.chat()).last.error, 'model_unavailable');
 });
+
+test('a cut off answer of a cloud model can be finished on this computer, never at a cost', async t => {
+  const s = await start(t, {cloudReply: res => res.end(sse(delta('Hal', 'length'), usage(100, 20), '[DONE]'))});
+  s.enable();
+  await s.pay();
+  assert.equal((await s.chat()).last.truncated, true);
+  const before = s.balance();
+  assert.deepEqual([(await s.chat({goOn: true})).last.error, s.calls.cloud.length, s.balance()], ['local_only', 1, before]);
+  assert.equal((await s.chat({goOn: true, model: 'tiny'})).last.type, 'done');
+  const {messages} = await s.json('GET', `/api/conversations/${s.conversation}`);
+  assert.deepEqual([messages.at(-1).content, messages.at(-1).model, s.calls.cloud.length, s.balance()], ['Hallocal', 'Big model + tiny', 1, before]);
+});

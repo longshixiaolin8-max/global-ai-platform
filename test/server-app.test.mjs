@@ -268,6 +268,14 @@ test('a total over a table is worked out by the program, and shown with how it c
   assert.deepEqual(source.calculation, {calculation: 'sum', column: 'Price', forEach: null, filters: [{column: 'Customer', compare: 'is', value: 'Wei Lan'}], rows: 9, all: 60, value: '436.5 EUR', skipped: 0});
   assert.deepEqual((await c.json('GET', `/api/conversations/${chat}`)).messages.at(-1).sources[0], source); // it is still there tomorrow
 
+  // Going on with an answer that was cut off uses the same result without calculating again.
+  db.prepare("UPDATE messages SET truncated=1 WHERE role='assistant'").run();
+  behaviour.requests = [];
+  assert.equal((await c.chat(chat, undefined, {goOn: true})).last.type, 'done');
+  assert.equal(behaviour.requests.length, 1);
+  assert.match(behaviour.requests[0].messages.at(-2).content, /Sum of Price, only rows where Customer is Wei Lan: 436\.5 EUR \(from 9 rows\)/);
+  assert.deepEqual((await c.json('GET', `/api/conversations/${chat}`)).messages.at(-1).sources[0], source);
+
   for (const bad of [{...choice, calculation: 'none'}, {...choice, column: 'users'}, {...choice, column: 'Repair'}]) { // none, made up, words only
     choice = bad;
     const {lines, last} = await ask();
@@ -621,6 +629,77 @@ test('the newest question and answer can be replaced, and stay when that fails',
   await c.chat(only.id, 'One');
   await c.json('PUT', `/api/conversations/${only.id}`, {title: 'Mine'});
   assert.equal((await c.chat(only.id, 'Two', {replaceLast: true})).last.title, 'Mine', 'a name the user gave stays');
+});
+
+test('an answer that was cut off can be continued', async t => {
+  const {client, behaviour} = await start(t, {plans: {free: {weeklyUnits: 20, monthlyUnits: 20, maxConcurrent: 2}}});
+  const c = client(), normal = behaviour.reply;
+  await c.signUp();
+  const {id} = await c.json('POST', '/api/conversations'), messages = async () => (await c.json('GET', `/api/conversations/${id}`)).messages;
+  const goOn = extra => c.chat(id, undefined, {goOn: true, ...extra});
+  assert.equal((await goOn()).status, 400, 'nothing to continue yet');
+  await c.chat(id, 'Short');
+  assert.equal((await goOn()).status, 400, 'a whole answer has no rest');
+  behaviour.reply = res => res.end(sse(delta('One, two, th', 'length'), '[DONE]'));
+  await c.chat(id, 'Count to five');
+  assert.equal((await goOn({replaceLast: true})).status, 400);
+  assert.equal((await goOn({goOn: 'yes'})).status, 400);
+
+  behaviour.reply = res => { res.statusCode = 500; res.end(); };
+  assert.equal((await goOn()).last.type, 'error');
+  assert.equal((await messages()).at(-1).content, 'One, two, th', 'a failure leaves the answer as it was');
+
+  behaviour.reply = res => res.end(sse(delta('ree, four', 'length'), '[DONE]'));
+  const more = await goOn();
+  assert.deepEqual(more.lines.map(l => l.text ?? l.truncated), ['ree, four', true]);
+  const sent = behaviour.requests.at(-1).messages;
+  assert.deepEqual(sent.slice(1).map(m => [m.role, m.content]), [['user', 'Short'], ['assistant', 'Hello'], ['user', 'Count to five'], ['assistant', 'One, two, th']]);
+  behaviour.reply = res => res.end(sse(delta('', 'stop'), '[DONE]'));
+  assert.equal((await goOn()).last.truncated, false, 'the model may say that it was finished');
+  assert.deepEqual((await messages()).map(m => [m.content, m.truncated]), [['Short', false], ['Hello', false], ['Count to five', false], ['One, two, three, four', false]]);
+  assert.equal((await goOn()).status, 400);
+  assert.equal((await c.json('GET', '/api/usage')).weekly.used, 4, 'one message each time, none for a failure');
+  behaviour.reply = normal;
+});
+
+test('a continued answer keeps its sources and numbers', async t => {
+  const {client, behaviour} = await start(t, {plans: {free: {weeklyUnits: 20, monthlyUnits: 20, maxConcurrent: 2}}});
+  const c = client();
+  await c.signUp();
+  const add = (name, body) => fetch(`${c.base}/api/files?name=${name}`, {method: 'POST', body, headers: {origin: c.base, cookie: c.cookie()}});
+  await add('pump.txt', 'The pump must be cleaned every 14 days.');
+  const {id} = await c.json('POST', '/api/conversations');
+  behaviour.reply = res => res.end(sse(delta('Every 14 days [1], and', 'length'), '[DONE]'));
+  await c.chat(id, 'How often must the pump be cleaned?', {useFiles: true});
+  await add('new.txt', 'The pump must be cleaned, the pump must be cleaned often.');
+  behaviour.reply = res => res.end(sse(delta(' well.', 'stop'), '[DONE]'));
+  await c.chat(id, undefined, {goOn: true});
+  const asked = behaviour.requests.at(-1).messages.at(-2).content;
+  assert.match(asked, /\[1\] pump\.txt/);
+  assert.doesNotMatch(asked, /new\.txt/, 'the numbers must mean the same as before');
+  const answer = (await c.json('GET', `/api/conversations/${id}`)).messages.at(-1);
+  assert.deepEqual([answer.content, answer.sources.map(s => s.name)], ['Every 14 days [1], and well.', ['pump.txt']]);
+
+  behaviour.reply = res => res.end(sse(delta('Cut [1] he', 'length'), '[DONE]'));
+  await c.chat(id, 'How often must the pump be cleaned?', {useFiles: true});
+  for (const f of (await c.json('GET', '/api/files')).files) await c.call('DELETE', `/api/files/${f.id}`);
+  assert.equal((await c.chat(id, undefined, {goOn: true})).status, 409, 'its file is gone');
+});
+
+test('only the end of a very long answer is sent to continue it', async t => {
+  const {client, behaviour, db} = await start(t, {contextTokens: 600, maxAnswerTokens: 100});
+  const c = client();
+  await c.signUp();
+  const {id} = await c.json('POST', '/api/conversations'), long = Array.from({length: 400}, (_, i) => `Line ${i}\n`).join('') + 'and th';
+  behaviour.reply = res => res.end(sse(delta('x', 'length'), '[DONE]'));
+  await c.chat(id, 'Many lines');
+  db.prepare("UPDATE messages SET content=? WHERE role='assistant'").run(long);
+  behaviour.reply = res => res.end(sse(delta('en', 'stop'), '[DONE]'));
+  await c.chat(id, undefined, {goOn: true});
+  const sent = behaviour.requests.at(-1).messages;
+  assert.ok(sent.reduce((n, m) => n + estimateTokens(m.content), 0) <= 500);
+  assert.match(sent.at(-1).content, /^Line \d+\n[^]*Line 399\nand th$/);
+  assert.equal((await c.json('GET', `/api/conversations/${id}`)).messages[1].content, `${long}en`);
 });
 
 test('a recovery code replaces a forgotten password once', async t => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.44.0-alpha — 2026-12-27
+- "Write the rest" appears under an answer that was cut off, because it reached the length limit or you stopped it. The answer goes on from the very place, in the middle of a sentence, a list or a table, with the same files and source numbers. It counts as one message.
+- Only models on this computer can do this. They can also finish an answer that a cloud model began, at no cost.
+
 ## 0.43.1-alpha — 2026-12-27
 - The first words of an answer come sooner after a break: the app loads the model while you type. From a model that was not in memory, Qwen 3.5 4B took 4.9 seconds instead of 7.9 after the message was sent, Llama 3.2 3B 1.5 instead of 6.6. It uses no messages of your allowance and never happens for a cloud model.
 

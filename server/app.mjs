@@ -12,7 +12,7 @@ import {isPdf, MAX_PDF_BYTES, readPdf} from './pdf.mjs';
 import {isWord, readWord} from './word.mjs';
 import {isSlides, readSlides} from './slides.mjs';
 import {hasTables, isSheets, readSheets, rowsOf} from './sheets.mjs';
-import {calculateFor, CALCULATORS, withResult} from './tables.mjs';
+import {calculateFor, CALCULATORS, resultText, withResult} from './tables.mjs';
 import {MAX_OFFICE_BYTES} from './office.mjs';
 import {isPicture} from './ocr.mjs';
 import {SYSTEM_PROMPT} from './prompt.mjs';
@@ -417,13 +417,18 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
   }
 
   async function answer(req, res, user, plan, conversationId) {
-    const {requestId, content, model, useFiles = false, skill: wanted = null, replaceLast = false, timeZone = 'UTC'} = await readJson(req);
+    const {requestId, content: written, model, useFiles: filesWanted = false, skill: wanted = null, replaceLast = false, goOn = false, timeZone = 'UTC'} = await readJson(req);
+    // goOn: write the rest of the newest answer, which was cut off. Its question, files and skill stay the same.
+    const [asking, unfinished] = goOn === true ? chats.get(user.id, conversationId)?.messages.slice(-2) ?? [] : [];
+    const content = goOn === true ? asking?.content : written, useFiles = goOn === true ? false : filesWanted;
     if (typeof requestId !== 'string' || !/^[\w-]{8,100}$/.test(requestId)) throw new HttpError(400, 'invalid_request_id');
+    if (goOn && (replaceLast || !unfinished?.truncated)) throw new HttpError(400, 'invalid_request');
     if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
-    if ([useFiles, replaceLast].some(v => typeof v !== 'boolean')) throw new HttpError(400, 'invalid_request');
+    if ([useFiles, replaceLast, goOn].some(v => typeof v !== 'boolean')) throw new HttpError(400, 'invalid_request');
     if (wanted !== null && typeof wanted !== 'string') throw new HttpError(400, 'invalid_request');
     if (typeof timeZone !== 'string' || timeZone.length > 100) throw new HttpError(400, 'invalid_request');
     const paid = cloud?.model(model) ?? null;
+    if (goOn && paid) throw new HttpError(400, 'local_only'); // providers differ in whether they accept an unfinished answer
     const maxInput = paid ? paid.contextTokens - paid.maxAnswerTokens : inputTokens;
     // Notes never push out the question itself.
     const today = todayIn(timeZone), about = SYSTEM_PROMPT + todayLine(today), base = about + memories.prompt(user.id, Math.min(MAX_MEMORY_TOKENS + 60, maxInput / 5,
@@ -432,8 +437,8 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     if (estimateTokens(content) > maxQuestion) throw new HttpError(413, 'message_too_long');
     const localModels = await ai.models();
     if (!paid && !localModels.includes(model)) throw new HttpError(503, 'model_unavailable');
-    // To replace the newest question and answer, the model must not see them.
-    const before = messages => replaceLast ? messages.slice(0, -2) : messages;
+    // To replace the newest question and answer, the model must not see them. To go on, they are added at the end.
+    const before = messages => replaceLast || goOn ? messages.slice(0, -2) : messages;
     const history = before(chats.history(user.id, conversationId));
     const isLong = history.reduce((sum, m) => sum + estimateTokens(m.content), estimateTokens(content)) > maxQuestion;
     const vector = isLong || (useFiles && knowledge.list(user.id).length) ? await embeddings.query(content) : null;
@@ -442,6 +447,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     // Read after the awaits above so the context cannot miss a turn that just finished.
     const conversation = chats.get(user.id, conversationId);
     if (!conversation) throw new HttpError(404, 'not_found');
+    if (goOn && conversation.messages.at(-1)?.content !== unfinished.content) throw new HttpError(409, 'conversation_busy');
     if (replaceLast && !conversation.messages.length) throw new HttpError(400, 'invalid_request');
     conversation.messages = before(conversation.messages);
 
@@ -449,8 +455,8 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     const named = citedSources(last?.content ?? '', last?.sources ?? []);
 
     const skillFits = s => estimateTokens(content) + estimateTokens(s.instructions) + 20 <= maxQuestion;
-    let skill = wanted && wanted !== 'auto' ? skills.get(user.id, wanted) : null;
-    if (wanted && wanted !== 'auto' && !skill) throw new HttpError(404, 'skill_not_found');
+    let skill = goOn ? skills.list(user.id).find(s => s.name === unfinished.skill && skillFits(s)) ?? null : wanted && wanted !== 'auto' ? skills.get(user.id, wanted) : null;
+    if (!goOn && wanted && wanted !== 'auto' && !skill) throw new HttpError(404, 'skill_not_found');
     if (skill && !skillFits(skill)) throw new HttpError(413, 'message_too_long');
 
     // Choosing a skill must not cost money, so a local model does it even for a cloud answer.
@@ -458,18 +464,25 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     const withSkill = s => s ? `${base}\n\nFollow these instructions for this task:\n${s.instructions}` : base;
     const said = [base.slice(about.length), ...conversation.messages.filter(m => m.role === 'user').map(m => m.content)];
     const notes = dateNotes(content, today), dateTokens = estimateTokens(withDates('', notes));
+    // The same passages in the same order, so that [1] keeps its meaning.
+    const given = goOn ? (unfinished.sources ?? []).map(s => {
+      const passage = knowledge.passage(user.id, s.documentId, s.position);
+      if (!passage) throw new HttpError(409, 'sources_changed');
+      return s.calculation ? {...s, content: resultText({name: s.name, columns: []}, {...s.calculation, listed: []})} : {...s, content: passage.content};
+    }) : [];
     const context = (s, result = null) => {
       const system = withSkill(s), dates = estimateTokens(system) + estimateTokens(content) + dateTokens <= maxInput ? notes : '';
       // Files may fill at most half the input, and never push the question itself out.
       let passages = useFiles ? knowledge.search(user.id, content, {vector, before: named,
         maxTokens: Math.min(maxInput / 2, maxInput - estimateTokens(system) - estimateTokens(content) - (dates && dateTokens) - PASSAGE_PROMPT_TOKENS - LANGUAGE_TOKENS) -
-          (result ? estimateTokens(result.content) + estimateTokens(result.name) : 0)}) : [];
+          (result ? estimateTokens(result.content) + estimateTokens(result.name) : 0)}) : given;
       if (result) passages = withResult(passages, result);
       const asked = withDates(questionWithPassages(content, passages), dates);
-      return {passages, messages: buildContext({system, recall, history: conversation.messages,
-        question: s ? asked : withLanguage(asked, content, [last?.content, ...passages.map(p => p.content)], said), maxTokens: maxInput})}; // a skill says itself what to write
+      const question = s ? asked : withLanguage(asked, content, [last?.content, ...passages.map(p => p.content)], said); // a skill says itself what to write
+      const rest = goOn ? endOf(unfinished.content, maxInput - estimateTokens(system) - estimateTokens(question)) : '';
+      return {passages, rest, messages: buildContext({system, recall, history: conversation.messages, question, maxTokens: maxInput - (rest && estimateTokens(rest))})};
     };
-    const candidates = wanted === 'auto' && chooser ? skills.list(user.id).filter(skillFits) : [];
+    const candidates = !goOn && wanted === 'auto' && chooser ? skills.list(user.id).filter(skillFits) : [];
     // Local answers cost nothing and only use the message quota. For a cloud answer the highest
     // possible cost is held first, whichever skill is chosen, so it can never exceed the balance.
     const maxCostMicroUsd = paid ? Math.max(...[skill, ...candidates].map(s => cloud.maxCost(paid, context(s).messages))) : 0;
@@ -484,7 +497,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     const onClose = () => stop.abort();
     res.on('close', onClose);
     const timer = setTimeout(() => { timedOut = true; stop.abort(); }, requestTimeoutMs);
-    let text = '', end = null, failure = null, sources = null;
+    let text = goOn ? unfinished.content : '', end = null, failure = null, sources = goOn ? unfinished.sources : null;
     try {
       if (!paid) ledger.markDispatched(user.id, requestId);
       res.writeHead(200, {'content-type': 'application/x-ndjson; charset=utf-8', 'x-accel-buffering': 'no'});
@@ -494,10 +507,10 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
         catch (error) { if (!signal.aborted) log(error); } // an answer without a skill is better than none
       }
       if (skill) res.write(JSON.stringify({type: 'skill', name: skill.name, builtIn: skill.builtIn}) + '\n');
-      let {passages, messages} = context(skill);
+      let {passages, messages, rest} = context(skill);
       let calculated = null;
       const calculator = CALCULATORS.find(id => localModels.includes(id));
-      if (calculator) try {
+      if (calculator && !goOn) try {
         calculated = await calculateFor({ai, model: calculator, signal, knowledge, userId: user.id, passages, question: content,
           earlier: named.length ? conversation.messages.at(-2)?.content : '', onStart: () => res.write(JSON.stringify({type: 'calculating'}) + '\n')});
       } catch (error) { if (!signal.aborted) log(error); } // the answer then uses the rows that were found, with a note
@@ -519,7 +532,9 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
         if (paid && !ledger.markDispatched(user.id, requestId)) throw new Error('The hold for this request is gone');
         // On an ordinary computer a reasoning model can spend the whole answer length on thinking.
         costMicroUsd = maxCostMicroUsd; // until the provider reports the real use
-        for await (const part of paid ? cloud.chat({model: paid, messages, signal}) : ai.chat({model, messages, signal, thinking: false})) {
+        for await (const part of paid ? cloud.chat({model: paid, messages, signal})
+          // A model goes on writing an answer that ends the chat. Asked to continue, small models start again (docs/EXPERIMENTS.md).
+          : ai.chat({model, messages: rest ? [...messages, {role: 'assistant', content: rest}] : messages, signal, thinking: false})) {
           if (part.done) end = part;
           else { text += part.text; res.write(JSON.stringify({type: 'delta', text: part.text}) + '\n'); }
         }
@@ -533,7 +548,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       // A partial answer is worth keeping when the user stopped it or time ran out,
       // but a model-server crash is a failure and must not use up quota.
       // Half an answer never replaces a whole one.
-      const keep = text.trim() && (end || (signal.aborted && !replaceLast));
+      const keep = text.trim() && (end || (signal.aborted && !replaceLast && text !== unfinished?.content));
       if (!keep) {
         if (costMicroUsd) ledger.settle(user.id, requestId, usage);
         else if (!ledger.cancel(user.id, requestId).ok) ledger.settle(user.id, requestId, usage);
@@ -543,7 +558,8 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       const truncated = !end || end.finishReason === 'length';
       const saved = tx(db, () => {
         ledger.settle(user.id, requestId, usage);
-        return chats.addTurn(user.id, conversationId, {question: content, answer: text, model: paid?.name ?? model, truncated, sources, skill: skill?.name ?? null, replaceLast});
+        return chats.addTurn(user.id, conversationId, {question: content, answer: text, model: goOn ? writers(unfinished.model, model) : paid?.name ?? model, truncated, sources,
+          skill: goOn ? unfinished.skill : skill?.name ?? null, replaceLast: replaceLast || goOn});
       });
       return finish(res, {type: 'done', truncated, title: saved?.title, ...(messages.length < conversation.messages.length + 2 && {shortened: true}), ...(paid && {costMicroUsd})});
     } catch (error) {
@@ -585,6 +601,18 @@ function send(res, status, body) {
   res.writeHead(status, {'content-type': 'application/json; charset=utf-8'});
   res.end(JSON.stringify(body));
 }
+
+/** The end of an unfinished answer that fits, from the start of a line if possible. */
+function endOf(text, maxTokens) {
+  if (maxTokens < 50) throw new HttpError(413, 'message_too_long');
+  if (estimateTokens(text) <= maxTokens) return text;
+  let end = text;
+  while (estimateTokens(end) > maxTokens) end = end.slice(Math.ceil(end.length / 10));
+  const line = end.indexOf('\n') + 1;
+  return (line && line < end.length / 2 ? end.slice(line) : end).toWellFormed();
+}
+
+const writers = (before, now) => before.split(' + ').includes(now) ? before : `${before} + ${now}`;
 
 function finish(res, event) {
   if (!res.destroyed) res.end(JSON.stringify(event) + '\n');

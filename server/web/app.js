@@ -75,6 +75,7 @@ const ERRORS = {
   invalid_query: 'Enter up to 200 characters.',
   assist_failed: 'The local model could not do this. Try again, or continue without it.',
   assist_busy: 'The model is still working on your last request. Wait a moment, then try again.',
+  sources_changed: 'A file this answer uses was deleted. Try again to get a new answer.',
   offline: 'Cannot reach the server. Check that it is running, then try again.',
 };
 const message = error => {
@@ -183,7 +184,7 @@ async function loadModels() {
   renderEmpty();
 }
 const isCloud = () => state.cloud.includes($('model').value);
-$('model').onchange = () => { localStorage.setItem('model', $('model').value); renderEmpty(); };
+$('model').onchange = () => { localStorage.setItem('model', $('model').value); renderEmpty(); showLastActions(); };
 
 async function loadBilling() {
   const billing = state.billing = await api('GET', '/api/billing');
@@ -904,13 +905,15 @@ function showLastActions() {
   if (state.abort || !meta || !question.classList.contains('user')) return;
   const box = element('span', 'last-actions'), content = question.textContent;
   const action = (label, run) => { const button = element('button', 'link', t(label)); button.onclick = run; box.append(button); };
+  // Only for models on this computer: not every cloud provider accepts an unfinished answer.
+  if (answer.saved.truncated && !isCloud()) action('Write the rest', () => { setEditing(null); sendMessage(content, true, answer.saved); });
   action('Try again', () => { setEditing(null); sendMessage(content, true); });
   action('Edit question', () => { setEditing(content); input.focus(); });
   meta.append(box);
 }
 
-/** replaceLast: in place of the newest question and answer, which stay if this fails. */
-async function sendMessage(content, replaceLast = false) {
+/** replaceLast: in place of the newest question and answer, which stay if this fails. unfinished: the answer to go on with. */
+async function sendMessage(content, replaceLast = false, unfinished = null) {
   const model = $('model').value, modelName = $('model').selectedOptions[0]?.text;
   if (!content || state.abort || !model) return;
   state.suggest?.abort();
@@ -926,21 +929,25 @@ async function sendMessage(content, replaceLast = false) {
   const question = element('li', 'user', content);
   const reply = element('li', 'assistant');
   const body = element('div', 'answer-text'), wait = waitingLine();
+  if (unfinished) {
+    renderAnswer(body, unfinished.content);
+    if (unfinished.sources) reply.append(sourceList(unfinished.content, unfinished.sources));
+  }
   body.append(wait.line);
-  reply.append(body);
+  reply.prepend(body);
   for (const old of replaced) old.remove();
   $('messages').append(question, reply);
   renderEmpty();
   $('scroll').scrollTop = $('scroll').scrollHeight;
 
-  let text = '', answered = null, sources = null, skill = null, result = null, failure = null;
+  let text = unfinished?.content ?? '', answered = null, sources = unfinished?.sources ?? null, skill = unfinished?.skill ?? null, result = null, failure = null;
   try {
     if (!state.conversation) {
       state.conversation = await api('POST', '/api/conversations');
       $('delete-chat').hidden = $('rename-chat').hidden = $('save-chat').hidden = false;
     }
     const response = await request('POST', `/api/conversations/${state.conversation.id}/messages`,
-      {requestId: crypto.randomUUID(), content, model, useFiles: $('use-files').checked, skill: $('skill').value || null, replaceLast: Boolean(replaceLast), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone}, abort.signal);
+      {requestId: crypto.randomUUID(), model, ...(unfinished ? {goOn: true} : {content, useFiles: $('use-files').checked, skill: $('skill').value || null, replaceLast: Boolean(replaceLast)}), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone}, abort.signal);
     for await (const part of ndjson(response.body)) {
       if (part.type === 'delta') { wait.stop(); text += part.text; follow(() => renderAnswer(body, text)); }
       else if (part.type === 'skill') { skill = part.name; $('status').textContent = t('Using skill: {0}', t(skill)); }
@@ -958,8 +965,8 @@ async function sendMessage(content, replaceLast = false) {
   wait.stop();
 
   const stopped = abort.signal.aborted;
-  if (result || (stopped && text.trim() && !replaceLast)) {
-    answered = answerItem({content: text, model: modelName, sources, skill, shortened: result?.shortened, truncated: stopped || result.truncated});
+  if (result || (stopped && (unfinished ? text !== unfinished.content : text.trim() && !replaceLast))) {
+    answered = answerItem({content: text, model: unfinished && !unfinished.model.split(' + ').includes(modelName) ? `${unfinished.model} + ${modelName}` : unfinished?.model ?? modelName, sources, skill, shortened: result?.shortened, truncated: stopped || result.truncated});
     follow(() => reply.replaceWith(answered));
     if (result?.title) state.conversation.title = $('title').textContent = result.title;
   } else {
@@ -1023,6 +1030,7 @@ function follow(update) {
 
 function answerItem({content, model, truncated, sources, skill, shortened}) {
   const item = element('li', 'assistant');
+  item.saved = {content, model, truncated, sources, skill};
   renderAnswer(item, content);
   const calculated = sources?.find(s => s.calculation);
   if (calculated) item.append(calculationBox(calculated));
