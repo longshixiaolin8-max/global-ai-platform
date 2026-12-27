@@ -12,6 +12,7 @@ import {isPdf, MAX_PDF_BYTES, readPdf} from './pdf.mjs';
 import {isWord, readWord} from './word.mjs';
 import {isSlides, readSlides} from './slides.mjs';
 import {hasTables, isSheets, readSheets, rowsOf} from './sheets.mjs';
+import {chatWithResults} from './calculator.mjs';
 import {calculateFor, CALCULATORS, resultText, withResult} from './tables.mjs';
 import {MAX_OFFICE_BYTES} from './office.mjs';
 import {isPicture} from './ocr.mjs';
@@ -360,6 +361,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     (async () => {
       const messages = [{role: 'system', content: SYSTEM_PROMPT}, {role: 'user', content: 'Hi'}];
       for await (const part of ai.chat({model, messages, maxTokens: 1, thinking: false, signal: AbortSignal.timeout(60_000)})) void part;
+      await ai.continues(model, AbortSignal.timeout(60_000)); // so that the first answer need not wait for it
     })().catch(error => { lastUsed.delete(model); log(error); });
   }
 
@@ -535,7 +537,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
         costMicroUsd = maxCostMicroUsd; // until the provider reports the real use
         for await (const part of paid ? cloud.chat({model: paid, messages, signal})
           // A model goes on writing an answer that ends the chat. Asked to continue, small models start again (docs/EXPERIMENTS.md).
-          : ai.chat({model, messages: rest ? [...messages, {role: 'assistant', content: rest}] : messages, signal, thinking: false})) {
+          : chatWithResults(ai, {model, messages, signal, thinking: false}, `${last?.content ?? ''}\n${content}`, rest)) {
           if (part.done) end = part;
           else { text += part.text; res.write(JSON.stringify({type: 'delta', text: part.text}) + '\n'); }
         }

@@ -29,6 +29,31 @@ The model fills in calculation, column, conditions and groups; the program does 
 - With a text field, Qwen twice wrote `}` instead of a number. Allowing numbers as well solved both cases.
 - The two last-check tables have now been read and are tuning tables from here on.
 
+## 0.48.0 (2026-12-27): right totals while the model writes
+
+Same questions as in 0.47.0, one run each. "Right" means that the right result stands in the answer.
+
+| Way, 12 tuning questions | Qwen 3.5 4B | Llama 3.2 3B | Gemma 3 4B | Kept? |
+| --- | --- | --- | --- | --- |
+| Model alone (0.47.0) | 9 | 5 | 4 | |
+| Told to write each calculation as 1 + 2 = 3 | 10 | 7 | 8 | No |
+| Stopped at every "=", the program writes the result | 11 | 10 | 9 | No |
+| Both | 10 | 7 | 10 | No |
+| **Stopped only when the number it writes is wrong** | **12** | **12** | not used | **Yes** |
+
+**12 new questions**, written before the last version existed and not read until it was finished:
+
+| | Qwen 3.5 4B | Llama 3.2 3B |
+| --- | --- | --- |
+| Model alone | 7 right, 182 s | 2 right, 155 s |
+| With the program | **10 right**, 196 s | **7 right**, 126 s |
+
+- All 7 answers that stayed wrong set up the calculation wrongly or show none. No written result was wrong.
+- Being told how to write made Llama number its steps and add the numbers of the list ("1 + 286.50").
+- **Writing the result at every "=" would have been a mistake**: it fills in "5 + 3 = ___" on a worksheet for children. It also interrupts models that are right.
+- **Gemma 3 in Ollama does not go on from its own text**: its template closes the message and opens a new one. It lost line breaks and once multiplied by 47 without end. Now the app asks each model once to go on from "One, two, th": Qwen and Llama say "ree", Gemma 3 and SmolLM2 start again.
+- Single runs on 12 questions: a difference of one or two can be chance, five hardly.
+
 ## 0.47.0 (2026-12-27): wrong totals in a chat
 
 Found by using the app on a phone: Qwen 3.5 4B set up 50,000 + 53,000 + 52,000 + 70,000 + 45,000 correctly, wrote 340,000 (right: 270,000), and "corrected" itself to 342,000 when thanked.
@@ -46,7 +71,6 @@ Found by using the app on a phone: Qwen 3.5 4B set up 50,000 + 53,000 + 52,000 +
 - **One "correction" was wrong while this was built**: "1.480 euros * 0.21 = 310.80" uses the point for thousands and for decimals. So every calculation is read in three ways, and it is marked only if it is wrong in all of them. Mixed units, 200 + 10%, unknowns, powers and remainders are left alone.
 - What is missed: a total without its calculation, and a wrong way (a tax on the discount instead of the price).
 - With the correction in the chat, the next answer used the right total 4 times out of 4 (Qwen and Llama, two questions each), without it 0 of 4.
-- Not tried yet: asking models to write out every calculation, so that more can be checked.
 
 ## 0.46.0 (2026-12-27): sections about something else
 

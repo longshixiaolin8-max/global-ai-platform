@@ -162,10 +162,12 @@ function isWrong(left, right, {about}) {
 }
 
 const written = (value, {raw}, comma, decimals) => {
-  const [whole, rest] = Math.abs(value).toFixed(Math.min(4, decimals)).split('.');
+  const [whole, rest] = (Math.abs(value) * (1 + 1e-12)).toFixed(Math.min(4, decimals)).split('.');
   const mark = /\d(['’ \u00a0\u202f])\d{3}/.exec(raw)?.[1] ?? (comma ? '.' : ',');
   return `${value < 0 ? '−' : ''}${whole.replace(/\B(?=(?:\d{3})+$)/g, mark)}${rest && Number(rest) ? (comma ? ',' : '.') + rest : ''}`;
 };
+
+const SKIP = /\bmod\b|\b(?:log|ln|sin|cos|tan|sqrt)\b|\\sqrt|[\^²³√]/i, BREAKS = /\s\|\s|→|⇒|;|；|、|。/;
 
 /** The wrong ones among the calculations that stand in a text: [{sum, right, wrong}], each once, in order. */
 export function wrongSums(text) {
@@ -174,8 +176,8 @@ export function wrongSums(text) {
   // A calculation often goes on in the next line, which then starts with "=".
   for (const raw of text.slice(0, 200_000).replace(/\n\s*(?=[=＝≈]\s?[\d$€£¥(])/g, ' ').split('\n')) {
     if (/^\s*(?:```|~~~)/.test(raw)) code = !code;
-    if (code || !/[=＝≈≒]/.test(raw) || raw.length > 2000 || /\bmod\b|\b(?:log|ln|sin|cos|tan|sqrt)\b|\\sqrt|[\^²³√]/i.test(raw)) continue;
-    for (const line of plain(raw).split(/\s\|\s|→|⇒|;|；|、|。/)) {
+    if (code || !/[=＝≈≒]/.test(raw) || raw.length > 2000 || SKIP.test(raw)) continue;
+    for (const line of plain(raw).split(BREAKS)) {
       const parts = read(line);
       for (const [at, equals] of parts.entries()) {
         if (equals.type !== 'equals') continue;
@@ -208,4 +210,46 @@ export function wrongSums(text) {
     }
   }
   return [...found.values()];
+}
+
+/** Which decimal sign is meant, from everything said so far. Null when 1.500 may be 1500 or one and a half. */
+function readingOf(numbers, said) {
+  const thousands = sign => numbers.some(p => new RegExp(`^[1-9]\\d*\\${sign}\\d{3}$`).test(p.raw));
+  const decimal = sign => new RegExp(`\\d\\${sign}\\d{1,2}(?!\\d)`).test(said);
+  if (thousands(',')) return decimal(',') || thousands('.') ? null : '.';
+  if (thousands('.')) return !decimal('.') && (decimal(',') || /€|\beuros?\b|\beur\b|\bkr\b|R\$/i.test(said)) ? ',' : null;
+  const readings = ['.', ','].filter(reading => numbers.every(p => amount(p.raw, reading)));
+  return readings.length === 2 && numbers.some(p => /[.,]/.test(p.raw)) ? null : readings[0] ?? null;
+}
+
+/**
+ * For an answer that has just come to "50 + 30 =": the calculation as one line and its result, "80". Null when the text
+ * does not end like that, or when the calculation could be read in two ways.
+ */
+export function resultFor(text, question = '') {
+  if (!/[=＝][ \u00a0]*(?:\*\*)?[ \u00a0]*$/.test(text)) return null;
+  // Only the last line, with the lines before it as long as each goes on with "=".
+  const lines = text.slice(-2000).split('\n'), last = [lines.pop()];
+  // "Cost = 340 x 1.15" and then "Cost =" is one calculation too.
+  const name = line => line.match(/^([^=＝]*[^=＝\s])\s*[=＝]/)?.[1].replace(/^[\s*-]+|[\s*]+$/g, '');
+  const again = /[=＝]/.test(last[0]) && !/\d/.test(last[0]) && name(last[0]), before = lines.findLast(line => line.trim());
+  if (again && before && name(before) === again) last.splice(0, 1, before, '=');
+  while (lines.length && /^\s*(?:[-*]\s+)?[=＝]/.test(last[0])) last.unshift(lines.pop());
+  if ((text.match(/^\s*(?:```|~~~)/gm)?.length ?? 0) % 2 || SKIP.test(last.join(' '))) return null;
+  const parts = read(plain(last.join(' ')).split(BREAKS).at(-1));
+  if (parts.at(-1)?.type !== 'equals') return null;
+  const left = side(parts, parts.length - 1, -1);
+  if (!left || !left.some(p => p.type === 'operator' && p !== left[0]) || !sameUnits(left, [])) return null;
+  const numbers = left.filter(p => p.type === 'number'), reading = readingOf(numbers, `${question}\n${text}`);
+  if (!reading) return null;
+  const {value, decimals, divided} = work(left, reading);
+  if (!Number.isFinite(value)) return null;
+  const money = Math.abs(value) >= 1 && /[$€£]|\b(?:dollars?|euros?|pounds?|usd|eur|gbp)\b/i.test(last.join(' '));
+  const most = divided || money ? 2 : 4, needed = [0, 1, 2, 3].find(d => Math.abs(value - Number(value.toFixed(d))) < 1e-9 * Math.max(1, Math.abs(value))) ?? most;
+  const spaced = numbers.find(p => /\d[ \u00a0\u202f'’]\d{3}/.test(p.raw));
+  const shown = written(value, spaced ?? {raw: ''}, reading === ',', needed === 1 && decimals === 2 ? 2 : Math.min(most, needed));
+  // 1080 stays 1080 where the answer writes 1290 and not 1,290.
+  const short = Math.abs(value) < 10_000 && !numbers.some(p => /\d[.,'’ \u00a0\u202f]\d{3}(?!\d)/.test(p.raw));
+  const front = left.some(p => p.op === '/') ? '' : numbers.find(p => p.front)?.front ?? '';
+  return {line: last.join(' '), result: `${front}${short ? shown.replace(/^(−?\d)[.,](?=\d{3})/, '$1') : shown}`};
 }

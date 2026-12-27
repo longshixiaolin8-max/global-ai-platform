@@ -19,7 +19,7 @@ const ANSWERS = {
 };
 let fail = false, hold = null, cut = null;
 let choice = null, writing = null;
-const ai = {models: async () => ['stand-in', ...(choice ? ['qwen3.5:4b'] : [])], embeddingModel: async () => null,
+const ai = {models: async () => ['stand-in', ...(choice ? ['qwen3.5:4b'] : [])], embeddingModel: async () => null, continues: async () => false,
   async *chat({messages, format, schema}) {
     if (fail) throw new Error('stand-in failure');
     await hold?.promise;

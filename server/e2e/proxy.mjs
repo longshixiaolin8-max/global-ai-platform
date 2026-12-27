@@ -14,7 +14,7 @@ if (!process.argv[2]) throw new Error('Give the path to caddy');
 
 const dir = mkdtempSync(join(tmpdir(), 'proxy-')), origin = 'https://localhost:8443', step = name => console.log(`ok - ${name}`);
 let stopped = false;
-const ai = {models: async () => ['stand-in'], embeddingModel: async () => null,
+const ai = {models: async () => ['stand-in'], embeddingModel: async () => null, continues: async () => false,
   async *chat({signal, schema}) {
     try {
       for (let i = 0; i < (schema ? 1 : 40); i++) { yield {text: schema ? '{}' : `part${i} `}; await new Promise(r => setTimeout(r, 100)); signal?.throwIfAborted(); }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.48.0-alpha — 2026-12-27
+- Local models calculate right far more often. The app reads along: when a model writes "50,000 + 53,000 = 340,000", it is stopped, the right result is put there, and it goes on from the right number. On 12 new everyday questions Qwen 3.5 4B got 10 right instead of 7 and Llama 3.2 3B 7 instead of 2, in about the same time. A right number, an empty "5 + 3 = ___" or anything unclear is left alone.
+- Works only with models that go on from their own unfinished text; the app tries that once for each model. Gemma 3 in Ollama does not, so its wrong totals are still corrected below the answer. Paid models are not stopped, because every new start would cost the customer.
+
 ## 0.47.0-alpha — 2026-12-27
 - The app checks the calculations that an answer writes out, such as "50,000 + 53,000 + 52,000 = 165,000". If one is wrong, the right result stands below the answer, in the downloaded chat, and is told to the model with the next question. It needs no AI and costs nothing, works with every model and with 1,234.50 as well as 1.234,50, and says nothing where a calculation could be read in two ways. In a test with three small local models 28 of 72 answers to everyday calculations were wrong; 21 of them got a correction.
 - Reports no longer count remarks such as "There is no specific deadline mentioned" as confirmed sentences.

@@ -13,6 +13,7 @@ const MAX_ANSWER_CHARS = 100_000;
 export class LocalAI {
   #base;
   #maxTokens;
+  #continues = new Map(); // model -> whether it goes on writing its own unfinished text
   #plainOnly = false; // the server refused the optional fields below
   constructor({url, maxTokens}) {
     const parsed = new URL(url);
@@ -21,6 +22,9 @@ export class LocalAI {
     this.#base = parsed.origin;
     this.#maxTokens = maxTokens;
   }
+
+  /** The longest answer, in tokens. */
+  get maxTokens() { return this.#maxTokens; }
 
   /** Models that can chat. Returns [] when no local model server is running. */
   async models() { return (await this.#installed()).filter(id => !EMBEDDING_MODEL.test(id)); }
@@ -39,6 +43,20 @@ export class LocalAI {
     const {data} = await response.json();
     if (!Array.isArray(data) || data.length !== input.length) throw new Error('Local model server returned the wrong number of vectors');
     return data.toSorted((a, b) => a.index - b.index).map(d => d.embedding);
+  }
+
+  /**
+   * Whether a model goes on from its own unfinished text. The server decides that with the model's template: some
+   * (Gemma 3 in Ollama) start a new message instead. Asked once for each model, with a few words.
+   */
+  async continues(model, signal) {
+    if (!this.#continues.has(model)) {
+      let text = '';
+      for await (const part of this.chat({model, signal, thinking: false, temperature: 0, maxTokens: 6,
+        messages: [{role: 'user', content: 'Count to five.'}, {role: 'assistant', content: 'One, two, th'}]})) text += part.text ?? '';
+      this.#continues.set(model, /^re/.test(text));
+    }
+    return this.#continues.get(model);
   }
 
   async #installed() {

@@ -27,5 +27,19 @@
 ["Combien coûtent 17 jours de location à 64 € par jour avec une remise de 120 € ?", 968],
 ["家計は収入312,000円、家賃84,000円、食費52,300円、光熱費18,700円、通信費9,800円、貯金60,000円です。残りはいくら？", 87200],
 ["A bakery made 18 trays of 24 rolls and sold 397 rolls. How many are left?", 35]
+],
+"fresh": [
+["A caterer charges 18.50 dollars per guest for 64 guests plus a 175 dollar delivery fee. What is the bill?", 1359],
+["My electricity meter went from 48,215 to 49,872 kWh. At 0.31 dollars per kWh, what do I owe?", 513.67],
+["We sold 34 mugs at 12.90, 21 posters at 9.50 and 8 bags at 27.00. What is the revenue?", 854.1],
+["Donations this week: 45, 120, 75, 210, 35, 90 and 160 dollars. What is the total, and how much is missing to 1,000?", 265],
+["A 2,340 dollar laptop is written off over 36 months. How much is that after 15 months?", 975],
+["Ein Handwerker berechnet 6,5 Stunden zu 58 € und Material für 214,30 €. Was kostet das ohne Steuer?", 591.3],
+["Ich spare 275 € im Monat und habe schon 3.480 €. Wie viel habe ich nach 18 Monaten?", 8430],
+["Tengo que repartir una factura de 487,60 € entre 8 personas. ¿Cuánto paga cada una?", 60.95],
+["Un hôtel coûte 94 € la nuit pour 7 nuits, plus 2,10 € de taxe par nuit. Quel est le total ?", 672.7],
+["時給1,240円で、月に18日、1日6.5時間働きます。月給はいくらですか？", 145080],
+["会費は1人4,500円で27人参加、会場費38,000円、料理代72,400円です。いくら残りますか？", 11100],
+["1個380円の商品を145個売りました。仕入れは1個215円です。利益はいくらですか？", 23925]
 ]
 }

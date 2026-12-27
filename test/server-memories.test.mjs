@@ -58,7 +58,7 @@ test('a suggestion is always a sentence the user wrote, never quoted or pasted t
 
 test('notes reach the model only when saved and switched on', async t => {
   const ai = model('1');
-  Object.assign(ai, {models: async () => ['m'], embeddingModel: async () => null, async *chat({messages}) {
+  Object.assign(ai, {models: async () => ['m'], embeddingModel: async () => null, continues: async () => false, async *chat({messages}) {
     this.prompts.push(messages); yield {text: '1'}; yield {done: true, finishReason: 'stop', inputTokens: 1, outputTokens: 1}; }});
   const app = createApp({db: openDatabase(), ai, log: () => {}, plans: {free: {weeklyUnits: 9, monthlyUnits: 9, maxConcurrent: 2}}});
   app.listen(0, '127.0.0.1');

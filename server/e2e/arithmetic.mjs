@@ -1,8 +1,10 @@
 // Measures how often a REAL local model calculates wrongly in a chat, and how often the arithmetic check notices.
-// Usage: node server/e2e/arithmetic.mjs <model> [tuning|final]   SHOW=1 prints every answer.
+// Usage: node server/e2e/arithmetic.mjs <model> [tuning|final|fresh]   SHOW=1 prints every answer.
+// PLAIN=1 lets the model work out the results itself, as before 0.48; without it, the app puts them in.
 import {readFileSync} from 'node:fs';
 import {LocalAI} from '../local-ai.mjs';
 import {SYSTEM_PROMPT} from '../prompt.mjs';
+import {chatWithResults} from '../calculator.mjs';
 import {wrongSums} from '../web/arithmetic.js';
 
 const [model, set = 'tuning'] = process.argv.slice(2);
@@ -14,7 +16,8 @@ const numbersIn = text => (text.match(/\d[\d.,'’\u00a0\u202f ]*\d|\d/g) ?? [])
 const t = {right: 0, wrong: 0, noticed: 0, falseAlarms: 0};
 for (const [question, result] of cases) {
   let answer = '';
-  for await (const part of ai.chat({model, thinking: false, signal: AbortSignal.timeout(180_000), messages: [{role: 'system', content: SYSTEM_PROMPT}, {role: 'user', content: question}]})) answer += part.text ?? '';
+  const options = {model, thinking: false, signal: AbortSignal.timeout(180_000), messages: [{role: 'system', content: SYSTEM_PROMPT}, {role: 'user', content: question}]};
+  for await (const part of process.env.PLAIN ? ai.chat(options) : chatWithResults(ai, options, question)) answer += part.text ?? '';
   const right = numbersIn(answer).some(n => Math.abs(n - result) < 0.06), notes = wrongSums(answer);
   t[right ? 'right' : 'wrong']++;
   if (notes.length) t[right ? 'falseAlarms' : 'noticed']++;

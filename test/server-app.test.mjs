@@ -23,6 +23,7 @@ async function start(t, options = {}) {
     if (req.url === '/v1/models') return res.end(JSON.stringify({data: [{id: 'tiny'}, {id: 'big:120b-cloud'}, ...(behaviour.calculator ? [{id: 'qwen3.5:4b'}] : []), ...(behaviour.vector ? [{id: 'embeddinggemma'}] : [])]}));
     let raw = ''; for await (const part of req) raw += part;
     if (req.url === '/v1/embeddings') return res.end(JSON.stringify({data: JSON.parse(raw).input.map((text, index) => ({index, embedding: behaviour.vector(text)}))}));
+    if (raw.includes('"Count to five."')) return res.end(sse(delta(behaviour.continues ? 'ree' : 'One', 'stop'), '[DONE]')); // LocalAI.continues()
     behaviour.requests.push(JSON.parse(raw));
     behaviour.reply(res, behaviour.requests.at(-1));
   });
@@ -629,6 +630,25 @@ test('the newest question and answer can be replaced, and stay when that fails',
   await c.chat(only.id, 'One');
   await c.json('PUT', `/api/conversations/${only.id}`, {title: 'Mine'});
   assert.equal((await c.chat(only.id, 'Two', {replaceLast: true})).last.title, 'Mine', 'a name the user gave stays');
+});
+
+test('a wrong total of a local model is replaced while it writes', async t => {
+  const {client, behaviour} = await start(t);
+  const c = client();
+  await c.signUp();
+  const {id} = await c.json('POST', '/api/conversations');
+  behaviour.continues = true;
+  behaviour.reply = (res, body) => {
+    const said = body.messages.at(-1);
+    if (said.role === 'user') { res.write(sse(delta('Total: 50,000 + 53,000'))); res.write(sse(delta(' =')) + sse(delta(' 340,000')) + sse(delta(' yen. '))); } // and goes on until it is stopped
+    else res.end(sse(delta(' yen.', 'stop'), '[DONE]'));
+  };
+  const {lines, last} = await c.chat(id, 'Add my trips: 50,000 and 53,000');
+  assert.equal(last.type, 'done');
+  assert.equal(lines.map(l => l.text ?? '').join(''), 'Total: 50,000 + 53,000 = 103,000 yen.');
+  assert.equal((await c.json('GET', `/api/conversations/${id}`)).messages.at(-1).content, 'Total: 50,000 + 53,000 = 103,000 yen.');
+  assert.equal(behaviour.requests.at(-1).messages.at(-1).content, 'Total: 50,000 + 53,000 = 103,000');
+  assert.equal((await c.json('GET', '/api/usage')).weekly.used, 1, 'one message, however often the model was stopped');
 });
 
 test('an answer that was cut off can be continued', async t => {
