@@ -1,7 +1,7 @@
 // One command that says whether a change may be pushed. Runs the parts at the same time and prints only what matters.
 // Needs no model and costs nothing. Usage: npm run check   (CADDY=<path to caddy> also checks the HTTPS proxy)
-import {spawn} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {execFileSync, spawn} from 'node:child_process';
+import {existsSync, readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url)), read = file => readFileSync(root + file, 'utf8');
@@ -14,6 +14,13 @@ function run(name, command, args) {
     child.on('error', error => resolve({name, ok: false, output: error.message}));
     child.on('close', code => resolve({name, ok: code === 0, output}));
   });
+}
+
+/** Pictures made by a browser check were once committed by mistake. Only these belong here. */
+function pictures() {
+  const extra = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {cwd: root, encoding: 'utf8'}).split('\0')
+    .filter(file => /\.(?:png|jpe?g|webp|gif)$/i.test(file) && !/^(?:test\/fixtures|server\/web)\//.test(file) && existsSync(root + file));
+  return {name: 'no stray pictures', ok: !extra.length, output: `Remove: ${extra.join(', ')}`};
 }
 
 /** The documents people read to continue the work must name the version they describe. */
@@ -32,6 +39,7 @@ function versions() {
 const node = (...args) => [process.execPath, ['--disable-warning=ExperimentalWarning', ...args]];
 const results = await Promise.all([
   versions(),
+  pictures(),
   run('automated tests', 'npm', ['test']),
   run('browser: answers, editing, search, recovery', ...node('server/e2e/answers.mjs')),
   run('browser: paid flow with stand-ins', ...node('server/e2e/paid.mjs')),
