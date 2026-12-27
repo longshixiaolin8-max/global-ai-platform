@@ -205,6 +205,15 @@
   </table></div>
   <p>Your credit: <strong id="billing-balance"></strong></p>
   <p class="hint">The messages above are for models that use no credit. A report counts as 10 of them. Cloud models use credit instead: each message takes its actual AI cost from your credit, and stops when the credit is used up. If you stop an answer, its highest possible cost is taken, because the provider does not report the real one.</p>
+  <details id="billing-history" class="hint">
+    <summary>Where your credit went</summary>
+    <p id="history-empty" hidden>Nothing yet.</p>
+    <div class="table" hidden><table>
+      <thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Credit</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p id="history-more" hidden>These are the newest entries. The export under Account holds all of them.</p>
+  </details>
   <p id="billing-offer" class="hint">The price also covers payment fees, tax, hosting, support and our margin.</p>
   <p id="billing-topup" class="hint" hidden></p>
   <p class="hint">You pay on Stripe's page. This app never sees your card. New credit appears once Stripe confirms the payment.</p>
@@ -215,7 +224,7 @@
 <dialog id="account" aria-labelledby="account-title">
   <h2 id="account-title">Account</h2>
   <label>Language <select id="language"><option value="en">English</option><option value="ja">日本語</option></select></label>
-  <p><a href="/api/export" download>Export chats, files, reports and skills</a></p>
+  <p><a href="/api/export" download>Export chats, files, reports, skills and use of credit</a></p>
   <form id="change-password">
     <h3>Change password</h3>
     <p class="hint">Signs you out on all other devices.</p>

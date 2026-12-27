@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.52.0-alpha — 2026-12-27
+- "Where your credit went" in the plan dialog: every chat answer, report, payment and refund with time, model and amount. The amounts add up to the balance. An entry says so when the highest possible cost was taken because the provider reported none.
+- The export of an account holds the whole list; the dialog shows the newest 50 entries.
+
 ## 0.51.0-alpha — 2026-12-27
 - Offered on the internet, the app no longer tells customers about "this computer", Ollama or `npm install`, which they cannot do anything about. They read where their text goes ("the server of this service") and, without a model, that the problem is on our side. On your own computer the texts are as before.
 - Texts about credit say "a model that uses no credit". The report dialog names the model and that a report counts as 10 messages.

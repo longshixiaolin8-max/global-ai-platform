@@ -27,7 +27,7 @@ export function paidCalls({cloud, ledger, accountId, id, model, plan, limitMicro
     const maxCostMicroUsd = cloud.maxCost(model, request.messages, request.maxTokens), requestId = `${id}:${++count}`;
     if (spent + maxCostMicroUsd > limitMicroUsd) throw stop('report_cost_limit');
     request.signal.throwIfAborted();
-    const hold = ledger.reserve({accountId, requestId, maxCostMicroUsd, plan: allowed, ttlMs: HOLD_MS});
+    const hold = ledger.reserve({accountId, requestId, maxCostMicroUsd, model: model.name, plan: allowed, ttlMs: HOLD_MS});
     if (!hold.ok) throw stop(hold.reason);
     if (!ledger.markDispatched(accountId, requestId)) throw new Error('The hold for this call is gone');
     const timer = AbortSignal.timeout(CALL_MS); // named, so that it lives as long as the call

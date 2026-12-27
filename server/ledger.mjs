@@ -18,7 +18,7 @@ export class Ledger {
   constructor(db) { this.#db = db; }
 
   /** plan: {weeklyUnits, monthlyUnits, maxConcurrent} from trusted server config. */
-  reserve({accountId, requestId, units = 1, maxCostMicroUsd, plan, ttlMs, now = Date.now()}) {
+  reserve({accountId, requestId, units = 1, maxCostMicroUsd, model = null, plan, ttlMs, now = Date.now()}) {
     if (!id(accountId) || !id(requestId) || !whole(units) || units === 0 || !whole(maxCostMicroUsd) ||
         !whole(ttlMs) || ttlMs === 0 || !whole(now) ||
         ![plan?.weeklyUnits, plan?.monthlyUnits, plan?.maxConcurrent].every(whole))
@@ -45,9 +45,9 @@ export class Ledger {
           return {ok: false, reason: 'platform_limit'};
       }
       this.#db.prepare(`INSERT INTO reservations
-        (account_id,request_id,units,max_cost_micro_usd,state,created_at,expires_at)
-        VALUES (?,?,?,?,'reserved',?,?)`)
-        .run(accountId, requestId, units, maxCostMicroUsd, now, now + ttlMs);
+        (account_id,request_id,units,max_cost_micro_usd,model,state,created_at,expires_at)
+        VALUES (?,?,?,?,?,'reserved',?,?)`)
+        .run(accountId, requestId, units, maxCostMicroUsd, model, now, now + ttlMs);
       return {ok: true, reason: 'reserved'};
     });
   }
@@ -139,6 +139,21 @@ export class Ledger {
   costOf(accountId, jobId) {
     return this.#db.prepare(`SELECT COALESCE(SUM(actual_cost_micro_usd),0) AS n FROM reservations
       WHERE account_id=? AND request_id>? AND request_id<?`).get(accountId, `${jobId}:`, `${jobId};`).n; // ";" follows ":"
+  }
+
+  /**
+   * Everything that changed the balance, newest first, with the calls of one report as one entry. The amounts add up
+   * to the balance. `highest`: the provider did not report a cost, so the highest possible one was taken.
+   */
+  history(accountId, limit = -1) {
+    return this.#db.prepare(`SELECT max(e.created_at) AS at, sum(e.amount_micro_usd) AS amount, max(r.model) AS model,
+        CASE e.kind WHEN 'credit' THEN 'credit' WHEN 'clawback' THEN 'refund' ELSE iif(instr(e.reference,':'),'report','chat') END AS what,
+        max(coalesce(r.actual_cost_micro_usd=r.max_cost_micro_usd AND (r.input_tokens IS NULL OR r.output_tokens IS NULL),0)) AS highest
+      FROM ledger_entries e LEFT JOIN reservations r ON e.kind='usage' AND r.account_id=e.account_id AND r.request_id=e.reference
+      WHERE e.account_id=?
+      GROUP BY e.kind, CASE WHEN e.kind='usage' AND instr(e.reference,':') THEN substr(e.reference,1,instr(e.reference,':')) ELSE e.id END
+      ORDER BY max(e.id) DESC LIMIT ?`).all(accountId, limit)
+      .map(({at, amount, model, what, highest}) => ({at: new Date(at).toISOString(), kind: what, model, amountMicroUsd: amount, highest: highest === 1}));
   }
 
   /** Use of the message quota. Requests paid from the balance are not part of it. */

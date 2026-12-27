@@ -120,6 +120,17 @@ try {
   await page.getByText('1 / 500 messages').waitFor(); // paid from the credit, not from the messages
   console.log('ok - a report by the cloud model shows its limit before and its cost after');
 
+  await page.getByRole('button', {name: 'Plan', exact: true}).click();
+  const rows = page.locator('#billing-history tbody tr');
+  assert.equal(await rows.first().isVisible(), false);
+  await dialog.getByText('Where your credit went').click();
+  await rows.nth(2).waitFor();
+  assert.deepEqual((await rows.allInnerTexts()).map(row => row.split('\t').slice(1).map(s => s.trim().replace(/\s*\n\s*/g, ', '))),
+    [['Report, Example cloud model', '-$0.00492'], ['Chat, Example cloud model', '-$0.0029'], ['Credit from a payment', '+$7.90']]);
+  await shot('29-history');
+  await close();
+  console.log('ok - the plan lists what the credit was used for');
+
   await page.getByRole('button', {name: 'New chat'}).click();
   await page.getByRole('button', {name: 'Account', exact: true}).click();
   await page.getByLabel('Language').selectOption('ja');
@@ -131,6 +142,10 @@ try {
   await page.getByRole('button', {name: 'プラン', exact: true}).click();
   await page.locator('#billing[open]').waitFor();
   await shot('26-credit-ja-mobile');
+  await dialog.getByText('クレジットの使い道').click();
+  await rows.nth(2).scrollIntoViewIfNeeded();
+  assert.equal(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth), true);
+  await shot('30-history-ja-mobile');
   assert.deepEqual(problems, []);
   console.log('ok - Japanese, 375px, no browser errors');
 } finally {

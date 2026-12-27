@@ -37,6 +37,7 @@ const REFUSED = {duplicate_request: 409, insufficient_credit: 402, paid_usage_di
 const COOKIE = 'gap_session';
 // Best first by our own measurements (docs/MODEL_SELECTION.md). Only decides which installed model is
 // selected until the user picks one.
+const HISTORY = 50; // entries of the list of credit in the app; the export has all
 const MEASURED_MODELS = ['qwen3.5:4b', 'gemma3:4b', 'llama3.2:3b'];
 const STATIC = Object.fromEntries([
   ['/', 'index.html', 'text/html'], ['/app.js', 'app.js', 'text/javascript'],
@@ -182,11 +183,15 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
         }) : []});
     }
     if (key === 'GET /api/billing') return send(res, 200, billing ? billingState(user.id) : {available: false});
+    if (key === 'GET /api/billing/history') {
+      const entries = ledger.history(user.id, HISTORY + 1);
+      return send(res, 200, {entries: entries.slice(0, HISTORY), more: entries.length > HISTORY});
+    }
     if (key === 'GET /api/export') {
       res.setHeader('content-disposition', 'attachment; filename="global-ai-platform-export.json"');
       return send(res, 200, {exportedAt: new Date().toISOString(), email: user.email, conversations: chats.export(user.id),
         files: knowledge.export(user.id), reports: reports.export(user.id), skills: skills.export(user.id), memories: memories.export(user.id),
-        memorySettings: memories.settings(user.id)});
+        memorySettings: memories.settings(user.id), credit: ledger.history(user.id)});
     }
     if (key === 'GET /api/conversations') return send(res, 200, {conversations: chats.list(user.id)});
     if (key === 'POST /api/conversations') return send(res, 201, chats.create(user.id));
@@ -500,7 +505,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     // Local answers cost nothing and only use the message quota. For a cloud answer the highest
     // possible cost is held first, whichever skill is chosen, so it can never exceed the balance.
     const maxCostMicroUsd = paid ? Math.max(...[skill, ...candidates].map(s => cloud.maxCost(paid, context(s).messages))) : 0;
-    const hold = ledger.reserve({accountId: user.id, requestId, maxCostMicroUsd, plan, ttlMs: requestTimeoutMs + 30_000});
+    const hold = ledger.reserve({accountId: user.id, requestId, maxCostMicroUsd, model: paid?.name, plan, ttlMs: requestTimeoutMs + 30_000});
     if (!hold.ok) throw new HttpError(REFUSED[hold.reason] ?? 429, hold.reason,
       hold.resetsAt ? {resetsAt: hold.resetsAt} : {});
 

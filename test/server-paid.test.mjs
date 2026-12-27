@@ -391,3 +391,42 @@ test('paid calls: a busy provider is asked again for free, and the limit of a re
   await assert.rejects(ask(), {code: 'report_cost_limit'}); // 1,200 spent, and a call could cost 1,000
   assert.deepEqual([sent, ledger.costOf('u', 'r'), ledger.balance('u').availableMicroUsd], [8, 1200, 1e6 - 1200]);
 });
+
+test('customers see when, on what and how much credit was used, and it adds up to the balance', async t => {
+  const s = await startReports(t), history = async () => (await s.json('GET', '/api/billing/history')).entries;
+  assert.deepEqual(await history(), []);
+  await s.pay();
+  await s.chat();
+  await s.chat({model: 'tiny'}); // costs nothing, so it is not listed
+  const report = await s.finished((await s.report()).id);
+  // The connection breaks: the real cost is not known, and the list says so.
+  s.behaviour.cloud = res => { res.write(sse(delta('par'))); setTimeout(() => res.destroy(), 20); };
+  await s.chat();
+  await s.hook(charge({amount_refunded: 500}, 'charge.refunded'));
+  const entries = await history(), sum = entries.reduce((n, e) => n + e.amountMicroUsd, 0);
+  assert.deepEqual(entries.map(e => [e.kind, e.model, e.highest]), [['refund', null, false], ['chat', 'Big model', true],
+    ['report', 'Big model', false], ['chat', 'Big model', false], ['credit', null, false]]);
+  assert.deepEqual([entries[2].amountMicroUsd, entries[3].amountMicroUsd, entries[4].amountMicroUsd], [-report.costMicroUsd, -300, 7_900_000]);
+  assert.equal(sum, s.balance());
+  assert.ok(entries.every((e, i) => Math.abs(Date.parse(e.at) - Date.now()) < 60_000 && (!i || e.at <= entries[i - 1].at)));
+  // The same list in the export, and it stays when the report is deleted. Payment numbers are not shown.
+  await s.call('DELETE', `/api/reports/${report.id}`);
+  const text = await (await s.call('GET', '/api/export')).text();
+  assert.deepEqual(JSON.parse(text).credit, entries);
+  assert.doesNotMatch(text, /ch_1|stripe/);
+
+  // Nobody sees the list of another account, and without a session there is none.
+  await s.call('POST', '/api/logout');
+  assert.equal((await s.json('GET', '/api/billing/history')).status, 401);
+  await s.json('POST', '/api/register', {email: 'b@example.com', password: 'correct horse battery'});
+  assert.deepEqual(await history(), []);
+  assert.deepEqual((await s.json('GET', '/api/export')).credit, []);
+});
+
+test('the list of credit shows the newest part and says when there is more', async t => {
+  const s = await start(t);
+  for (let i = 1; i <= 51; i++) s.ledger.credit(s.userId, `gift:${i}`, i);
+  const {entries, more} = await s.json('GET', '/api/billing/history');
+  assert.deepEqual([entries.length, entries[0].amountMicroUsd, entries[49].amountMicroUsd, more], [50, 51, 2, true]);
+  assert.equal((await s.json('GET', '/api/export')).credit.length, 51);
+});

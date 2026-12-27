@@ -224,6 +224,28 @@ async function loadBilling() {
   $('plan-open').hidden = !canBuy;
   renderEmpty();
 }
+const CHANGES = {chat: 'Chat', report: 'Report', credit: 'Credit from a payment', refund: 'Refunded or disputed payment'};
+async function loadHistory() {
+  const {entries, more} = await api('GET', '/api/billing/history'), box = $('billing-history');
+  const amount = new Intl.NumberFormat(language, {style: 'currency', currency: 'USD', maximumFractionDigits: 6, signDisplay: 'exceptZero'});
+  const time = new Intl.DateTimeFormat(language, {dateStyle: 'medium', timeStyle: 'short'});
+  box.querySelector('tbody').replaceChildren(...entries.map(({at, kind, model, amountMicroUsd, highest}) => {
+    const row = element('tr'), what = element('td', '', t(CHANGES[kind]));
+    if (model) what.append(element('small', '', model));
+    if (highest) what.append(element('small', '', t('Highest possible cost, because the real one was not reported.')));
+    row.append(element('td', '', time.format(new Date(at))), what, element('td', '', amount.format(amountMicroUsd / 1e6)));
+    return row;
+  }));
+  box.querySelector('.table').hidden = !entries.length;
+  $('history-empty').textContent = t('Nothing yet.');
+  $('history-empty').hidden = entries.length > 0;
+  $('history-more').hidden = !more;
+}
+$('billing-history').ontoggle = event => { if (event.target.open) loadHistory().catch(error => {
+  $('history-empty').textContent = message(error); // a notice would be behind the dialog
+  $('history-empty').hidden = false;
+}); };
+
 /** An error that a paid plan or more credit would solve gets a button that leads there. */
 function offerPlan(code) {
   const {available, canBuy, topUp} = state.billing, credit = code === 'insufficient_credit';
@@ -233,10 +255,10 @@ function offerPlan(code) {
 }
 $('open-billing').onclick = $('plan-open').onclick = $('notice-plan').firstElementChild.onclick = async () => {
   toggleMenu(false);
-  try { await loadBilling(); $('billing').showModal(); } catch (error) { notice(message(error)); }
+  try { await loadBilling(); $('billing-history').open = false; $('billing').showModal(); } catch (error) { notice(message(error)); }
 };
 // Back from Stripe's page: show the new balance without a reload.
-document.addEventListener('visibilitychange', () => { if (!document.hidden && $('billing').open) Promise.all([loadBilling(), loadUsage()]).catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && $('billing').open) Promise.all([loadBilling(), loadUsage(), $('billing-history').open && loadHistory()]).catch(() => {}); });
 $('retry-models').onclick = () => loadModels().catch(error => notice(message(error)));
 
 async function loadConversations() {

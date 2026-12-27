@@ -147,6 +147,8 @@ export const MIGRATIONS = [`
   CREATE INDEX payment_customers_by_user ON payment_customers(user_id);
 `, `
   ALTER TABLE reports ADD COLUMN cloud INTEGER NOT NULL DEFAULT 0; -- 1 when a cloud model wrote it at the customer's cost
+`, `
+  ALTER TABLE reservations ADD COLUMN model TEXT; -- name of the cloud model, for the customer's list of costs
 `];
 
 export function openDatabase(path = ':memory:') {
