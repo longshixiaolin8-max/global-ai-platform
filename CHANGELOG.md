@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.65.0-alpha — 2026-12-28
+- Reports about short files repeat themselves less: a sentence that says an earlier one in other words is left out ("the rent must be paid by the 3rd" after "the rent is due on the 3rd"). In 18 new reports by three local models it left out 28 of 54 repetitions and nothing else. Such a sentence is also no longer checked, which saves a few seconds.
+
 ## 0.64.0-alpha — 2026-12-28
 - The plan dialog says what a month's credit is enough for, per cloud model: about how many short messages, how many messages in very long chats, and at least how many reports. Before, a customer saw only "$7.90" and could not know what it buys. The numbers are worked out from the operator's prices; they are estimates, not measurements.
 - Japanese: one text said サインアウト where the button says ログアウト.

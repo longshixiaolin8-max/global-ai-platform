@@ -1,12 +1,12 @@
-# Test report — 2026-12-28 (0.64.0-alpha)
+# Test report — 2026-12-28 (0.65.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 311 passed, 0 failed |
-| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.64.0-alpha, at the first attempt. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
+| `npm test` | 312 passed, 0 failed |
+| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.65.0-alpha, at the first attempt. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 9 of 9 steps: the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
 | axe-core (WCAG 2.2 A and AA, and best practices), 11 screens and dialogs, light on desktop and dark on a phone | 0 violations. Automatic checks find only some problems; nobody has tested with a screen reader |
@@ -177,6 +177,18 @@ Size of the instructions: 628 tokens for all five built-in skills, 96 to 206 for
 
 Without the checks that ask for just what a skill demands: 105 and 116 of 122 (Qwen), 96 and 106 (Llama). The wording of the email skill was
 chosen on these tasks; on 3 new ones Qwen had 33 of 38 both ways. All tasks were written by the developers. Details and failures: `docs/EXPERIMENTS.md`.
+
+## Repetitions in reports
+0.65: `server/e2e/report-repeats.mjs`, one report about each of 6 new short files (en, ja, de, fr) per model, written with 0.64. The new rule was applied to the saved sentences, and the developer read all 175 of them.
+
+| | Qwen 3.5 4B | Gemma 3 4B | Llama 3.2 3B | All |
+| --- | --- | --- | --- | --- |
+| Sentences | 45 | 85 | 45 | 175 |
+| Repetitions, counted by hand | 9 | 36 | 9 | 54 |
+| **Left out by the rule** | **6** | **18** | **4** | **28** |
+| Left out although they said something new | 0 | 0 | 0 | 0 |
+
+Two of the reports were written again with 0.65 (Qwen): 8 instead of 12 and 7 instead of 9 sentences, 21 instead of 25 and 18 instead of 21 model calls, 144 instead of 154 s and 121 instead of 130 s. Not tested: long files, cloud models.
 
 ## Real reports
 Read by the developer, not scored. The files are the fixtures; the Japanese rules are the only source for working hours.

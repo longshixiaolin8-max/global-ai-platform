@@ -13,6 +13,21 @@ More rounds are not automatically better. The sets are small: trying thousands o
 the one that suits those questions by luck. New questions, best from real users who agree, teach more than more rounds.
 Differences of one or two questions can be chance.
 
+## 0.65.0 (2026-12-28): reports that say the same in other words
+A Qwen report about a lease with five facts had 13 sentences; 8 of them said an earlier one again. The rule of 0.35.1 wants every word to be there, so "must be paid by" was enough to keep a sentence. Now only the words that stand in the files count. 161 sentences of 18 reports (set "tuning") and 14 cases written by hand, 10 of them no repetition:
+
+| An earlier sentence has the words | Found in the reports | Wrongly left out by hand-written cases |
+| --- | --- | --- |
+| All earlier sentences together | 42 | 3 of 10 |
+| Those together that share half of its words | 33 | 0 of 10 |
+| **One of them alone** | **30** | **0 of 10** |
+
+- Together is dangerous: after "the pool closes at 20:00" and "the gym has 8 lockers", the sentence "the gym closes at 20:00" looked like a repetition.
+- The words of headings and file names have to count too, or the second of two shops with the same hours disappears.
+- The rule compares sentences that are already saved, so a new idea takes seconds to try. Writing the 36 reports took an hour.
+- If the report is in another language than the file, the words cannot be compared and repetitions stay.
+- Seen on the way, not solved: remarks such as "there is no information about discounts" are confirmed by the check and stay in the report.
+
 ## 0.63.0 (2026-12-28): deadlines in files
 "Payable within 21 days of the invoice date", with the invoice date in the same passage. 26 questions about dates, used for choosing (`SET=tuning` and `final`), one run:
 
