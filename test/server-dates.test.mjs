@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {dateNotes, todayIn, todayLine, withDates} from '../server/dates.mjs';
+import {datedTexts, dateNotes, todayIn, todayLine, withDates} from '../server/dates.mjs';
 
 const today = todayIn('UTC', Date.UTC(2026, 11, 26, 12)), notes = question => dateNotes(question, today);
 
@@ -78,4 +78,20 @@ test('the measured questions have the answers that the facts give', () => {
     const [day, month] = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'long', timeZone: 'UTC'}).format(new Date(answer)).split(' ');
     assert.ok(kind !== 'other' && notes(question).includes(`${day} ${month} ${answer.slice(0, 4)}`), question);
   }
+});
+
+test('dates in files get the weekday and the distance from today behind them', () => {
+  const dated = text => datedTexts([text], today)[0];
+  assert.equal(dated('The lease ends on 31 August 2027.\nRent: 940 m².'), 'The lease ends on 31 August 2027 (Tuesday, in 248 days).\nRent: 940 m².');
+  assert.equal(dated('Ben: expired on 17 November 2026'), 'Ben: expired on 17 November 2026 (Tuesday, 39 days ago)');
+  assert.equal(dated('契約期間は2026年4月1日から2027年3月31日までです。'), '契約期間は2026年4月1日（水曜日、今日の269日前）から2027年3月31日（水曜日、今日から95日後）までです。');
+  assert.equal(dated('Termin: 26.12.2026, dann 27. Dezember 2026'), 'Termin: 26.12.2026 (Saturday, today), dann 27. Dezember 2026 (Sunday, in 1 day)');
+  // No year, unclear, in a time stamp or a file name, or letters whose places would move.
+  for (const text of ['Due on 3 May', '03/04/2027', '2027-03-01T10:00', 'see 2027-03-01.txt', 'backup 2027-03-01_new', '30 February 2027', '½ on 3 May 2027', 'no date'])
+    assert.equal(dated(text), text);
+  const many = [Array.from({length: 13}, (_, i) => `row ${i}: ${i + 1} May 2027`).join('\n'), 'on 3 May 2027'];
+  assert.deepEqual(datedTexts(many, today), many, 'a table full of dates stays as it is');
+  const started = performance.now();
+  for (const piece of ['1', '1 ', '年', '5 ma', '1/', ' ', '5 May 2027 ']) dated(piece.repeat(6000 / piece.length));
+  assert.ok(performance.now() - started < 1500);
 });

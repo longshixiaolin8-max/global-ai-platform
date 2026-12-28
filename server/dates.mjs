@@ -182,6 +182,33 @@ function facts(question, today) {
   return {text, dates, lines: [...new Set(lines)]};
 }
 
+const MAX_FILE_DATES = 12;
+/** Texts of files with the weekday and the distance from today behind every date that has a year, for the model only. Unchanged if they hold many dates. */
+export function datedTexts(texts, today) {
+  let notes = 0;
+  const done = texts.map(text => {
+    const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text);
+    return text.split('\n').map(line => {
+      let rest = lower(line);
+      if (rest.length !== line.length) return line; // the places would not match
+      const found = [];
+      for (const [pattern, read] of DATES) rest = rest.replace(pattern, (...match) => {
+        const [year, month, day] = read(match) ?? [], date = year && dayOf(year, month, day), end = match.find(m => typeof m === 'number') + match[0].length;
+        if (date && !/^(?:[a-z\d]|[-_/.:][a-z\d])/i.test(line.slice(end))) found.push({end, date}); // not in a time stamp or a file name
+        return ';'.repeat(match[0].length);
+      });
+      notes += found.length;
+      return found.sort((a, b) => b.end - a.end).reduce((out, {end, date}) => {
+        const days = between(today, date), weekday = new Intl.DateTimeFormat(japanese ? 'ja' : 'en', {weekday: 'long', timeZone: 'UTC'}).format(date);
+        const note = japanese ? `（${weekday}、${days ? `今日${days > 0 ? `から${days}日後` : `の${-days}日前`}` : '今日'}）`
+          : ` (${weekday}, ${days ? days > 0 ? `in ${count(days, 'day')}` : `${count(-days, 'day')} ago` : 'today'})`;
+        return out.slice(0, end) + note + out.slice(end);
+      }, line);
+    }).join('\n');
+  });
+  return notes > MAX_FILE_DATES ? texts : done;
+}
+
 /** The question with the facts, for the model only. Below the question a small model uses them more often than above it. */
 export const withDates = (question, notes) => notes ? `${question}\n\n<calendar>\n${notes}\n</calendar>\n${LISTS_DAYS.test(notes)
   ? 'The calendar is exact: take every date and weekday from it and do not count days yourself. It is only a help, so still write everything the message above asks for, and do not mention the calendar.'

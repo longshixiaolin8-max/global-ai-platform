@@ -177,6 +177,27 @@ test('answers use the user\'s files, record sources, and say when nothing matche
   assert.equal((await c.json('GET', `/api/files/${file.id}/passages/0`)).status, 404);
 });
 
+test('the model gets the distance of dates in files, sources stay as in the file, and the input limit holds', async t => {
+  const {client, behaviour} = await start(t, {plans: {free: {weeklyUnits: 99, monthlyUnits: 99, maxConcurrent: 2}}});
+  const c = client();
+  await c.signUp();
+  const add = async (name, body) => (await fetch(`${c.base}/api/files?name=${name}`, {method: 'POST', body, headers: {origin: c.base, cookie: c.cookie()}})).json();
+  const text = 'The lease ends on 31 August 2099.', file = await add('lease.txt', text);
+  const {id} = await c.json('POST', '/api/conversations'), asked = () => behaviour.requests.at(-1).messages.at(-1).content;
+  await c.chat(id, 'When does the lease end?', {useFiles: true});
+  assert.match(asked(), /The lease ends on 31 August 2099 \(Monday, in \d+ days\)\./);
+  assert.equal((await c.json('GET', `/api/files/${file.id}/passages/0`)).content, text);
+  await add('log.txt', Array.from({length: 400}, (_, i) => `${i % 12 ? '' : 'walnut 2099年5月3日の会議, '}walnut harvest`).join('\n'));
+  const dated = new Set();
+  for (let words = 1100; words < 1400; words += 10) {
+    await c.chat(id, 'walnut '.repeat(words), {useFiles: true, replaceLast: true});
+    if (asked().includes('5月3日')) dated.add(asked().includes('5月3日（日曜日'));
+    const tokens = behaviour.requests.at(-1).messages.reduce((n, m) => n + estimateTokens(m.content), 0);
+    assert.ok(tokens <= 4096 - 1024, `${tokens} tokens`);
+  }
+  assert.deepEqual([...dated].sort(), [false, true], 'notes that do not fit are left out');
+});
+
 test('the next message about a file still gets the passage the answer named', async t => {
   const {client, behaviour} = await start(t, {plans: {free: {weeklyUnits: 9, monthlyUnits: 9, maxConcurrent: 2}}});
   behaviour.vector = text => /tank|E4/.test(text) ? [1, 0, 0] : /fix/.test(text) ? [0.35, 0, 0.94] : [0, 1, 0];

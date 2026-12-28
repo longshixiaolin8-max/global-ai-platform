@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.62.0-alpha — 2026-12-28
+- Questions about dates that stand in files ("how many days until my contract ends?", "on which weekday is the meeting?") are answered right much more often: the app counts the days and tells the model beside each date with a year. Sources and quotes still show the file as it is. Chats only, not reports.
+
 ## 0.61.0-alpha — 2026-12-28
 - A report says apart which sentences of the AI were left out and which were replaced by a sentence of the file. Both were counted as "left out" before, so a report seemed to miss more than it did. Older reports stay as they are.
 

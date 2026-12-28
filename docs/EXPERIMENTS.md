@@ -13,6 +13,20 @@ More rounds are not automatically better. The sets are small: trying thousands o
 the one that suits those questions by luck. New questions, best from real users who agree, teach more than more rounds.
 Differences of one or two questions can be chance.
 
+## 0.62.0 (2026-12-28): dates that stand in files
+"How many days until my lease ends?", with the date in a file (`server/e2e/file-dates.mjs`). Tuning set, 12 questions about dates, one run.
+
+| Way | Qwen 3.5 4B | Llama 3.2 3B |
+| --- | --- | --- |
+| Only today's date (until 0.61) | 6 | 5 |
+| **Weekday and distance in brackets behind each date** | **8** | **7** |
+| The same and "the brackets are exact, use them" | not finished | 5 |
+
+- First try: a list of facts below the question, as for dates in the question (0.42), with "3 months after ..., 3 months before ...". Graded with a fixed answer line: Qwen went from 10 to 8, Llama from 2 to 0 and from 5 to 3 of 6 on other questions. With several dates and periods the models take a fact of another date. A fact has to stand beside what it is about.
+- "End with a line Answer: ..., dates as YYYY-MM-DD" spoiled the test: models gave the date where days or a weekday were asked, or left the line out. The numbers in the table are without that line. Ask as users do.
+- A pattern for a date has to refuse another year, and "not active yet, it starts ..." must not count as right because of "starts". Both were found only by reading the answers.
+- Open: the end of a period that starts at a date in the file.
+
 ## 0.61.0 (2026-12-28): Llama refuses right sentences of a report (not solved)
 Tuning claims (`server/e2e/claims.mjs`), 36 right ones and the 33 wrong ones whose figures are in the source, one run. The final claims were run too, but not looked at, because nothing was changed.
 

@@ -20,7 +20,7 @@ import {MAX_OFFICE_BYTES} from './office.mjs';
 import {isPicture} from './ocr.mjs';
 import {SYSTEM_PROMPT} from './prompt.mjs';
 import {withLanguage} from './languages.mjs';
-import {dateNotes, todayIn, todayLine, withDates} from './dates.mjs';
+import {datedTexts, dateNotes, todayIn, todayLine, withDates} from './dates.mjs';
 import {wrongWeekdays} from './weekdays.mjs';
 import {OcrJobs} from './ocr-jobs.mjs';
 import {ReportJobs} from './report-jobs.mjs';
@@ -509,9 +509,12 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
         maxTokens: Math.min(maxInput / 2, maxInput - estimateTokens(system) - estimateTokens(content) - (dates && dateTokens) - PASSAGE_PROMPT_TOKENS - LANGUAGE_TOKENS) -
           (result ? estimateTokens(result.content) + estimateTokens(result.name) : 0)}) : given;
       if (result) passages = withResult(passages, result);
-      const asked = withDates(questionWithPassages(content, passages), dates);
+      // Only the model sees the notes behind dates; the sources and quotes stay as they are in the file. Not in a calculation of the app.
+      const texts = datedTexts(passages.map(p => p.calculation ? '' : p.content), today), ask = list => withDates(questionWithPassages(content, list), dates);
+      const dated = ask(passages.map((p, i) => p.calculation ? p : {...p, content: texts[i]}));
+      const more = goOn ? restTokens(unfinished.content) : 0, asked = estimateTokens(system) + estimateTokens(dated) + LANGUAGE_TOKENS + more <= maxInput ? dated : ask(passages);
       const question = s ? asked : withLanguage(asked, content, [last?.content, ...passages.map(p => p.content)], said); // a skill says itself what to write
-      const more = goOn ? restTokens(unfinished.content) : 0, rest = goOn ? endOf(unfinished.content, maxInput - more - estimateTokens(system) - estimateTokens(question)) : '';
+      const rest = goOn ? endOf(unfinished.content, maxInput - more - estimateTokens(system) - estimateTokens(question)) : '';
       return {passages, rest, messages: buildContext({system, recall, history: conversation.messages, question, maxTokens: maxInput - more - (rest && estimateTokens(rest))})};
     };
     // Providers differ in whether they accept an unfinished answer at the end, so a cloud model is asked for the rest.

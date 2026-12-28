@@ -1,12 +1,12 @@
-# Test report — 2026-12-28 (0.61.0-alpha)
+# Test report — 2026-12-28 (0.62.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 306 passed, 0 failed |
-| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.61.0-alpha, at the first attempt. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
+| `npm test` | 308 passed, 0 failed |
+| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.62.0-alpha, at the first attempt. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 9 of 9 steps: the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
 | axe-core (WCAG 2.2 A and AA, and best practices), 11 screens and dialogs, light on desktop and dark on a phone | 0 violations. Automatic checks find only some problems; nobody has tested with a screen reader |
@@ -95,6 +95,17 @@ New questions that were not used to choose the wording (`SET=last node server/e2
 
 Qwen one run, Llama two. The dates given to the model were right in every case; the misses are the model not using them, or answering in another form than asked. The time to the first word with Qwen went from 2.7 to 4.9 s (middle), the whole answer from 9.4 to 9.0 s.
 Not tested: Gemma, cloud models, and dates in languages other than English, German, French, Spanish, Japanese, Korean and Russian (the last two only the program, without a model).
+
+## Questions about dates in files
+New questions that were not used to choose the way (`SET=final node server/e2e/file-dates.mjs <model> <file>`), written by the developers in English, German, Spanish and Japanese, asked as if it were 26 December 2026. One run each, three short files for each question:
+
+| Questions | Qwen 3.5 4B before | now | Gemma 3 4B before | now | Llama 3.2 3B before | now |
+| --- | --- | --- | --- | --- | --- | --- |
+| About a date in the file | 7 of 14 | **12 of 14** | 3 of 14 | **12 of 14** | 1 of 14 | **8 of 14** |
+| Other questions | 6 of 6 | 6 of 6 | 6 of 6 | 6 of 6 | 6 of 6 | 6 of 6 |
+
+Middle time to the first word: 3.9 to 4.6 s, 3.7 to 4.3 s and 1.8 to 2.0 s. Graded by patterns; the developer read all answers of the new way, found that two patterns were too kind, and corrected them for both ways before this count.
+Of the two questions about the end of a period ("4 years from the acceptance", "30 days after the end"), Qwen and Llama had none right and Gemma one. Not tested: long files, the app's own search in this check, and cloud models.
 
 ## CSV files
 Written by hand in German, American, Japanese and Swiss form and read exactly as expected. Eleven hostile or very large files of about 1 MB took at most 1.3 s each, while a model was running on the same 4 cores.

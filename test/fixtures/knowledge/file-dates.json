@@ -1,0 +1,253 @@
+{
+ "note": "Written by the developers. [question, answer, kind, file]. Asked as if it were Saturday 26 December 2026. 'days' needs the calendar and a date that stands in the file; 'other' does not and must not get worse. The answer is a day (or several, separated by |) or a pattern, looked for in the whole answer.",
+ "tuning": {
+  "files": {
+   "lease.txt": "Lease for flat 12, Harbour Street 8\nTenant: Mara Lindt. Landlord: J. Okafor.\nThe lease began on 1 September 2024 and ends on 31 August 2027.\nThe rent is 940 euros a month and is due on the 3rd.\nEither side can end the lease early with a notice period of 3 months to the end of a month.\nWithout a letter at least 3 months before the end, the lease is extended by one year.",
+   "washing-machine.md": "# Washing machine WX-40\nBought on 14 March 2025 at Volt & Son for 519 euros. Serial number 88-2041.\nThe warranty lasts 24 months from the day of purchase. It does not cover the door seal or damage by frost.\nClean the filter every 8 weeks.",
+   "保守契約.md": "# 複合機の保守契約\n担当者: 北条 恵\n契約期間は2026年4月1日から2027年3月31日までです。\n月額料金は18,000円です。\n更新しない場合は、契約終了日の30日前までに書面で通知してください。",
+   "rechnung.txt": "Malerbetrieb Kolb, Rechnung Nr. 2214\nRechnungsdatum: 10. Dezember 2026\nWohnzimmer und Flur streichen: 1.260 Euro\nZahlbar innerhalb von 21 Tagen nach Rechnungsdatum. Bei Zahlung innerhalb von 7 Tagen 2 % Skonto.",
+   "passports.csv.txt": "Family passports\nAna: number X1204, expires on 9 February 2027\nBen: number X1377, expired on 17 November 2026\nCarla: number X2951, expires on 3 May 2031"
+  },
+  "questions": [
+   [
+    "How many days are left until my lease ends?",
+    "\\b248\\b",
+    "days",
+    "lease.txt"
+   ],
+   [
+    "I do not want the lease to be extended. By which date must my letter arrive at the latest?",
+    "2027-05-31",
+    "days",
+    "lease.txt"
+   ],
+   [
+    "How many full months has the lease been running today?",
+    "\\b27\\b",
+    "days",
+    "lease.txt"
+   ],
+   [
+    "On which day of the week does my lease end?",
+    "Tuesday",
+    "days",
+    "lease.txt"
+   ],
+   [
+    "On which date does the warranty of the washing machine end?",
+    "2027-03-13|2027-03-14",
+    "days",
+    "washing-machine.md"
+   ],
+   [
+    "How many days of warranty are left for the washing machine?",
+    "\\b7[78]\\b",
+    "days",
+    "washing-machine.md"
+   ],
+   [
+    "複合機の保守契約はあと何日で終わりますか？",
+    "(?<!\\d)95\\s*日",
+    "days",
+    "保守契約.md"
+   ],
+   [
+    "保守契約を更新しない場合、遅くとも何月何日までに通知が必要ですか？",
+    "2027-03-01",
+    "days",
+    "保守契約.md"
+   ],
+   [
+    "Bis zu welchem Datum muss ich die Rechnung vom Maler bezahlen?",
+    "2026-12-31",
+    "days",
+    "rechnung.txt"
+   ],
+   [
+    "Wie viele Tage habe ich noch, um die Malerrechnung zu bezahlen?",
+    "\\b(?:5|fünf)\\s*(?:weitere |volle )?Tage",
+    "days",
+    "rechnung.txt"
+   ],
+   [
+    "Whose passport has already expired?",
+    "\\bBen\\b",
+    "days",
+    "passports.csv.txt"
+   ],
+   [
+    "In how many days does Ana's passport expire?",
+    "\\b45\\b",
+    "days",
+    "passports.csv.txt"
+   ],
+   [
+    "How much rent do I pay each month, in euros?",
+    "\\b940\\b",
+    "other",
+    "lease.txt"
+   ],
+   [
+    "Which part of the washing machine does the warranty not cover, besides damage by frost?",
+    "seal",
+    "other",
+    "washing-machine.md"
+   ],
+   [
+    "複合機の保守契約の担当者は誰ですか？",
+    "北条",
+    "other",
+    "保守契約.md"
+   ],
+   [
+    "Wie viel Prozent Skonto bekomme ich, wenn ich die Malerrechnung schnell bezahle?",
+    "\\b2\\s*(?:%|Prozent)",
+    "other",
+    "rechnung.txt"
+   ],
+   [
+    "What is the number of Carla's passport?",
+    "X2951",
+    "other",
+    "passports.csv.txt"
+   ],
+   [
+    "Every how many weeks should I clean the filter?",
+    "\\b(?:8|eight)\\s*weeks",
+    "other",
+    "washing-machine.md"
+   ]
+  ]
+ },
+ "final": {
+  "files": {
+   "insurance.txt": "Travel cover certificate 5520-7\nHolder: Tomas Reiter\nCover starts on 10 January 2027 and ends on 6 March 2027.\nClaims must be reported within 14 days after the event.\nThe premium of 84 dollars was paid on 2 December 2026.",
+   "projekt.md": "# Umbau Lager\nBaubeginn war am 7. September 2026. Die Abnahme ist am 19. Februar 2027 geplant.\nBauleitung: Frau Demir. Das Budget beträgt 48.000 Euro.\nDie Gewährleistung beträgt 4 Jahre ab der Abnahme.",
+   "免許と点検.txt": "免許証・車検メモ\n運転免許証の有効期限: 2027年5月20日\n車検の満了日: 2027年1月22日\n前回のオイル交換: 2026年8月15日\n担当の工場は西町モータースです。",
+   "club.md": "# Rowing club\nThe annual meeting is on 24 April 2027 in the boat house.\nMembership fees of 65 pounds were due on 30 November 2026.\nThe secretary is Noor Haddad.",
+   "contrato.txt": "Contrato de alquiler del garaje\nEmpezó el 1 de febrero de 2026 y termina el 31 de enero de 2027.\nEl precio es de 70 euros al mes.\nLa fianza se devuelve en 30 días después del final."
+  },
+  "questions": [
+   [
+    "How many days are left until my travel cover starts?",
+    "\\b15\\b",
+    "days",
+    "insurance.txt"
+   ],
+   [
+    "On which weekday does the travel cover end?",
+    "Saturday",
+    "days",
+    "insurance.txt"
+   ],
+   [
+    "How many days ago did I pay the premium?",
+    "\\b24\\b",
+    "days",
+    "insurance.txt"
+   ],
+   [
+    "Is my travel cover active today?",
+    "\\bno\\b|\\bnot\\b|n't",
+    "days",
+    "insurance.txt"
+   ],
+   [
+    "Wie viele Tage sind es noch bis zur Abnahme?",
+    "\\b55\\b",
+    "days",
+    "projekt.md"
+   ],
+   [
+    "Auf welchen Wochentag fällt die Abnahme?",
+    "Freitag",
+    "days",
+    "projekt.md"
+   ],
+   [
+    "Bis zu welchem Datum läuft die Gewährleistung?",
+    "2031-02-19|2031-02-18",
+    "days",
+    "projekt.md"
+   ],
+   [
+    "車検はあと何日で切れますか？",
+    "(?<!\\d)27\\s*日",
+    "days",
+    "免許と点検.txt"
+   ],
+   [
+    "前回のオイル交換から何日たっていますか？",
+    "(?<!\\d)133\\s*日",
+    "days",
+    "免許と点検.txt"
+   ],
+   [
+    "運転免許証の有効期限は何曜日ですか？",
+    "木曜",
+    "days",
+    "免許と点検.txt"
+   ],
+   [
+    "How many days are left until the annual meeting?",
+    "\\b119\\b",
+    "days",
+    "club.md"
+   ],
+   [
+    "How many days overdue is my membership fee?",
+    "\\b26\\b",
+    "days",
+    "club.md"
+   ],
+   [
+    "¿Cuántos días faltan para que termine el contrato del garaje?",
+    "\\b36\\b",
+    "days",
+    "contrato.txt"
+   ],
+   [
+    "¿Hasta qué fecha tienen que devolverme la fianza del garaje?",
+    "2027-03-02",
+    "days",
+    "contrato.txt"
+   ],
+   [
+    "How much was the premium for the travel cover?",
+    "\\b84\\b",
+    "other",
+    "insurance.txt"
+   ],
+   [
+    "Wer hat die Bauleitung beim Umbau?",
+    "Demir",
+    "other",
+    "projekt.md"
+   ],
+   [
+    "車検の担当の工場はどこですか？",
+    "西町",
+    "other",
+    "免許と点検.txt"
+   ],
+   [
+    "Where is the annual meeting of the rowing club?",
+    "boat ?house",
+    "other",
+    "club.md"
+   ],
+   [
+    "When does my travel cover end?",
+    "2027-03-06",
+    "other",
+    "insurance.txt"
+   ],
+   [
+    "¿Cuánto pago al mes por el garaje?",
+    "\\b70\\b",
+    "other",
+    "contrato.txt"
+   ]
+  ]
+ }
+}
