@@ -81,6 +81,10 @@ const ERRORS = {
   invalid_query: 'Enter up to 200 characters.',
   assist_failed: 'The model could not do this. Try again, or continue without it.',
   assist_busy: 'The model is still working on your last request. Wait a moment, then try again.',
+  web_failed: 'The web search did not work, so no answer was written. No credit was used. Try again, or turn off the web search.',
+  web_failed_charged: 'The web search did not work, so no answer was written. What was used until then was taken from your credit.',
+  web_nothing: 'The web search found nothing, so no answer was written. The search was taken from your credit. Try other words.',
+  web_unavailable: 'Web search is not available with this model.',
   sources_changed: 'A file this answer uses was deleted. Try again to get a new answer.',
   offline: 'Cannot reach the server. Check that it is running, then try again.',
 };
@@ -185,14 +189,15 @@ async function start() {
   showRecoveryState(me.hasRecoveryCode);
   $('auth').hidden = true;
   $('workspace').hidden = false;
+  $('use-web').checked = false; // it costs more, so nobody inherits it from the last person
   open(null);
   await Promise.all([loadBilling().then(loadModels), loadConversations(), loadUsage(), loadFiles(), loadReports(), loadSkills(), loadMemory()]);
   $('input').focus();
 }
 
 async function loadModels() {
-  const {models, preferred, cloud} = await api('GET', '/api/models');
-  Object.assign(state, {models, preferred: preferred ?? models[0], cloud: cloud.map(m => m.id), writers: cloud.filter(m => m.reportLimitMicroUsd)});
+  const {models, preferred, cloud, webSearch} = await api('GET', '/api/models');
+  Object.assign(state, {models, webSearch, preferred: preferred ?? models[0], cloud: cloud.map(m => m.id), writers: cloud.filter(m => m.reportLimitMicroUsd)});
   const previous = [$('model').value, localStorage.getItem('model'), preferred].find(id => id && [...models, ...state.cloud].includes(id));
   const local = models.map(id => new Option(id, id));
   if (cloud.length) {
@@ -205,6 +210,7 @@ async function loadModels() {
 }
 const isCloud = () => state.cloud.includes($('model').value);
 $('model').onchange = () => { localStorage.setItem('model', $('model').value); renderEmpty(); showLastActions(); };
+$('use-web').onchange = renderEmpty;
 
 const usd = (value, digits = 2) => new Intl.NumberFormat(language, {style: 'currency', currency: 'USD', maximumFractionDigits: digits}).format(value);
 async function loadBilling() {
@@ -398,6 +404,9 @@ function open(conversation) {
 function renderEmpty() {
   const ready = state.models.length + state.cloud.length > 0;
   $('cloud-note').hidden = !isCloud() || Boolean(state.report);
+  $('use-web-label').hidden = !(isCloud() && state.webSearch);
+  $('web-note').hidden = $('use-web-label').hidden || !$('use-web').checked;
+  if (state.webSearch) $('web-note').textContent = t('For a web search, a short query also goes to a search service. Each search costs {0} more.', usd(state.webSearch.costMicroUsd / 1e6, 4));
   $('empty').hidden = Boolean(state.report) || $('messages').children.length > 0;
   $('empty-title').textContent = t(ready ? 'What are you working on?' : 'Connect a local model');
   $('empty-text').textContent = t(isCloud() ? 'Answers come from a cloud model.' : ready
@@ -1082,15 +1091,17 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
       $('delete-chat').hidden = $('rename-chat').hidden = $('save-chat').hidden = false;
     }
     const response = await request('POST', `/api/conversations/${state.conversation.id}/messages`,
-      {requestId: crypto.randomUUID(), model, ...(unfinished ? {goOn: true} : {content, useFiles: $('use-files').checked, skill: $('skill').value || null, replaceLast: Boolean(replaceLast)}), timeZone: timeZone()}, abort.signal);
+      {requestId: crypto.randomUUID(), model, ...(unfinished ? {goOn: true} : {content, useFiles: $('use-files').checked, useWeb: !$('use-web-label').hidden && $('use-web').checked, skill: $('skill').value || null, replaceLast: Boolean(replaceLast)}), timeZone: timeZone()}, abort.signal);
     for await (const part of ndjson(response.body)) {
       if (part.type === 'delta') { wait.stop(); text += part.text; follow(() => renderAnswer(body, text)); }
       else if (part.type === 'skill') { skill = part.name; $('status').textContent = t('Using skill: {0}', t(skill)); }
       else if (part.type === 'sources') {
         sources = part.sources;
         // Reading them takes a small computer many seconds, so the person can look at them meanwhile.
-        if (sources.length) { wait.say('Reading what was found in your files…'); follow(() => reply.append(sourceBox('Found in your files:', sources))); }
+        const web = sources.some(s => s.web);
+        if (sources.length) { wait.say(web ? 'Reading what was found…' : 'Reading what was found in your files…'); follow(() => reply.append(sourceBox(web ? 'Found:' : 'Found in your files:', sources))); }
       }
+      else if (part.type === 'searching') wait.say('Searching the web for “{0}”…', part.query);
       else if (part.type === 'calculating') wait.say('Working with the table…');
       else if (part.type === 'error') throw Object.assign(new Error(part.error), {code: part.error});
       else result = part;
@@ -1133,7 +1144,7 @@ function waitingLine() {
   const line = element('p', 'pending'), label = element('span'), seconds = element('span'), started = Date.now();
   seconds.setAttribute('aria-hidden', 'true'); // a screen reader should not count along
   line.append(label, seconds);
-  const say = key => { label.textContent = t(key); };
+  const say = (key, ...values) => { label.textContent = t(key, ...values); };
   say('Thinking…');
   const timer = setInterval(() => {
     const passed = Math.round((Date.now() - started) / 1000);
@@ -1209,10 +1220,11 @@ function sourceList(content, sources) {
 function sourceBox(label, sources) {
   const box = element('div', 'sources', t(label)), list = element('ul');
   for (const [i, source] of sources.entries()) {
-    const button = element('button', 'link', `[${source.number ?? i + 1}] ${source.name}, ${placeOf(source)}`);
-    button.onclick = () => openPassage(source);
+    const open = element(source.web ? 'a' : 'button', 'link', `[${source.number ?? i + 1}] ${source.name}, ${source.web ? new URL(source.url).hostname : placeOf(source)}`);
+    if (source.web) Object.assign(open, {href: source.url, target: '_blank', rel: 'noopener noreferrer nofollow', title: source.url});
+    else open.onclick = () => openPassage(source);
     const item = element('li');
-    item.append(button);
+    item.append(open);
     list.append(item);
   }
   box.append(list);

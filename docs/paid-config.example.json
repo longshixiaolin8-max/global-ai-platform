@@ -25,6 +25,7 @@
       }
     ]
   },
+  "search": {"url": "https://api.tavily.com/search", "usdPerSearch": 0.008},
   "plans": {
     "free": {"weeklyMessages": 20, "monthlyMessages": 60},
     "paid": [

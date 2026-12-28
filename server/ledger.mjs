@@ -17,6 +17,9 @@ const MONTH_MS = 30 * 86_400_000;
 const PAID_OUT_MS = 14 * 86_400_000;
 const WINDOWS = {weekly: 'calendar_week', monthly: 'calendar_month'};
 
+// What an answer needed besides itself. Reports have ids made of digits and a to f.
+const OF_ANSWER = "(e.reference LIKE 'table-%:%' OR e.reference LIKE 'query-%:%' OR e.reference LIKE 'web-%:%')";
+
 export class Ledger {
   #db;
   constructor(db) { this.#db = db; }
@@ -199,16 +202,17 @@ export class Ledger {
 
   /**
    * Everything that changed the balance, newest first, with the calls of one report as one entry, and
-   * an answer together with the calculation made for it ("table-<request id>:1"). The amounts add up
+   * an answer together with the calculation made for it or the search
+   * ("table-", "query-" or "web-<request id>:1"). The amounts add up
    * to the balance. `highest`: the provider did not report a cost, so the highest possible one was taken.
    */
   history(accountId, limit = -1) {
     return this.#db.prepare(`SELECT max(e.created_at) AS at, sum(e.amount_micro_usd) AS amount, max(r.model) AS model,
-        CASE e.kind WHEN 'credit' THEN iif(e.reference='${TRIAL}','trial','credit') WHEN 'clawback' THEN 'refund' ELSE iif(instr(e.reference,':') AND e.reference NOT LIKE 'table-%','report','chat') END AS what,
+        CASE e.kind WHEN 'credit' THEN iif(e.reference='${TRIAL}','trial','credit') WHEN 'clawback' THEN 'refund' ELSE iif(instr(e.reference,':') AND NOT ${OF_ANSWER},'report','chat') END AS what,
         max(coalesce(r.actual_cost_micro_usd=r.max_cost_micro_usd AND (r.input_tokens IS NULL OR r.output_tokens IS NULL),0)) AS highest
       FROM ledger_entries e LEFT JOIN reservations r ON e.kind='usage' AND r.account_id=e.account_id AND r.request_id=e.reference
       WHERE e.account_id=?
-      GROUP BY e.kind, CASE WHEN e.kind<>'usage' THEN e.id WHEN e.reference LIKE 'table-%:%' THEN substr(e.reference,7,instr(e.reference,':')-7)
+      GROUP BY e.kind, CASE WHEN e.kind<>'usage' THEN e.id WHEN ${OF_ANSWER} THEN substr(e.reference,instr(e.reference,'-')+1,instr(e.reference,':')-instr(e.reference,'-')-1)
         WHEN instr(e.reference,':') THEN substr(e.reference,1,instr(e.reference,':')) ELSE e.reference END
       ORDER BY max(e.id) DESC LIMIT ?`).all(accountId, limit)
       .map(({at, amount, model, what, highest}) => ({at: new Date(at).toISOString(), kind: what, model, amountMicroUsd: amount, highest: highest === 1}));

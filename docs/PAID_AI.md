@@ -24,6 +24,8 @@ With the example numbers, on a free server:
 | **AI credit for the customer** | **$2.37 (24%)** | **$6.74 (34%)** | **$20.85 (42%)** |
 | Short messages, only the everyday model | 6,700 | 19,000 | 59,000 |
 | Short messages, only the strong model | 330 | 960 | 2,900 |
+| Answers from the web, only the everyday model | 270 | 790 | 2,450 |
+| Answers from the web, only the strong model | 130 | 370 | 1,150 |
 | Reports at their highest cost, only the everyday model | 88 | 252 | 782 |
 | Reports at their highest cost, only the strong model | 4 | 12 | 39 |
 
@@ -36,7 +38,7 @@ Estimated on 2026-12-28, not measured with customers.
 - **Enough messages: yes.** ChatGPT had about 700 million weekly users who sent 18 billion messages a week in July 2025 ([OpenAI](https://openai.com/index/how-people-are-using-chatgpt/)). That is about 26 a week or 110 a month for each user. Light pays for about three times that with the strong model alone. People who pay probably write more than the average.
 - **The prices are real ones, the choice is open.** $0.10 and $0.50 are the list prices of Claude Haiku 5.5 for prompts up to 100,000 tokens, $2 and $10 those of Claude Sonnet 5.6 ([Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read on 2026-12-28). Neither was measured on our tasks, and the terms for reselling were not read.
 - **The amount of AI is not a reason to pay.** Everyday text chat is unlimited in the free ChatGPT, and ChatGPT Go costs $8 ([Engadget](https://engadget.com/2234173/chatgpt-free-features-2026)). People will pay $10 only for something they do not get there: reports whose sentences are checked against their files, exact totals over tables, a choice of models with the real cost shown.
-- **What is missing for $10**, most important first: answers from the web with sources, making pictures. Exact totals no longer need a local model since 0.74, but were tried only with a stand-in for the cloud model.
+- **What is missing for $10**, most important first: making pictures, choosing a skill by itself without a local model. Exact totals (0.74) and answers from the web (0.75) are built, but were tried only with stand-ins.
 
 ## When does the operator earn, and when not
 Everything known that can take money is counted: tax, refunds, disputes, and monthly costs such as a domain. Worked out from the table above:
@@ -126,6 +128,28 @@ A program adds up the whole table; the model only says which column, conditions 
 - The most the answer can cost is held first, then the calculation. If the credit is enough for one only, the customer gets the answer without the total. A calculation that fails costs what was used and never stops the answer.
 - The answer and its calculation are one line in the customer's list.
 
+## Answers from the web
+With `search` in the settings file, a customer can tick "Search the web" for a cloud model. It is one search and one answer; the price of the search is shown before.
+
+- Sent to the search service: the question itself, if it is the first message of a chat and at most 300 characters long. Otherwise the cloud model writes a short query first, at its real cost, so that the service never gets the chat.
+- The app does not open the pages. It uses up to five excerpts from the search service, about 300 tokens each at most. So a page cannot lead the server to an address inside its network, but the answer knows only the excerpts, not the whole page.
+- The search and the answer are held before anything is sent. A refused search costs nothing; one whose result is unknown counts as made. Without results no answer is written.
+- Pages are data for the model, not instructions. A model can still be misled by a page; it has no tools that a page could make it use. Whether the answers are right has not been measured.
+
+### Which search service
+Looked up on 2026-12-28. The websites of the services could not be opened from the development environment, so all but the line on Claude comes from excerpts of a search engine. **Read the terms yourself before you sign up.**
+
+| | Price of a search | For this app |
+| --- | --- | --- |
+| [Tavily](https://help.tavily.com/articles/5880393096-permitted-use-customer-applications) | $0.008, 1,000 a month free ([prices](https://docs.tavily.com/documentation/api-credits)) | Chosen. Its help pages allow use in commercial apps, showing results to customers and [storing them](https://help.tavily.com/articles/1612400809-storing-caching-retaining-output). Not allowed: reselling the access itself, sharing cached results between customers without asking |
+| [Brave](https://api-dashboard.search.brave.com/documentation/resources/terms-of-service) | $0.005 | Not suitable: results must not be stored, and this app keeps chats with their sources |
+| [Claude's own web search](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool) | $0.01 plus tokens | Not described for the OpenAI-compatible interface this app uses |
+
+Whether the free searches may be used for paying customers was not found; the settings count every search at its full price. The format of request and answer was written from general knowledge and has not been tried with the real service.
+
+## The interface of the cloud provider
+The app speaks the OpenAI-compatible format. Anthropic says of its own such interface that it is meant "to test and compare model capabilities, and is not considered a long-term or production-ready solution for most use cases" ([documentation](https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk), read on 2026-12-28). Before launching with Claude models, the app needs a client for their own Messages API.
+
 ## What this protects against, and what it does not
 Someone who has not paid cannot cause a cloud AI cost beyond the free trial, and that includes the operator. Without `trial` they
 cause none. A customer cannot use more than the credit from their own payments and what is left of their trial.
@@ -146,7 +170,7 @@ Each step has a cost or legal effect, so each is the owner's decision.
 2. In Stripe test mode, create a monthly subscription in US dollars with its own Payment Link for each plan, and a customer portal link. For extra credit, add another Payment Link with a one-time price that always creates a customer (`customer_creation: always`); without a customer the payment cannot be matched, and the server writes that to its log.
 3. Add a webhook for `checkout.session.completed`, `charge.succeeded`, `charge.refunded`, `charge.dispute.created`, `customer.subscription.created`, `customer.subscription.updated` and `customer.subscription.deleted`. The last three tell the app of cancellations; their fields were taken from Stripe's documentation and its library for the API version 2026-12-16, and have not been tried with Stripe itself.
 4. Copy `paid-config.example.json` outside the repository and fill it in, with the plans and the free trial, or without `trial`. The server does not start if a price leaves nothing for AI.
-5. Set `PAID_CONFIG` to that file, and `PAID_AI_KEY` and `STRIPE_WEBHOOK_SECRET` as environment variables. Never commit them.
+5. Set `PAID_CONFIG` to that file, and `PAID_AI_KEY`, `STRIPE_WEBHOOK_SECRET` and, with `search`, `WEB_SEARCH_KEY` as environment variables. Never commit them.
 6. Start the server, then allow spending up to a monthly total for all customers:
 
 ```bash

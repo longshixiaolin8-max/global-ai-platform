@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.75.0-alpha — 2026-12-28
+- Answers from the web with links to their sources, for customers with credit who tick "Search the web". The price of the search is shown before; search and answer are one line in the list of what the credit was used for. Off unless the operator sets a search service. Tried with stand-ins only.
+- The search service gets a short query, never the chat. The app opens no pages itself.
+- Prices and terms of three search services are compared in `docs/PAID_AI.md`.
+
 ## 0.74.0-alpha — 2026-12-28
 - Exact totals over tables no longer need a local model: the cloud model a customer has chosen prepares them, at its real cost and only with credit. The operator allows it for each model with `tables`. Tried with a stand-in, not with a real cloud model.
 - The answer is held first, so little credit never costs somebody the answer. A total that was paid for is always used, also in a chat that is full.

@@ -188,7 +188,7 @@ export function chatMarkdown({title, messages}, {t, placeOf, fullDay}) {
   let text = `# ${literal(title)}\n`;
   for (const [i, m] of messages.entries()) {
     if (m.role === 'user') { text += `${i ? '\n---\n' : ''}\n${m.content.trim().split('\n').map(line => `> ${line}`.trimEnd()).join('\n')}\n`; continue; }
-    const cited = citedSources(m.content, m.sources ?? []).map(s => `[${s.number}] ${s.name}, ${placeOf(s)}`).join('; ');
+    const cited = citedSources(m.content, m.sources ?? []).map(s => `[${s.number}] ${s.name}, ${s.web ? s.url : placeOf(s)}`).join('; ');
     const about = [m.model, m.skill && t('Skill: {0}', t(m.skill)), m.truncated && t('Incomplete answer'), cited && `${t('Sources')}: ${cited}`];
     const source = m.sources?.find(s => s.calculation), found = source && calculationText(source, {t, placeOf});
     const note = found ? [`${t(CALCULATED)}:`, literal(found.what), found.results.map(r => `- **${literal(r)}**`).join('\n'), literal(found.more), literal(found.place)]

@@ -1,5 +1,5 @@
 {
-  "version": "0.74.0-alpha",
+  "version": "0.75.0-alpha",
   "updated": "2026-12-28",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
@@ -102,7 +102,7 @@
   "KnownDebt": "STATE.md",
   "Evaluation": {
     "unit_and_integration": {
-      "passed": 334,
+      "passed": 341,
       "failed": 0
     },
     "browser_steps": {
@@ -127,7 +127,7 @@
     },
     "competitor_comparison": "not measured",
     "paid_browser_steps_with_stand_ins": {
-      "passed": 12,
+      "passed": 13,
       "failed": 0
     },
     "report_sentence_check_final_set": {
@@ -193,7 +193,7 @@
     }
   },
   "NextActions": [
-    "Answers from the web with sources (terms and cost of a search service first)",
+    "Client for the Messages API of Claude",
     "Choice of a skill, \"Ask me first\" and memory suggestions without a local model",
     "Stripe test mode run (needs owner account)",
     "First measurement with a real cloud model (costs money, needs owner approval)"

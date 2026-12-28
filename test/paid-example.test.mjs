@@ -7,6 +7,7 @@ import {CloudAI} from '../server/cloud-ai.mjs';
 import {openDatabase} from '../server/db.mjs';
 import {Ledger} from '../server/ledger.mjs';
 import {reportLimit} from '../server/paid-calls.mjs';
+import {WebSearch} from '../server/web-search.mjs';
 
 const read = file => readFileSync(new URL(`../docs/${file}`, import.meta.url), 'utf8');
 
@@ -27,6 +28,12 @@ test('the example settings start, and the documented credit, profit and messages
   }
   assert.ok(lines.some(line => line.includes(`${config.trial.creditCents} cents, is about ${cloud.shortMessages(models[0], trial.creditMicroUsd)} short messages`)));
   assert.equal(dollars(creditPerTopUp), '$2.37');
+  // An answer from the web: the search, 1,500 more tokens to read, and an ordinary short message.
+  const search = new WebSearch(config.search, 'key').costMicroUsd, round = v => Math.floor(v / 10) * 10;
+  for (const [i, name] of ['everyday', 'strong'].entries()) {
+    const {inputUsdPerMillion: input, outputUsdPerMillion: output} = models[i];
+    assert.deepEqual(row(`Answers from the web, only the ${name} model`), plans.map(p => n(round(p.creditMicroUsd / (search + 2500 * input + 500 * output)))));
+  }
 
   // Profit and loss: what is left after the trials, the customers a server needs, refunds and disputes after all credit was used.
   const {feeBps, refundReserveBps, taxReserveBps, monthlyCostsCents, disputeFeeCents} = config.billing, SERVER = 10e6;

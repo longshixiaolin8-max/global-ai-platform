@@ -8,6 +8,7 @@ import {createRequire} from 'node:module';
 import {openDatabase} from '../db.mjs';
 import {Ledger} from '../ledger.mjs';
 import {CloudAI} from '../cloud-ai.mjs';
+import {WebSearch} from '../web-search.mjs';
 import {messagePlans} from '../billing.mjs';
 import {LocalAI} from '../local-ai.mjs';
 import {createApp} from '../app.mjs';
@@ -31,9 +32,17 @@ const fake = createServer(async (req, res) => {
     : /yes or no\.$/.test(prompt) ? 'Yes' : prompt.includes('Which language is') ? 'English' : prompt.includes('Report request:') ? 'Descale every 60 days. [1]' : 'An answer from the stand-in.';
   res.end(events({choices: [{delta: {content: answer}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: most < 2000 ? 100 : 900, completion_tokens: Math.min(400, most)}}, '[DONE]'));
 });
+let searched = null;
+const search = createServer(async (req, res) => {
+  let body = '';
+  for await (const part of req) body += part;
+  searched = JSON.parse(body).query;
+  await new Promise(resolve => setTimeout(resolve, 600)); // so that the search can be seen
+  res.end(JSON.stringify({results: [{title: 'Opening hours of the museum', url: 'https://www.museum.example/visit/opening_hours', content: 'The museum opens at 10:00 on Sundays.'}, {title: 'City news', url: 'https://news.example/a', content: 'A new exhibition starts in January.'}]}));
+});
 const url = await listen(fake), db = openDatabase(), ledger = new Ledger(db);
 ledger.setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
-const options = {plans: messagePlans({free: {weeklyMessages: 1, monthlyMessages: 60}, paid: [{id: 'light', weeklyMessages: 200, monthlyMessages: 800}, {id: 'standard', weeklyMessages: 500, monthlyMessages: 2000}, {id: 'pro', weeklyMessages: 1500, monthlyMessages: 6000}]}),
+const options = {web: new WebSearch({url: `${await listen(search)}/search`, usdPerSearch: 0.008}, 'key'), plans: messagePlans({free: {weeklyMessages: 1, monthlyMessages: 60}, paid: [{id: 'light', weeklyMessages: 200, monthlyMessages: 800}, {id: 'standard', weeklyMessages: 500, monthlyMessages: 2000}, {id: 'pro', weeklyMessages: 1500, monthlyMessages: 6000}]}),
   cloud: new CloudAI({url: `${url}/v1`, models: [{id: 'm', name: 'Example cloud model', inputUsdPerMillion: 1, outputUsdPerMillion: 5, contextTokens: 32000, maxAnswerTokens: 2000, reports: true, tables: true}]}, 'key'),
   billing: {secret: SECRET, config: {testMode: true, portalLink: 'https://billing.example/p',
     plans: [{id: 'light', name: 'Light', priceCents: 1000, marginBps: 3000, paymentLink: 'https://buy.example/light'}, {id: 'standard', name: 'Standard', priceCents: 2000, marginBps: 2500, paymentLink: 'https://buy.example/standard'},
@@ -185,6 +194,26 @@ try {
   await close();
   console.log('ok - without a suitable local model the cloud model prepares an exact total, and both calls are one line in the list');
 
+  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.locator('#use-files').uncheck();
+  assert.equal(await page.getByLabel('Search the web').isChecked(), false); // it costs more, so the person decides
+  assert.equal(await page.locator('#web-note').isVisible(), false);
+  await page.getByLabel('Search the web').check();
+  await page.getByText('Each search costs $0.008 more.').waitFor();
+  await page.getByLabel('Message', {exact: true}).fill('When does the museum open on Sunday?');
+  await page.keyboard.press('Enter');
+  await page.getByText('Searching the web for “When does the museum open on Sunday?”…').waitFor();
+  const found = page.getByRole('link', {name: '[1] Opening hours of the museum, www.museum.example'});
+  await page.locator('.meta').getByText('Example cloud model').waitFor();
+  assert.deepEqual([await found.getAttribute('href'), await found.getAttribute('rel'), searched], ['https://www.museum.example/visit/opening_hours', 'noopener noreferrer nofollow', 'When does the museum open on Sunday?']);
+  await shot('44-web-answer');
+  await model.selectOption('local-model');
+  assert.equal(await page.getByLabel('Search the web').isVisible(), false);
+  await model.selectOption({label: 'Example cloud model'});
+  await page.locator('#use-web').uncheck();
+  await page.locator('#use-files').check();
+  console.log('ok - an answer from the web is asked for by the person, says its price before, and links its sources');
+
   assert.equal(await page.locator('#credit-low').isVisible(), false);
   const {id: user} = db.prepare('SELECT id FROM users').get();
   ledger.clawback(user, 'test:low', ledger.balance(user).availableMicroUsd - 500_000);
@@ -303,5 +332,5 @@ try {
   console.log('ok - Japanese, 375px, no browser errors');
 } finally {
   await browser.close();
-  for (const s of [app, hosted, withTrial, fake]) { s.closeAllConnections(); s.close(); }
+  for (const s of [app, hosted, withTrial, fake, search]) { s.closeAllConnections(); s.close(); }
 }

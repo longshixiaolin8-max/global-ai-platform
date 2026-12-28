@@ -59,7 +59,7 @@ npm install --no-save @tesseract.js-data/deu@1.0.0
 | `MAX_ANSWER_TOKENS` | `1024` | Longest answer |
 | `WEEKLY_MESSAGES` / `MONTHLY_MESSAGES` | `200` / `600` | Limits per account on your own computer. With `PAID_CONFIG`, the limits of the plans in that file apply instead |
 | `PUBLIC_ORIGIN` | none | Your HTTPS address when behind a reverse proxy; see [docs/PUBLISHING.md](docs/PUBLISHING.md) |
-| `PAID_CONFIG`, `PAID_AI_KEY`, `STRIPE_WEBHOOK_SECRET` | none | Cloud models for paying customers; see [docs/PAID_AI.md](docs/PAID_AI.md) |
+| `PAID_CONFIG`, `PAID_AI_KEY`, `STRIPE_WEBHOOK_SECRET`, `WEB_SEARCH_KEY` | none | Cloud models for paying customers; see [docs/PAID_AI.md](docs/PAID_AI.md) |
 
 Copy the whole database, also while the server runs. The copy holds everybody's chats, so keep it as safe as the original, and delete old copies: deleted accounts are still in them.
 

@@ -5,6 +5,8 @@ import {tx} from './db.mjs';
 import {Billing, freeTrial} from './billing.mjs';
 import {BYTES_PER_TOKEN} from './cloud-ai.mjs';
 import {paidCalls, reportLimit} from './paid-calls.mjs';
+import {createCaller} from './report.mjs';
+import {MAX_QUERY, WEB_TOKENS} from './web-search.mjs';
 import {Auth} from './auth.mjs';
 import {ChatStore, MAX_TITLE} from './chat-store.mjs';
 import {Ledger} from './ledger.mjs';
@@ -64,9 +66,9 @@ class HttpError extends Error {
 /**
  * plans: {free: {weeklyUnits, monthlyUnits, maxConcurrent}, <id of a paid plan>: {...}}; ai: LocalAI-compatible client.
  * cloud: CloudAI, and billing: {config, secret}. Both or neither: paid AI is only for paying customers,
- * and with trial: {creditCents, profitShareBps} for the first few messages of new accounts.
+ * and with trial: {creditCents, profitShareBps} for the first few messages of new accounts. web: WebSearch, for answers of cloud models.
  */
-export function createApp({db, ai, cloud = null, billing: billingOptions = null, trial: trialOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
+export function createApp({db, ai, cloud = null, web = null, billing: billingOptions = null, trial: trialOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
   requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, publicOrigin = null, authLimit = 30, log = console.error}) {
   const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
@@ -193,7 +195,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
         cloud: cloud && ledger.spendControl().paidEnabled ? cloud.models().map(m => {
           const settings = cloud.model(m.id);
           return {...m, ...(settings.reports === true && {reportLimitMicroUsd: reportLimit(settings)})};
-        }) : []});
+        }) : [], webSearch: cloud && web && {costMicroUsd: web.costMicroUsd}});
     }
     if (key === 'GET /api/billing') return send(res, 200, billing ? billingState(user.id) : {available: false});
     if (key === 'GET /api/billing/history') {
@@ -472,28 +474,60 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     }
   }
 
+  /** One web search, already held as webId, with a query of the customer's cloud model where the question alone is not enough. */
+  async function lookUp({id, userId, webId, paid, plan, content, messages, today, signal, limitMicroUsd, onQuery}) {
+    let query = content.trim(), costMicroUsd = 0;
+    if (messages.length || query.length > MAX_QUERY || query.includes('\n')) {
+      const calls = paidCalls({cloud, ledger, accountId: userId, id: `query-${id}`, model: paid, plan, limitMicroUsd, pausesMs: []});
+      try {
+        const earlier = messages.slice(-4).map(m => `${m.role === 'user' ? 'Person' : 'Assistant'}: ${m.content.slice(0, 500)}`).join('\n');
+        const {text} = await createCaller(calls, paid, signal).call(`Write one web search query, of at most 12 words, that finds what the last message asks for. Use the language of the message. Leave out names and details of private persons. ` +
+          `Today is ${today}. Answer with the query only.\n\n${earlier && `<earlier>\n${earlier}\n</earlier>\n\n`}<message>\n${query.slice(0, 2000)}\n</message>`, {maxTokens: 60});
+        query = text.split('\n').find(line => line.trim())?.trim().replace(/^["“「']+|["”」']+$/g, '') || query;
+      } catch (error) { if (!signal.aborted && error.code !== 'insufficient_credit') log(error); } // the question itself can be searched for as well
+      costMicroUsd = calls.costMicroUsd;
+    }
+    query = query.replace(/\s+/g, ' ').slice(0, MAX_QUERY).toWellFormed();
+    if (signal.aborted || !ledger.markDispatched(userId, webId)) { ledger.cancel(userId, webId); return {error: 'web_failed', costMicroUsd}; }
+    onQuery(query);
+    let spent = web.costMicroUsd, known = null; // what is not known counts as a search
+    try {
+      const results = await web.search(query, signal);
+      known = 0;
+      return {results, error: results.length ? null : 'web_nothing', costMicroUsd: costMicroUsd + spent};
+    } catch (error) {
+      if (!signal.aborted) log(error);
+      if (error.refused) spent = 0;
+      return {error: 'web_failed', costMicroUsd: costMicroUsd + spent};
+    } finally {
+      ledger.settle(userId, webId, {actualCostMicroUsd: spent, inputTokens: known, outputTokens: known});
+    }
+  }
+
   async function answer(req, res, user, plan, conversationId) {
-    const {requestId, content: written, model, useFiles: filesWanted = false, skill: wanted = null, replaceLast = false, goOn = false, timeZone = 'UTC'} = await readJson(req);
+    const {requestId, content: written, model, useFiles: filesWanted = false, useWeb: webWanted = false, skill: wanted = null, replaceLast = false, goOn = false, timeZone = 'UTC'} = await readJson(req);
     // goOn: write the rest of the newest answer, which was cut off. Its question, files and skill stay the same.
     const [asking, unfinished] = goOn === true ? chats.get(user.id, conversationId)?.messages.slice(-2) ?? [] : [];
     const content = goOn === true ? asking?.content : written, useFiles = goOn === true ? false : filesWanted;
     if (typeof requestId !== 'string' || !/^[\w-]{8,100}$/.test(requestId)) throw new HttpError(400, 'invalid_request_id');
     if (goOn && (replaceLast || !unfinished?.truncated)) throw new HttpError(400, 'invalid_request');
     if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
-    if ([useFiles, replaceLast, goOn].some(v => typeof v !== 'boolean')) throw new HttpError(400, 'invalid_request');
+    if ([useFiles, webWanted, replaceLast, goOn].some(v => typeof v !== 'boolean')) throw new HttpError(400, 'invalid_request');
     if (wanted !== null && typeof wanted !== 'string') throw new HttpError(400, 'invalid_request');
     if (typeof timeZone !== 'string' || timeZone.length > 100) throw new HttpError(400, 'invalid_request');
     const paid = cloud?.model(model) ?? null;
+    const useWeb = webWanted && !goOn, webTokens = useWeb ? WEB_TOKENS : 0;
+    if (useWeb && !(web && paid)) throw new HttpError(400, 'web_unavailable');
     if (paid) startTrial(req, user.id);
     const today = todayIn(timeZone), about = SYSTEM_PROMPT + todayLine(today);
     // With little credit left, a long chat is shortened to what the credit covers, but not so far that the answer suffers.
-    const maxInput = paid ? Math.min(paid.contextTokens - paid.maxAnswerTokens, Math.max(MIN_PAID_INPUT, estimateTokens(about) + estimateTokens(content) + 1000,
+    const maxInput = paid ? Math.min(paid.contextTokens - paid.maxAnswerTokens, Math.max(MIN_PAID_INPUT, estimateTokens(about) + estimateTokens(content) + 1000 + webTokens,
       cloud.affordableInput(paid, ledger.balance(user.id).availableMicroUsd))) : inputTokens;
     // Notes never push out the question itself.
     const base = about + memories.prompt(user.id, Math.min(MAX_MEMORY_TOKENS + 60, maxInput / 5,
       maxInput - estimateTokens(about) - estimateTokens(content)));
     const maxQuestion = maxInput - estimateTokens(base);
-    if (estimateTokens(content) > maxQuestion) throw new HttpError(413, 'message_too_long');
+    if (estimateTokens(content) + (webTokens && webTokens + PASSAGE_PROMPT_TOKENS + LANGUAGE_TOKENS) > maxQuestion) throw new HttpError(413, 'message_too_long');
     const localModels = await ai.models();
     if (!paid && !localModels.includes(model)) throw new HttpError(503, 'model_unavailable');
     // To replace the newest question and answer, the model must not see them. To go on, they are added at the end.
@@ -525,20 +559,23 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     const notes = dateNotes(content, today), dateTokens = estimateTokens(withDates('', notes));
     // The same passages in the same order, so that [1] keeps its meaning.
     const given = goOn ? (unfinished.sources ?? []).map(s => {
+      if (s.web) return s;
       const passage = knowledge.passage(user.id, s.documentId, s.position);
       if (!passage) throw new HttpError(409, 'sources_changed');
       return s.calculation ? {...s, content: resultText({name: s.name, columns: []}, {...s.calculation, listed: []})} : {...s, content: passage.content};
     }) : [];
+    let found = []; // on the web
     const context = (s, result = null, mostTokens = maxInput) => {
       const system = withSkill(s), dates = estimateTokens(system) + estimateTokens(content) + dateTokens <= maxInput ? notes : '';
       // Files may fill at most half the input, and never push the question itself out.
-      let passages = useFiles ? knowledge.search(user.id, content, {vector, before: named,
-        maxTokens: Math.min(maxInput / 2, maxInput - estimateTokens(system) - estimateTokens(content) - (dates && dateTokens) - PASSAGE_PROMPT_TOKENS - LANGUAGE_TOKENS) -
+      let passages = useFiles ? knowledge.search(user.id, content, {vector, before: named.filter(s => !s.web),
+        maxTokens: Math.min(maxInput / 2, maxInput - estimateTokens(system) - estimateTokens(content) - (dates && dateTokens) - PASSAGE_PROMPT_TOKENS - LANGUAGE_TOKENS) - webTokens -
           (result ? estimateTokens(result.content) + estimateTokens(result.name) : 0)}) : given;
       if (result) passages = withResult(passages, result);
-      // Only the model sees the notes behind dates; the sources and quotes stay as they are in the file. Not in a calculation of the app.
-      const texts = datedTexts(passages.map(p => p.calculation ? '' : p.content), today), ask = list => withDates(questionWithPassages(content, list), dates);
-      const dated = ask(passages.map((p, i) => p.calculation ? p : {...p, content: texts[i]}));
+      passages = [...passages, ...found];
+      // Only the model sees the notes behind dates; the sources and quotes stay as they are in the file. Not in a calculation of the app, nor in a page of the web, whose "today" is another day.
+      const texts = datedTexts(passages.map(p => p.calculation || p.web ? '' : p.content), today), ask = list => withDates(questionWithPassages(content, list), dates);
+      const dated = ask(passages.map((p, i) => p.calculation || p.web ? p : {...p, content: texts[i]}));
       const more = goOn ? restTokens(unfinished.content) : 0, asked = estimateTokens(system) + estimateTokens(dated) + LANGUAGE_TOKENS + more <= maxInput ? dated : ask(passages);
       const question = s ? asked : withLanguage(asked, content, [last?.content, ...passages.map(p => p.content)], said); // a skill says itself what to write
       const rest = goOn ? endOf(unfinished.content, maxInput - more - estimateTokens(system) - estimateTokens(question)) : '';
@@ -550,14 +587,19 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     // Local answers cost nothing and only use the message quota. For a cloud answer the highest
     // possible cost is held first, whichever skill is chosen, so it can never exceed the balance.
     let maxCostMicroUsd = paid ? Math.max(...[skill, ...candidates].map(s => cloud.maxCost(paid, toCloud(context(s))))) : 0;
+    if (useWeb) maxCostMicroUsd += Math.ceil(webTokens * BYTES_PER_TOKEN * paid.inputUsdPerMillion); // room for what is found
     // Totals over tables: by a free local model if there is one, otherwise by the customer's cloud model if the operator allows it.
     const calculator = goOn || !useFiles ? null : CALCULATORS.find(id => localModels.includes(id)) ?? (paid?.tables === true ? paid : null);
     // Room for the result, so that no calculation is paid for and then left out; but little credit goes to the answer first.
     if (paid && calculator) maxCostMicroUsd = Math.max(maxCostMicroUsd, Math.min(ledger.balance(user.id).availableMicroUsd,
       maxCostMicroUsd + Math.ceil(MAX_RESULT_TOKENS * BYTES_PER_TOKEN * paid.inputUsdPerMillion)));
     const hold = ledger.reserve({accountId: user.id, requestId, maxCostMicroUsd, model: paid?.name, plan, ttlMs: requestTimeoutMs + 30_000});
-    if (!hold.ok) throw new HttpError(REFUSED[hold.reason] ?? 429, hold.reason,
-      hold.resetsAt ? {resetsAt: hold.resetsAt} : hold.reason === 'insufficient_credit' ? {maxCostMicroUsd, balanceMicroUsd: ledger.balance(user.id).availableMicroUsd} : {});
+    // The search is held before anything is sent, too: nobody pays for a search whose answer they cannot pay for, or the other way round.
+    const webId = `web-${requestId}:1`, webCost = useWeb ? web.costMicroUsd : 0;
+    const refusal = !hold.ok ? hold : useWeb ? ledger.reserve({accountId: user.id, requestId: webId, maxCostMicroUsd: webCost, plan: {...plan, maxConcurrent: plan.maxConcurrent + 1}, ttlMs: requestTimeoutMs + 30_000}) : hold;
+    if (hold.ok && !refusal.ok) ledger.cancel(user.id, requestId);
+    if (!refusal.ok) throw new HttpError(REFUSED[refusal.reason] ?? 429, refusal.reason,
+      refusal.resetsAt ? {resetsAt: refusal.resetsAt} : refusal.reason === 'insufficient_credit' ? {maxCostMicroUsd: maxCostMicroUsd + webCost, balanceMicroUsd: ledger.balance(user.id).availableMicroUsd} : {});
 
     busy.add(conversationId);
     // One plain controller: AbortSignal.any() and timeout() can be garbage collected before they fire.
@@ -566,7 +608,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     const onClose = () => stop.abort();
     res.on('close', onClose);
     const timer = setTimeout(() => { timedOut = true; stop.abort(); }, requestTimeoutMs);
-    let text = goOn ? unfinished.content : '', end = null, failure = null, sources = goOn ? unfinished.sources : null;
+    let extraMicroUsd = 0, text = goOn ? unfinished.content : '', end = null, failure = null, sources = goOn ? unfinished.sources : null;
     try {
       if (!paid) ledger.markDispatched(user.id, requestId);
       res.writeHead(200, {'content-type': 'application/x-ndjson; charset=utf-8', 'x-accel-buffering': 'no'});
@@ -577,6 +619,25 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       }
       if (skill) res.write(JSON.stringify({type: 'skill', name: skill.name, builtIn: skill.builtIn}) + '\n');
       let {passages, messages, rest} = context(skill);
+      const fits = c => !paid || cloud.maxCost(paid, c.messages) <= maxCostMicroUsd;
+      // Next to a result or pages fewer passages are sent, so a chat that was shortened may fit whole again and cost more than was held.
+      const sentTokens = messages.reduce((n, m) => n + estimateTokens(m.content), 0);
+      const fitted = (result, room) => {
+        let c = context(skill, result);
+        for (let most = Math.min(maxInput, sentTokens + room); !fits(c) && most > maxInput / 4; most *= 0.8) c = context(skill, result, most);
+        return c;
+      };
+      if (useWeb) {
+        const looked = await lookUp({id: requestId, userId: user.id, webId, paid, plan, content, messages: conversation.messages, today, signal, limitMicroUsd: maxCostMicroUsd,
+          onQuery: query => res.write(JSON.stringify({type: 'searching', query}) + '\n')});
+        extraMicroUsd += looked.costMicroUsd;
+        if (looked.error) {
+          ledger.cancel(user.id, requestId);
+          return finish(res, {type: 'error', error: looked.error === 'web_failed' && extraMicroUsd ? 'web_failed_charged' : looked.error});
+        }
+        found = looked.results;
+        ({passages, messages, rest} = fitted(null, webTokens));
+      }
       let calculated = null;
       // It may cost as much as the answer can, and is held and settled on its own.
       const billed = calculator && calculator === paid ? paidCalls({cloud, ledger, accountId: user.id, id: `table-${requestId}`, model: paid, plan, limitMicroUsd: maxCostMicroUsd, pausesMs: []}) : null;
@@ -586,15 +647,12 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       } catch (error) { if (!signal.aborted && error.code !== 'insufficient_credit') log(error); } // the answer then uses the rows that were found, with a note
       // It must fit the held amount as well. What was paid for may push out the oldest messages, a free result may not.
       if (calculated) {
-        const fits = c => !paid || cloud.maxCost(paid, c.messages) <= maxCostMicroUsd;
-        let more = context(skill, calculated);
-        // Next to a result fewer rows are sent, so a chat that was shortened may fit whole again and cost more than was held.
-        if (billed && !fits(more)) more = context(skill, calculated, Math.min(maxInput, messages.reduce((n, m) => n + estimateTokens(m.content), MAX_RESULT_TOKENS)));
+        const more = billed ? fitted(calculated, webTokens + MAX_RESULT_TOKENS) : context(skill, calculated);
         if ((billed || more.messages.length === messages.length) && fits(more)) ({passages, messages} = more);
       }
-      if (useFiles) {
-        sources = passages.map(({documentId, name, position, startLine, endLine, page, content, calculation, rows}) =>
-          ({documentId, name, position, startLine, endLine, page, ...(calculation ? {rows, calculation} : page && hasTables(name) && rowsOf(content))}));
+      if (useFiles || useWeb) {
+        sources = passages.map(({web, url, documentId, name, position, startLine, endLine, page, content, calculation, rows}) =>
+          web ? {web, url, name, content} : ({documentId, name, position, startLine, endLine, page, ...(calculation ? {rows, calculation} : page && hasTables(name) && rowsOf(content))}));
         res.write(JSON.stringify({type: 'sources', sources}) + '\n');
       }
       let costMicroUsd = 0;
@@ -617,7 +675,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
         if (!signal.aborted) log(error);
       }
       if (paid && end) costMicroUsd = cloud.cost(paid, end) ?? maxCostMicroUsd;
-      const allMicroUsd = costMicroUsd + (billed?.costMicroUsd ?? 0);
+      const allMicroUsd = costMicroUsd + extraMicroUsd + (billed?.costMicroUsd ?? 0);
       const usage = {actualCostMicroUsd: costMicroUsd, inputTokens: end?.inputTokens ?? null, outputTokens: end?.outputTokens ?? null};
       // A partial answer is worth keeping when the user stopped it or time ran out,
       // but a model-server crash is a failure and must not use up quota.
@@ -639,6 +697,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       return finish(res, {type: 'done', truncated, title: saved?.title, ...(weekdays.length && {weekdays}), ...(messages.length < conversation.messages.length + 2 && {shortened: true}), ...(paid && {costMicroUsd: allMicroUsd})});
     } catch (error) {
       ledger.cancel(user.id, requestId);
+      if (useWeb) ledger.cancel(user.id, webId);
       throw error;
     } finally {
       clearTimeout(timer);
