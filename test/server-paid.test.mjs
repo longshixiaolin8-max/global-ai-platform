@@ -1749,3 +1749,116 @@ test('what a cloud model reads follows the files, and its cache is used when que
   assert.deepEqual([provider.bills.at(-1).read, provider.bills.at(-1).write], [0, 0]);
   assert.deepEqual(s.logged, []);
 });
+
+// A change of the plan on Stripe's page: a larger one at once for its price less the unused part of the month, a smaller one with the next payment.
+const UPGRADE = Math.floor(Date.now() / 1000) - 3600;
+const subscribed = (cents, created, extra = {}) => JSON.stringify({type: 'customer.subscription.updated', livemode: false, created, data: {object: {id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null,
+  cancel_at_period_end: false, items: {data: [{quantity: 1, price: {currency: 'usd', unit_amount: cents}}]}, ...extra}}});
+const paidAt = (id, cents, created, extra = {}, type) => charge({id, amount: cents, amount_captured: cents, created, ...extra}, type);
+const planOf = async s => (await s.json('GET', '/api/billing')).plan?.id;
+async function onLight(t, options) {
+  const s = await start(t, options);
+  s.enable();
+  await s.hook(checkout(s.userId));
+  await s.hook(subscribed(1000, UPGRADE - 15 * 86_400));
+  await s.hook(paidAt('ch_1', 1000, UPGRADE - 15 * 86_400));
+  assert.deepEqual([await planOf(s), s.balance(), s.ledger.profit()], ['light', 2_800_000, 3_000_000]);
+  return s;
+}
+// Pro after half a month on Light costs $50 less $5: 45 - 2.10 fees - 4.50 tax - 2.25 refunds - 1 hosting - 1 support - 9 profit.
+const PRO = 25_150_000;
+
+test('a change to a larger plan counts once it is paid, in whatever order Stripe tells of it', async t => {
+  const told = subscribed(5000, UPGRADE), paid = paidAt('ch_2', 4500, UPGRADE + 1);
+  for (const events of [[told, paid], [paid, told], [paid, told, paid, told], [told, told, paid, paid]]) {
+    const s = await onLight(t);
+    for (const e of events) assert.equal(await s.hook(e), 200);
+    assert.deepEqual([await planOf(s), s.balance(), s.ledger.profit()], ['pro', 2_800_000 + PRO, 3_000_000 + 9_000_000]);
+    // All of what the change brought goes back with the payment, and the plan of before still counts.
+    await s.hook(paidAt('ch_2', 4500, UPGRADE + 1, {amount_refunded: 4500}, 'charge.refunded'));
+    assert.deepEqual([await planOf(s), s.balance(), s.ledger.profit()], ['light', 2_800_000, 3_000_000]);
+    assert.deepEqual(s.logged, []);
+  }
+});
+
+test('a change to a larger plan on the first day, refunded in part before the news of it', async t => {
+  const s = await onLight(t);
+  await s.hook(paidAt('ch_2', 1000, UPGRADE - 5)); // exactly the price of the smaller plan
+  assert.equal(await planOf(s), 'light');
+  await s.hook(paidAt('ch_2', 1000, UPGRADE - 5, {amount_refunded: 500}, 'charge.refunded'));
+  assert.equal(s.balance(), 2_800_000 + 1_400_000);
+  await s.hook(subscribed(5000, UPGRADE));
+  assert.deepEqual([await planOf(s), s.balance()], ['pro', 2_800_000 + 1_900_000]); // half of 10 - 0.70 - 1 - 0.50 - 1 - 1 - 2
+});
+
+test('a plan is not changed by news alone, by a late payment or by a smaller plan', async t => {
+  const s = await onLight(t);
+  await s.hook(subscribed(5000, UPGRADE)); // the card failed
+  assert.deepEqual([await planOf(s), s.balance()], ['light', 2_800_000]);
+  await s.hook(paidAt('ch_other', 1500, UPGRADE + 2 * 86_400)); // too late to be for the change
+  assert.equal(await planOf(s), 'light');
+
+  // Smaller: the larger one stays until its month is over, and the payment for the smaller one brings what that one says.
+  const small = await start(t);
+  small.enable();
+  await small.hook(checkout(small.userId));
+  await small.hook(subscribed(5000, UPGRADE - 30 * 86_400));
+  await small.hook(paidAt('ch_1', 5000, UPGRADE - 30 * 86_400));
+  const before = small.balance();
+  await small.hook(paidAt('ch_2', 1000, UPGRADE));
+  await small.hook(subscribed(1000, UPGRADE + 1));
+  assert.deepEqual([await planOf(small), small.balance() - before], ['pro', 2_800_000]);
+  small.db.prepare("UPDATE payments SET created_at=created_at-? WHERE charge_id='ch_1'").run(35 * 86_400_000);
+  assert.equal(await planOf(small), 'light');
+
+  // What is not one of the plans changes nothing.
+  const odd = await onLight(t), price = {currency: 'usd', unit_amount: 5000};
+  for (const [i, items] of [undefined, null, {data: []}, {data: [{}]}, {data: [{price}, {price}]}, {data: [{price: {...price, currency: 'eur'}}]}, {data: [{price: {...price, unit_amount: 4999}}]}].entries())
+    assert.equal(await odd.hook(subscribed(0, UPGRADE + i, {items})), 200);
+  await odd.hook(paidAt('ch_2', 1500, UPGRADE + 9));
+  assert.equal(await planOf(odd), 'light');
+});
+
+test('only a change of the own running subscription tells the plan of a payment', async t => {
+  const pay = async s => { await s.hook(paidAt('ch_2', 1500, UPGRADE + 9)); return planOf(s); };
+  const fresh = await start(t);
+  fresh.enable();
+  await fresh.hook(checkout(fresh.userId));
+  await fresh.hook(subscribed(5000, UPGRADE)); // the first word of a subscription is no change
+  assert.equal(await pay(fresh), 'light');
+
+  const same = await start(t);
+  same.enable();
+  await same.hook(checkout(same.userId));
+  for (const at of [UPGRADE - 30 * 86_400, UPGRADE]) await same.hook(subscribed(5000, at)); // such as a new card
+  assert.equal(await pay(same), 'light'); // a discount, as before
+
+  const other = await onLight(t);
+  for (const [cents, at] of [[1000, UPGRADE - 9], [5000, UPGRADE]]) await other.hook(subscribed(cents, at, {id: 'sub_2', customer: 'cus_2'}));
+  assert.equal(await pay(other), 'light');
+
+  const ended = await onLight(t);
+  await ended.hook(subscribed(5000, UPGRADE));
+  await ended.hook(subscribed(5000, UPGRADE + 1, {status: 'canceled'}));
+  assert.equal(await pay(ended), 'light');
+
+  const between = await onLight(t);
+  await between.hook(subscribed(0, UPGRADE - 9, {items: undefined})); // names no price
+  await between.hook(subscribed(5000, UPGRADE));
+  assert.equal(await pay(between), 'pro');
+});
+
+test('later prices do not add credit to earlier payments', async t => {
+  const s = await onLight(t);
+  await s.hook(paidAt('ch_2', 1900, UPGRADE));
+  const before = s.balance(), cheaper = new Billing({db: s.db, ledger: s.ledger, secret: SECRET, config: {...CONFIG, plans: [{...PLANS[0], priceCents: 900}, {...PLANS[1], priceCents: 1500, marginBps: 1000}]}});
+  const refund = paidAt('ch_2', 1900, UPGRADE, {amount_refunded: 1}, 'charge.refunded');
+  assert.equal(cheaper.receive(sign(refund), Buffer.from(refund)), 200);
+  assert.ok(s.balance() < before);
+});
+
+test('the app offers a change of the plan only if the operator has switched it on', async t => {
+  const off = await onLight(t), on = await onLight(t, {config: {...CONFIG, planChanges: true}});
+  assert.deepEqual([(await off.json('GET', '/api/billing')).planChanges, (await on.json('GET', '/api/billing')).planChanges], [false, true]);
+  assert.throws(() => new Billing({db: off.db, ledger: off.ledger, secret: SECRET, config: {...CONFIG, planChanges: 'yes'}}), /planChanges/);
+});

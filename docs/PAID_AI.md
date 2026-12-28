@@ -77,14 +77,40 @@ The 10% for fees follow Stripe's Japanese price lists, read on 2026-12-28: 3.6% 
 | Cloud models | a small free trial once, if `trial` is set | from the credit that each payment adds |
 
 - Prices, names, margins (`marginBps`, 100 is 1%) and Payment Links stand under `plans.paid`, in the order of the price. There can be more or fewer than three. The server does not start unless each plan costs more and brings more credit than the one before it.
-- The amount of a payment tells which plan it is for: the dearest one whose price it covers. So a discount below a plan's price counts as the smaller plan.
+- The amount of a payment tells which plan it is for: the dearest one whose price it covers. So a discount below a plan's price counts as the smaller plan. Only a change to a larger plan is told by the subscription; see the next section.
 - Margins are never sent to the browser.
-- After a change to a smaller plan, the larger one stays until its paid month is over. The app offers no way to change the plan while a subscription runs; try the one of Stripe's customer portal in test mode before switching it on, because it can charge for parts of a month.
+- After a change to a smaller plan, the larger one stays until its paid month is over.
 - The limits stand under `plans` in the settings file. The numbers in the example are a proposal, not the result of a measurement. A report counts as 10 messages.
 - An account has the paid plan for 34 days after its last subscription payment: the month and three days in case the next charge is late. Nobody has to switch it on or off. A full refund or a dispute ends it at once; a cancellation lets the paid month run out.
 - Credit that is left stays usable after the plan has ended.
 - Who reaches the free limit or picks a cloud model without a subscription is told so and gets a button to the plans. Who already subscribes sees no "Subscribe" button, so that nobody pays twice by mistake.
 - Optional `topUp`: a second Payment Link for one payment of extra credit, shown only to subscribers. It does not extend the plan and does not pay the hosting a second time.
+
+## Changing the plan
+Customers change their plan on Stripe's customer portal, behind "Manage or cancel". The app offers it only with `"planChanges": true` under `billing`, because it cannot see how the portal is set up. **Built with a stand-in; no change was made at Stripe.**
+
+- **To a larger plan:** at once. A new month starts, and the customer pays the new price less the unused part of the old month. Credit comes from what was really paid, after all costs and the larger plan's profit, so a change cannot cause a loss. Credit that is left stays.
+- **To a smaller plan:** with the next monthly payment.
+- The new plan counts when its payment arrives, not when Stripe tells of the change, so a card that fails brings nothing. The two may arrive in any order. A payment counts for the change if Stripe made it from one minute before to one day after; a card that works only later brings the credit and the plan of its amount.
+
+| With the example prices | Pays | Credit | Profit |
+| --- | --- | --- | --- |
+| Light to Standard on the first day | $10.00 | $2.87 | $2.50 |
+| Light to Standard after half a month | $15.00 | $4.80 | $3.75 |
+| Light to Pro after half a month | $45.00 | $18.66 | $9.00 |
+| Standard to Pro after half a month | $40.00 | $16.48 | $8.00 |
+
+**The portal has to be set like this**, or customers pay and get little. If the date of the payments stays as it was, Light to Standard after half a month costs $5 and brings $0.94, and near the end of a month nothing, because every payment also pays $1 for support.
+
+| Setting of the portal (`features.subscription_update`) | Value | Why |
+| --- | --- | --- |
+| `billing_cycle_anchor` | `now` | a new month starts with the change |
+| `proration_behavior` | `always_invoice` | the difference is paid at once. In the newer "flexible" billing mode a new date alone makes no invoice |
+| `schedule_at_period_end` | condition `decreasing_item_amount` | a smaller plan waits for the next month |
+| `default_allowed_updates` | `price` only | no quantities; the app knows one plan for each subscription |
+| `products` | the plans, at most 10 | |
+
+The names come from Stripe's own library 23.4.0 for the API version 2026-12-16. The behaviour comes from search results of its documentation on [billing dates](https://docs.stripe.com/billing/subscriptions/billing-cycle), [billing modes](https://docs.stripe.com/billing/subscriptions/billing-mode/compare) and [scheduled downgrades](https://docs.stripe.com/changelog/acacia/2024-10-28/customer-portal-schedule-downgrades), 2026-12-28; the pages themselves could not be opened from the development machine. Whether the dashboard shows all of these settings, or some need the API, is not known. While a smaller plan is waiting, the customer cannot change again before taking that back.
 
 ## The free trial
 Without a local model a free account could not send any message. With `trial` in the settings file, a new account can try the cloud models once. **It is paid from the profit that customers have already brought**, so you never add money for it. Leave `trial` out and there is none.
@@ -257,7 +283,7 @@ A profit is still **not guaranteed**. These can cause a loss:
 Each step has a cost or legal effect, so each is the owner's decision.
 1. Choose a model with [MODEL_SELECTION.md](MODEL_SELECTION.md). Read its current price and terms on the provider's own page. Set a spending limit at the provider too.
 2. In Stripe test mode, create a monthly subscription in US dollars with its own Payment Link for each plan, and a customer portal link. For extra credit, add another Payment Link with a one-time price that always creates a customer (`customer_creation: always`); without a customer the payment cannot be matched, and the server writes that to its log.
-3. Add a webhook for `checkout.session.completed`, `charge.succeeded`, `charge.refunded`, `charge.dispute.created`, `customer.subscription.created`, `customer.subscription.updated` and `customer.subscription.deleted`. The last three tell the app of cancellations; their fields were taken from Stripe's documentation and its library for the API version 2026-12-16, and have not been tried with Stripe itself.
+3. Add a webhook for `checkout.session.completed`, `charge.succeeded`, `charge.refunded`, `charge.dispute.created`, `customer.subscription.created`, `customer.subscription.updated` and `customer.subscription.deleted`. The last three tell the app of cancellations and changes of the plan; their fields were taken from Stripe's documentation and its library for the API version 2026-12-16, and have not been tried with Stripe itself.
 4. Copy `paid-config.example.json` outside the repository and fill it in, with the plans and the free trial, or without `trial`. The server does not start if a price leaves nothing for AI.
 5. Set `PAID_CONFIG` to that file, and `PAID_AI_KEY`, `STRIPE_WEBHOOK_SECRET` and, with `search`, `WEB_SEARCH_KEY` as environment variables. Never commit them.
 6. Start the server, then allow spending up to a monthly total for all customers:
@@ -280,7 +306,7 @@ node server/operator.mjs status
 
 The same command counts the paying customers and lists what needs you, with Stripe's ids: a payment that belongs to no account (after an hour), a charge or a running subscription of a deleted account, two running subscriptions of one account, and a payment too small to leave credit. A line disappears when Stripe reports the refund or the cancellation. Payments in another currency or without a customer are not in the list, only in the server log.
 
-7. Test a payment, extra credit, a refund and a cancellation in Stripe test mode before using `"testMode": false`.
+7. Test a payment, extra credit, a refund, a cancellation and a change to a larger and a smaller plan in Stripe test mode before using `"testMode": false`. Set `"planChanges": true` only when both changes gave the amounts in "Changing the plan".
 
 ## Not done
 - A test with Stripe itself, a real provider, or a public HTTPS address.

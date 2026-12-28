@@ -45,6 +45,8 @@ export const ja = {
   'What is left of your free trial is not enough for this. You can go on with a paid plan.': '無料のお試しの残りでは足りません。有料プランで続けられます。',
   'The free trial is not available right now. Cloud models are part of the paid plans.': '無料のお試しは、現在ご利用いただけません。クラウドAIは有料プランで使えます。',
   'Answers come from a cloud model, which is part of the paid plans.': '回答はクラウドのAIが作成します。ご利用には有料プランが必要です。',
+  'Change your plan under “Manage or cancel”. A larger plan starts at once: you pay its price less the unused part of your month, and get credit for what you pay. A smaller one starts with your next monthly payment. Credit that is left stays usable.':
+    'プランは「契約の確認・解約」から変更できます。上のプランはすぐに始まります。新しい料金から今月の使っていない分を引いた額を支払い、支払った額に応じたクレジットが付きます。下のプランは次の月払いから始まります。残っているクレジットはそのまま使えます。',
   'Your credit:': '残高：', 'Manage or cancel': '契約の確認・解約',
   'This model runs at a cloud provider. This chat, your saved memory and any file passages it uses, with a summary of the columns of their table, are sent there. Each message uses credit.': 'このモデルは外部のクラウドで動きます。このチャット、保存した記憶、使用するファイルの該当箇所（表の場合は各列の要約も）が外部に送られます。メッセージごとにクレジットを使います。',
   'The messages a week and a month are for models that use no credit. A report counts as 10 of them.': '「1週間」「1か月」のメッセージ数は、クレジットを使わないモデル用です。レポートは1件で10通分です。',

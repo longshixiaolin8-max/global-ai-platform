@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.83.0-alpha — 2026-12-28
+- Customers can change their plan while the subscription runs, on Stripe's page. A larger plan starts at once for its price less the unused part of the month, a smaller one with the next payment. Before, a payment for such a change would have counted as the smallest plan. Off until the operator has set up Stripe's page (`planChanges`). Tried with a stand-in only.
+- The notes under the plans are easier to tell apart.
+
 ## 0.82.0-alpha — 2026-12-28
 - Files are found by meaning and across languages without a local model, too: the operator's cheap cloud model (`helper`) reads the main words of the files and names the passages, at its real cost. The message box says before what that costs at most. With a small local model in its place, the right passage was found for 16 of 24 questions in other words, instead of 3. No cloud model has been measured.
 

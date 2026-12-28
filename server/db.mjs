@@ -164,6 +164,11 @@ export const MIGRATIONS = [`
 `, `
   -- Suggestions by a cloud model cost the customer something each time, so nobody gets them without choosing them.
   ALTER TABLE users ADD COLUMN suggest_paid INTEGER NOT NULL DEFAULT 0;
+`, `
+  -- A subscription moved to another plan, and Stripe's own time of a payment, to tell which payment was for that.
+  ALTER TABLE subscriptions ADD COLUMN plan TEXT;
+  ALTER TABLE subscriptions ADD COLUMN changed_at INTEGER;
+  ALTER TABLE payments ADD COLUMN charged_at INTEGER;
 `];
 
 export function openDatabase(path = ':memory:') {

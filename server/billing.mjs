@@ -2,11 +2,13 @@
 // Stripe Payment Link, and Stripe reports the result to the webhook. No card data passes through here.
 import {createHmac, timingSafeEqual} from 'node:crypto';
 import {tx} from './db.mjs';
-import {paidPlan, paidUntil, subscriptionState} from './subscriptions.mjs';
+import {paidPlans, paidUntil, subscriptionState} from './subscriptions.mjs';
 import {calculateProfitBudget} from '../src/profit-policy.mjs';
 
 const MICRO_PER_CENT = 10_000;
 const TOLERANCE_S = 300;
+// A payment for a change to a larger plan is made at that moment, or within a day if the card fails at first.
+const BEFORE_CHANGE_MS = 60_000, AFTER_CHANGE_MS = 86_400_000;
 const whole = v => Number.isSafeInteger(v) && v >= 0;
 const id = v => typeof v === 'string' && v.length > 0 && v.length <= 200;
 
@@ -74,7 +76,8 @@ export class Billing {
   /**
    * config: {testMode, portalLink, feeBps, feeFixedCents, taxReserveBps, refundReserveBps, fixedCostCents, supportCents,
    * monthlyCostsCents, disputeFeeCents,
-   * plans: [{id, name, priceCents, marginBps, paymentLink}], topUp: {priceCents, marginBps, paymentLink}}.
+   * plans: [{id, name, priceCents, marginBps, paymentLink}], topUp: {priceCents, marginBps, paymentLink}, planChanges}.
+   * planChanges: true once Stripe's customer portal lets customers change their plan as docs/PAID_AI.md says.
    * US dollars only, like the AI prices. Plans stand in the order of their price.
    * topUp is optional: extra credit for customers who already subscribe.
    */
@@ -83,7 +86,8 @@ export class Billing {
     for (const name of amounts) if (!whole(config?.[name])) throw new Error(`billing.${name} must be a whole number, 0 or more`);
     if (typeof config.testMode !== 'boolean') throw new Error('billing.testMode must be true or false');
     if (typeof secret !== 'string' || !secret.startsWith('whsec_')) throw new Error('The Stripe webhook secret is missing');
-    const {topUp = null, plans} = config;
+    const {topUp = null, plans, planChanges = false} = config;
+    if (typeof planChanges !== 'boolean') throw new Error('billing.planChanges must be true or false');
     if (!Array.isArray(plans) || !plans.length || !plans.every(p => /^[a-z]{1,20}$/.test(p?.id) && p.id !== 'free' && typeof p.name === 'string' && p.name) ||
         new Set(plans.map(p => p.id)).size !== plans.length) throw new Error('billing.plans needs plans with a name and their own id in small letters');
     for (const [name, p] of [...plans.map(p => [p.id, p]), ...(topUp ? [['topUp', topUp]] : [])]) {
@@ -107,15 +111,15 @@ export class Billing {
 
   /** The plan this account has paid for, or null. */
   plan(userId) {
-    const id = paidPlan(this.#db, userId);
-    return id === null ? null : this.plans.find(p => p.id === id) ?? this.plans[0]; // the operator may have removed a plan
+    const ids = paidPlans(this.#db, userId);
+    return ids.length ? this.plans.findLast(p => ids.includes(p.id)) ?? this.plans[0] : null; // the operator may have removed a plan
   }
 
   /** The link carries the account id, which Stripe returns with the finished payment. */
   offer(userId) {
-    const {topUp, plans, portalLink} = this.#config;
+    const {topUp, plans, portalLink, planChanges = false} = this.#config;
     const own = href => { const link = new URL(href); link.searchParams.set('client_reference_id', userId); return link.href; };
-    return {portalLink, plans: this.plans.map((p, i) => ({...p, paymentLink: own(plans[i].paymentLink)})),
+    return {portalLink, planChanges, plans: this.plans.map((p, i) => ({...p, paymentLink: own(plans[i].paymentLink)})),
       topUp: topUp ? {priceCents: topUp.priceCents, paymentLink: own(topUp.paymentLink), creditMicroUsd: this.creditPerTopUp} : null};
   }
 
@@ -139,7 +143,7 @@ export class Billing {
       if (event.type === 'checkout.session.completed') this.#link(object, now);
       else if (event.type === 'charge.succeeded' || event.type === 'charge.refunded') this.#charge(object, now);
       else if (event.type === 'charge.dispute.created') return this.#dispute(object, now);
-      else if (['created', 'updated', 'deleted'].some(e => event.type === `customer.subscription.${e}`)) this.#subscription(object, whole(event.created) ? event.created * 1000 : now);
+      else if (['created', 'updated', 'deleted'].some(e => event.type === `customer.subscription.${e}`)) this.#subscription(object, whole(event.created) ? event.created * 1000 : now, now);
       return 200;
     });
   }
@@ -155,13 +159,19 @@ export class Billing {
   }
 
   /** Events can arrive in any order, so an older one changes nothing, and an ended subscription stays ended. */
-  #subscription({id: subscription, customer, status, cancel_at: at, cancel_at_period_end: atPeriodEnd}, toldAt) {
+  #subscription({id: subscription, customer, status, cancel_at: at, cancel_at_period_end: atPeriodEnd, items}, toldAt, now) {
     if (!id(subscription) || !id(customer)) return this.#log(new Error('A subscription event names no subscription or customer'));
     const ended = status === 'canceled' || status === 'incomplete_expired';
-    this.#db.prepare(`INSERT INTO subscriptions (subscription_id,customer_id,ending,ended,told_at) VALUES (?,?,?,?,?)
-      ON CONFLICT (subscription_id) DO UPDATE SET ending=excluded.ending, ended=excluded.ended, told_at=excluded.told_at
+    const price = items?.data?.length === 1 && items.data[0]?.price?.currency === 'usd' ? items.data[0].price.unit_amount : null;
+    const plan = this.plans.find(p => p.priceCents === price)?.id ?? null;
+    const {changes} = this.#db.prepare(`INSERT INTO subscriptions (subscription_id,customer_id,ending,ended,told_at,plan) VALUES (?,?,?,?,?,?)
+      ON CONFLICT (subscription_id) DO UPDATE SET ending=excluded.ending, ended=excluded.ended, told_at=excluded.told_at,
+        changed_at=iif(plan<>excluded.plan, excluded.told_at, changed_at), plan=coalesce(excluded.plan, plan)
       WHERE excluded.ended>ended OR (excluded.ended=ended AND excluded.told_at>=told_at)`)
-      .run(subscription, customer, ended || at || atPeriodEnd ? 1 : 0, ended ? 1 : 0, toldAt);
+      .run(subscription, customer, ended || at || atPeriodEnd ? 1 : 0, ended ? 1 : 0, toldAt, plan);
+    // The payment for a change may arrive before the news of it.
+    if (changes) for (const {charge_id} of this.#db.prepare('SELECT charge_id FROM payments WHERE customer_id=? AND charged_at BETWEEN ? AND ? AND credit_micro_usd IS NOT NULL').all(customer, toldAt - BEFORE_CHANGE_MS, toldAt + AFTER_CHANGE_MS))
+      this.#apply(charge_id, now);
   }
 
   #charge(charge, now) {
@@ -171,9 +181,9 @@ export class Billing {
     if (charge.currency !== 'usd' || !whole(amount) || !amount || !whole(refunded))
       return this.#log(new Error(`Charge ${charge.id} was not credited: only US dollar payments are supported`));
     // Refund totals only grow, so a late or repeated event cannot undo a newer one.
-    this.#db.prepare(`INSERT INTO payments (charge_id,customer_id,amount_cents,refunded_cents,created_at) VALUES (?,?,?,?,?)
+    this.#db.prepare(`INSERT INTO payments (charge_id,customer_id,amount_cents,refunded_cents,created_at,charged_at) VALUES (?,?,?,?,?,?)
       ON CONFLICT (charge_id) DO UPDATE SET refunded_cents=max(refunded_cents, excluded.refunded_cents)`)
-      .run(charge.id, charge.customer, amount, Math.min(refunded, amount), now);
+      .run(charge.id, charge.customer, amount, Math.min(refunded, amount), now, whole(charge.created) ? charge.created * 1000 : now);
     this.#apply(charge.id, now);
   }
 
@@ -190,18 +200,36 @@ export class Billing {
       LEFT JOIN users u ON u.id=c.user_id WHERE charge_id=?`).get(chargeId);
     if (!p) return;
     if (!p.user_id) return this.#log(new Error(`Charge ${chargeId} belongs to a deleted account`));
+    const {topUp, plans} = this.#config, subscription = p.subscription === 1, changed = subscription ? this.#changedPlan(p) : -1;
     if (p.credit_micro_usd === null) {
-      const {topUp, plans} = this.#config, subscription = p.subscription === 1;
       // The amount tells the plan: the dearest one it covers. A smaller amount, after a discount, counts as the smallest plan.
-      const plan = plans.findLast(({priceCents}) => priceCents <= p.amount_cents) ?? plans[0];
-      const paid = this.#ledger.creditPayment(p.user_id, `stripe:${chargeId}`, this.#costs(p.amount_cents, (subscription || !topUp ? plan : topUp).marginBps, subscription), now);
+      const plan = subscription ? plans[Math.max(0, changed, plans.findLastIndex(({priceCents}) => priceCents <= p.amount_cents))] : null;
+      const paid = this.#ledger.creditPayment(p.user_id, `stripe:${chargeId}`, this.#costs(p.amount_cents, (plan || topUp || plans[0]).marginBps, subscription), now);
       if (!paid.ok) this.#log(new Error(`Charge ${chargeId} gave no credit: ${paid.reason}`));
       p.credit_micro_usd = paid.ok ? paid.creditMicroUsd : 0;
-      this.#db.prepare('UPDATE payments SET plan=?, profit_micro_usd=? WHERE charge_id=?').run(subscription ? plan.id : null, paid.ok ? paid.protectedProfitMicroUsd : 0, chargeId);
+      this.#db.prepare('UPDATE payments SET plan=?, profit_micro_usd=? WHERE charge_id=?').run(plan?.id ?? null, paid.ok ? paid.protectedProfitMicroUsd : 0, chargeId);
+    } else if (plans.slice(0, Math.max(0, changed)).some(({id}) => id === p.plan)) {
+      // It was credited as the smaller plan before the news of the change came. The rest is added, so that the order makes no difference.
+      const plan = plans[changed], budget = calculateProfitBudget(this.#costs(p.amount_cents, plan.marginBps, true)), more = budget.allowed ? budget.spendableMinor - p.credit_micro_usd : 0;
+      if (more > 0) {
+        this.#ledger.credit(p.user_id, `stripe:${chargeId}:${plan.id}`, more, now);
+        p.credit_micro_usd += more;
+        this.#db.prepare('UPDATE payments SET profit_micro_usd=? WHERE charge_id=?').run(budget.protectedProfitMinor, chargeId);
+      }
+      this.#db.prepare('UPDATE payments SET plan=? WHERE charge_id=?').run(plan.id, chargeId);
     }
     const taken = Math.max(p.taken_micro_usd, Math.ceil(p.credit_micro_usd * p.refunded_cents / p.amount_cents));
     if (taken > p.taken_micro_usd) this.#ledger.clawback(p.user_id, `stripe:${chargeId}:${taken}`, taken - p.taken_micro_usd, now);
     this.#db.prepare('UPDATE payments SET credit_micro_usd=?, taken_micro_usd=? WHERE charge_id=?').run(p.credit_micro_usd, taken, chargeId);
+  }
+
+  /**
+   * The place of the plan a customer had just moved to with this payment, or -1. The amount does not tell it:
+   * they pay the new price less the unused part of their month.
+   */
+  #changedPlan({customer_id: customer, charged_at: at}) {
+    const changed = this.#db.prepare('SELECT plan FROM subscriptions WHERE customer_id=? AND ended=0 AND changed_at BETWEEN ? AND ?').all(customer, at - AFTER_CHANGE_MS, at + BEFORE_CHANGE_MS);
+    return Math.max(-1, ...changed.map(s => this.plans.findIndex(({id}) => id === s.plan)));
   }
 
   /** The monthly hosting is paid by the subscription, so extra credit does not pay it a second time. */

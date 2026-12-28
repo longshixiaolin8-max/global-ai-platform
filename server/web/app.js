@@ -254,6 +254,7 @@ async function loadBilling() {
     }
     return item;
   }));
+  $('billing-change').hidden = !(billing.planChanges && running && paidUntil);
   $('billing-closed').hidden = canBuy || running || Boolean(paidUntil);
   $('billing-more').hidden = $('billing-topup').hidden = !topUp;
   if (topUp) {

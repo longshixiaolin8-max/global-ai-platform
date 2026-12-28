@@ -61,7 +61,7 @@ const url = await listen(fake), db = openDatabase(), ledger = new Ledger(db);
 ledger.setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
 const options = {web: new WebSearch({url: `${await listen(search)}/search`, usdPerSearch: 0.008}, 'key'), plans: messagePlans({free: {weeklyMessages: 1, monthlyMessages: 60}, paid: [{id: 'light', weeklyMessages: 200, monthlyMessages: 800}, {id: 'standard', weeklyMessages: 500, monthlyMessages: 2000}, {id: 'pro', weeklyMessages: 1500, monthlyMessages: 6000}]}),
   cloud: new CloudAI({url: `${url}/v1`, models: [EXAMPLE, {...EXAMPLE, id: 'small', name: 'Small cloud model', inputUsdPerMillion: 0.1, outputUsdPerMillion: 0.5, tables: false, reports: false, helper: true}]}, 'key'),
-  billing: {secret: SECRET, config: {testMode: true, portalLink: 'https://billing.example/p',
+  billing: {secret: SECRET, config: {testMode: true, planChanges: true, portalLink: 'https://billing.example/p',
     plans: [{id: 'light', name: 'Light', priceCents: 1000, marginBps: 3000, paymentLink: 'https://buy.example/light'}, {id: 'standard', name: 'Standard', priceCents: 2000, marginBps: 2500, paymentLink: 'https://buy.example/standard'},
       {id: 'pro', name: 'Pro', priceCents: 5000, marginBps: 2000, paymentLink: 'https://buy.example/pro'}], topUp: {priceCents: 1000, marginBps: 3000, paymentLink: 'https://buy.example/more'},
     feeBps: 700, feeFixedCents: 0, taxReserveBps: 1000, refundReserveBps: 500, fixedCostCents: 100, supportCents: 100, monthlyCostsCents: 100, disputeFeeCents: 1200}}};
@@ -125,8 +125,8 @@ try {
   await offer.click();
   const link = new URL(await page.getByRole('link', {name: 'Subscribe to Standard'}).getAttribute('href'));
   await shot('23-credit');
-  const stripe = async (type, object) => {
-    const body = JSON.stringify({type, livemode: false, created: Math.floor(Date.now() / 1000), data: {object}}), time = Math.floor(Date.now() / 1000);
+  const stripe = async (type, object, created = Math.floor(Date.now() / 1000)) => {
+    const body = JSON.stringify({type, livemode: false, created, data: {object}}), time = Math.floor(Date.now() / 1000);
     const {status} = await fetch(`${base}/api/webhooks/stripe`, {method: 'POST', body,
       headers: {'stripe-signature': `t=${time},v1=${createHmac('sha256', SECRET).update(`${time}.${body}`).digest('hex')}`}});
     assert.equal(status, 200);
@@ -309,7 +309,28 @@ try {
   await shot('30-history-ja-mobile');
   assert.equal(await dialog.evaluate(d => { d.scrollTop = 0; return d.scrollWidth <= d.clientWidth; }), true);
   await shot('42-plans-ja-mobile');
-  await stripe('customer.subscription.updated', {id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: true});
+  // Stripe's page is not part of this: only what it reports.
+  const price = unit_amount => ({id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: false, items: {data: [{price: {currency: 'usd', unit_amount}}]}});
+  const time = Math.floor(Date.now() / 1000);
+  await stripe('customer.subscription.created', price(2000), time - 600);
+  await dialog.getByText('プランは「契約の確認・解約」から変更できます。').scrollIntoViewIfNeeded();
+  await shot('57-change-ja-mobile');
+  await stripe('customer.subscription.updated', price(5000), time);
+  await stripe('charge.succeeded', {id: 'ch_up', customer: 'cus_1', status: 'succeeded', currency: 'usd', amount: 3600, amount_captured: 3600, amount_refunded: 0, created: time});
+  await page.evaluate(() => localStorage.setItem('language', 'en'));
+  await page.setViewportSize({width: 1280, height: 800});
+  await page.reload();
+  await page.getByRole('button', {name: 'Plan', exact: true}).click();
+  await dialog.getByText('Pro (your plan)').waitFor();
+  await dialog.getByText('Change your plan under “Manage or cancel”.').scrollIntoViewIfNeeded();
+  await shot('58-changed');
+  await page.evaluate(() => localStorage.setItem('language', 'ja'));
+  await page.setViewportSize({width: 375, height: 740});
+  await page.reload();
+  await page.locator('#menu').click();
+  await page.getByRole('button', {name: 'プラン', exact: true}).click();
+  console.log('ok - a change to a larger plan reported by Stripe is shown, with what it costs said before');
+  await stripe('customer.subscription.updated', {id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: true}, time + 1);
   await dialog.getByRole('button', {name: '閉じる'}).click();
   await page.reload();
   await page.locator('#menu').click();

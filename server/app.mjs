@@ -378,7 +378,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
 
   function billingState(userId) {
     const free = ledger.room(); // do not sell credit that the monthly limit would not let the customer use
-    const {topUp, plans: offers, portalLink} = billing.offer(userId), plan = billing.plan(userId), paidUntil = billing.paidUntil(userId), subscription = billing.subscription(userId);
+    const {topUp, plans: offers, portalLink, planChanges} = billing.offer(userId), plan = billing.plan(userId), paidUntil = billing.paidUntil(userId), subscription = billing.subscription(userId);
     const messages = plan => plan && {weekly: plan.weeklyUnits, monthly: plan.monthlyUnits};
     const {availableMicroUsd: balanceMicroUsd, heldMicroUsd} = ledger.balance(userId), isCustomer = billing.isCustomer(userId);
     // Who already subscribes must not be able to start a second subscription by mistake.
@@ -390,7 +390,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
         const settings = cloud.model(id);
         return {name, ...cloud.messagesFor(settings, creditMicroUsd), reports: settings.reports === true ? Math.floor(creditMicroUsd / reportLimit(settings)) : 0};
       })}));
-    return {available: true, portalLink, plan: plan && {id: plan.id, name: plan.name}, plans: paidPlans, canBuy: paidPlans.some(p => p.paymentLink), balanceMicroUsd, heldMicroUsd, isCustomer, trial: isCustomer ? null : trialState(userId, balanceMicroUsd), creditLow: isCustomer && balanceMicroUsd < (plan ?? billing.plans[0]).creditMicroUsd / 10,
+    return {available: true, portalLink, planChanges, plan: plan && {id: plan.id, name: plan.name}, plans: paidPlans, canBuy: paidPlans.some(p => p.paymentLink), balanceMicroUsd, heldMicroUsd, isCustomer, trial: isCustomer ? null : trialState(userId, balanceMicroUsd), creditLow: isCustomer && balanceMicroUsd < (plan ?? billing.plans[0]).creditMicroUsd / 10,
       subscription, paidUntil: paidUntil && new Date(paidUntil).toISOString(),
       freeMessages: messages(plans.free),
       topUp: paidUntil && topUp && free >= topUp.creditMicroUsd ? topUp : null};
