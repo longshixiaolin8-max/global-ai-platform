@@ -32,8 +32,10 @@ export function createCaller(ai, model, signal) {
     stats.modelCalls++;
     for await (const part of ai.chat({model, signal, maxTokens, schema, likelihoods, thinking: false, temperature, messages: [{role: 'user', content: prompt}]})) {
       if (part.done) end = part; else text += part.text;
-      if (until?.test(text)) return {text, stopped: true}; // leaving the loop also stops the model
+      if (!ai.billed && until?.test(text)) return {text, stopped: true}; // leaving the loop also stops the model
     }
+    // Who stops a cloud model early is not told the real cost, so its few remaining words are cheaper.
+    if (until?.test(text)) return {text, stopped: true};
     stats.inputTokens += end.inputTokens ?? 0;
     stats.outputTokens += end.outputTokens ?? 0;
     return {text: text.trim(), complete: end.finishReason !== 'length', firstToken: end.firstToken ?? null};

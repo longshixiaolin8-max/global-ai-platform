@@ -1,5 +1,5 @@
 {
-  "version": "0.73.0-alpha",
+  "version": "0.74.0-alpha",
   "updated": "2026-12-28",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
@@ -102,11 +102,11 @@
   "KnownDebt": "STATE.md",
   "Evaluation": {
     "unit_and_integration": {
-      "passed": 160,
+      "passed": 334,
       "failed": 0
     },
     "browser_steps": {
-      "passed": 15,
+      "passed": 23,
       "failed": 0
     },
     "search": {
@@ -127,7 +127,7 @@
     },
     "competitor_comparison": "not measured",
     "paid_browser_steps_with_stand_ins": {
-      "passed": 3,
+      "passed": 12,
       "failed": 0
     },
     "report_sentence_check_final_set": {
@@ -193,9 +193,9 @@
     }
   },
   "NextActions": [
+    "Answers from the web with sources (terms and cost of a search service first)",
+    "Choice of a skill, \"Ask me first\" and memory suggestions without a local model",
     "Stripe test mode run (needs owner account)",
-    "Word files and OCR for scanned PDFs",
-    "Long-term memory",
-    "Password change"
+    "First measurement with a real cloud model (costs money, needs owner approval)"
   ]
 }

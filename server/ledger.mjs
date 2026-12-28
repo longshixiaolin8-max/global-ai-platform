@@ -32,8 +32,9 @@ export class Ledger {
       const prior = this.#get(accountId, requestId);
       // Never ok: a retry must not dispatch the same request a second time.
       if (prior) return {ok: false, reason: 'duplicate_request', state: prior.state};
-      const open = this.#db.prepare(
-        "SELECT COUNT(*) AS n FROM reservations WHERE account_id=? AND state='reserved'").get(accountId).n;
+      // Calls of a job ("<id>:1") and the customer's own messages have the same limit each, so that neither stops the other.
+      const open = this.#db.prepare(`SELECT COUNT(*) AS n FROM reservations
+        WHERE account_id=? AND state='reserved' AND (instr(request_id,':')>0)=?`).get(accountId, requestId.includes(':') ? 1 : 0).n;
       if (open >= plan.maxConcurrent) return {ok: false, reason: 'too_many_active_requests'};
       const usage = maxCostMicroUsd === 0 && this.usage(accountId, plan, now);
       for (const window of usage ? ['weekly', 'monthly'] : []) {
@@ -197,16 +198,18 @@ export class Ledger {
   }
 
   /**
-   * Everything that changed the balance, newest first, with the calls of one report as one entry. The amounts add up
+   * Everything that changed the balance, newest first, with the calls of one report as one entry, and
+   * an answer together with the calculation made for it ("table-<request id>:1"). The amounts add up
    * to the balance. `highest`: the provider did not report a cost, so the highest possible one was taken.
    */
   history(accountId, limit = -1) {
     return this.#db.prepare(`SELECT max(e.created_at) AS at, sum(e.amount_micro_usd) AS amount, max(r.model) AS model,
-        CASE e.kind WHEN 'credit' THEN iif(e.reference='${TRIAL}','trial','credit') WHEN 'clawback' THEN 'refund' ELSE iif(instr(e.reference,':'),'report','chat') END AS what,
+        CASE e.kind WHEN 'credit' THEN iif(e.reference='${TRIAL}','trial','credit') WHEN 'clawback' THEN 'refund' ELSE iif(instr(e.reference,':') AND e.reference NOT LIKE 'table-%','report','chat') END AS what,
         max(coalesce(r.actual_cost_micro_usd=r.max_cost_micro_usd AND (r.input_tokens IS NULL OR r.output_tokens IS NULL),0)) AS highest
       FROM ledger_entries e LEFT JOIN reservations r ON e.kind='usage' AND r.account_id=e.account_id AND r.request_id=e.reference
       WHERE e.account_id=?
-      GROUP BY e.kind, CASE WHEN e.kind='usage' AND instr(e.reference,':') THEN substr(e.reference,1,instr(e.reference,':')) ELSE e.id END
+      GROUP BY e.kind, CASE WHEN e.kind<>'usage' THEN e.id WHEN e.reference LIKE 'table-%:%' THEN substr(e.reference,7,instr(e.reference,':')-7)
+        WHEN instr(e.reference,':') THEN substr(e.reference,1,instr(e.reference,':')) ELSE e.reference END
       ORDER BY max(e.id) DESC LIMIT ?`).all(accountId, limit)
       .map(({at, amount, model, what, highest}) => ({at: new Date(at).toISOString(), kind: what, model, amountMicroUsd: amount, highest: highest === 1}));
   }

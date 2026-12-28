@@ -5,7 +5,7 @@ import {readCompletion} from './local-ai.mjs';
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 /** The connection was never made, so nothing was sent that could cost something. */
 const NOT_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
-const BYTES_PER_TOKEN = 4; // what estimateTokens() counts as one token has at most this many bytes, apart from very short messages
+export const BYTES_PER_TOKEN = 4; // what estimateTokens() counts as one token has at most this many bytes, apart from very short messages
 // A short message with its instructions, and an answer of a few hundred words. An assumption, not a measurement of customers.
 const SHORT = {input: 1000, output: 500};
 const positive = v => Number.isSafeInteger(v) && v > 0;
@@ -15,7 +15,7 @@ const price = v => typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1
 export class CloudAI {
   #url; #key; #maxTokensField; #models;
 
-  /** config.models: [{id, name, inputUsdPerMillion, outputUsdPerMillion, contextTokens, maxAnswerTokens, reports}] */
+  /** config.models: [{id, name, inputUsdPerMillion, outputUsdPerMillion, contextTokens, maxAnswerTokens, reports, tables}] */
   constructor({url, models, maxTokensField = 'max_tokens'}, key) {
     const base = new URL(url);
     if (base.username || base.password || (base.protocol !== 'https:' && !(base.protocol === 'http:' && LOOPBACK.has(base.hostname))))

@@ -10,7 +10,8 @@
         "outputUsdPerMillion": 0.5,
         "contextTokens": 64000,
         "maxAnswerTokens": 4000,
-        "reports": true
+        "reports": true,
+        "tables": true
       },
       {
         "id": "strong-model-id",
@@ -19,7 +20,8 @@
         "outputUsdPerMillion": 10.0,
         "contextTokens": 28000,
         "maxAnswerTokens": 2000,
-        "reports": true
+        "reports": true,
+        "tables": true
       }
     ]
   },

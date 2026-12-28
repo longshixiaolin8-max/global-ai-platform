@@ -46,7 +46,7 @@ export const ja = {
   'The free trial is not available right now. Cloud models are part of the paid plans.': '無料のお試しは、現在ご利用いただけません。クラウドAIは有料プランで使えます。',
   'Answers come from a cloud model, which is part of the paid plans.': '回答はクラウドのAIが作成します。ご利用には有料プランが必要です。',
   'Your credit:': '残高：', 'Manage or cancel': '契約の確認・解約',
-  'This model runs at a cloud provider. This chat, your saved memory and any file passages it uses are sent there, and each message uses credit.': 'このモデルは外部のクラウドで動きます。このチャット、保存した記憶、使用するファイルの該当箇所が外部に送られ、メッセージごとにクレジットを使います。',
+  'This model runs at a cloud provider. This chat, your saved memory and any file passages it uses, with a summary of the columns of their table, are sent there. Each message uses credit.': 'このモデルは外部のクラウドで動きます。このチャット、保存した記憶、使用するファイルの該当箇所（表の場合は各列の要約も）が外部に送られます。メッセージごとにクレジットを使います。',
   'The messages a week and a month are for models that use no credit. A report counts as 10 of them.': '「1週間」「1か月」のメッセージ数は、クレジットを使わないモデル用です。レポートは1件で10通分です。',
   'Cloud models use credit: each message takes its actual AI cost from your credit, and stops when the credit is used up. If you stop an answer, its highest possible cost is taken, because the provider does not report the real one.': 'クラウドAIではクレジットを使います。メッセージごとに実際のAI費用を残高から引き、残高がなくなると止まります。回答を途中で止めた場合は、提供元から実費が通知されないため、想定される最大の費用を引きます。',
   "You pay on Stripe's page. This app never sees your card. New credit appears once Stripe confirms the payment.": 'お支払いはStripeの画面で行います。このアプリがカード情報を受け取ることはありません。Stripeが支払いを確認した後に、クレジットが反映されます。',

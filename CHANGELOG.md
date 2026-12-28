@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.74.0-alpha — 2026-12-28
+- Exact totals over tables no longer need a local model: the cloud model a customer has chosen prepares them, at its real cost and only with credit. The operator allows it for each model with `tables`. Tried with a stand-in, not with a real cloud model.
+- The answer is held first, so little credit never costs somebody the answer. A total that was paid for is always used, also in a chat that is full.
+- An answer and its calculation are one line in the list of what the credit was used for.
+- A report that is running no longer takes the place of a chat at the limit for messages at the same time, and the other way round.
+
 ## 0.73.0-alpha — 2026-12-28
 - The example settings set aside enough tax for every country of the EU (27%), and fees that include Stripe as the seller, who handles sales taxes. Light then has $2.37 of AI credit instead of $3.80, about 330 short messages with the strong model (estimated).
 - New settings for what no payment sets aside: `monthlyCostsCents` (a domain, a server) and `disputeFeeCents`. Free trials are paid only from what is left after these, disputes and refunds.

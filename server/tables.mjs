@@ -8,7 +8,8 @@ import {hasTables, rowsOf} from './sheets.mjs';
 export const CALCULATORS = ['qwen3.5:4b'];
 
 const MAX_COLUMNS = 40, MAX_PROMPT_TOKENS = 1200, MAX_FILTERS = 3;
-const LISTED_VALUES = 12, LISTED_ROWS = 12, LISTED_GROUPS = 20, MAX_RESULT_TOKENS = 400;
+const LISTED_VALUES = 12, LISTED_ROWS = 12, LISTED_GROUPS = 20;
+export const MAX_RESULT_TOKENS = 400;
 const NONE = '(none)', EMPTY = '(empty)';
 const CALCULATIONS = ['none', 'count', 'sum', 'average', 'highest', 'lowest'];
 const COMPARISONS = ['is', 'is not', 'contains', '>=', '<=', '>', '<'];

@@ -1,4 +1,4 @@
-// Lets a report use a cloud model at the customer's cost. Every call is held and settled on its own:
+// Lets a report, or the choice of a calculation, use a cloud model at the customer's cost. Every call is held and settled on its own:
 // a crash can cost one call at most, and switching paid AI off stops a report that is running.
 import {setTimeout as wait} from 'node:timers/promises';
 
@@ -21,7 +21,7 @@ const stop = code => Object.assign(new Error(code), {code});
 /** Has the chat() of LocalAI, for createCaller(). Request ids are "<id>:<number>", so that ledger.costOf() finds them. */
 export function paidCalls({cloud, ledger, accountId, id, model, plan, limitMicroUsd, pausesMs = PAUSES_MS}) {
   let spent = 0, count = 0;
-  const allowed = {...plan, maxConcurrent: plan.maxConcurrent + 1}; // chats must not stop the report, nor it them
+  const allowed = {...plan, maxConcurrent: plan.maxConcurrent + 1}; // a report next to the calculations of all chats
 
   async function* once(request) {
     const maxCostMicroUsd = cloud.maxCost(model, request.messages, request.maxTokens), requestId = `${id}:${++count}`;
@@ -46,7 +46,7 @@ export function paidCalls({cloud, ledger, accountId, id, model, plan, limitMicro
     }
   }
 
-  return {async *chat({messages, signal, maxTokens, schema}) {
+  return {billed: true, get costMicroUsd() { return spent; }, async *chat({messages, signal, maxTokens, schema}) {
     const request = {signal, maxTokens: Math.min(Math.max(maxTokens, SHORT_TOKENS), model.maxAnswerTokens),
       // Providers differ in what else they accept, so the format is asked for in words; createCaller() checks it.
       messages: schema ? [...messages, {role: 'user', content: `Answer only with JSON that fits this JSON schema, without any other text:\n${JSON.stringify(schema)}`}] : messages};

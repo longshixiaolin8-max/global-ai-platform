@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.73.0-alpha)
+# State — 2026-12-28 (0.74.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -40,6 +40,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - A list of what a customer's credit was used for, which adds up to the balance, also in the export. Costs from before 0.52 have no model name.
 - A cut off answer of a cloud model can be finished by that model at its real cost, or free by a local one. Tried with stand-ins and with local models in its place, not with a real cloud model.
 - Reports name a wrong weekday or calculation that stands in the file itself, below the sentence; the model's own ones are refused by a program.
+- Exact totals over tables prepared by the customer's cloud model where no suitable local one runs. Whether a real cloud model chooses the right column and conditions is not measured.
 - Reports by a cloud model, paid from the customer's credit call by call, with a limit shown before and the cost after.
 - Cloud models for paying customers: signed Stripe events → credit after costs and profit → held maximum cost → real cost. Off by default. No real payment or cloud call has been made. See `docs/PAID_AI.md`.
 
@@ -81,7 +82,7 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 - **Failed answers do not use quota.** Stopped answers with text do.
 
 ## Known debt
-- **Without a local model a paying customer does not get everything.** Missing then: exact totals over tables, automatic choice of a skill, "Ask me first", suggestions for the memory, name and description of a skill, and search by meaning. These use a local model only, so that they cost nothing.
+- **Without a local model a paying customer does not get everything.** Missing then: automatic choice of a skill, "Ask me first", suggestions for the memory, name and description of a skill, and search by meaning. These use a local model only, so that they cost nothing.
 - The free trial can be used up by one person with many accounts, because email addresses are not verified. It never costs more than its share of the profit, but others then get no trial.
 - A customer cannot change to another plan while the subscription runs, only buy extra credit.
 - Plans: without verified email addresses, one person can open several free accounts.

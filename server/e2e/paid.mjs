@@ -27,14 +27,14 @@ const fake = createServer(async (req, res) => {
   const asked = messages.at(-1).content;
   if (/^List/.test(asked)) return res.end(events({choices: [{delta: {content: '1. Fill the **water tank**\n2. Press the st'}, finish_reason: 'length'}]}, {choices: [], usage: {prompt_tokens: 100, completion_tokens: 2000}}, '[DONE]'));
   if (/cut off in this line:\n2\. Press the st\n/.test(asked)) return res.end(events({choices: [{delta: {content: '2. Press the start button\n3. Wait'}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: 200, completion_tokens: 20}}, '[DONE]'));
-  const answer = prompt.startsWith('Plan a') ? JSON.stringify({title: 'Caring for the machine', sections: [{heading: 'Descaling', materials: [1], question: 'descale days'}]})
+  const answer = prompt.startsWith('A program can calculate') ? JSON.stringify({calculation: 'sum', column: 'Price', filters: [], forEach: '(none)'}) : prompt.startsWith('Plan a') ? JSON.stringify({title: 'Caring for the machine', sections: [{heading: 'Descaling', materials: [1], question: 'descale days'}]})
     : /yes or no\.$/.test(prompt) ? 'Yes' : prompt.includes('Which language is') ? 'English' : prompt.includes('Report request:') ? 'Descale every 60 days. [1]' : 'An answer from the stand-in.';
   res.end(events({choices: [{delta: {content: answer}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: most < 2000 ? 100 : 900, completion_tokens: Math.min(400, most)}}, '[DONE]'));
 });
 const url = await listen(fake), db = openDatabase(), ledger = new Ledger(db);
 ledger.setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
 const options = {plans: messagePlans({free: {weeklyMessages: 1, monthlyMessages: 60}, paid: [{id: 'light', weeklyMessages: 200, monthlyMessages: 800}, {id: 'standard', weeklyMessages: 500, monthlyMessages: 2000}, {id: 'pro', weeklyMessages: 1500, monthlyMessages: 6000}]}),
-  cloud: new CloudAI({url: `${url}/v1`, models: [{id: 'm', name: 'Example cloud model', inputUsdPerMillion: 1, outputUsdPerMillion: 5, contextTokens: 32000, maxAnswerTokens: 2000, reports: true}]}, 'key'),
+  cloud: new CloudAI({url: `${url}/v1`, models: [{id: 'm', name: 'Example cloud model', inputUsdPerMillion: 1, outputUsdPerMillion: 5, contextTokens: 32000, maxAnswerTokens: 2000, reports: true, tables: true}]}, 'key'),
   billing: {secret: SECRET, config: {testMode: true, portalLink: 'https://billing.example/p',
     plans: [{id: 'light', name: 'Light', priceCents: 1000, marginBps: 3000, paymentLink: 'https://buy.example/light'}, {id: 'standard', name: 'Standard', priceCents: 2000, marginBps: 2500, paymentLink: 'https://buy.example/standard'},
       {id: 'pro', name: 'Pro', priceCents: 5000, marginBps: 2000, paymentLink: 'https://buy.example/pro'}], topUp: {priceCents: 1000, marginBps: 3000, paymentLink: 'https://buy.example/more'},
@@ -167,6 +167,23 @@ try {
   assert.equal(credit - ledger.balance(db.prepare('SELECT id FROM users').get().id).availableMicroUsd, 300); // 200 x $1/M + 20 x $5/M
   await shot('34-cloud-rest');
   console.log('ok - a cut off answer of the cloud model goes on at its real cost');
+
+  await page.getByRole('button', {name: 'Files', exact: true}).click();
+  await page.locator('#files input[type=file]').setInputFiles({name: 'orders.csv', mimeType: 'text/csv', buffer: Buffer.from(`Order,Price\n${Array.from({length: 40}, (_, i) => `${i + 1},${i + 0.5}`).join('\n')}\n`)});
+  await page.locator('#files').getByText('orders.csv').first().waitFor();
+  await page.locator('#files').getByRole('button', {name: 'Close'}).click();
+  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByLabel('Message', {exact: true}).fill('What is the total price of all orders?');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('.calculation .result').textContent(), '800');
+  await page.locator('.meta').getByText('Example cloud model').waitFor();
+  await shot('43-cloud-total');
+  await page.getByRole('button', {name: 'Plan', exact: true}).click();
+  await dialog.getByText('Where your credit went').click();
+  await rows.first().getByText('-$0.00425').waitFor(); // the choice 100 x $1/M + 250 x $5/M, the answer 900 x $1/M + 400 x $5/M
+  assert.match(await rows.first().innerText(), /Chat\s+Example cloud model/);
+  await close();
+  console.log('ok - without a suitable local model the cloud model prepares an exact total, and both calls are one line in the list');
 
   assert.equal(await page.locator('#credit-low').isVisible(), false);
   const {id: user} = db.prepare('SELECT id FROM users').get();

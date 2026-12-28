@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHmac, randomUUID} from 'node:crypto';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
+import {readFileSync} from 'node:fs';
 import {openDatabase} from '../server/db.mjs';
 import {Ledger} from '../server/ledger.mjs';
 import {CloudAI} from '../server/cloud-ai.mjs';
@@ -31,7 +32,7 @@ const checkout = (userId, extra = {}) => event('checkout.session.completed', {cl
 const charge = (extra = {}, type = 'charge.succeeded') => event(type,
   {id: 'ch_1', customer: 'cus_1', status: 'succeeded', currency: 'usd', amount: 2000, amount_captured: 2000, amount_refunded: 0, ...extra});
 
-async function start(t, {cloudReply, config = CONFIG, model = MODEL, ...options} = {}) {
+async function start(t, {cloudReply, config = CONFIG, model = MODEL, localModels = ['tiny'], ...options} = {}) {
   const calls = {cloud: [], local: 0}, logged = [];
   const behaviour = {cloud: cloudReply ?? (res => res.end(sse(delta('Hel'), delta('lo', 'stop'), usage(100, 20), '[DONE]')))};
   const cloudServer = createServer(async (req, res) => {
@@ -41,7 +42,7 @@ async function start(t, {cloudReply, config = CONFIG, model = MODEL, ...options}
     behaviour.cloud(res, body);
   });
   const localServer = createServer(async (req, res) => {
-    if (req.url === '/v1/models') return res.end(JSON.stringify({data: [{id: 'tiny'}]}));
+    if (req.url === '/v1/models') return res.end(JSON.stringify({data: localModels.map(id => ({id}))}));
     let raw = ''; for await (const part of req) raw += part;
     if (raw.includes('"Count to five."')) return res.end(sse(delta('ree', 'stop'), '[DONE]')); // it goes on from its own text
     calls.local++;
@@ -481,6 +482,148 @@ test('paid calls: a busy provider is asked again for free, and the limit of a re
   await ask(); await ask();
   await assert.rejects(ask(), {code: 'report_cost_limit'}); // 1,200 spent, and a call could cost 1,000
   assert.deepEqual([sent, ledger.costOf('u', 'r'), ledger.balance('u').availableMicroUsd], [8, 1200, 1e6 - 1200]);
+});
+
+// Exact totals over tables, prepared by the customer's cloud model.
+const TABLES = {...MODEL, tables: true, contextTokens: 16000};
+const SUM = {calculation: 'sum', column: 'Price', filters: [{column: 'Customer', compare: 'is', value: 'Wei Lan'}], forEach: '(none)'};
+const isChoice = body => body.messages[0].content.startsWith('A program can calculate');
+async function startTables(t, {choice = SUM, model = TABLES, ...options} = {}) {
+  const s = await start(t, {model, ...options});
+  s.choice = choice;
+  s.choose = res => res.end(sse(delta(typeof s.choice === 'string' ? s.choice : JSON.stringify(s.choice), 'stop'), usage(400, 40), '[DONE]')); // 800
+  s.behaviour.cloud = (res, body) => isChoice(body) ? s.choose(res) : res.end(sse(delta('It is 436.5 EUR [1].', 'stop'), usage(100, 20), '[DONE]')); // 300
+  s.enable();
+  const bytes = readFileSync(new URL('./fixtures/sheets/workshop.xlsx', import.meta.url));
+  assert.equal((await fetch(`${s.base}/api/files?name=workshop.xlsx`, {method: 'POST', body: bytes, headers: {origin: s.base, cookie: s.cookie()}})).status, 201);
+  s.ask = async (extra = {}) => {
+    const before = s.balance(), from = s.calls.cloud.length, r = await s.call('POST', `/api/conversations/${s.conversation}/messages`,
+      {requestId: randomUUID(), content: 'What do all orders of Wei Lan cost together?', model: 'cloud:big', useFiles: true, ...extra});
+    const lines = (await r.text()).trim().split('\n').map(l => JSON.parse(l)), sent = s.calls.cloud.slice(from).map(c => c.body);
+    assert.equal(s.ledger.balance(s.userId).heldMicroUsd, 0);
+    return {status: r.status, last: lines.at(-1), sent, choices: sent.filter(isChoice).length, taken: before - s.balance(),
+      result: lines.find(l => l.type === 'sources')?.sources[0]?.calculation};
+  };
+  return s;
+}
+
+test('without a local model the chosen cloud model prepares an exact total, at its real cost', async t => {
+  const s = await startTables(t);
+  const refused = await s.ask();
+  assert.deepEqual([refused.status, refused.last.error, refused.sent.length], [402, 'insufficient_credit', 0]); // no credit, no call at all
+  await s.pay();
+  const {last, sent, taken, result} = await s.ask();
+  assert.deepEqual([last.type, last.costMicroUsd, taken, sent.length], ['done', 1100, 1100, 2]);
+  assert.deepEqual([result.value, result.rows, result.all], ['436.5 EUR', 9, 60]);
+  assert.match(sent[1].messages.at(-1).content, /Sum of Price, only rows where Customer is Wei Lan: 436\.5 EUR \(from 9 rows\)/);
+  assert.deepEqual(Object.keys(sent[0]).sort(), ['max_tokens', 'messages', 'model', 'stream', 'stream_options']);
+  assert.equal(s.calls.local, 0);
+  // One question is one line in the customer's list.
+  const {entries} = await s.json('GET', '/api/billing/history');
+  assert.deepEqual(entries.map(e => [e.kind, e.model, e.amountMicroUsd, e.highest]), [['chat', 'Big model', -1100, false], ['credit', null, 7_900_000, false]]);
+  // The same request again is not calculated again.
+  const requestId = randomUUID();
+  await s.ask({requestId});
+  const again = await s.ask({requestId});
+  assert.deepEqual([again.last.error, again.sent.length, again.taken], ['duplicate_request', 0, 0]);
+  // A question that needs no files does not pay for a calculation.
+  assert.deepEqual((({choices, taken}) => [choices, taken])(await s.ask({useFiles: false})), [0, 300]);
+});
+
+test('a question that needs no calculation is not charged the highest cost for an answer broken off', async t => {
+  const s = await startTables(t, {choice: {calculation: 'none', column: '(none)', filters: [], forEach: '(none)'}});
+  await s.pay();
+  const normal = await s.ask();
+  assert.deepEqual([normal.last.costMicroUsd, normal.taken, normal.choices, normal.result], [1100, 1100, 1, undefined]);
+  s.choice = '{"calculation": "none"}'; // enough to know; asking again would cost once more
+  assert.deepEqual((({choices, taken}) => [choices, taken])(await s.ask()), [1, 1100]);
+});
+
+test('a calculation that fails never takes the answer with it, and its cost has an end', async t => {
+  const s = await startTables(t);
+  await s.pay();
+  const failing = async choose => { s.choose = choose; const r = await s.ask(); assert.deepEqual([r.last.type, r.last.costMicroUsd, r.result], ['done', r.taken, undefined]); return r; };
+  const refused = await failing(res => { res.statusCode = 429; res.end(); });
+  assert.deepEqual([refused.choices, refused.taken], [1, 300]); // refused is free, and the customer does not wait for another try
+  const nonsense = await failing(res => res.end(sse(delta('I think it is the price.', 'stop'), usage(400, 40), '[DONE]')));
+  assert.deepEqual([nonsense.choices, nonsense.taken], [2, 1900]);
+  const broken = await failing(res => { res.write(sse(delta('{"calc'))); setTimeout(() => res.destroy(), 20); });
+  assert.equal(broken.choices, 1);
+  assert.ok(broken.taken > 300 && broken.taken < 30_000, String(broken.taken)); // what is not known counts as the most it can be
+  // The answer itself is refused after the calculation: only the calculation is charged, and the customer is told so.
+  s.choose = res => res.end(sse(delta(JSON.stringify(SUM), 'stop'), usage(400, 40), '[DONE]'));
+  const {cloud} = s.behaviour;
+  s.behaviour.cloud = (res, body) => { if (isChoice(body)) return s.choose(res); res.statusCode = 503; res.end(); };
+  const lost = await s.ask();
+  assert.deepEqual([lost.last.error, lost.taken], ['cloud_failed_charged', 800]);
+  s.behaviour.cloud = cloud;
+  assert.equal((await s.ask()).result.value, '436.5 EUR');
+});
+
+test('with little credit the answer comes first, and the balance never falls below zero', async t => {
+  const s = await startTables(t);
+  await s.pay();
+  let without = 0, refused = 0;
+  for (const left of [60_000, 40_000, 30_000, 25_000, 22_000, 20_000, 15_000, 5_000]) {
+    s.ledger.clawback(s.userId, `test:${left}`, s.balance() - left);
+    const r = await s.ask();
+    assert.ok(s.balance() >= 0);
+    if (r.status === 402) { refused++; assert.equal(r.sent.length, 0); s.ledger.credit(s.userId, `more:${left}`, 100_000); continue; }
+    assert.equal(r.last.type, 'done');
+    if (!r.choices) without++;
+    s.ledger.credit(s.userId, `more:${left}`, 100_000);
+  }
+  assert.ok(without > 0 && refused > 0, `${without} ${refused}`);
+});
+
+test('a total that was paid for is used in a full chat too, and with the longest request number', async t => {
+  const s = await startTables(t, {model: {...TABLES, contextTokens: 6000}});
+  await s.pay();
+  const add = s.db.prepare("INSERT INTO messages (conversation_id,role,content,created_at) VALUES (?,?,?,?)");
+  let shortened = 0;
+  for (let round = 0; round < 26; round++) { // the chat grows by little, so that at some point only the result does not fit any more
+    for (const role of ['user', 'assistant']) add.run(s.conversation, role, `${round} ${'word '.repeat(80)}`, Date.now());
+    const {last, choices, result, taken} = await s.ask({requestId: String(round).padStart(100, 'a')});
+    assert.deepEqual([last.type, choices, result?.value, taken], ['done', 1, '436.5 EUR', 1100], `round ${round}`);
+    if (last.shortened) shortened++;
+  }
+  assert.ok(shortened > 0 && shortened < 26, String(shortened));
+});
+
+test('the total of a small table, which makes the question longer, was held from the start', async t => {
+  const s = await startTables(t, {choice: {calculation: 'sum', column: 'Hours', filters: [], forEach: '(none)'}});
+  await s.pay();
+  assert.equal((await fetch(`${s.base}/api/files?name=shifts.csv`, {method: 'POST', body: 'Shift,Hours\n1,2.5\n2,4\n3,1\n', headers: {origin: s.base, cookie: s.cookie()}})).status, 201);
+  const {choices, result, taken} = await s.ask({content: 'How many hours do all shifts take together?'});
+  assert.deepEqual([choices, result?.value, taken], [1, '7.5', 1100]);
+});
+
+test('two chats at the same time both get their total', async t => {
+  const s = await startTables(t);
+  await s.pay();
+  const {id} = await s.json('POST', '/api/conversations'), before = s.balance();
+  const ask = async chat => (await (await s.call('POST', `/api/conversations/${chat}/messages`,
+    {requestId: randomUUID(), content: 'What do all orders of Wei Lan cost together?', model: 'cloud:big', useFiles: true})).text());
+  for (const text of await Promise.all([ask(s.conversation), ask(id)])) assert.match(text, /"value":"436\.5 EUR"/);
+  assert.equal(before - s.balance(), 2200);
+});
+
+test('a call of a report does not take the place of a chat', async t => {
+  const s = await start(t), plan = {weeklyUnits: 9, monthlyUnits: 9, maxConcurrent: 2};
+  s.enable(); await s.pay();
+  const hold = requestId => s.ledger.reserve({accountId: s.userId, requestId, maxCostMicroUsd: 1, plan, ttlMs: 1000}).reason;
+  assert.deepEqual(['r:1', 'chat-one', 'chat-two', 'chat-three', 'r:2', 'r:3'].map(hold),
+    ['reserved', 'reserved', 'reserved', 'too_many_active_requests', 'reserved', 'too_many_active_requests']);
+});
+
+test('a cloud model prepares totals only if the operator allows it, and a free local one goes first', async t => {
+  const off = await startTables(t, {model: {...TABLES, tables: undefined}});
+  await off.pay();
+  assert.deepEqual((({choices, taken}) => [choices, taken])(await off.ask()), [0, 300]);
+  const local = await startTables(t, {localModels: ['tiny', 'qwen3.5:4b']});
+  await local.pay();
+  assert.deepEqual((({choices, taken}) => [choices, taken])(await local.ask()), [0, 300]);
+  assert.ok(local.calls.local > 0);
 });
 
 test('customers see when, on what and how much credit was used, and it adds up to the balance', async t => {

@@ -36,7 +36,7 @@ Estimated on 2026-12-28, not measured with customers.
 - **Enough messages: yes.** ChatGPT had about 700 million weekly users who sent 18 billion messages a week in July 2025 ([OpenAI](https://openai.com/index/how-people-are-using-chatgpt/)). That is about 26 a week or 110 a month for each user. Light pays for about three times that with the strong model alone. People who pay probably write more than the average.
 - **The prices are real ones, the choice is open.** $0.10 and $0.50 are the list prices of Claude Haiku 5.5 for prompts up to 100,000 tokens, $2 and $10 those of Claude Sonnet 5.6 ([Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read on 2026-12-28). Neither was measured on our tasks, and the terms for reselling were not read.
 - **The amount of AI is not a reason to pay.** Everyday text chat is unlimited in the free ChatGPT, and ChatGPT Go costs $8 ([Engadget](https://engadget.com/2234173/chatgpt-free-features-2026)). People will pay $10 only for something they do not get there: reports whose sentences are checked against their files, exact totals over tables, a choice of models with the real cost shown.
-- **What is missing for $10**, most important first: exact totals without a local model, answers from the web with sources, making pictures.
+- **What is missing for $10**, most important first: answers from the web with sources, making pictures. Exact totals no longer need a local model since 0.74, but were tried only with a stand-in for the cloud model.
 
 ## When does the operator earn, and when not
 Everything known that can take money is counted: tax, refunds, disputes, and monthly costs such as a domain. Worked out from the table above:
@@ -117,6 +117,14 @@ The app holds the highest possible cost before each message, by our estimate abo
 - The customer sees the most a report can cost before starting it. In the example that is $0.03 with the everyday model and $0.53 with the strong one. No call is started that could go above it, and the credit must cover it at the start.
 - Each call is held and settled on its own. The real cost is taken also when a report fails or is cancelled, and is shown to the customer.
 - At $1 and $5 for a million tokens, three reports by free models would have cost $0.007 to $0.010 each. A better model may write more.
+
+## Exact totals with a cloud model
+A program adds up the whole table; the model only says which column, conditions and groups the question means. A suitable local model does this for free. On a server without one, the cloud model the customer has chosen does it.
+
+- Set `"tables": true` for a model after you have tried it. Small models chose wrongly too often (`docs/EXPERIMENTS.md`), and no cloud model has been measured. A wrong choice gives an exact total of the wrong thing; the app shows which column and conditions were used.
+- It is one more call before the answer whenever a table is among the two best passages for a question, also when the question then needs no total. By the app's own estimate it is about 500 tokens for a table with six columns, whatever its length: about $0.0016 with the strong model of the example and $0.0001 with the everyday one. Not measured with a real provider.
+- The most the answer can cost is held first, then the calculation. If the credit is enough for one only, the customer gets the answer without the total. A calculation that fails costs what was used and never stops the answer.
+- The answer and its calculation are one line in the customer's list.
 
 ## What this protects against, and what it does not
 Someone who has not paid cannot cause a cloud AI cost beyond the free trial, and that includes the operator. Without `trial` they

@@ -3,7 +3,8 @@ import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {tx} from './db.mjs';
 import {Billing, freeTrial} from './billing.mjs';
-import {reportLimit} from './paid-calls.mjs';
+import {BYTES_PER_TOKEN} from './cloud-ai.mjs';
+import {paidCalls, reportLimit} from './paid-calls.mjs';
 import {Auth} from './auth.mjs';
 import {ChatStore, MAX_TITLE} from './chat-store.mjs';
 import {Ledger} from './ledger.mjs';
@@ -15,7 +16,7 @@ import {isSlides, readSlides} from './slides.mjs';
 import {hasTables, isSheets, readSheets, rowsOf} from './sheets.mjs';
 import {chatWithResults} from './calculator.mjs';
 import {onlyRest, restMessages, restTokens, writeRest} from './rest.mjs';
-import {calculateFor, CALCULATORS, resultText, withResult} from './tables.mjs';
+import {calculateFor, CALCULATORS, MAX_RESULT_TOKENS, resultText, withResult} from './tables.mjs';
 import {MAX_OFFICE_BYTES} from './office.mjs';
 import {isPicture} from './ocr.mjs';
 import {SYSTEM_PROMPT} from './prompt.mjs';
@@ -528,7 +529,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       if (!passage) throw new HttpError(409, 'sources_changed');
       return s.calculation ? {...s, content: resultText({name: s.name, columns: []}, {...s.calculation, listed: []})} : {...s, content: passage.content};
     }) : [];
-    const context = (s, result = null) => {
+    const context = (s, result = null, mostTokens = maxInput) => {
       const system = withSkill(s), dates = estimateTokens(system) + estimateTokens(content) + dateTokens <= maxInput ? notes : '';
       // Files may fill at most half the input, and never push the question itself out.
       let passages = useFiles ? knowledge.search(user.id, content, {vector, before: named,
@@ -541,14 +542,19 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       const more = goOn ? restTokens(unfinished.content) : 0, asked = estimateTokens(system) + estimateTokens(dated) + LANGUAGE_TOKENS + more <= maxInput ? dated : ask(passages);
       const question = s ? asked : withLanguage(asked, content, [last?.content, ...passages.map(p => p.content)], said); // a skill says itself what to write
       const rest = goOn ? endOf(unfinished.content, maxInput - more - estimateTokens(system) - estimateTokens(question)) : '';
-      return {passages, rest, messages: buildContext({system, recall, history: conversation.messages, question, maxTokens: maxInput - more - (rest && estimateTokens(rest))})};
+      return {passages, rest, messages: buildContext({system, recall, history: conversation.messages, question, maxTokens: mostTokens - more - (rest && estimateTokens(rest))})};
     };
     // Providers differ in whether they accept an unfinished answer at the end, so a cloud model is asked for the rest.
     const toCloud = ({messages, rest}) => goOn ? restMessages(messages, rest) : messages;
     const candidates = !goOn && wanted === 'auto' && chooser ? skills.list(user.id).filter(skillFits) : [];
     // Local answers cost nothing and only use the message quota. For a cloud answer the highest
     // possible cost is held first, whichever skill is chosen, so it can never exceed the balance.
-    const maxCostMicroUsd = paid ? Math.max(...[skill, ...candidates].map(s => cloud.maxCost(paid, toCloud(context(s))))) : 0;
+    let maxCostMicroUsd = paid ? Math.max(...[skill, ...candidates].map(s => cloud.maxCost(paid, toCloud(context(s))))) : 0;
+    // Totals over tables: by a free local model if there is one, otherwise by the customer's cloud model if the operator allows it.
+    const calculator = goOn || !useFiles ? null : CALCULATORS.find(id => localModels.includes(id)) ?? (paid?.tables === true ? paid : null);
+    // Room for the result, so that no calculation is paid for and then left out; but little credit goes to the answer first.
+    if (paid && calculator) maxCostMicroUsd = Math.max(maxCostMicroUsd, Math.min(ledger.balance(user.id).availableMicroUsd,
+      maxCostMicroUsd + Math.ceil(MAX_RESULT_TOKENS * BYTES_PER_TOKEN * paid.inputUsdPerMillion)));
     const hold = ledger.reserve({accountId: user.id, requestId, maxCostMicroUsd, model: paid?.name, plan, ttlMs: requestTimeoutMs + 30_000});
     if (!hold.ok) throw new HttpError(REFUSED[hold.reason] ?? 429, hold.reason,
       hold.resetsAt ? {resetsAt: hold.resetsAt} : hold.reason === 'insufficient_credit' ? {maxCostMicroUsd, balanceMicroUsd: ledger.balance(user.id).availableMicroUsd} : {});
@@ -572,15 +578,19 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       if (skill) res.write(JSON.stringify({type: 'skill', name: skill.name, builtIn: skill.builtIn}) + '\n');
       let {passages, messages, rest} = context(skill);
       let calculated = null;
-      const calculator = CALCULATORS.find(id => localModels.includes(id));
-      if (calculator && !goOn) try {
-        calculated = await calculateFor({ai, model: calculator, signal, knowledge, userId: user.id, passages, question: content,
+      // It may cost as much as the answer can, and is held and settled on its own.
+      const billed = calculator && calculator === paid ? paidCalls({cloud, ledger, accountId: user.id, id: `table-${requestId}`, model: paid, plan, limitMicroUsd: maxCostMicroUsd, pausesMs: []}) : null;
+      if (calculator) try {
+        calculated = await calculateFor({ai: billed ?? ai, model: calculator, signal, knowledge, userId: user.id, passages, question: content,
           earlier: named.length ? conversation.messages.at(-2)?.content : '', onStart: () => res.write(JSON.stringify({type: 'calculating'}) + '\n')});
-      } catch (error) { if (!signal.aborted) log(error); } // the answer then uses the rows that were found, with a note
-      // It must fit the space and the held amount as well.
+      } catch (error) { if (!signal.aborted && error.code !== 'insufficient_credit') log(error); } // the answer then uses the rows that were found, with a note
+      // It must fit the held amount as well. What was paid for may push out the oldest messages, a free result may not.
       if (calculated) {
-        const more = context(skill, calculated);
-        if (more.messages.length === messages.length && (!paid || cloud.maxCost(paid, more.messages) <= maxCostMicroUsd)) ({passages, messages} = more);
+        const fits = c => !paid || cloud.maxCost(paid, c.messages) <= maxCostMicroUsd;
+        let more = context(skill, calculated);
+        // Next to a result fewer rows are sent, so a chat that was shortened may fit whole again and cost more than was held.
+        if (billed && !fits(more)) more = context(skill, calculated, Math.min(maxInput, messages.reduce((n, m) => n + estimateTokens(m.content), MAX_RESULT_TOKENS)));
+        if ((billed || more.messages.length === messages.length) && fits(more)) ({passages, messages} = more);
       }
       if (useFiles) {
         sources = passages.map(({documentId, name, position, startLine, endLine, page, content, calculation, rows}) =>
@@ -607,6 +617,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
         if (!signal.aborted) log(error);
       }
       if (paid && end) costMicroUsd = cloud.cost(paid, end) ?? maxCostMicroUsd;
+      const allMicroUsd = costMicroUsd + (billed?.costMicroUsd ?? 0);
       const usage = {actualCostMicroUsd: costMicroUsd, inputTokens: end?.inputTokens ?? null, outputTokens: end?.outputTokens ?? null};
       // A partial answer is worth keeping when the user stopped it or time ran out,
       // but a model-server crash is a failure and must not use up quota.
@@ -615,7 +626,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       if (!keep) {
         if (costMicroUsd) ledger.settle(user.id, requestId, usage);
         else if (!ledger.cancel(user.id, requestId).ok) ledger.settle(user.id, requestId, usage);
-        return finish(res, {type: 'error', error: paid ? costMicroUsd ? 'cloud_failed_charged' : 'cloud_failed'
+        return finish(res, {type: 'error', error: paid ? allMicroUsd ? 'cloud_failed_charged' : 'cloud_failed'
           : timedOut ? 'timeout' : failure ? 'model_failed' : 'empty_answer'});
       }
       const truncated = !end || end.finishReason === 'length';
@@ -625,7 +636,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
           skill: goOn ? unfinished.skill : skill?.name ?? null, replaceLast: replaceLast || goOn});
       });
       const weekdays = wrongWeekdays(text, today);
-      return finish(res, {type: 'done', truncated, title: saved?.title, ...(weekdays.length && {weekdays}), ...(messages.length < conversation.messages.length + 2 && {shortened: true}), ...(paid && {costMicroUsd})});
+      return finish(res, {type: 'done', truncated, title: saved?.title, ...(weekdays.length && {weekdays}), ...(messages.length < conversation.messages.length + 2 && {shortened: true}), ...(paid && {costMicroUsd: allMicroUsd})});
     } catch (error) {
       ledger.cancel(user.id, requestId);
       throw error;
