@@ -16,21 +16,22 @@
   },
   "plans": {
     "free": {"weeklyMessages": 20, "monthlyMessages": 60},
-    "paid": {"weeklyMessages": 500, "monthlyMessages": 2000}
+    "paid": [
+      {"id": "light", "name": "Light", "priceCents": 1000, "marginBps": 3000, "paymentLink": "https://buy.stripe.com/test_replace_light", "weeklyMessages": 200, "monthlyMessages": 800},
+      {"id": "standard", "name": "Standard", "priceCents": 2000, "marginBps": 2500, "paymentLink": "https://buy.stripe.com/test_replace_standard", "weeklyMessages": 500, "monthlyMessages": 2000},
+      {"id": "pro", "name": "Pro", "priceCents": 5000, "marginBps": 2000, "paymentLink": "https://buy.stripe.com/test_replace_pro", "weeklyMessages": 1500, "monthlyMessages": 6000}
+    ]
   },
-  "trial": {"creditCents": 5, "monthlyLimitCents": 1000},
+  "trial": {"creditCents": 5, "profitShareBps": 1000},
   "billing": {
     "testMode": true,
-    "priceCents": 2000,
-    "paymentLink": "https://buy.stripe.com/test_replace_me",
     "portalLink": "https://billing.stripe.com/p/login/test_replace_me",
-    "feeBps": 400,
-    "feeFixedCents": 30,
+    "feeBps": 700,
+    "feeFixedCents": 0,
     "taxReserveBps": 1000,
     "refundReserveBps": 500,
     "fixedCostCents": 100,
     "supportCents": 100,
-    "marginBps": 3000,
-    "topUp": {"priceCents": 1000, "paymentLink": "https://buy.stripe.com/test_replace_me_too"}
+    "topUp": {"priceCents": 1000, "marginBps": 3000, "paymentLink": "https://buy.stripe.com/test_replace_me_too"}
   }
 }

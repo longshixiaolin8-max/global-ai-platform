@@ -12,6 +12,8 @@ import {usagePeriod} from '../src/usage-periods.mjs';
 const whole = v => Number.isSafeInteger(v) && v >= 0;
 const id = v => typeof v === 'string' && v.length > 0 && v.length <= 200;
 const TRIAL = 'trial'; // the reference of its entry; payments have "stripe:..."
+/** Stripe pays out a first payment after up to 14 days. Before that, the money is not there to be spent on others. */
+const PAID_OUT_MS = 14 * 86_400_000;
 const WINDOWS = {weekly: 'calendar_week', monthly: 'calendar_month'};
 
 export class Ledger {
@@ -124,16 +126,23 @@ export class Ledger {
   }
 
   /**
-   * Gives credit that the operator pays, once for each account that never had any. Entries outlive their account,
-   * so deleting accounts makes no room for more trials in the same month.
+   * Gives credit for a trial, once for each account that never had any. It is taken from the profit that customers
+   * brought. Entries outlive their account, so deleting accounts brings none of it back.
    */
   startTrial(accountId, trial, now = Date.now()) {
     return tx(this.#db, () => this.trialOpen(accountId, trial, now) && this.credit(accountId, TRIAL, trial.creditMicroUsd, now).ok);
   }
 
-  trialOpen(accountId, {creditMicroUsd, monthlyLimitMicroUsd}, now = Date.now()) {
+  trialOpen(accountId, {creditMicroUsd, profitShareBps}, now = Date.now()) {
     if (this.#db.prepare("SELECT 1 FROM ledger_entries WHERE account_id=? AND kind='credit'").get(accountId)) return false;
-    return creditMicroUsd <= monthlyLimitMicroUsd - this.trials(now).monthMicroUsd && creditMicroUsd <= this.room(now);
+    const fund = Math.floor(this.profit(now - PAID_OUT_MS) * profitShareBps / 10_000) - this.trials().totalMicroUsd;
+    return creditMicroUsd <= fund && creditMicroUsd <= this.room(now);
+  }
+
+  /** Profit set aside from the payments up to then, without what was refunded. */
+  profit(until = Date.now()) {
+    return this.#db.prepare(`SELECT COALESCE(SUM(profit_micro_usd*(amount_cents-refunded_cents)/amount_cents),0) AS n
+      FROM payments WHERE created_at<=?`).get(until).n;
   }
 
   /** What this account got as a trial, 0 if it had none. */
@@ -141,12 +150,10 @@ export class Ledger {
     return this.#db.prepare("SELECT amount_micro_usd AS n FROM ledger_entries WHERE account_id=? AND kind='credit' AND reference=?").get(accountId, TRIAL)?.n ?? 0;
   }
 
-  trials(now = Date.now()) {
-    const period = usagePeriod(now, 'calendar_month');
-    const row = this.#db.prepare(`SELECT COUNT(*) AS count, COALESCE(SUM(amount_micro_usd),0) AS total,
-        COALESCE(SUM(iif(created_at>=? AND created_at<?,amount_micro_usd,0)),0) AS month
-      FROM ledger_entries WHERE kind='credit' AND reference=?`).get(Date.parse(period.start), Date.parse(period.endExclusive), TRIAL);
-    return {count: row.count, totalMicroUsd: row.total, monthMicroUsd: row.month};
+  trials() {
+    const {count, total} = this.#db.prepare(`SELECT COUNT(*) AS count, COALESCE(SUM(amount_micro_usd),0) AS total
+      FROM ledger_entries WHERE kind='credit' AND reference=?`).get(TRIAL);
+    return {count, totalMicroUsd: total};
   }
 
   /** How much new credit the monthly limit still allows next to what is spent and owed. 0 while paid AI is off. */

@@ -61,9 +61,9 @@ class HttpError extends Error {
 }
 
 /**
- * plans: {free: {weeklyUnits, monthlyUnits, maxConcurrent}, paid: {...}}; paid is for subscribers, when there is billing; ai: LocalAI-compatible client.
+ * plans: {free: {weeklyUnits, monthlyUnits, maxConcurrent}, <id of a paid plan>: {...}}; ai: LocalAI-compatible client.
  * cloud: CloudAI, and billing: {config, secret}. Both or neither: paid AI is only for paying customers,
- * and with trial: {creditCents, monthlyLimitCents} for the first few messages of new accounts.
+ * and with trial: {creditCents, profitShareBps} for the first few messages of new accounts.
  */
 export function createApp({db, ai, cloud = null, billing: billingOptions = null, trial: trialOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
   requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, publicOrigin = null, authLimit = 30, log = console.error}) {
@@ -72,8 +72,8 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
   const billing = billingOptions && new Billing({db, ledger, log, ...billingOptions});
   const trial = billing && freeTrial(trialOptions, cloud);
   for (const {id, name} of billing ? cloud.models() : []) {
-    const highest = cloud.highestCost(cloud.model(id)), percent = Math.round(100 * highest / billing.creditPerPayment);
-    if (percent > 10) log(`${name}: one message can hold up to $${(highest / 1e6).toFixed(2)} of credit, ${percent}% of what a monthly payment brings. Set a lower contextTokens for it.`);
+    const highest = cloud.highestCost(cloud.model(id)), percent = Math.round(100 * highest / billing.plans[0].creditMicroUsd);
+    if (percent > 10) log(`${name}: one message can hold up to $${(highest / 1e6).toFixed(2)} of credit, ${percent}% of what the smallest plan brings a month. Set a lower contextTokens for it.`);
   }
   const busy = new Set(), suggesting = new Set(), assisting = new Set(), lastUsed = new Map();
   const embeddings = new Embeddings({db, ai, log, busy: () => busy.size > 0});
@@ -150,7 +150,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     const user = auth.user(token);
     if (!user) throw new HttpError(pathname.startsWith('/api/') ? 401 : 404,
       pathname.startsWith('/api/') ? 'unauthenticated' : 'not_found');
-    const plan = plans[plans.paid && billing?.paidUntil(user.id) ? 'paid' : user.plan];
+    const plan = plans[billing?.plan(user.id)?.id] ?? plans[user.plan];
     if (!plan) throw new Error('User has an unknown plan');
 
     if (key === 'POST /api/logout') {
@@ -349,26 +349,28 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
   /** Called when somebody uses a cloud model, not when they sign up, so that accounts nobody uses take no trial from others. */
   function startTrial(req, userId) {
     if (!trial || !ledger.trialOpen(userId, trial)) return;
-    // Email addresses are not verified, so one person could open many accounts. The monthly limit holds in any case.
+    // Email addresses are not verified, so one person could open many accounts. The share of the profit holds in any case.
     if (!trialLimiter(clientAddress(req), TRIALS_PER_ADDRESS)) throw new HttpError(402, 'trial_unavailable');
     ledger.startTrial(userId, trial);
   }
 
   function billingState(userId) {
     const free = ledger.room(); // do not sell credit that the monthly limit would not let the customer use
-    const {topUp, ...offer} = billing.offer(userId), paidUntil = billing.paidUntil(userId), subscription = billing.subscription(userId);
+    const {topUp, plans: offers, portalLink} = billing.offer(userId), plan = billing.plan(userId), paidUntil = billing.paidUntil(userId), subscription = billing.subscription(userId);
     const messages = plan => plan && {weekly: plan.weeklyUnits, monthly: plan.monthlyUnits};
     const balanceMicroUsd = ledger.balance(userId).availableMicroUsd, isCustomer = billing.isCustomer(userId);
-    return {available: true, ...offer, balanceMicroUsd, isCustomer, trial: isCustomer ? null : trialState(userId, balanceMicroUsd), creditLow: isCustomer && balanceMicroUsd < billing.creditPerPayment / 10,
-      subscription, paidUntil: paidUntil && new Date(paidUntil).toISOString(),
-      messages: {free: messages(plans.free), paid: messages(plans.paid ?? plans.free)},
+    // Who already subscribes must not be able to start a second subscription by mistake.
+    const mayBuy = !paidUntil && subscription !== 'running';
+    const paidPlans = offers.map(({creditMicroUsd, paymentLink, ...offer}) => ({...offer, creditMicroUsd, messages: messages(plans[offer.id] ?? plans.free),
+      paymentLink: mayBuy && free >= creditMicroUsd ? paymentLink : null,
       // What the credit of one month is enough for, one of these at a time.
-      enoughFor: (cloud?.models() ?? []).map(({id, name}) => {
+      enoughFor: cloud.models().map(({id, name}) => {
         const settings = cloud.model(id);
-        return {name, ...cloud.messagesFor(settings, billing.creditPerPayment), reports: settings.reports === true ? Math.floor(billing.creditPerPayment / reportLimit(settings)) : 0};
-      }),
-      // Who already subscribes must not be able to start a second subscription by mistake.
-      canBuy: !paidUntil && subscription !== 'running' && free >= billing.creditPerPayment,
+        return {name, ...cloud.messagesFor(settings, creditMicroUsd), reports: settings.reports === true ? Math.floor(creditMicroUsd / reportLimit(settings)) : 0};
+      })}));
+    return {available: true, portalLink, plan: plan && {id: plan.id, name: plan.name}, plans: paidPlans, canBuy: paidPlans.some(p => p.paymentLink), balanceMicroUsd, isCustomer, trial: isCustomer ? null : trialState(userId, balanceMicroUsd), creditLow: isCustomer && balanceMicroUsd < (plan ?? billing.plans[0]).creditMicroUsd / 10,
+      subscription, paidUntil: paidUntil && new Date(paidUntil).toISOString(),
+      freeMessages: messages(plans.free),
       topUp: paidUntil && topUp && free >= topUp.creditMicroUsd ? topUp : null};
   }
 

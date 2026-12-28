@@ -11,6 +11,13 @@ export function paidUntil(db, userId, now = Date.now()) {
   return last !== null && last + PAID_FOR_MS > now ? last + PAID_FOR_MS : null;
 }
 
+/** Id of the dearest plan paid for in the time that still counts, so a change to a smaller one waits until its month begins. Null without one. */
+export function paidPlan(db, userId, now = Date.now()) {
+  const row = db.prepare(`SELECT p.plan FROM payment_customers c JOIN payments p USING (customer_id)
+    WHERE c.user_id=? AND c.subscription=1 AND p.refunded_cents<p.amount_cents AND p.created_at>? ORDER BY p.amount_cents DESC LIMIT 1`).get(userId, now - PAID_FOR_MS);
+  return row ? row.plan ?? '' : null;
+}
+
 /**
  * 'running': there will be another charge. 'cancelled': there will be none, but the paid plan still runs. Otherwise null.
  * Without word from Stripe a paid subscription counts as running, also when a payment came after the last word.

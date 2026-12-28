@@ -10,7 +10,7 @@ Read `STATE.md` (what works, known debt) and `ROADMAP.md` (what is next) before 
 
 ## Decisions that are not visible in the code
 - The service sells AI over cloud APIs: customers pay, their credit pays for the tokens. In production there may be no local model at all (owner, 2026-12-28). So whatever a paying customer sees has to work without one; do not spend rounds on tuning for small local models. They are for development and tests.
-- Development costs nothing. Paid AI is called only for a customer who has paid credit, or for the free trial that the operator sets an amount for (owner, 2026-12-28); never by us, not even for a test.
+- Development costs nothing. The service runs only on money that customers have paid; the owner adds none (owner, 2026-12-28). Paid AI is called only for a customer who has paid credit, or for a free trial paid from profit already earned; never by us, not even for a test.
 - Ask the owner before anything that costs money, publishes the app, merges to `main`, changes permissions or needs an account. Everything else may go ahead.
 - The owner reads Japanese and is not a programmer: report in short, plain Japanese. Code, documents and commits are in English.
 - Say which results are measured, estimated or not tested. Do not claim an advantage that was not measured.

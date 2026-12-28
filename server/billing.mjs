@@ -2,7 +2,7 @@
 // Stripe Payment Link, and Stripe reports the result to the webhook. No card data passes through here.
 import {createHmac, timingSafeEqual} from 'node:crypto';
 import {tx} from './db.mjs';
-import {paidUntil, subscriptionState} from './subscriptions.mjs';
+import {paidPlan, paidUntil, subscriptionState} from './subscriptions.mjs';
 import {calculateProfitBudget} from '../src/profit-policy.mjs';
 
 const MICRO_PER_CENT = 10_000;
@@ -10,32 +10,36 @@ const TOLERANCE_S = 300;
 const whole = v => Number.isSafeInteger(v) && v >= 0;
 const id = v => typeof v === 'string' && v.length > 0 && v.length <= 200;
 
-/** Message limits from the operator's settings: {free: {weeklyMessages, monthlyMessages}, paid: {...}}. */
-export function paidPlans(config, maxConcurrent = 2) {
+/**
+ * Message limits by plan id, from the operator's settings: {free: {weeklyMessages, monthlyMessages}, paid: [{id, weeklyMessages, ...}]}.
+ * They are for models on the server; what customers can use of cloud models is their credit.
+ */
+export function messagePlans(config, maxConcurrent = 2) {
   const plans = {};
-  for (const name of ['free', 'paid']) {
-    const {weeklyMessages: weekly, monthlyMessages: monthly} = config?.[name] ?? {};
+  let before = null;
+  for (const [id, limits] of [['free', config?.free], ...(config?.paid ?? []).map(p => [p.id, p])]) {
+    const {weeklyMessages: weekly, monthlyMessages: monthly} = limits ?? {};
     if (!whole(weekly) || !whole(monthly) || !weekly || monthly < weekly)
-      throw new Error(`plans.${name} needs weeklyMessages and monthlyMessages, and the month cannot be smaller than the week`);
-    plans[name] = {weeklyUnits: weekly, monthlyUnits: monthly, maxConcurrent};
+      throw new Error(`The plan "${id}" needs weeklyMessages and monthlyMessages, and the month cannot be smaller than the week`);
+    if (before && (weekly <= before.weeklyUnits || monthly <= before.monthlyUnits)) throw new Error(`The plan "${id}" must allow more messages than the one before it`);
+    plans[id] = before = {weeklyUnits: weekly, monthlyUnits: monthly, maxConcurrent};
   }
-  if (plans.paid.weeklyUnits <= plans.free.weeklyUnits || plans.paid.monthlyUnits <= plans.free.monthlyUnits)
-    throw new Error('plans.paid must allow more messages than plans.free');
   return plans;
 }
 
 /**
- * A trial of the cloud models that the operator pays: {creditCents, monthlyLimitCents}. Without it there is none.
+ * A trial of the cloud models for new accounts: {creditCents, profitShareBps}. Without it there is none.
+ * It is paid from that share of the profit customers have already brought, so the operator never adds money.
  * The first model is the one a new person starts with, so the credit must be enough for at least one message with it.
  */
 export function freeTrial(config, cloud) {
   if (config == null) return null;
-  const {creditCents, monthlyLimitCents} = config;
-  if (!whole(creditCents) || !creditCents || !whole(monthlyLimitCents) || monthlyLimitCents < creditCents)
-    throw new Error('trial needs creditCents and monthlyLimitCents, and the month cannot be smaller than one trial');
-  const trial = {creditMicroUsd: creditCents * MICRO_PER_CENT, monthlyLimitMicroUsd: monthlyLimitCents * MICRO_PER_CENT};
-  if (!cloud.shortMessages(cloud.model(cloud.models()[0].id), trial.creditMicroUsd)) throw new Error('trial.creditCents is not enough for one message with the first model');
-  return trial;
+  const {creditCents, profitShareBps} = config;
+  if (!whole(creditCents) || !creditCents || !whole(profitShareBps) || !profitShareBps || profitShareBps > 10_000)
+    throw new Error('trial needs creditCents, and profitShareBps from 1 to 10000');
+  const creditMicroUsd = creditCents * MICRO_PER_CENT;
+  if (!cloud.shortMessages(cloud.model(cloud.models()[0].id), creditMicroUsd)) throw new Error('trial.creditCents is not enough for one message with the first model');
+  return {creditMicroUsd, profitShareBps};
 }
 
 /** Stripe's documented scheme: HMAC-SHA256 of "<t>.<raw body>", sent as v1. */
@@ -51,34 +55,49 @@ export class Billing {
   #db; #ledger; #config; #secret; #log;
 
   /**
-   * config: {testMode, priceCents, paymentLink, portalLink, feeBps, feeFixedCents, taxReserveBps,
-   * refundReserveBps, fixedCostCents, supportCents, marginBps, topUp: {priceCents, paymentLink}}.
-   * US dollars only, like the AI prices. topUp is optional: extra credit for customers who already subscribe.
+   * config: {testMode, portalLink, feeBps, feeFixedCents, taxReserveBps, refundReserveBps, fixedCostCents, supportCents,
+   * plans: [{id, name, priceCents, marginBps, paymentLink}], topUp: {priceCents, marginBps, paymentLink}}.
+   * US dollars only, like the AI prices. Plans stand in the order of their price.
+   * topUp is optional: extra credit for customers who already subscribe.
    */
   constructor({db, ledger, config, secret, log = console.error}) {
-    const amounts = ['priceCents', 'feeBps', 'feeFixedCents', 'taxReserveBps', 'refundReserveBps', 'fixedCostCents', 'supportCents', 'marginBps'];
+    const amounts = ['feeBps', 'feeFixedCents', 'taxReserveBps', 'refundReserveBps', 'fixedCostCents', 'supportCents'];
     for (const name of amounts) if (!whole(config?.[name])) throw new Error(`billing.${name} must be a whole number, 0 or more`);
     if (typeof config.testMode !== 'boolean') throw new Error('billing.testMode must be true or false');
     if (typeof secret !== 'string' || !secret.startsWith('whsec_')) throw new Error('The Stripe webhook secret is missing');
-    const {topUp = null} = config;
-    if (topUp && !whole(topUp.priceCents)) throw new Error('billing.topUp.priceCents must be a whole number');
-    for (const [name, link] of Object.entries({paymentLink: config.paymentLink, portalLink: config.portalLink, ...(topUp && {'topUp.paymentLink': topUp.paymentLink})}))
-      if (new URL(link).protocol !== 'https:') throw new Error(`billing.${name} must use https`);
+    const {topUp = null, plans} = config;
+    if (!Array.isArray(plans) || !plans.length || !plans.every(p => /^[a-z]{1,20}$/.test(p?.id) && p.id !== 'free' && typeof p.name === 'string' && p.name) ||
+        new Set(plans.map(p => p.id)).size !== plans.length) throw new Error('billing.plans needs plans with a name and their own id in small letters');
+    for (const [name, p] of [...plans.map(p => [p.id, p]), ...(topUp ? [['topUp', topUp]] : [])]) {
+      if (!whole(p.priceCents) || !whole(p.marginBps)) throw new Error(`${name}: priceCents and marginBps must be whole numbers`);
+      if (new URL(p.paymentLink).protocol !== 'https:') throw new Error(`${name}: paymentLink must use https`);
+    }
+    if (new URL(config.portalLink).protocol !== 'https:') throw new Error('billing.portalLink must use https');
     this.#db = db; this.#ledger = ledger; this.#config = config; this.#secret = secret; this.#log = log;
-    const credit = (cents, subscription) => {
-      const budget = calculateProfitBudget(this.#costs(cents, subscription));
+    const credit = ({priceCents: cents, marginBps}, subscription) => {
+      const budget = calculateProfitBudget(this.#costs(cents, marginBps, subscription));
       if (!budget.allowed) throw new Error(`The price of ${cents} cents leaves nothing for AI after costs and profit (${budget.reason})`);
       return budget.spendableMinor;
     };
-    this.creditPerPayment = credit(config.priceCents, true);
-    this.creditPerTopUp = topUp && credit(topUp.priceCents, false);
+    /** Without the profit margin, because this is also what customers are told. */
+    this.plans = plans.map(p => ({id: p.id, name: p.name, priceCents: p.priceCents, creditMicroUsd: credit(p, true)}));
+    // A payment names no plan, only its amount, so two plans must not cost the same.
+    if (this.plans.some((p, i) => i && (p.priceCents <= this.plans[i - 1].priceCents || p.creditMicroUsd <= this.plans[i - 1].creditMicroUsd)))
+      throw new Error('billing.plans: every plan must cost more and bring more credit than the one before it');
+    this.creditPerTopUp = topUp && credit(topUp, false);
+  }
+
+  /** The plan this account has paid for, or null. */
+  plan(userId) {
+    const id = paidPlan(this.#db, userId);
+    return id === null ? null : this.plans.find(p => p.id === id) ?? this.plans[0]; // the operator may have removed a plan
   }
 
   /** The link carries the account id, which Stripe returns with the finished payment. */
   offer(userId) {
-    const {topUp, priceCents, paymentLink, portalLink} = this.#config;
+    const {topUp, plans, portalLink} = this.#config;
     const own = href => { const link = new URL(href); link.searchParams.set('client_reference_id', userId); return link.href; };
-    return {priceCents, paymentLink: own(paymentLink), portalLink, creditMicroUsd: this.creditPerPayment,
+    return {portalLink, plans: this.plans.map((p, i) => ({...p, paymentLink: own(plans[i].paymentLink)})),
       topUp: topUp ? {priceCents: topUp.priceCents, paymentLink: own(topUp.paymentLink), creditMicroUsd: this.creditPerTopUp} : null};
   }
 
@@ -154,9 +173,13 @@ export class Billing {
     if (!p) return;
     if (!p.user_id) return this.#log(new Error(`Charge ${chargeId} belongs to a deleted account`));
     if (p.credit_micro_usd === null) {
-      const paid = this.#ledger.creditPayment(p.user_id, `stripe:${chargeId}`, this.#costs(p.amount_cents, p.subscription === 1), now);
+      const {topUp, plans} = this.#config, subscription = p.subscription === 1;
+      // The amount tells the plan: the dearest one it covers. A smaller amount, after a discount, counts as the smallest plan.
+      const plan = plans.findLast(({priceCents}) => priceCents <= p.amount_cents) ?? plans[0];
+      const paid = this.#ledger.creditPayment(p.user_id, `stripe:${chargeId}`, this.#costs(p.amount_cents, (subscription || !topUp ? plan : topUp).marginBps, subscription), now);
       if (!paid.ok) this.#log(new Error(`Charge ${chargeId} gave no credit: ${paid.reason}`));
       p.credit_micro_usd = paid.ok ? paid.creditMicroUsd : 0;
+      this.#db.prepare('UPDATE payments SET plan=?, profit_micro_usd=? WHERE charge_id=?').run(subscription ? plan.id : null, paid.ok ? paid.protectedProfitMicroUsd : 0, chargeId);
     }
     const taken = Math.max(p.taken_micro_usd, Math.ceil(p.credit_micro_usd * p.refunded_cents / p.amount_cents));
     if (taken > p.taken_micro_usd) this.#ledger.clawback(p.user_id, `stripe:${chargeId}:${taken}`, taken - p.taken_micro_usd, now);
@@ -164,11 +187,11 @@ export class Billing {
   }
 
   /** The monthly hosting is paid by the subscription, so extra credit does not pay it a second time. */
-  #costs(cents, subscription) {
+  #costs(cents, marginBps, subscription) {
     const c = this.#config, share = bps => Math.ceil(cents * MICRO_PER_CENT * bps / 10_000);
     return {collectedMinor: cents * MICRO_PER_CENT, paymentFeeMinor: share(c.feeBps) + c.feeFixedCents * MICRO_PER_CENT,
       taxReserveMinor: share(c.taxReserveBps), refundReserveMinor: share(c.refundReserveBps),
       fixedCostAllocationMinor: subscription ? c.fixedCostCents * MICRO_PER_CENT : 0, supportReserveMinor: c.supportCents * MICRO_PER_CENT,
-      targetProfitMinor: 0, targetMarginBps: c.marginBps};
+      targetProfitMinor: 0, targetMarginBps: marginBps};
   }
 }

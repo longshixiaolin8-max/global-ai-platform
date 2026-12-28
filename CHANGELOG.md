@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.70.0-alpha — 2026-12-28
+- Three paid plans, each with its own price, credit and share of profit. The amount of a payment tells which plan it is for.
+- The free trial is paid from a share of the profit that customers have already brought, not by the operator. Without customers there is no trial.
+- The example settings allow 7% for payment fees instead of 4% and 30 cents, which was less than Stripe's Japanese price list asks for a payment in dollars.
+
 ## 0.69.0-alpha — 2026-12-28
 - Free trial of the cloud models: a new account can send its first few messages without paying. It starts with the first message, once for each account, and says what it is still enough for. The operator sets the amount and a limit for all trials of a month; without these settings there is no trial.
 

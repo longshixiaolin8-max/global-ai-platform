@@ -10,15 +10,31 @@ It is off until the operator does all of the steps below. Developing and testing
 4. Before each cloud request, its highest possible cost is held from that credit. If the credit is too small, nothing is sent.
 5. The provider's reported use is charged and the rest of the hold is returned.
 
-With the example numbers, $20.00 becomes $7.90 of AI credit after $1.10 fees, $2.00 tax, $1.00 refunds,
-$1.00 hosting, $1.00 support and $6.00 profit. **These are placeholders, not checked prices or tax rates.**
+With the example numbers:
 
-## The two plans
-| | Free | Paid |
+| | Light | Standard | Pro |
+| --- | --- | --- | --- |
+| Price a month | $10.00 | $20.00 | $50.00 |
+| Payment fees, 7% | $0.70 | $1.40 | $3.50 |
+| Tax, 10% | $1.00 | $2.00 | $5.00 |
+| Refunds, 5% | $0.50 | $1.00 | $2.50 |
+| Hosting and support | $2.00 | $2.00 | $2.00 |
+| **Profit** | **$3.00 (30%)** | **$5.00 (25%)** | **$10.00 (20%)** |
+| **AI credit for the customer** | **$2.80 (28%)** | **$8.60 (43%)** | **$27.00 (54%)** |
+
+A dearer plan keeps a smaller share as profit and gives more AI for each dollar, but brings more profit for each customer, because hosting and support cost the same.
+**Prices, tax and hosting are placeholders, not checked amounts.** The fee follows Stripe's Japanese price list, read on 2026-12-28: 3.6% for cards and 2% for currency conversion; the rest is a margin for charges that were not checked, such as those for subscriptions. Read the price list of your own country before launch.
+
+## The plans
+| | Free | Light, Standard, Pro |
 | --- | --- | --- |
-| Models on the server's own computer | few messages (example: 20 a week, 60 a month) | many (example: 500 a week, 2,000 a month) |
+| Models on the server's own computer, if there are any | few messages (example: 20 a week, 60 a month) | more with each plan |
 | Cloud models | a small free trial once, if `trial` is set | from the credit that each payment adds |
 
+- Prices, names, margins (`marginBps`, 100 is 1%) and Payment Links stand under `plans.paid`, in the order of the price. There can be more or fewer than three. The server does not start unless each plan costs more and brings more credit than the one before it.
+- The amount of a payment tells which plan it is for: the dearest one whose price it covers. So a discount below a plan's price counts as the smaller plan.
+- Margins are never sent to the browser.
+- After a change to a smaller plan, the larger one stays until its paid month is over. The app offers no way to change the plan while a subscription runs; try the one of Stripe's customer portal in test mode before switching it on, because it can charge for parts of a month.
 - The limits stand under `plans` in the settings file. The numbers in the example are a proposal, not the result of a measurement. A report counts as 10 messages.
 - An account has the paid plan for 34 days after its last subscription payment: the month and three days in case the next charge is late. Nobody has to switch it on or off. A full refund or a dispute ends it at once; a cancellation lets the paid month run out.
 - Credit that is left stays usable after the plan has ended.
@@ -26,17 +42,18 @@ $1.00 hosting, $1.00 support and $6.00 profit. **These are placeholders, not che
 - Optional `topUp`: a second Payment Link for one payment of extra credit, shown only to subscribers. It does not extend the plan and does not pay the hosting a second time.
 
 ## The free trial
-Without a local model a free account could not send any message. With `trial` in the settings file, a new account can try the cloud models once. **You pay for it.** Leave `trial` out and there is none.
+Without a local model a free account could not send any message. With `trial` in the settings file, a new account can try the cloud models once. **It is paid from the profit that customers have already brought**, so you never add money for it. Leave `trial` out and there is none.
 
 - `creditCents`: what one account gets. The example, 5 cents, is about 11 short messages at the example prices (estimated). The first model in the list is the one people start with, so put a cheap one there; the server does not start if the credit is not enough for one message with it.
-- `monthlyLimitCents`: all trials that start in a calendar month (UTC) together. The example, $10.00, is 200 people. This is the most that new trials of a month can cost you, as long as the provider bills no more than the prices in the settings. After that, new people see the paid plan until the next month.
+- `profitShareBps`: the share of the profit that may go to trials. With the example, 10%, one payment pays for 6 (Light), 10 (Standard) or 20 (Pro) trials.
+- A payment counts 14 days after it was made, because Stripe pays out a first payment after up to 14 days, and only as far as it was not refunded. So there are no trials before the first customer and for two weeks after. When the share is used up, new people see the paid plans.
 - It starts with the first message to a cloud model, not at sign-up. Who has ever paid gets none.
-- An address on the internet can start five trials a day; the count starts again when the server restarts. Email addresses are not verified, so one person can still open several accounts and use up the month's limit for others.
+- An address on the internet can start five trials a day; the count starts again when the server restarts. Email addresses are not verified, so one person can still open several accounts and use up the trials of others.
 - Trials get no room in the total set with `operator.mjs on` that is needed for credit customers have paid for. `off` stops trials, too.
 - `operator.mjs status` shows how many trials there were and what they can cost.
 
 ## What customers can check
-Before they pay, the plan dialog says for each cloud model about how many messages or reports a month's credit is enough for. With the example prices: 2,200 short messages, 190 messages in chats as long as contextTokens allows, or 29 reports at their highest cost. A short message is assumed to send 1,000 tokens and receive 500. These are estimates from the prices in the settings file; compare them with real use after the first customers.
+Before they pay, the plan dialog says for each cloud model about how many messages or reports a month's credit is enough for. With the example prices, Standard: 2,400 short messages, 210 messages in chats as long as contextTokens allows, or 32 reports at their highest cost. A short message is assumed to send 1,000 tokens and receive 500. These are estimates from the prices in the settings file; compare them with real use after the first customers.
 
 "Where your credit went" in the plan dialog lists every answer, report, payment and refund with its amount in credit. A payment is listed with the credit it brought, not with its price. The list comes from the same ledger as the balance, so both always agree.
 
@@ -49,7 +66,7 @@ An account with a running subscription is deleted only after the customer ticks 
 ## Choosing contextTokens
 Every message sends the chat so far, up to contextTokens. A provider may allow 200,000, but then one message in a long chat can cost many times a short one. contextTokens may be lower than what the provider allows; older parts of a chat are then shortened, as with the models on the server.
 
-The app holds the highest possible cost before each message, by our estimate about four times the real one. The server prints a line at the start for every model whose messages can hold more than a tenth of a month's credit. With the example prices and 32,000 tokens it is $0.13, 2% of the credit.
+The app holds the highest possible cost before each message, by our estimate about four times the real one. The server prints a line at the start for every model whose messages can hold more than a tenth of a month's credit in the smallest plan. With the example prices and 32,000 tokens it is $0.13, 5% of that credit.
 
 ## Reports with a cloud model
 - Set `"reports": true` for a model after you have tried it. It must be able to answer with one word and with plain JSON, because the app sends only settings that every provider accepts. A model that thinks at length before it answers is not suitable: it would use up the short answers.
@@ -62,8 +79,9 @@ Someone who has not paid cannot cause a cloud AI cost beyond the free trial, and
 cause none. A customer cannot use more than the credit from their own payments and what is left of their trial.
 
 A profit is still **not guaranteed**. These can cause a loss:
-- free trials of people who never pay, up to `monthlyLimitCents` a month;
-- fixed costs before there are enough customers;
+- free trials whose payment is refunded after the trial was given;
+- fixed costs before there are enough customers. Hosting and a domain cost money before the first payment, unless they are free;
+- the time between: Stripe pays out days after the customer paid, but the AI provider may want its money at once or in advance;
 - a refund or dispute after the credit was used, and the bank's dispute fee;
 - real fees, taxes or provider prices above the numbers in the settings;
 - messages to the server's own models. They have no price per message, so only `fixedCostCents` covers them. Check it against the real hosting bill;
@@ -73,9 +91,9 @@ A profit is still **not guaranteed**. These can cause a loss:
 ## Turning it on
 Each step has a cost or legal effect, so each is the owner's decision.
 1. Choose a model with [MODEL_SELECTION.md](MODEL_SELECTION.md). Read its current price and terms on the provider's own page. Set a spending limit at the provider too.
-2. In Stripe test mode, create a monthly subscription product in US dollars, a Payment Link and a customer portal link. For extra credit, add a second Payment Link with a one-time price that always creates a customer (`customer_creation: always`); without a customer the payment cannot be matched, and the server writes that to its log.
+2. In Stripe test mode, create a monthly subscription in US dollars with its own Payment Link for each plan, and a customer portal link. For extra credit, add another Payment Link with a one-time price that always creates a customer (`customer_creation: always`); without a customer the payment cannot be matched, and the server writes that to its log.
 3. Add a webhook for `checkout.session.completed`, `charge.succeeded`, `charge.refunded`, `charge.dispute.created`, `customer.subscription.created`, `customer.subscription.updated` and `customer.subscription.deleted`. The last three tell the app of cancellations; their fields were taken from Stripe's documentation and its library for the API version 2026-12-16, and have not been tried with Stripe itself.
-4. Copy `paid-config.example.json` outside the repository and fill it in, with the limits of both plans and of the free trial, or without `trial`. The server does not start if the price leaves nothing for AI.
+4. Copy `paid-config.example.json` outside the repository and fill it in, with the plans and the free trial, or without `trial`. The server does not start if a price leaves nothing for AI.
 5. Set `PAID_CONFIG` to that file, and `PAID_AI_KEY` and `STRIPE_WEBHOOK_SECRET` as environment variables. Never commit them.
 6. Start the server, then allow spending up to a monthly total for all customers:
 

@@ -43,7 +43,7 @@
       <div class="free-models"><span>This month</span><span id="monthly-text"></span></div>
       <progress class="free-models" id="monthly-bar" aria-label="Messages used this month"></progress>
       <p id="resets" class="hint free-models"></p>
-      <p id="plan" hidden><span id="plan-name"></span> <button id="plan-open" class="link">See the paid plan</button></p>
+      <p id="plan" hidden><span id="plan-name"></span> <button id="plan-open" class="link">See the paid plans</button></p>
     </section>
     <footer>
       <span id="email"></span>
@@ -73,7 +73,7 @@
         <h2 id="empty-title"></h2>
         <p id="empty-text"></p>
         <pre id="empty-command" hidden><code>ollama pull qwen3.5:4b</code></pre>
-        <button id="empty-plan" class="primary" hidden>See the paid plan</button>
+        <button id="empty-plan" class="primary" hidden>See the paid plans</button>
         <div id="starts">
           <button data-opens="open-files">Ask about your files</button>
           <button data-opens="new-report">Write a report from your files</button>
@@ -195,23 +195,11 @@
 <dialog id="billing" aria-labelledby="billing-title">
   <h2 id="billing-title" tabindex="-1" autofocus>Your plan</h2>
   <p id="billing-plan"></p>
-  <div class="table"><table>
-    <thead><tr><td></td><th scope="col">Free</th><th scope="col">Paid</th></tr></thead>
-    <tbody>
-      <tr><th scope="row">Price a month</th><td id="free-price"></td><td id="paid-price"></td></tr>
-      <tr class="free-models"><th scope="row">Messages a week</th><td id="free-weekly"></td><td id="paid-weekly"></td></tr>
-      <tr class="free-models"><th scope="row">Messages a month</th><td id="free-monthly"></td><td id="paid-monthly"></td></tr>
-      <tr><th scope="row">Credit for cloud models a month</th><td>–</td><td id="paid-credit"></td></tr>
-    </tbody>
-  </table></div>
-  <section id="billing-enough">
-    <h3>What this credit is enough for</h3>
-    <ul></ul>
-    <p class="hint">Estimated from the prices of each model; one of these, not all together. Every message sends the chat so far, so a long chat costs more. Models that think before they answer cost more, too.</p>
-  </section>
+  <ul id="plans"></ul>
+  <p id="plans-hint" class="hint">About what the credit of one month is enough for, estimated from the prices of each model; one of these, not all together. Every message sends the chat so far, so a long chat costs more. Models that think before they answer cost more, too.</p>
   <p id="billing-trial" class="hint" hidden></p>
   <p>Your credit: <strong id="billing-balance"></strong></p>
-  <p class="hint free-models">The messages a week and a month in the table are for models that use no credit. A report counts as 10 of them.</p>
+  <p class="hint free-models">The messages a week and a month are for models that use no credit. A report counts as 10 of them.</p>
   <p class="hint">Cloud models use credit: each message takes its actual AI cost from your credit, and stops when the credit is used up. If you stop an answer, its highest possible cost is taken, because the provider does not report the real one.</p>
   <details id="billing-history" class="hint">
     <summary>Where your credit went</summary>
@@ -225,8 +213,8 @@
   <p id="billing-offer" class="hint">The price also covers payment fees, tax, hosting, support and our margin.</p>
   <p id="billing-topup" class="hint" hidden></p>
   <p class="hint">You pay on Stripe's page. This app never sees your card. New credit appears once Stripe confirms the payment.</p>
-  <p id="billing-closed" class="hint" hidden>The paid plan is not on sale at the moment.</p>
-  <div class="actions"><a id="billing-buy" class="button primary" target="_blank" rel="noopener">Subscribe</a><a id="billing-more" class="button primary" target="_blank" rel="noopener" hidden>Add credit</a><a id="billing-portal" class="button" target="_blank" rel="noopener">Manage or cancel</a><button data-close>Close</button></div>
+  <p id="billing-closed" class="hint" hidden>The paid plans are not on sale at the moment.</p>
+  <div class="actions"><a id="billing-more" class="button primary" target="_blank" rel="noopener" hidden>Add credit</a><a id="billing-portal" class="button" target="_blank" rel="noopener">Manage or cancel</a><button data-close>Close</button></div>
 </dialog>
 
 <dialog id="account" aria-labelledby="account-title">

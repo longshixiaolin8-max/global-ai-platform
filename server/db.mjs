@@ -156,6 +156,9 @@ export const MIGRATIONS = [`
     ending INTEGER NOT NULL, ended INTEGER NOT NULL, told_at INTEGER NOT NULL
   ) STRICT;
   CREATE INDEX subscriptions_by_customer ON subscriptions(customer_id);
+`, `
+  ALTER TABLE payments ADD COLUMN plan TEXT; -- id of the paid plan; NULL for extra credit
+  ALTER TABLE payments ADD COLUMN profit_micro_usd INTEGER NOT NULL DEFAULT 0; -- set aside from this payment
 `];
 
 export function openDatabase(path = ':memory:') {

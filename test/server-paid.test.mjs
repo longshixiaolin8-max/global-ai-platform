@@ -6,7 +6,7 @@ import {once} from 'node:events';
 import {openDatabase} from '../server/db.mjs';
 import {Ledger} from '../server/ledger.mjs';
 import {CloudAI} from '../server/cloud-ai.mjs';
-import {Billing, freeTrial, paidPlans, validSignature} from '../server/billing.mjs';
+import {Billing, freeTrial, messagePlans, validSignature} from '../server/billing.mjs';
 import {paidCalls, reportLimit} from '../server/paid-calls.mjs';
 import {paymentStatus} from '../server/subscriptions.mjs';
 import {createApp} from '../server/app.mjs';
@@ -14,8 +14,11 @@ import {LocalAI} from '../server/local-ai.mjs';
 
 // Everything here is a stand-in on this machine: no real payment and no real cloud AI is used.
 const SECRET = 'whsec_test', KEY = 'test-key';
-const CONFIG = {testMode: true, priceCents: 2000, paymentLink: 'https://buy.example/abc', portalLink: 'https://billing.example/p',
-  topUp: {priceCents: 1000, paymentLink: 'https://buy.example/more'}, feeBps: 400, feeFixedCents: 30, taxReserveBps: 1000, refundReserveBps: 500, fixedCostCents: 100, supportCents: 100, marginBps: 3000};
+const PLANS = [{id: 'light', name: 'Light', priceCents: 1000, marginBps: 3000, paymentLink: 'https://buy.example/light'},
+  {id: 'standard', name: 'Standard', priceCents: 2000, marginBps: 3000, paymentLink: 'https://buy.example/standard'},
+  {id: 'pro', name: 'Pro', priceCents: 5000, marginBps: 2000, paymentLink: 'https://buy.example/pro'}];
+const CONFIG = {testMode: true, plans: PLANS, portalLink: 'https://billing.example/p',
+  topUp: {priceCents: 1000, marginBps: 3000, paymentLink: 'https://buy.example/more'}, feeBps: 400, feeFixedCents: 30, taxReserveBps: 1000, refundReserveBps: 500, fixedCostCents: 100, supportCents: 100};
 const MODEL = {id: 'big', name: 'Big model', inputUsdPerMillion: 1, outputUsdPerMillion: 10, contextTokens: 8000, maxAnswerTokens: 1000};
 const listen = async server => { server.listen(0, '127.0.0.1'); await once(server, 'listening'); return `http://127.0.0.1:${server.address().port}`; };
 const sse = (...chunks) => chunks.map(c => `data: ${typeof c === 'string' ? c : JSON.stringify(c)}\n\n`).join('');
@@ -83,11 +86,11 @@ test('cloud AI is called only after a customer has paid, and costs exactly what 
   assert.equal(s.calls.cloud.length, 0);
 
   await s.pay();
-  const {creditMicroUsd, paymentLink, canBuy, enoughFor} = await s.json('GET', '/api/billing');
+  const {canBuy, plan, plans} = await s.json('GET', '/api/billing'), {creditMicroUsd, enoughFor} = plans[1];
+  assert.deepEqual(plan, {id: 'standard', name: 'Standard'});
   assert.deepEqual(enoughFor, [{name: 'Big model', short: 1300, longest: 460, reports: 0}]);
   assert.equal(s.balance(), creditMicroUsd);
-  assert.equal(new URL(paymentLink).searchParams.get('client_reference_id'), s.userId);
-  assert.equal(canBuy, false); // a second subscription by mistake is not possible
+  assert.deepEqual([canBuy, ...plans.map(p => p.paymentLink)], [false, null, null, null]); // a second subscription by mistake is not possible
   // $20: 1.10 fees, 2.00 tax, 1.00 refunds, 1.00 hosting, 1.00 support and 6.00 profit leave 7.90.
   assert.equal(creditMicroUsd, 7_900_000);
 
@@ -106,15 +109,15 @@ test('cloud AI is called only after a customer has paid, and costs exactly what 
 });
 
 test('a subscription brings the paid plan, and it ends with the refund or the paid month', async t => {
-  const plans = {free: {weeklyUnits: 2, monthlyUnits: 5, maxConcurrent: 2}, paid: {weeklyUnits: 50, monthlyUnits: 200, maxConcurrent: 2}};
+  const plans = {free: {weeklyUnits: 2, monthlyUnits: 5, maxConcurrent: 2}, light: {weeklyUnits: 20, monthlyUnits: 100, maxConcurrent: 2}, standard: {weeklyUnits: 50, monthlyUnits: 200, maxConcurrent: 2}, pro: {weeklyUnits: 90, monthlyUnits: 900, maxConcurrent: 2}};
   const s = await start(t, {plans}), billing = () => s.json('GET', '/api/billing'), local = () => s.chat({model: 'tiny'});
   const limit = async () => (await s.json('GET', '/api/usage')).weekly.limit, day = 86_400_000;
   s.enable();
   for (let i = 0; i < 2; i++) assert.equal((await local()).status, 200);
   assert.deepEqual((({status, last}) => [status, last.error])(await local()), [429, 'weekly_quota_exceeded']);
   const free = await billing();
-  assert.deepEqual([free.paidUntil, free.isCustomer, free.canBuy, free.topUp, free.messages],
-    [null, false, true, null, {free: {weekly: 2, monthly: 5}, paid: {weekly: 50, monthly: 200}}]);
+  assert.deepEqual([free.paidUntil, free.isCustomer, free.canBuy, free.topUp, free.freeMessages, free.plans[1].messages],
+    [null, false, true, null, {weekly: 2, monthly: 5}, {weekly: 50, monthly: 200}]);
 
   await s.pay();
   assert.equal((await local()).status, 200);
@@ -135,7 +138,7 @@ test('a subscription brings the paid plan, and it ends with the refund or the pa
   assert.equal((await s.chat()).status, 200); // credit that was paid for stays usable
 
   await s.hook(checkout(s.userId, {customer: 'cus_2'})); // the same customer subscribes later
-  assert.equal(await limit(), 50);
+  assert.equal(await limit(), 20); // which plan is known from the next payment
   s.db.prepare("UPDATE payments SET created_at=created_at-? WHERE charge_id='ch_more'").run(35 * day);
   assert.equal(await limit(), 2);
 
@@ -147,13 +150,49 @@ test('a subscription brings the paid plan, and it ends with the refund or the pa
   assert.equal(await limit(), 2);
 });
 
-test('the limits of both plans must be given, and the paid plan must be the larger one', () => {
-  const free = {weeklyMessages: 20, monthlyMessages: 60}, paid = {weeklyMessages: 500, monthlyMessages: 2000};
-  assert.deepEqual(paidPlans({free, paid}).free, {weeklyUnits: 20, monthlyUnits: 60, maxConcurrent: 2});
-  assert.throws(() => paidPlans(undefined), /plans.free/);
-  assert.throws(() => paidPlans({free, paid: {weeklyMessages: 500}}), /plans.paid/);
-  assert.throws(() => paidPlans({free: {weeklyMessages: 20, monthlyMessages: 10}, paid}), /plans.free/);
-  assert.throws(() => paidPlans({free, paid: free}), /more messages/);
+test('the limits of every plan must be given, and each plan must be larger than the one before', () => {
+  const free = {weeklyMessages: 20, monthlyMessages: 60}, light = {id: 'light', weeklyMessages: 200, monthlyMessages: 800}, pro = {id: 'pro', weeklyMessages: 500, monthlyMessages: 2000};
+  assert.deepEqual(messagePlans({free, paid: [light, pro]}).light, {weeklyUnits: 200, monthlyUnits: 800, maxConcurrent: 2});
+  assert.throws(() => messagePlans(undefined), /"free"/);
+  assert.throws(() => messagePlans({free, paid: [{...light, monthlyMessages: undefined}]}), /"light"/);
+  assert.throws(() => messagePlans({free: {weeklyMessages: 20, monthlyMessages: 10}, paid: [light]}), /"free"/);
+  assert.throws(() => messagePlans({free, paid: [pro, light]}), /"light" must allow more/);
+});
+
+test('three plans: each keeps its own share of profit, and the amount of a payment tells which one it is', async t => {
+  const plans = {free: {weeklyUnits: 2, monthlyUnits: 5, maxConcurrent: 2}, light: {weeklyUnits: 10, monthlyUnits: 50, maxConcurrent: 2},
+    standard: {weeklyUnits: 50, monthlyUnits: 200, maxConcurrent: 2}, pro: {weeklyUnits: 90, monthlyUnits: 900, maxConcurrent: 2}};
+  const s = await start(t, {plans}), state = () => s.json('GET', '/api/billing'), day = 86_400_000;
+  s.enable();
+  const offers = (await state()).plans;
+  // Light: $10 - 0.70 fees - 1.00 tax - 0.50 refunds - 1.00 hosting - 1.00 support - 3.00 profit. Pro: $50 - 2.30 - 5.00 - 2.50 - 1.00 - 1.00 - 10.00.
+  assert.deepEqual(offers.map(p => [p.id, p.name, p.priceCents, p.creditMicroUsd]),
+    [['light', 'Light', 1000, 2_800_000], ['standard', 'Standard', 2000, 7_900_000], ['pro', 'Pro', 5000, 28_200_000]]);
+  for (const {paymentLink} of offers) assert.equal(new URL(paymentLink).searchParams.get('client_reference_id'), s.userId);
+  assert.ok(!JSON.stringify(await state()).toLowerCase().includes('margin')); // customers are not told the margin
+  s.enable(10); // a plan whose credit the monthly limit would not cover is not sold
+  assert.deepEqual((await state()).plans.map(p => p.paymentLink !== null), [true, true, false]);
+  s.enable();
+
+  const weekly = async () => (await s.json('GET', '/api/usage')).weekly.limit;
+  await s.hook(checkout(s.userId));
+  let paid = 0;
+  for (const [id, amount, plan, credit, profit] of [['a', 1000, 'light', 2_800_000, 3_000_000], ['b', 5000, 'pro', 28_200_000, 10_000_000],
+    ['c', 2000, 'standard', 7_900_000, 6_000_000], ['d', 900, 'light', 2_290_000, 2_700_000], ['e', 5500, 'pro', 31_250_000, 11_000_000]]) {
+    const before = s.balance();
+    await s.hook(charge({id: `ch_${id}`, amount, amount_captured: amount}));
+    assert.deepEqual([s.balance() - before, s.db.prepare('SELECT plan FROM payments WHERE charge_id=?').get(`ch_${id}`).plan], [credit, plan], `${amount}`);
+    assert.equal(s.ledger.profit(), paid += profit);
+  }
+  // The dearest plan counts until its month is over.
+  assert.deepEqual([(await state()).plan.id, await weekly()], ['pro', 90]);
+  const age = (id, days) => s.db.prepare('UPDATE payments SET created_at=created_at-? WHERE charge_id=?').run(days * day, `ch_${id}`);
+  age('b', 35); age('e', 35);
+  assert.deepEqual([(await state()).plan.id, await weekly()], ['standard', 50]);
+  await s.hook(charge({id: 'ch_c', amount: 2000, amount_captured: 2000, amount_refunded: 2000}, 'charge.refunded'));
+  assert.deepEqual([(await state()).plan.id, await weekly(), s.ledger.profit()], ['light', 10, paid - 6_000_000]);
+  age('a', 35); age('d', 35);
+  assert.deepEqual([(await state()).plan, await weekly()], [null, 2]);
 });
 
 test('payment events: order, repeats, refunds and disputes', async t => {
@@ -285,12 +324,19 @@ test('the held cost covers any text, and unsafe settings stop the start', async 
     assert.throws(ai({models: [{...MODEL, ...bad}]}), /prices/);
   const db = openDatabase(), ledger = new Ledger(db);
   const billing = (extra, secret = SECRET) => () => new Billing({db, ledger, secret, config: {...CONFIG, ...extra}});
-  assert.throws(billing({priceCents: 400}), /leaves nothing for AI/);
+  const first = extra => ({plans: [{...PLANS[0], ...extra}, PLANS[1]]});
+  assert.throws(billing(first({priceCents: 400})), /leaves nothing for AI/);
+  assert.throws(billing(first({marginBps: 6000})), /leaves nothing for AI/);
+  for (const bad of [{marginBps: undefined}, {priceCents: 9.5}]) assert.throws(billing(first(bad)), /light: priceCents and marginBps/);
+  for (const bad of [{id: 'free'}, {id: 'standard'}, {id: 'A 1'}, {name: ''}]) assert.throws(billing(first(bad)), /billing.plans needs/);
+  assert.throws(billing({plans: []}), /billing.plans needs/);
+  for (const bad of [{priceCents: 2000}, {priceCents: 3000}, {marginBps: 0, priceCents: 1999}]) assert.throws(billing(first(bad)), /cost more and bring more credit/);
   assert.throws(billing({taxReserveBps: undefined}), /taxReserveBps/);
   assert.throws(billing({testMode: undefined}), /testMode/);
-  assert.throws(billing({paymentLink: 'http://buy.example'}), /https/);
-  assert.throws(billing({topUp: {priceCents: 100, paymentLink: 'https://buy.example/more'}}), /leaves nothing for AI/);
-  assert.throws(billing({topUp: {priceCents: 1000, paymentLink: 'http://buy.example'}}), /topUp.paymentLink must use https/);
+  assert.throws(billing(first({paymentLink: 'http://buy.example'})), /light: paymentLink must use https/);
+  assert.throws(billing({portalLink: 'http://buy.example'}), /portalLink must use https/);
+  assert.throws(billing({topUp: {priceCents: 100, marginBps: 3000, paymentLink: 'https://buy.example/more'}}), /leaves nothing for AI/);
+  assert.throws(billing({topUp: {priceCents: 1000, marginBps: 3000, paymentLink: 'http://buy.example'}}), /topUp: paymentLink must use https/);
   assert.throws(billing({}, ''), /secret/);
   assert.throws(() => createApp({db, ai: {}, cloud, plans: {}}), /both/);
 });
@@ -535,7 +581,7 @@ test('a long chat with an expensive model can use up the credit instead of being
   assert.equal((await s.chat()).last.error, 'insufficient_credit');
   assert.ok(s.balance() >= 0);
   // The operator is told that one message can take a large part of a month's credit.
-  assert.match(said.join('\n'), /Large model: one message can hold up to \$4\.02 of credit, 51% of what a monthly payment brings\. Set a lower contextTokens/);
+  assert.match(said.join('\n'), /Large model: one message can hold up to \$4\.02 of credit, 144% of what the smallest plan brings a month\. Set a lower contextTokens/);
 });
 
 test('a cancelled subscription is shown as such, and running ones cannot be forgotten', async t => {
@@ -624,7 +670,10 @@ test('the operator sees who pays and which payments need a refund or a look', as
   assert.match(attention[0], /^Payment ch_after of \S+, \$20\.00: charged for a deleted account/);
 });
 
-const TRIAL = {creditCents: 5, monthlyLimitCents: 10};
+const TRIAL = {creditCents: 5, profitShareBps: 1000};
+/** A payment of somebody else that brought this much profit. A tenth of it may go to trials once Stripe has paid it out. */
+const earn = (s, dollars, days = 15) => s.db.prepare(`INSERT INTO payments (charge_id,customer_id,amount_cents,refunded_cents,credit_micro_usd,created_at,profit_micro_usd)
+  VALUES (?,'cus_other',10000,0,1,?,?)`).run(randomUUID(), Date.now() - days * 86_400_000, dollars * 1e6);
 /** Signs up another person and sends messages as them. */
 async function join(s, email) {
   const {status} = await s.json('POST', '/api/register', {email, password: 'correct horse battery'});
@@ -639,6 +688,7 @@ async function join(s, email) {
 test('a free trial starts with the first message, once, and never costs more than its credit', async t => {
   const s = await start(t, {trial: TRIAL}), trial = async () => (await s.json('GET', '/api/billing')).trial;
   assert.equal((await s.chat()).last.error, 'paid_usage_disabled');
+  earn(s, 100);
   assert.equal(await trial(), null); // nothing is promised while paid AI is off
   s.enable();
   assert.deepEqual(await trial(), {started: false, creditMicroUsd: 50_000, messages: 7});
@@ -661,42 +711,54 @@ test('a free trial starts with the first message, once, and never costs more tha
   assert.equal((await s.chat()).status, 200);
 });
 
-test('all free trials of a month together stay below their limit, also when accounts are deleted', async t => {
-  const s = await start(t, {trial: TRIAL}); // enough for two
+test('free trials are paid only from profit that customers have brought', async t => {
+  const s = await start(t, {trial: TRIAL}), offered = async () => Boolean((await s.json('GET', '/api/billing')).trial);
   s.enable();
+  assert.equal(await offered(), false); // no customer, no trial
+  assert.deepEqual((({status, last}) => [status, last.error])(await s.chat()), [402, 'insufficient_credit']);
+  earn(s, 1, 13);
+  assert.equal(await offered(), false); // Stripe has not paid it out yet
+  earn(s, 1); // $0.10 for trials: two of them
+  assert.equal(await offered(), true);
   assert.equal((await s.chat()).status, 200);
   assert.equal((await s.json('DELETE', '/api/me', {password: 'correct horse battery'})).status, 200);
   const again = await join(s, 'a@example.com');
-  assert.equal((await again()).status, 200);
+  assert.equal((await again()).status, 200); // a deleted account gives nothing back
   const third = await join(s, 'c@example.com');
-  assert.equal((await s.json('GET', '/api/billing')).trial, null);
+  assert.equal(await offered(), false);
   assert.deepEqual((({status, last}) => [status, last.error])(await third()), [402, 'insufficient_credit']);
   assert.equal(s.calls.cloud.length, 2);
+  earn(s, 1);
+  assert.equal(await offered(), true);
+  s.db.prepare('UPDATE payments SET refunded_cents=5000').run(); // half of everything was refunded
+  assert.equal(await offered(), false);
 });
 
 test('two first messages at once start one trial, and its rules hold in the ledger', async t => {
-  const s = await start(t, {trial: {creditCents: 5, monthlyLimitCents: 5}}), offer = {creditMicroUsd: 50_000, monthlyLimitMicroUsd: 100_000};
-  s.enable();
+  const s = await start(t, {trial: TRIAL}), offer = {creditMicroUsd: 50_000, profitShareBps: 1000};
+  s.enable(); earn(s, 1);
   const {id} = await s.json('POST', '/api/conversations');
   const other = s.call('POST', `/api/conversations/${id}/messages`, {requestId: randomUUID(), content: 'Hi', model: 'cloud:big'});
   assert.deepEqual([(await s.chat()).status, (await other).status], [200, 200]);
   assert.equal(s.ledger.history(s.userId).filter(e => e.kind === 'trial').length, 1);
 
-  const at = Date.parse('2027-01-31T23:00:00Z'), next = at + 2 * 3_600_000, given = (who, now, more) => s.ledger.startTrial(who, {...offer, ...more}, now);
-  assert.deepEqual([given('p1', at), given('p2', at), given('p3', at), given('p1', at), given('p3', next), given('p1', next)], [true, true, false, false, true, false]);
+  const given = who => s.ledger.startTrial(who, offer);
+  assert.deepEqual([given('p1'), given('p1'), given('p2')], [true, false, false]);
+  earn(s, 100);
+  assert.deepEqual([given('p2'), given('p1')], [true, false]);
   s.ledger.credit('customer', 'stripe:ch_9', 1000);
-  assert.equal(given('customer', next), false); // who has paid needs none
+  assert.equal(given('customer'), false); // who has paid needs none
   // What customers have paid for comes first: trials get no room that is needed for it.
   s.enable(7); s.ledger.credit('customer', 'stripe:ch_10', 6_900_000);
-  assert.equal(given('p4', next), false);
+  assert.equal(given('p4'), false);
   s.enable(1000);
   s.ledger.setSpendControl({...s.ledger.spendControl(), paidEnabled: false});
-  assert.equal(given('p4', next), false);
+  assert.equal(given('p4'), false);
 });
 
 test('one address can start only a few trials a day, and is told so', async t => {
-  const s = await start(t, {trial: {creditCents: 5, monthlyLimitCents: 10_000}});
-  s.enable();
+  const s = await start(t, {trial: TRIAL});
+  s.enable(); earn(s, 100);
   for (let i = 0; i < 5; i++) assert.equal((await (await join(s, `p${i}@example.com`))()).status, 200);
   const sixth = await join(s, 'p5@example.com');
   assert.deepEqual((({status, last}) => [status, last.error])(await sixth()), [402, 'trial_unavailable']);
@@ -708,8 +770,8 @@ test('one address can start only a few trials a day, and is told so', async t =>
 
 test('settings of the free trial that make no sense stop the start', async () => {
   const cloud = new CloudAI({url: 'https://ai.example/v1', models: [MODEL]}, KEY);
-  assert.deepEqual(freeTrial(TRIAL, cloud), {creditMicroUsd: 50_000, monthlyLimitMicroUsd: 100_000});
+  assert.deepEqual(freeTrial(TRIAL, cloud), {creditMicroUsd: 50_000, profitShareBps: 1000});
   assert.equal(freeTrial(undefined, cloud), null);
-  for (const bad of [{creditCents: 5}, {creditCents: 0, monthlyLimitCents: 10}, {creditCents: 1.5, monthlyLimitCents: 10}, {creditCents: 5, monthlyLimitCents: 4},
-    {creditCents: 1, monthlyLimitCents: 10}]) assert.throws(() => freeTrial(bad, cloud), /trial/); // the last is not enough for one message
+  for (const bad of [{creditCents: 5}, {creditCents: 0, profitShareBps: 1000}, {creditCents: 1.5, profitShareBps: 1000}, {creditCents: 5, profitShareBps: 10_001},
+    {creditCents: 5, profitShareBps: 0}, {creditCents: 1, profitShareBps: 1000}]) assert.throws(() => freeTrial(bad, cloud), /trial/); // the last is not enough for one message
 });

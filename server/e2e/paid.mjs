@@ -8,7 +8,7 @@ import {createRequire} from 'node:module';
 import {openDatabase} from '../db.mjs';
 import {Ledger} from '../ledger.mjs';
 import {CloudAI} from '../cloud-ai.mjs';
-import {paidPlans} from '../billing.mjs';
+import {messagePlans} from '../billing.mjs';
 import {LocalAI} from '../local-ai.mjs';
 import {createApp} from '../app.mjs';
 
@@ -33,10 +33,12 @@ const fake = createServer(async (req, res) => {
 });
 const url = await listen(fake), db = openDatabase(), ledger = new Ledger(db);
 ledger.setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
-const options = {plans: paidPlans({free: {weeklyMessages: 1, monthlyMessages: 60}, paid: {weeklyMessages: 500, monthlyMessages: 2000}}),
+const options = {plans: messagePlans({free: {weeklyMessages: 1, monthlyMessages: 60}, paid: [{id: 'light', weeklyMessages: 200, monthlyMessages: 800}, {id: 'standard', weeklyMessages: 500, monthlyMessages: 2000}, {id: 'pro', weeklyMessages: 1500, monthlyMessages: 6000}]}),
   cloud: new CloudAI({url: `${url}/v1`, models: [{id: 'm', name: 'Example cloud model', inputUsdPerMillion: 1, outputUsdPerMillion: 5, contextTokens: 32000, maxAnswerTokens: 2000, reports: true}]}, 'key'),
-  billing: {secret: SECRET, config: {testMode: true, priceCents: 2000, paymentLink: 'https://buy.example/abc', portalLink: 'https://billing.example/p', topUp: {priceCents: 1000, paymentLink: 'https://buy.example/more'},
-    feeBps: 400, feeFixedCents: 30, taxReserveBps: 1000, refundReserveBps: 500, fixedCostCents: 100, supportCents: 100, marginBps: 3000}}};
+  billing: {secret: SECRET, config: {testMode: true, portalLink: 'https://billing.example/p',
+    plans: [{id: 'light', name: 'Light', priceCents: 1000, marginBps: 3000, paymentLink: 'https://buy.example/light'}, {id: 'standard', name: 'Standard', priceCents: 2000, marginBps: 2500, paymentLink: 'https://buy.example/standard'},
+      {id: 'pro', name: 'Pro', priceCents: 5000, marginBps: 2000, paymentLink: 'https://buy.example/pro'}], topUp: {priceCents: 1000, marginBps: 3000, paymentLink: 'https://buy.example/more'},
+    feeBps: 700, feeFixedCents: 0, taxReserveBps: 1000, refundReserveBps: 500, fixedCostCents: 100, supportCents: 100}}};
 const app = createApp({...options, db, ai: new LocalAI({url, maxTokens: 100})});
 // As it is meant to be run for customers: no local model at all.
 const hostedDb = openDatabase();
@@ -44,7 +46,9 @@ new Ledger(hostedDb).setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 1
 const hosted = createApp({...options, db: hostedDb, ai: new LocalAI({url: 'http://127.0.0.1:9', maxTokens: 100})});
 const trialDb = openDatabase();
 new Ledger(trialDb).setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
-const withTrial = createApp({...options, db: trialDb, ai: new LocalAI({url: 'http://127.0.0.1:9', maxTokens: 100}), trial: {creditCents: 2, monthlyLimitCents: 100}});
+const withTrial = createApp({...options, db: trialDb, ai: new LocalAI({url: 'http://127.0.0.1:9', maxTokens: 100}), trial: {creditCents: 2, profitShareBps: 1000}});
+// Trials are paid from the profit that somebody else's payment brought, once Stripe has paid it out.
+trialDb.prepare("INSERT INTO payments (charge_id,customer_id,amount_cents,refunded_cents,credit_micro_usd,created_at,profit_micro_usd) VALUES ('ch_0','cus_0',1000,0,1,?,3000000)").run(Date.now() - 15 * 86_400_000);
 const base = await listen(app);
 const browser = await chromium.launch();
 try {
@@ -72,9 +76,12 @@ try {
   await page.getByText('You have used all your messages for this week').waitFor();
   await offer.click();
   await dialog.getByText('You have the free plan.').waitFor();
-  assert.deepEqual(await dialog.locator('tbody td').allTextContents(), ['$0.00', '$20.00', '1', '500', '60', '2,000', '–', '$7.90']);
-  assert.deepEqual(await dialog.locator('#billing-enough li').allInnerTexts(), ['Example cloud model\nabout 2,200 short messages, or about 190 messages in very long chats, or at least 29 reports']);
-  assert.deepEqual(await dialog.locator('.actions > :visible').allTextContents(), ['Subscribe', 'Close']);
+  const cards = dialog.locator('#plans li');
+  assert.deepEqual(await cards.locator('h3').allTextContents(), ['Free (your plan)', 'Light', 'Standard', 'Pro']);
+  assert.deepEqual(await cards.locator('.price').allTextContents(), ['$0.00 a month', '$10.00 a month', '$20.00 a month', '$50.00 a month']);
+  assert.deepEqual((await cards.nth(2).innerText()).split(/\n+/).slice(2), ['$8.60 of credit for cloud models a month',
+    'Example cloud model: about 2,400 short messages, or about 210 messages in very long chats, or at least 32 reports', 'Models without credit: 500 messages a week, 2,000 a month', 'Subscribe to Standard']);
+  assert.deepEqual(await dialog.locator('a.primary:visible').allTextContents(), ['Subscribe to Light', 'Subscribe to Standard', 'Subscribe to Pro']);
   await shot('21-free-plan-used-up');
   await close();
   console.log('ok - the free plan is small, and its end leads to the paid plan');
@@ -82,13 +89,13 @@ try {
   await model.selectOption({label: 'Example cloud model'});
   await page.locator('#cloud-note').waitFor();
   await ask();
-  await page.getByText('Cloud models are part of the paid plan').waitFor();
+  await page.getByText('Cloud models are part of the paid plans').waitFor();
   assert.equal(calls, 0);
   await shot('22-no-credit');
   console.log('ok - without a payment the cloud model is not called');
 
   await offer.click();
-  const link = new URL(await page.getByRole('link', {name: 'Subscribe'}).getAttribute('href'));
+  const link = new URL(await page.getByRole('link', {name: 'Subscribe to Standard'}).getAttribute('href'));
   await shot('23-credit');
   const stripe = async (type, object) => {
     const body = JSON.stringify({type, livemode: false, created: Math.floor(Date.now() / 1000), data: {object}}), time = Math.floor(Date.now() / 1000);
@@ -107,11 +114,12 @@ try {
   assert.equal(calls, 1);
   await page.waitForTimeout(500);
   assert.equal(calls, 1); // the suggestion after the answer did not use the cloud
-  await page.locator('#plan').getByText('Paid plan, credit $7.8971').waitFor();
+  await page.locator('#plan').getByText('Standard plan, credit $8.5971').waitFor();
   assert.equal(await page.locator('#plan-open').isVisible(), false);
   await page.getByRole('button', {name: 'Plan', exact: true}).click();
-  await page.locator('#billing-balance').getByText('$7.8971').waitFor(); // 7.90 - 900 x $1/M - 400 x $5/M
-  await dialog.getByText('You have the paid plan until').waitFor();
+  await page.locator('#billing-balance').getByText('$8.5971').waitFor(); // 8.60 - 900 x $1/M - 400 x $5/M
+  await dialog.getByText('You have the Standard plan until').waitFor();
+  assert.deepEqual([await cards.locator('h3').allTextContents(), await cards.getByRole('link').count()], [['Free', 'Light', 'Standard (your plan)', 'Pro'], 0]);
   assert.deepEqual(await dialog.locator('.actions > :visible').allTextContents(), ['Add credit', 'Manage or cancel', 'Close']); // no second subscription
   await shot('24-after-payment');
   console.log('ok - after a payment it answers and its real cost is taken from the credit');
@@ -141,7 +149,7 @@ try {
   await dialog.getByText('Where your credit went').click();
   await rows.nth(2).waitFor();
   assert.deepEqual((await rows.allInnerTexts()).map(row => row.split('\t').slice(1).map(s => s.trim().replace(/\s*\n\s*/g, ', '))),
-    [['Report, Example cloud model', '-$0.00474'], ['Chat, Example cloud model', '-$0.0029'], ['Credit from a payment', '+$7.90']]);
+    [['Report, Example cloud model', '-$0.00474'], ['Chat, Example cloud model', '-$0.0029'], ['Credit from a payment', '+$8.60']]);
   await shot('29-history');
   await close();
   console.log('ok - the plan lists what the credit was used for');
@@ -197,6 +205,8 @@ try {
   await rows.nth(2).scrollIntoViewIfNeeded();
   assert.equal(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth), true);
   await shot('30-history-ja-mobile');
+  assert.equal(await dialog.evaluate(d => { d.scrollTop = 0; return d.scrollWidth <= d.clientWidth; }), true);
+  await shot('42-plans-ja-mobile');
   await stripe('customer.subscription.updated', {id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: true});
   await dialog.getByRole('button', {name: '閉じる'}).click();
   await page.reload();
@@ -216,15 +226,15 @@ try {
   await first.getByLabel('Email').fill('hosted@example.com');
   await first.locator('#auth-form').getByLabel('Password').fill('correct horse battery');
   await first.getByRole('button', {name: 'Create account'}).click();
-  await first.getByText('Answers come from a cloud model, which is part of the paid plan.').waitFor();
+  await first.getByText('Answers come from a cloud model, which is part of the paid plans.').waitFor();
   assert.equal(await first.locator('#weekly-text').isVisible(), false); // no messages are promised that no model could answer
   if (folder) await first.screenshot({path: `${folder}/35-hosted-free.png`});
   await first.getByLabel('Message', {exact: true}).fill('Hello');
   await first.keyboard.press('Enter');
-  await first.getByText('Cloud models are part of the paid plan.', {exact: true}).waitFor();
+  await first.getByText('Cloud models are part of the paid plans.', {exact: true}).waitFor();
   await first.locator('#empty-plan').click();
-  await first.locator('#billing').getByText('Credit for cloud models a month').waitFor();
-  assert.equal(await first.locator('#billing').getByText('Messages a week', {exact: true}).isVisible(), false);
+  await first.locator('#billing').getByText('$2.80 of credit for cloud models a month').waitFor();
+  assert.equal(await first.locator('#billing').getByText('Models without credit').first().isVisible(), false);
   if (folder) await first.screenshot({path: `${folder}/36-hosted-plan.png`});
   await first.locator('#billing').getByRole('button', {name: 'Close'}).click();
   await first.evaluate(() => localStorage.setItem('language', 'ja'));

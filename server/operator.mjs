@@ -33,7 +33,8 @@ Received from customers:    ${usd(m.receivedMicroUsd)}
 Refunded or disputed:       ${usd(m.refundedMicroUsd)}
 AI cost:                    ${usd(m.aiCostMicroUsd)}
 Unused credit of customers: ${usd(m.unusedCreditMicroUsd)}
-Free trials, paid by you:   ${trials.count}, up to ${usd(trials.totalMicroUsd)}, ${usd(trials.monthMicroUsd)} of it this month (part of the two lines above)
+Profit set aside:           ${usd(ledger.profit())}
+Free trials, paid from it:  ${trials.count}, ${usd(trials.totalMicroUsd)} (part of the AI cost and the unused credit)
 Left if all credit is used: ${usd(m.receivedMicroUsd - m.refundedMicroUsd - m.aiCostMicroUsd - m.unusedCreditMicroUsd)}, before payment fees, tax, hosting and support
 `);
 console.log(attention.length ? [`Needs your attention (${attention.length})`, ...attention.map(line => `- ${line}`)].join('\n')

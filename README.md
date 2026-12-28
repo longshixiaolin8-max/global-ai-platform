@@ -57,7 +57,7 @@ npm install --no-save @tesseract.js-data/deu@1.0.0
 | `LOCAL_AI_URL` | `http://127.0.0.1:11434` | Any OpenAI-compatible server on this machine; other hosts are refused |
 | `CONTEXT_TOKENS` | `4096` | Context size your model server is set to |
 | `MAX_ANSWER_TOKENS` | `1024` | Longest answer |
-| `WEEKLY_MESSAGES` / `MONTHLY_MESSAGES` | `200` / `600` | Limits per account on your own computer. With `PAID_CONFIG`, the limits of the free and the paid plan in that file apply instead |
+| `WEEKLY_MESSAGES` / `MONTHLY_MESSAGES` | `200` / `600` | Limits per account on your own computer. With `PAID_CONFIG`, the limits of the plans in that file apply instead |
 | `PUBLIC_ORIGIN` | none | Your HTTPS address when behind a reverse proxy; see [docs/PUBLISHING.md](docs/PUBLISHING.md) |
 | `PAID_CONFIG`, `PAID_AI_KEY`, `STRIPE_WEBHOOK_SECRET` | none | Cloud models for paying customers; see [docs/PAID_AI.md](docs/PAID_AI.md) |
 
