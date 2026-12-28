@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.67.0-alpha — 2026-12-28
+- A report names the parts of your request that the AI found nothing about in your files ("parking; opening hours"). Only for requests that list things, only if the files fit into one reading of the model, and only if they are in the language of the request. It takes about 10 to 45 seconds more with a local model on 4 CPU cores.
+- This comes last: if the model fails at it, the money for a paid report is used up or the time is over, the finished report is kept.
+
 ## 0.66.0-alpha — 2026-12-28
 - Remarks such as "there is no information about parking" no longer get into the text of a report. They are often wrong, and headings for which nothing was found are named by the app itself. What the file itself denies ("there are no toilets") stays.
 

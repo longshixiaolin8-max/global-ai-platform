@@ -53,7 +53,7 @@ export class ReportJobs {
           {...options, vector: await this.#embeddings?.query(question, controller.signal)}),
         locate: ({name, line}) => this.#knowledge.passageAtLine(userId, name, line),
         onProgress: progress => saveProgress.run(JSON.stringify(progress), id)});
-      controller.signal.throwIfAborted();
+      if (!timedOut) controller.signal.throwIfAborted(); // what came back in spite of the time limit is complete
       if (!result.sections.some(s => s.claims.length)) return this.#fail(userId, id, result.periods ? 'nothing_in_time' : 'nothing_confirmed');
       tx(this.#db, () => {
         if (!paid) this.#ledger.settle(userId, id, {actualCostMicroUsd: 0,

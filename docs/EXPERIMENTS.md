@@ -13,6 +13,23 @@ More rounds are not automatically better. The sets are small: trying thousands o
 the one that suits those questions by luck. New questions, best from real users who agree, teach more than more rounds.
 Differences of one or two questions can be chance.
 
+## 0.67.0 (2026-12-28): what was asked for but is not in the files
+The model takes the listed things out of the request, then answers for each of them: "Does the text contain any information about X, even if it only says that there is none?" Missing if the likelihood of yes is under 0.1. Saying "missing" about something that is there is the worst mistake, so each case where it happened was cut off:
+
+| Tried on | Things there that were called missing |
+| --- | --- |
+| One short file in the language of the request (11 requests) | none in three models |
+| 4 requests about all 9 text files, only searched passages | 7 of 11 things called missing were there |
+| The same with all files in full | 1 (Qwen), 3 (Gemma), 1 (Llama), all asked in German about English files |
+| Files in another language, with the hint "the word may be written in another language" | Gemma: 13 of 28 in 7 requests, even "Preise" for "prices" |
+
+- A search shows what fits best, not that nothing else is there. So the app says nothing if the files do not fit.
+- The hint about languages looked right on the 4 requests with several files (Gemma 3 wrong to 0) and failed on 7 new ones. Few examples again.
+- The language is compared by the program, not by the model: asked for the language of a file, the models were often wrong, and the app then said nothing.
+- Questions without "even if it only says that there is none" failed on "there is no bus": the thing is dealt with, but the models said no.
+- A comma also stands between halves of a sentence. Two things count as a list only with a word such as "and" between them, three also without.
+- Not solved: Llama takes "briefly, simply" for things, and often returns no list at all.
+
 ## 0.66.0 (2026-12-28): "there is no information about ..."
 In 36 saved reports, 8 of 336 sentences were remarks about the file instead of facts. A pattern finds the 5 that speak of missing information and none of the others in 367 saved sentences.
 - Not found on purpose: "The house rules contain no offences", "there are no specific general rules". They look like sentences a file could hold.

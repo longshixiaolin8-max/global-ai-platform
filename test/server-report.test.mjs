@@ -228,13 +228,14 @@ test('only what a request lists one after the other is looked for', async () => 
   // Words that the model picks out of a sentence, and words of its own.
   assert.deepEqual(await list('Fasse zusammen, was Gäste der Ferienwohnung wissen müssen.', ['Gäste', 'Ferienwohnung', 'wissen müssen']), []);
   assert.deepEqual(await list('Tell the volunteers, in short, what the food bank needs.', ['volunteers', 'food bank', 'this contract']), []);
+  assert.deepEqual(await list('新しい社員が知るべきことを、わかりやすく説明して。', ['新しい社員が知るべきことを', 'わかりやすく説明して']), []);
   // Without any list the model is not asked.
   assert.deepEqual(await listedThings({json: () => assert.fail()}, 'Summarise my garden notes.'), []);
 });
 
 test('a report names what was asked for but is not in the files', async () => {
-  const run = async overrides => {
-    const s = setup(scripted(overrides));
+  const run = async (overrides, options) => {
+    const s = setup(scripted(overrides), options);
     s.knowledge.add('u', 'coffee.md', Buffer.from(FILE));
     const {id} = s.jobs.start(user, plan, {...request, topic: 'Coffee guide: care, parking and rent'});
     return {report: await s.finish(id), markdown: s.jobs.markdown('u', id)};
@@ -242,29 +243,31 @@ test('a report names what was asked for but is not in the files', async () => {
   const list = () => '{"items": ["care", "parking", "rent"]}';
   const {report, markdown} = await run({list, about: prompt => /"parking"/.test(prompt) ? 'No' : 'Yes'});
   assert.deepEqual(report.result.notFound, ['parking']);
-  assert.match(markdown, /nothing was found about it in your files: parking\./);
+  assert.match(markdown, /nothing in your files about these parts of your request: parking\./);
   assert.equal((await run({list})).report.result.notFound, undefined);
-  // The report is finished by then. It is not lost because the model fails at this.
-  const broken = await run({list: () => 'care, parking'});
-  assert.deepEqual([broken.report.state, broken.report.result.notFound], ['done', undefined]);
+  // The report is finished by then. It is not lost because the model fails, the money for it is used up or the time is over.
+  const stops = [() => 'care, parking', () => { throw Object.assign(new Error('report_cost_limit'), {code: 'report_cost_limit'}); },
+    (_, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))];
+  for (const broken of stops) {
+    const {report} = await run({list: broken}, {timeoutMs: 400});
+    assert.deepEqual([report.state, report.result?.notFound], ['done', undefined], String(broken));
+  }
 });
 
 test('something is called missing only if the model is sure of it', async () => {
-  const run = async (yes, {files = [{name: 'a.txt', content: 'Prices: 5 euros.'}], found = []} = {}) => {
-    const asked = [], caller = {json: async () => ({items: ['prices', 'parking']}), call: async prompt => {
-      asked.push(prompt);
+  const run = async (yes, content = 'The prices are 5 euros for a ticket.', language = 'English') => {
+    let asked = 0;
+    const caller = {json: async () => ({items: ['prices', 'parking']}), call: async () => {
+      asked++;
       return {text: 'no', firstToken: [{token: 'yes', logprob: Math.log(yes)}, {token: 'no', logprob: Math.log(1 - yes)}]};
     }};
-    return {missing: await missingThings({caller, topic: 'prices, parking', files, search: async () => found, maxPassageTokens: 100}), asked};
+    return {missing: await missingThings({caller, topic: 'prices and parking', language, files: [{name: 'a.txt', content}], maxTokens: 100}), asked};
   };
-  assert.deepEqual((await run(0.02)).missing, ['prices', 'parking']);
+  assert.deepEqual(await run(0.02), {missing: ['parking'], asked: 1}); // "prices" stands in the file, so nobody is asked
+  assert.deepEqual((await run(0.02, 'The ticket is 5 euros and you pay at the door.')).missing, ['prices', 'parking']);
   assert.deepEqual((await run(0.3)).missing, []); // "no", but not sure
-  // Long files are searched; if nothing is found, nothing is claimed.
-  const long = [{name: 'a.txt', content: 'word '.repeat(2000)}];
-  const nothing = await run(0.02, {files: long});
-  assert.deepEqual([nothing.missing, nothing.asked.length], [[], 0]);
-  const some = await run(0.02, {files: long, found: [{name: 'a.txt', content: 'Bikes only.'}]});
-  assert.ok(some.missing.length === 2 && some.asked.every(p => p.includes('Bikes only.') && p.length < 1000));
+  assert.deepEqual(await run(0.02, 'The word is in the file. '.repeat(500)), {missing: [], asked: 0}); // it cannot read all of the file
+  assert.deepEqual(await run(0.02, 'Die Preise sind für ein Ticket 5 Euro.'), {missing: [], asked: 0}); // the file may say it in its own language
 });
 
 test('lines copied from the request are no sentences of the report', async () => {
