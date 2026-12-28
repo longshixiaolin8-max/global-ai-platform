@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.79.0-alpha — 2026-12-28
+- "Ask me first" and the name and description of a skill now work without a local model: the operator's cheap cloud model (`helper`) does them at its real cost. The page says before what it costs at most, and after what it cost. Tried with a stand-in only.
+
 ## 0.78.0-alpha — 2026-12-28
 - "Automatic" as the skill now works without a local model: one cheap cloud model, chosen by the operator with `helper`, names the skill for all chats, also when a more expensive model answers. The message box says before what that costs at most. Tried with a stand-in only.
 - Where no model can choose, "Automatic" can no longer be selected. Before, it did nothing without saying so.

@@ -201,8 +201,8 @@ async function start() {
 }
 
 async function loadModels() {
-  const {models, preferred, cloud, webSearch} = await api('GET', '/api/models');
-  Object.assign(state, {models, webSearch, preferred: preferred ?? models[0], cloud: cloud.map(m => m.id), writers: cloud.filter(m => m.reportLimitMicroUsd)});
+  const {models, preferred, cloud, webSearch, assistMicroUsd} = await api('GET', '/api/models');
+  Object.assign(state, {models, webSearch, assistMicroUsd, preferred: preferred ?? models[0], cloud: cloud.map(m => m.id), writers: cloud.filter(m => m.reportLimitMicroUsd)});
   const previous = [$('model').value, localStorage.getItem('model'), preferred].find(id => id && [...models, ...state.cloud].includes(id));
   const local = models.map(id => new Option(id, id));
   if (cloud.length) {
@@ -218,6 +218,7 @@ $('model').onchange = () => { localStorage.setItem('model', $('model').value); r
 $('use-web').onchange = renderEmpty;
 
 const usd = (value, digits = 2) => new Intl.NumberFormat(language, {style: 'currency', currency: 'USD', maximumFractionDigits: digits}).format(value);
+const roundedUp = microUsd => usd(Math.ceil(microUsd / 100) / 1e4, 4);
 async function loadBilling() {
   const billing = state.billing = await api('GET', '/api/billing');
   $('open-billing').hidden = !billing.available;
@@ -418,7 +419,7 @@ function renderEmpty() {
   if (automatic?.disabled && choosing) $('skill').value = ''; // comes back with a model for which it works
   else if (automatic && !automatic.disabled && !$('skill').value && localStorage.getItem('skill') === 'auto') $('skill').value = 'auto';
   $('skill-note').hidden = !(isCloud() && state.choiceMicroUsd && choosing && !state.report);
-  $('skill-note').textContent = t('A small cloud model chooses the skill first. That costs at most {0} more.', usd(Math.ceil((state.choiceMicroUsd ?? 0) / 100) / 1e4, 4)); // rounded up
+  $('skill-note').textContent = t('A small cloud model chooses the skill first. That costs at most {0} more.', roundedUp(state.choiceMicroUsd ?? 0));
   $('empty').hidden = Boolean(state.report) || $('messages').children.length > 0;
   $('empty-title').textContent = t(ready ? 'What are you working on?' : 'Connect a local model');
   $('empty-text').textContent = t(isCloud() ? 'Answers come from a cloud model.' : ready
@@ -438,8 +439,13 @@ function renderEmpty() {
   $('starts').hidden = !ready;
   $('model-label').hidden = !ready;
   $('send').disabled = !ready;
-  $('ask-first').hidden = $('describe').hidden = !state.models.length;
-  if ($('messages').children.length) $('ask-first').hidden = true; // later messages already have a context
+  const paidHelp = paysForHelp();
+  $('describe').hidden = !state.models.length && !paidHelp;
+  $('ask-first').hidden = $('describe').hidden || $('messages').children.length > 0; // later messages already have a context
+  $('ask-note').hidden = !paidHelp || $('ask-first').hidden;
+  $('describe-note').hidden = !paidHelp;
+  if (paidHelp) $('ask-note').textContent = t('“Ask me first” uses a small cloud model and costs at most {0}.', roundedUp(state.assistMicroUsd));
+  if (paidHelp) $('describe-note').textContent = t('A small cloud model reads your instructions for this. That costs at most {0}.', roundedUp(state.assistMicroUsd));
 }
 
 $('new-chat').onclick = () => {
@@ -693,6 +699,17 @@ $('skill-form').onsubmit = async event => {
 };
 
 const localModel = () => isCloud() ? state.preferred : $('model').value;
+/** Help before the work is free with a local model. Without any, a cloud model does it if the operator has chosen one for it. */
+const paysForHelp = () => !state.models.length && isCloud() && state.assistMicroUsd !== null;
+const helpModel = () => localModel() ?? $('model').value;
+/** After help that may have cost something: the new credit, and what it was. */
+function helpCost(costMicroUsd) {
+  if (costMicroUsd === undefined) return '';
+  loadBilling().catch(() => {});
+  return costMicroUsd ? t('This took {0} of your credit.', usd(costMicroUsd / 1e6, 6)) : '';
+}
+/** Whoever closes the window early still pays for what was used until then. */
+const helpStopped = () => { if (paysForHelp()) loadBilling().then(creditAfterStop).catch(() => {}); };
 $('skills').addEventListener('close', () => state.draft?.abort());
 $('describe-skill').onclick = async () => {
   const {name, description, instructions} = $('skill-form').elements, content = instructions.value.trim();
@@ -702,14 +719,15 @@ $('describe-skill').onclick = async () => {
   $('skills-error').textContent = '';
   $('describe-status').textContent = t('Reading your instructions…');
   try {
-    const skill = await api('POST', '/api/assist/skill', {content, model: localModel()}, abort.signal);
+    const skill = await api('POST', '/api/assist/skill', {content, model: helpModel()}, abort.signal);
+    const cost = helpCost(skill.costMicroUsd);
     if (abort.signal.aborted) return;
     name.value = skill.name;
     description.value = skill.description;
-    $('describe-status').textContent = t('Done. Check both fields, then save.');
+    $('describe-status').textContent = `${t('Done. Check both fields, then save.')} ${cost}`;
   } catch (error) {
-    if (abort.signal.aborted) return;
-    $('describe-status').textContent = '';
+    if (abort.signal.aborted) return helpStopped();
+    $('describe-status').textContent = helpCost(error.costMicroUsd);
     $('skills-error').textContent = message(error);
   } finally { $('describe-skill').disabled = false; }
 };
@@ -1002,9 +1020,10 @@ $('ask-first').onclick = async () => {
   $('ask-status').textContent = t('Reading your request…');
   $('ask').showModal();
   try {
-    const {questions} = await api('POST', '/api/assist/questions', {content, model: localModel()}, abort.signal);
+    const {questions, costMicroUsd} = await api('POST', '/api/assist/questions', {content, model: helpModel()}, abort.signal);
+    const cost = helpCost(costMicroUsd);
     if (abort.signal.aborted) return;
-    $('ask-status').textContent = t(questions.length ? 'Pick or write what fits, and leave the rest empty.' : 'Your request is clear. There is nothing to ask.');
+    $('ask-status').textContent = `${t(questions.length ? 'Pick or write what fits, and leave the rest empty.' : 'Your request is clear. There is nothing to ask.')} ${cost}`;
     $('ask-questions').replaceChildren(...questions.map(({question, options}) => {
       const group = element('fieldset'), choices = element('div', 'choices'), own = element('input');
       group.dataset.question = question;
@@ -1023,8 +1042,8 @@ $('ask-first').onclick = async () => {
       return group;
     }));
   } catch (error) {
-    if (abort.signal.aborted) return;
-    $('ask-status').textContent = '';
+    if (abort.signal.aborted) return helpStopped();
+    $('ask-status').textContent = helpCost(error.costMicroUsd);
     $('ask-error').textContent = message(error);
   }
   $('ask-send').hidden = false;

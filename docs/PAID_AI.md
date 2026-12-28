@@ -181,6 +181,13 @@ With "Automatic" as the skill, a model reads the message with the names and desc
 - It is not the default, so nobody pays for it without choosing it. The answer comes first: with too little credit for both, or if the choice fails or takes longer than 15 seconds, there is an answer without a skill.
 - The choice and the answer are one line in the customer's list.
 
+## Questions before the work, and a name for a skill
+"Ask me first" and "Fill in the rest for me" are free with a local model. On a server without any, the model with `"helper": true` does both, whichever model answers. Without a helper the buttons are not shown.
+
+- Why the cheap model: two small local models (3B and 4B) asked questions that brought 21 of 34 unmentioned needs into the answer, instead of 2 and 4 (`docs/EXPERIMENTS.md`). **No cloud model has been measured.**
+- It is one or two calls, and one more if the answer has a broken format. By our own estimate that is about $0.0001 for a short request with the everyday model of the example. The most it can cost is for the longest request ($0.0047); it is shown before, and no call goes above it. The real cost is shown after, also when it failed.
+- It costs only when the button is pressed, counts as no message and is one line of its own in the customer's list. Closing the window early takes what was used until then, at most the highest cost of the call that was running.
+
 ## What a stopped or broken answer costs
 Providers report the use at the end of an answer. In the documentation of Anthropic on [streaming](https://platform.claude.com/docs/en/build-with-claude/streaming), [errors](https://platform.claude.com/docs/en/api/errors) and [prices](https://platform.claude.com/docs/en/about-claude/pricing) nothing was found (2026-12-28, not every page was read in full) on what a connection costs that the app closes early, or whether the model then stops. So the app does not guess in anybody's favour:
 

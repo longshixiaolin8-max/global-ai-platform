@@ -24,7 +24,12 @@ const fake = createServer(async (req, res) => {
   for await (const part of req) body += part;
   const {model, messages, max_tokens: most} = JSON.parse(body), prompt = messages[0].content;
   assert.ok(['m', 'small', 'local-model'].includes(model));
-  if (model === 'small') return res.end(events({choices: [{delta: {content: 'Explain simply'}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: 300, completion_tokens: 4}}, '[DONE]'));
+  if (model === 'small') {
+    if (prompt.includes('slow')) await new Promise(resolve => setTimeout(resolve, 2500));
+    const text = prompt.startsWith('A person asks') ? JSON.stringify({questions: [{question: 'Who is the card for?', replies: ['A friend', 'My boss']}, {question: 'How should it sound?', replies: ['Warm', 'Funny', 'Formal']}]})
+      : prompt.startsWith('Instructions for') ? JSON.stringify({name: 'Card writing', description: 'Write a card for an occasion the user names.'}) : prompt.includes('Which language is') ? 'English' : 'Explain simply';
+    return res.end(events({choices: [{delta: {content: text}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: text === 'English' ? 50 : 300, completion_tokens: 4}}, '[DONE]'));
+  }
   if (model === 'm') calls++;
   const asked = messages.at(-1).content;
   if (req.url === '/v1/messages') {
@@ -341,6 +346,48 @@ try {
   assert.equal(await first.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   if (folder) await first.screenshot({path: `${folder}/37-hosted-ja-mobile.png`});
   console.log('ok - without a local model the app says that it needs the paid plan, and promises no free messages');
+
+  new Ledger(hostedDb).credit(hostedDb.prepare('SELECT id FROM users').get().id, 'stripe:ch_h', 1_000_000);
+  await first.reload();
+  await first.getByText(/「先に質問してもらう」は小さなクラウドAIを使います。費用は最大\$0\.00\d+です。/).waitFor();
+  await first.getByLabel('メッセージ', {exact: true}).fill('Write a birthday card');
+  await first.getByRole('button', {name: '先に質問してもらう'}).click();
+  await first.getByText('クレジットを$0.000039使いました。').waitFor(); // 350 x $0.1/M + 8 x $0.5/M in two calls
+  assert.equal(await first.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  if (folder) await first.screenshot({path: `${folder}/46-questions-ja-mobile.png`});
+  await first.evaluate(() => localStorage.setItem('language', 'en'));
+  await first.setViewportSize({width: 1280, height: 800});
+  await first.reload();
+  await first.getByText(/“Ask me first” uses a small cloud model and costs at most \$0\.00\d+\./).waitFor();
+  if (folder) await first.screenshot({path: `${folder}/47-questions-before.png`});
+  await first.getByLabel('Message', {exact: true}).fill('Write a birthday card');
+  await first.getByRole('button', {name: 'Ask me first'}).click();
+  await first.getByText('This took $0.000039 of your credit.').waitFor();
+  await first.getByLabel('A friend').check();
+  if (folder) await first.screenshot({path: `${folder}/48-questions.png`});
+  await first.getByRole('button', {name: 'Send with my answers'}).click();
+  await first.locator('.assistant .meta').getByText('Example cloud model').waitFor();
+  assert.equal(await first.locator('.user').innerText(), 'Write a birthday card\n\n- Who is the card for? A friend');
+  assert.deepEqual([await first.locator('#ask-first').isVisible(), await first.locator('#ask-note').isVisible()], [false, false]);
+  // Closed before the questions are there: the credit shown follows by itself.
+  await first.locator('#new-chat').click();
+  const hostedCredit = () => new Ledger(hostedDb).balance(hostedDb.prepare('SELECT id FROM users').get().id), had = hostedCredit().availableMicroUsd;
+  await first.getByLabel('Message', {exact: true}).fill('Write a slow card');
+  await first.getByRole('button', {name: 'Ask me first'}).click();
+  await first.waitForTimeout(500);
+  const followed = first.waitForResponse(async r => r.url().endsWith('/api/billing') && (await r.json()).balanceMicroUsd === hostedCredit().availableMicroUsd && !hostedCredit().heldMicroUsd);
+  await first.locator('#ask').getByRole('button', {name: 'Close'}).click();
+  await followed;
+  assert.ok(hostedCredit().availableMicroUsd < had);
+  await first.getByRole('button', {name: 'Skills', exact: true}).click();
+  await first.getByRole('button', {name: 'New skill'}).click();
+  await first.getByText(/A small cloud model reads your instructions for this\. That costs at most \$0\.00/).waitFor();
+  await first.getByLabel('Instructions, in your own words').fill('Write cards in my style');
+  await first.getByRole('button', {name: 'Fill in the rest for me'}).click();
+  await first.getByText(/Done\. Check both fields, then save\. This took \$0\.0000\d+ of your credit\./).waitFor();
+  assert.equal(await first.locator('#skill-form [name=name]').inputValue(), 'Card writing');
+  if (folder) await first.screenshot({path: `${folder}/49-describe.png`});
+  console.log('ok - without a local model a small cloud model asks the questions and names a skill, and says what that costs');
   const visitor = await (await browser.newContext({viewport: {width: 1280, height: 800}})).newPage(), before = calls;
   visitor.setDefaultTimeout(5000);
   visitor.on('pageerror', e => problems.push(e.message));

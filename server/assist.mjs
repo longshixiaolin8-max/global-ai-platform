@@ -9,6 +9,12 @@ const object = properties => ({type: 'object', additionalProperties: false, requ
 const QUESTIONS = object({questions: {type: 'array', maxItems: MAX_QUESTIONS, items: object({question: TEXT, replies: {type: 'array', minItems: 2, maxItems: MAX_OPTIONS, items: TEXT}})}});
 const SKILL = object({description: TEXT, name: TEXT});
 const clean = text => text.replace(/\s+/g, ' ').trim();
+const ANSWER_TOKENS = 400, PROMPT_BYTES = 2500; // the longest answer; the longest instructions with their format
+/** What the calls for one request can cost together: its language, then the answer, which is asked for again if its format is broken. */
+export const assistLimit = (maxCost, requestBytes) => {
+  const call = maxTokens => maxCost([{content: 'x'.repeat(requestBytes + PROMPT_BYTES)}], maxTokens);
+  return call(16) + 2 * call(ANSWER_TOKENS);
+};
 const isText = value => typeof value === 'string' && value.trim() !== '';
 
 /** Up to three questions with answers to pick from. notes: what the user has already told (memories.mjs). */
@@ -23,7 +29,7 @@ export async function askBack({ai, model, signal, request, notes = []}) {
     'With each question give 2 to 4 replies to pick from: a few words each, the way the person would reply.\n' +
     'Example for the request "Help me paint my room": {"question": "How big is the room?", "replies": ["Small bedroom", "Large living room", "One wall only"]}\n' +
     `Write in ${language}.`, QUESTIONS,
-  v => Array.isArray(v?.questions) && v.questions.every(q => isText(q?.question) && Array.isArray(q.replies) && q.replies.every(o => typeof o === 'string')), 400);
+  v => Array.isArray(v?.questions) && v.questions.every(q => isText(q?.question) && Array.isArray(q.replies) && q.replies.every(o => typeof o === 'string')), ANSWER_TOKENS);
   const seen = new Set();
   return questions.map(q => ({question: clean(q.question).slice(0, 300),
     options: [...new Set(q.replies.map(clean).filter(o => o && o.length <= 80 && !/[?？]$/.test(o)))].slice(0, MAX_OPTIONS)}))

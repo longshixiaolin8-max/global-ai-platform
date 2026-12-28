@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {isIP, isIPv6} from 'node:net';
 import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
@@ -30,7 +31,7 @@ import {OcrJobs} from './ocr-jobs.mjs';
 import {ReportJobs} from './report-jobs.mjs';
 import {chooseSkill, formatSkill, parseSkill, Skills, CHOICE_TOKENS, longestChoice} from './skills.mjs';
 import {buildContext, ChatMemory} from './chat-memory.mjs';
-import {askBack, describeSkill} from './assist.mjs';
+import {askBack, assistLimit, describeSkill} from './assist.mjs';
 import {MAX_MEMORY_TOKENS, Memories, suggestMemory} from './memories.mjs';
 import {estimateTokens} from './local-ai.mjs';
 import {citedSources} from './web/markdown.js';
@@ -198,7 +199,9 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
         cloud: cloud && ledger.spendControl().paidEnabled ? cloud.models().map(m => {
           const settings = cloud.model(m.id);
           return {...m, ...(settings.reports === true && {reportLimitMicroUsd: reportLimit(settings)})};
-        }) : [], webSearch: cloud && web && {costMicroUsd: web.costMicroUsd}});
+        }) : [], webSearch: cloud && web && {costMicroUsd: web.costMicroUsd},
+        // The most that questions before the work, or a name for a skill, cost without a local model; null: not possible.
+        assistMicroUsd: cloud?.helper() && ledger.spendControl().paidEnabled ? assistMost(cloud.helper()) : null});
     }
     if (key === 'GET /api/billing') return send(res, 200, billing ? billingState(user.id) : {available: false});
     if (key === 'GET /api/billing/history') {
@@ -246,7 +249,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
       return send(res, 200, {ok: true});
     }
 
-    if (key === 'POST /api/assist/questions' || key === 'POST /api/assist/skill') return assist(req, res, user, pathname.endsWith('/skill'));
+    if (key === 'POST /api/assist/questions' || key === 'POST /api/assist/skill') return assist(req, res, user, plan, pathname.endsWith('/skill'));
 
     if (key === 'GET /api/memories') return send(res, 200, {memories: memories.list(user.id),
       usedTokens: memories.usedTokens(user.id), maxTokens: MAX_MEMORY_TOKENS, ...memories.settings(user.id)});
@@ -454,26 +457,37 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
     }
   }
 
-  // Free help before the real work, so only a local model does it. The caller decides what to use of it.
-  async function assist(req, res, user, forSkill) {
+  const ASSIST_TOKENS = 1200; // the instructions and the longest answer
+  const assistMost = helper => assistLimit((messages, maxTokens) => cloud.maxCost(helper, messages, maxTokens), (contextTokens - ASSIST_TOKENS) * BYTES_PER_TOKEN);
+
+  // Help before the real work: free by a local model. Without any, the operator's cheap cloud model does it at the customer's cost.
+  // The caller decides what to use of it.
+  async function assist(req, res, user, plan, forSkill) {
     const {content, model} = await readJson(req);
     if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
     const notes = memories.settings(user.id).use && !forSkill ? memories.list(user.id).map(m => m.text) : [];
-    // 1200: the instructions and the longest answer
-    if ([content, ...notes].reduce((sum, text) => sum + estimateTokens(text), 1200) > contextTokens) throw new HttpError(413, 'message_too_long');
-    if (!(await ai.models()).includes(model)) throw new HttpError(503, 'model_unavailable');
+    if ([content, ...notes].reduce((sum, text) => sum + estimateTokens(text), ASSIST_TOKENS) > contextTokens) throw new HttpError(413, 'message_too_long');
+    const localModels = await ai.models(), helper = !localModels.length && cloud?.model(model) ? cloud.helper() : null;
+    if (!helper && !localModels.includes(model)) throw new HttpError(503, 'model_unavailable');
     if (assisting.has(user.id)) throw new HttpError(409, 'assist_busy');
     if (!limiter(`assist:${user.id}`, 60)) throw new HttpError(429, 'too_many_attempts');
     const stop = new AbortController(), onClose = () => stop.abort(), timer = setTimeout(onClose, 120_000);
     assisting.add(user.id);
     res.on('close', onClose);
+    let costs = null;
     try {
-      return send(res, 200, forSkill ? await describeSkill({ai, model, signal: stop.signal, instructions: content})
-        : {questions: await askBack({ai, model, signal: stop.signal, request: content, notes})});
+      if (helper) startTrial(req, user.id);
+      if (helper) costs = paidCalls({cloud, ledger, accountId: user.id, id: `help-${randomUUID()}`, model: helper, plan, limitMicroUsd: assistMost(helper), pausesMs: []});
+      const by = {ai: costs ?? ai, model: helper ?? model, signal: stop.signal};
+      const result = forSkill ? await describeSkill({...by, instructions: content}) : {questions: await askBack({...by, request: content, notes})};
+      return send(res, 200, {...result, ...(costs && {costMicroUsd: costs.costMicroUsd})});
     } catch (error) {
       if (res.destroyed) return;
+      if (error instanceof HttpError) throw error;
+      const cost = costs && {costMicroUsd: costs.costMicroUsd};
+      if (REFUSED[error.code] || error.code === 'too_many_active_requests') throw new HttpError(REFUSED[error.code] ?? 429, error.code, cost ?? {});
       if (!stop.signal.aborted) log(error);
-      throw new HttpError(502, 'assist_failed');
+      throw new HttpError(502, 'assist_failed', cost ?? {});
     } finally {
       clearTimeout(timer);
       res.off('close', onClose);

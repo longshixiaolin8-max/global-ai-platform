@@ -75,11 +75,15 @@ export const ja = {
   'The provider of the cloud model declined a part of this report. Try another topic or another model.': 'クラウドAIの提供会社がこのレポートの一部を断りました。テーマを変えるか、別のAIをお試しください。',
   'The cloud model finished without writing an answer. What it used was taken from your credit. Try again, or use another model.': 'クラウドAIが回答を書かずに終わりました。使った分はクレジットから引きました。もう一度試すか、別のAIをお使いください。',
   'The cloud model did not answer. Only what was needed before, such as choosing a skill or a calculation, was taken from your credit. Try again later.': 'クラウドAIが回答しませんでした。スキル選びや計算など、回答の前に必要だった分だけをクレジットから引きました。後でもう一度お試しください。',
+  '“Ask me first” uses a small cloud model and costs at most {0}.': '「先に質問してもらう」は小さなクラウドAIを使います。費用は最大{0}です。',
+  'A small cloud model reads your instructions for this. That costs at most {0}.': '小さなクラウドAIが説明を読んで記入します。費用は最大{0}です。',
+  'This took {0} of your credit.': 'クレジットを{0}使いました。',
   'A small cloud model chooses the skill first. That costs at most {0} more.': '先に小さなクラウドAIがスキルを選びます。追加の費用は最大{0}です。',
   'The cloud model stopped before finishing. It may have been billed, so its highest possible cost was taken from your credit.': 'クラウドAIが途中で止まりました。費用が発生した可能性があるため、想定される最大の費用を残高から引きました。',
   Skill: 'スキル', Skills: 'スキル', Automatic: '自動', 'No skill': 'スキルなし', Name: '名前', 'When to use it': 'どんなときに使うか', Instructions: '手順',
   'Save skill': 'スキルを保存', Cancel: 'キャンセル', 'New skill': '新しいスキル', 'Import SKILL.md': 'SKILL.mdを取り込む', 'Choose a SKILL.md file': 'SKILL.mdファイルを選択',
   Download: 'ダウンロード', 'Copy and edit': '複製して編集', Edit: '編集', 'Using skill: {0}': '使用中のスキル：{0}', 'Skill: {0}': 'スキル：{0}',
+  'A skill tells the AI how to do one kind of task. Only the skill in use is sent, so the others take no space. Automatic choice adds a moment per message.': 'スキルは、ある種類の作業の進め方をAIに教えるものです。使うスキルだけを送るため、ほかのスキルは容量を取りません。自動選択は毎回少し時間がかかります。',
   'A skill tells the AI how to do one kind of task. Only the skill in use is sent, so the others take no space. Automatic choice adds a moment per message and works best with models of 4B or more.': 'スキルは、ある種類の作業の進め方をAIに教えるものです。使うスキルだけを送るため、ほかのスキルは容量を取りません。自動選択は毎回少し時間がかかり、4B以上のモデルに向いています。',
   'All {0} skills together are about {1} tokens. A message carries at most {2} of them.': '全{0}件の合計は約{1}トークンです。1回のメッセージで送るのは最大{2}トークンだけです。',
   'Email reply': 'メール作成', 'Write or answer an email or business message.': 'メールやビジネス文書の作成と返信。',
@@ -245,6 +249,8 @@ export const ja = {
 export const hosted = Boolean(globalThis.location) && !['localhost', '127.0.0.1'].includes(location.hostname);
 /** Texts for the person at the computer that runs the app, and what customers see instead. Both are keys of `ja`. */
 export const forCustomers = {
+  'A skill tells the AI how to do one kind of task. Only the skill in use is sent, so the others take no space. Automatic choice adds a moment per message and works best with models of 4B or more.':
+    'A skill tells the AI how to do one kind of task. Only the skill in use is sent, so the others take no space. Automatic choice adds a moment per message.',
   'On this computer (free)': 'Included in your plan',
   'Answers come from a model on the computer that runs this app. Your messages stay there.':
     'Answers come from a model on the server of this service. Your messages are not sent to another AI provider.',

@@ -1388,3 +1388,100 @@ test('only one model can be the helper, and it must answer without thinking', ()
   assert.throws(() => make([HELPER], 'anthropic'), /thinking/);
   assert.ok(make([{...HELPER, thinking: false}], 'anthropic').helper());
 });
+
+// Help before the work, on a server without a local model.
+const QUESTIONS = JSON.stringify({questions: [{question: 'Who is it for?', replies: ['A friend', 'My boss']}]});
+async function startHelp(t, {reply = res => res.end(sse(delta(QUESTIONS, 'stop'), usage(500, 60), '[DONE]')), ...options} = {}) { // 80
+  const s = await start(t, {localModels: [], moreModels: [HELPER], ...options});
+  s.reply = reply;
+  s.behaviour.cloud = (res, body) => body.messages[0].content.includes('Which language is the text') ? res.end(sse(delta('English', 'stop'), usage(50, 2), '[DONE]')) : s.reply(res, body); // 6
+  s.help = async (body = {}, what = 'questions') => {
+    const before = s.balance(), from = s.calls.cloud.length;
+    const answer = await s.json('POST', `/api/assist/${what}`, {content: 'Write a birthday card', model: 'cloud:big', ...body});
+    return {...answer, sent: s.calls.cloud.slice(from).map(c => c.body), taken: before - s.balance()};
+  };
+  s.most = async () => (await s.json('GET', '/api/models')).assistMicroUsd;
+  return s;
+}
+
+test('without a local model a cheap cloud model asks the questions, at its real cost', async t => {
+  const s = await startHelp(t);
+  assert.deepEqual([(await s.help()).error, await s.most()], ['paid_usage_disabled', null]);
+  s.enable();
+  const poor = await s.help();
+  assert.deepEqual([poor.status, poor.error, poor.costMicroUsd, poor.sent.length], [402, 'insufficient_credit', 0, 0]);
+  await s.pay();
+  const most = await s.most();
+  await s.json('POST', '/api/memories', {text: 'I am vegan.'});
+  const {status, questions, costMicroUsd, sent, taken} = await s.help();
+  assert.deepEqual([status, costMicroUsd, taken], [200, 86, 86]);
+  assert.deepEqual(questions, [{question: 'Who is it for?', options: ['A friend', 'My boss']}]);
+  assert.deepEqual(sent.map(b => b.model), ['small', 'small']);
+  assert.match(sent[1].messages[0].content, /I am vegan/);
+  assert.equal(s.ledger.balance(s.userId).heldMicroUsd, 0);
+  assert.deepEqual((await s.json('GET', '/api/billing/history')).entries.map(e => [e.kind, e.model, e.amountMicroUsd]), [['chat', 'Small model', -86], ['credit', null, 7_900_000]]);
+  assert.equal((await s.json('GET', '/api/usage')).weekly.used, 0);
+
+  s.reply = res => res.end(sse(delta(JSON.stringify({name: 'Cards', description: 'Write a card.'}), 'stop'), usage(300, 20), '[DONE]'));
+  const skill = await s.help({content: 'Write cards in my style'}, 'skill');
+  assert.deepEqual([skill.name, skill.description, skill.taken], ['Cards', 'Write a card.', 40]); // its language is known without asking
+  assert.doesNotMatch(skill.sent[0].messages[0].content, /vegan/);
+
+  // The longest request, whose answer has to be asked for twice, stays within what was said before.
+  const texts = ['Polish', 'Sure!', QUESTIONS];
+  s.behaviour.cloud = (res, body) => res.end(sse(delta(texts.shift(), 'stop'), usage(body.messages.reduce((n, m) => n + Buffer.byteLength(m.content), 0), body.max_tokens), '[DONE]'));
+  const long = await s.help({content: 'Kartka urodzinowa. '.repeat(580)}); // almost all that fits
+  assert.deepEqual([long.status, long.sent.length], [200, 3]);
+  assert.ok(long.taken <= most && long.taken > most / 2, `${long.taken} of ${most}`);
+  assert.equal((await s.help({content: 'Kartka urodzinowa. '.repeat(700)})).status, 413);
+});
+
+test('questions that fail say what they cost', async t => {
+  const s = await startHelp(t);
+  s.enable(); await s.pay();
+  for (const [reply, calls, cost] of [
+    [res => res.end(sse(delta('Sure! Here you go.', 'stop'), usage(500, 60), '[DONE]')), 3, 166], // asked twice, then given up
+    [res => { res.statusCode = 429; res.end(); }, 2, 6],
+    [res => res.end(sse(delta('', 'content_filter'), usage(500, 0), '[DONE]')), null, null],
+  ]) {
+    s.reply = reply;
+    const {status, error, costMicroUsd, taken, sent} = await s.help();
+    assert.deepEqual([status, error, costMicroUsd], [502, 'assist_failed', taken]);
+    if (calls) assert.deepEqual([sent.length, taken], [calls, cost]);
+  }
+  // The credit ends between two calls.
+  s.ledger.clawback(s.userId, randomUUID(), s.balance() - 200);
+  const ended = await s.help();
+  assert.deepEqual([ended.status, ended.error, ended.costMicroUsd, ended.taken], [402, 'insufficient_credit', 6, 6]);
+});
+
+test('questions can be stopped, and are asked once at a time', async t => {
+  const s = await startHelp(t, {reply: () => {}}); // silent
+  s.enable(); await s.pay();
+  const before = s.balance(), most = await s.most(), stop = new AbortController();
+  const asked = s.call('POST', '/api/assist/questions', {content: 'Write a birthday card', model: 'cloud:big'}, stop.signal).catch(() => {});
+  await until(() => s.calls.cloud.length === 2);
+  const second = await s.help();
+  assert.deepEqual([second.status, second.error, second.sent.length], [409, 'assist_busy', 0]);
+  stop.abort(); await asked;
+  await until(() => !s.ledger.balance(s.userId).heldMicroUsd);
+  assert.ok(before - s.balance() < most);
+  assert.equal(s.calls.cloud.length, 2);
+  s.reply = res => res.end(sse(delta(QUESTIONS, 'stop'), usage(500, 60), '[DONE]'));
+  assert.equal((await s.help()).status, 200);
+});
+
+test('a free trial pays for questions too; a local model or no helper keeps them free or away', async t => {
+  const s = await startHelp(t, {trial: TRIAL});
+  s.enable(); earn(s, 1);
+  assert.deepEqual([(await s.help()).costMicroUsd, s.balance()], [86, 50_000 - 86]);
+  const local = await startHelp(t, {localModels: ['tiny']});
+  local.enable(); await local.pay();
+  const refused = await local.help();
+  assert.deepEqual([refused.status, refused.sent.length], [503, 0]); // the page asks the local one
+  const none = await startHelp(t, {moreModels: []});
+  none.enable(); await none.pay();
+  const missing = await none.help();
+  assert.deepEqual([missing.status, missing.sent.length, await none.most()], [503, 0, null]);
+  assert.equal((await s.help({model: 'cloud:other'})).status, 503);
+});

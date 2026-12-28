@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.78.0-alpha)
+# State — 2026-12-28 (0.79.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -16,7 +16,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - Weekdays that do not fit their date are named below an answer, counted by the program (`server/weekdays.mjs`), and told to the model with the next question.
 - Answers in the language of the question, also when the chat before or the file is in another one: the program recognises the language and names it to the model (`server/languages.mjs`).
 - Memory: notes the user approves, sent with every message; add, change, delete, export, switch off for the whole account; suggestions after an answer.
-- Ask me first: at the start of a chat, up to three questions with replies to pick from. Local model only, uses no messages.
+- Ask me first: at the start of a chat, up to three questions with replies to pick from. Uses no messages. Free with a local model; without any, a cheap cloud model asks at its real cost, and names skills too.
 - Files: upload PDF (20 MB, 1,000 pages), Word (.docx), PowerPoint (.pptx, by slide, with tables, charts and speaker notes), Excel (.xlsx, by sheet), .csv and .tsv (tables; totals, counts, averages and comparisons are worked out by the program over the whole table) and text files, answers with source passages, view the passage, delete. The next message can refer to the last answer ("and how do I fix that?"), with EmbeddingGemma installed.
 - While the model reads, the chat shows the passages found, which can be opened at once, and the seconds passed.
 - Scanned PDF pages, PNG and JPEG: read in the background on this computer, marked as read from a picture, unreliable pages left out.
@@ -89,7 +89,7 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 - **The client for Claude's Messages API was written after the documentation** and never met the real service. The first real call needs the owner's approval. Reports work only with models that can answer without thinking.
 - Who stops a cloud answer pays for all that the model writes, also after the stop, because the documentation does not say what a closed connection costs. The first real calls can show whether closing it is cheaper (`docs/PAID_AI.md`).
 - A stop during a calculation, a search query or a report still takes the most that this one short call can have cost.
-- **Without a local model a paying customer does not get everything.** Missing then: "Ask me first", suggestions for the memory, name and description of a skill, and search by meaning. These use a local model only, so that they cost nothing.
+- **Without a local model a paying customer does not get everything.** Missing then: suggestions for the memory, and search by meaning. These use a local model only, so that they cost nothing.
 - The free trial can be used up by one person with many accounts, because email addresses are not verified. It never costs more than its share of the profit, but others then get no trial.
 - A customer cannot change to another plan while the subscription runs, only buy extra credit.
 - Plans: without verified email addresses, one person can open several free accounts.
