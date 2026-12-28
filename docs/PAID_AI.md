@@ -188,6 +188,13 @@ With "Automatic" as the skill, a model reads the message with the names and desc
 - It is one or two calls, and one more if the answer has a broken format. By our own estimate that is about $0.0001 for a short request with the everyday model of the example. The most it can cost is for the longest request ($0.0047); it is shown before, and no call goes above it. The real cost is shown after, also when it failed.
 - It costs only when the button is pressed, counts as no message and is one line of its own in the customer's list. Closing the window early takes what was used until then, at most the highest cost of the call that was running.
 
+## Suggestions for the memory
+After an answer the app can offer to remember a sentence of the message. With a local model that is free and on from the start. On a server without any, the model with `"helper": true` reads the message, and only for customers who have switched that on under Memory: a cost after every message must be somebody's own choice.
+
+- By our own estimate it costs about $0.00002 for a short message with the everyday model of the example, and never more than $0.0012, which is shown next to the switch. It joins the line of its answer in the customer's list.
+- Messages of more than 12 sentences are not read, and none is read twice when an answer is made again. With too little credit, or if it fails, nothing is said and nothing offered.
+- Qwen 3.5 4B found 22 of 23 facts in a hard set and made 8 needless offers in 27 other messages. **No cloud model has been measured.**
+
 ## What a stopped or broken answer costs
 Providers report the use at the end of an answer. In the documentation of Anthropic on [streaming](https://platform.claude.com/docs/en/build-with-claude/streaming), [errors](https://platform.claude.com/docs/en/api/errors) and [prices](https://platform.claude.com/docs/en/about-claude/pricing) nothing was found (2026-12-28, not every page was read in full) on what a connection costs that the app closes early, or whether the model then stops. So the app does not guess in anybody's favour:
 

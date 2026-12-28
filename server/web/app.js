@@ -201,8 +201,8 @@ async function start() {
 }
 
 async function loadModels() {
-  const {models, preferred, cloud, webSearch, assistMicroUsd} = await api('GET', '/api/models');
-  Object.assign(state, {models, webSearch, assistMicroUsd, preferred: preferred ?? models[0], cloud: cloud.map(m => m.id), writers: cloud.filter(m => m.reportLimitMicroUsd)});
+  const {models, preferred, cloud, webSearch, assistMicroUsd, suggestMicroUsd} = await api('GET', '/api/models');
+  Object.assign(state, {models, webSearch, assistMicroUsd, suggestMicroUsd, preferred: preferred ?? models[0], cloud: cloud.map(m => m.id), writers: cloud.filter(m => m.reportLimitMicroUsd)});
   const previous = [$('model').value, localStorage.getItem('model'), preferred].find(id => id && [...models, ...state.cloud].includes(id));
   const local = models.map(id => new Option(id, id));
   if (cloud.length) {
@@ -444,6 +444,9 @@ function renderEmpty() {
   $('ask-first').hidden = $('describe').hidden || $('messages').children.length > 0; // later messages already have a context
   $('ask-note').hidden = !paidHelp || $('ask-first').hidden;
   $('describe-note').hidden = !paidHelp;
+  $('suggest-memory').parentElement.hidden = !state.models.length;
+  $('suggest-paid').parentElement.hidden = !paidHelp;
+  if (paidHelp) $('suggest-paid-text').textContent = t('After an answer, a small cloud model suggests what to remember. This costs at most {0} each time.', roundedUp(state.suggestMicroUsd));
   if (paidHelp) $('ask-note').textContent = t('“Ask me first” uses a small cloud model and costs at most {0}.', roundedUp(state.assistMicroUsd));
   if (paidHelp) $('describe-note').textContent = t('A small cloud model reads your instructions for this. That costs at most {0}.', roundedUp(state.assistMicroUsd));
 }
@@ -733,7 +736,7 @@ $('describe-skill').onclick = async () => {
 };
 
 // ---- Memory ----
-const SWITCHES = {use: 'use-memory', suggest: 'suggest-memory'}; // stored in the account, so they hold on every device
+const SWITCHES = {use: 'use-memory', suggest: 'suggest-memory', suggestPaid: 'suggest-paid'}; // stored in the account, so they hold on every device
 for (const [name, id] of Object.entries(SWITCHES)) $(id).onchange = async () => {
   $(id).disabled = true;
   $('memory-error').textContent = '';
@@ -795,12 +798,13 @@ $('memory-form').onsubmit = async event => {
 };
 
 // Asks only after the answer is complete, and gives way to the next message.
-async function suggestMemory(content, item) {
-  const model = localModel();
-  if (!$('suggest-memory').checked || !$('use-memory').checked || !model) return;
+async function suggestMemory(content, item, requestId) {
+  const model = helpModel(), wanted = paysForHelp() ? 'suggest-paid' : 'suggest-memory';
+  if (!$(wanted).checked || !$('use-memory').checked || !model) return;
   const abort = state.suggest = new AbortController();
   try {
-    const {text} = await api('POST', '/api/memories/suggest', {content, model}, abort.signal);
+    const {text} = await api('POST', '/api/memories/suggest', {content, model, requestId}, abort.signal);
+    if (paysForHelp()) loadBilling().catch(() => {});
     if (!text || abort.signal.aborted || !item.isConnected) return;
     const box = element('div', 'suggestion'), close = () => box.remove();
     const button = (label, run) => { const b = element('button', '', t(label)); b.onclick = run; return b; };
@@ -1090,7 +1094,7 @@ function showLastActions() {
 
 /** replaceLast: in place of the newest question and answer, which stay if this fails. unfinished: the answer to go on with. */
 async function sendMessage(content, replaceLast = false, unfinished = null) {
-  const model = $('model').value, modelName = $('model').selectedOptions[0]?.text;
+  const requestId = crypto.randomUUID(), model = $('model').value, modelName = $('model').selectedOptions[0]?.text;
   if (!content || state.abort || !model) return;
   state.suggest?.abort();
   const abort = state.abort = new AbortController();
@@ -1123,7 +1127,7 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
       $('delete-chat').hidden = $('rename-chat').hidden = $('save-chat').hidden = false;
     }
     const response = await request('POST', `/api/conversations/${state.conversation.id}/messages`,
-      {requestId: crypto.randomUUID(), model, ...(unfinished ? {goOn: true} : {content, useFiles: $('use-files').checked, useWeb: !$('use-web-label').hidden && $('use-web').checked, skill: $('skill').value || null, replaceLast: Boolean(replaceLast)}), timeZone: timeZone()}, abort.signal);
+      {requestId, model, ...(unfinished ? {goOn: true} : {content, useFiles: $('use-files').checked, useWeb: !$('use-web-label').hidden && $('use-web').checked, skill: $('skill').value || null, replaceLast: Boolean(replaceLast)}), timeZone: timeZone()}, abort.signal);
     for await (const part of ndjson(response.body)) {
       if (part.type === 'delta') { wait.stop(); text += part.text; follow(() => renderAnswer(body, text)); }
       else if (part.type === 'skill') { skill = part.name; $('status').textContent = t('Using skill: {0}', t(skill)); }
@@ -1167,7 +1171,8 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
     await Promise.all([loadConversations(), loadUsage(), state.billing.available && loadBilling()]).catch(() => {});
     const current = state.conversations.find(c => c.id === state.conversation?.id);
     if (current) $('title').textContent = state.conversation.title = current.title;
-    if (result && !state.abort) suggestMemory(content, answered);
+    // The same message is not read a second time.
+    if (result && !state.abort && (!replaceLast || wasEditing)) suggestMemory(content, answered, requestId);
     if (stopped) creditAfterStop();
   }
 }

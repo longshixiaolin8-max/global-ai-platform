@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.80.0-alpha — 2026-12-28
+- Suggestions for the memory without a local model: a customer can switch them on under Memory, where the highest cost is shown. The operator's cheap cloud model (`helper`) then reads each message once, at its real cost. Off from the start. Tried with a stand-in only.
+- A message whose answer is made again or continued is not read a second time for a suggestion.
+- Switches that can do nothing on a server are not shown there.
+
 ## 0.79.0-alpha — 2026-12-28
 - "Ask me first" and the name and description of a skill now work without a local model: the operator's cheap cloud model (`helper`) does them at its real cost. The page says before what it costs at most, and after what it cost. Tried with a stand-in only.
 

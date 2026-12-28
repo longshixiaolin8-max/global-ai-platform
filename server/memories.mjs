@@ -20,18 +20,19 @@ export class Memories {
     return this.#db.prepare('SELECT id, text, updated_at AS updatedAt FROM memories WHERE user_id=? ORDER BY rowid').all(userId);
   }
 
-  /** use: send the notes with messages. suggest: offer new notes after an answer. */
+  /** use: send the notes with messages. suggest: offer new notes after an answer, by a free model. suggestPaid: the same by a cloud model, from their credit. */
   settings(userId) {
-    const {use, suggest} = this.#db.prepare('SELECT use_memory AS use, suggest_memory AS suggest FROM users WHERE id=?').get(userId);
-    return {use: use === 1, suggest: suggest === 1};
+    const {use, suggest, suggestPaid} = this.#db.prepare('SELECT use_memory AS use, suggest_memory AS suggest, suggest_paid AS suggestPaid FROM users WHERE id=?').get(userId);
+    return {use: use === 1, suggest: suggest === 1, suggestPaid: suggestPaid === 1};
   }
 
   /** Changes the given switches only. Returns null when nothing valid was given. */
-  change(userId, {use, suggest}) {
-    if ([use, suggest].some(v => v !== undefined && typeof v !== 'boolean') || (use === undefined && suggest === undefined)) return null;
+  change(userId, {use, suggest, suggestPaid}) {
+    const given = [use, suggest, suggestPaid];
+    if (given.some(v => v !== undefined && typeof v !== 'boolean') || given.every(v => v === undefined)) return null;
     const number = v => v === undefined ? null : Number(v);
-    this.#db.prepare('UPDATE users SET use_memory=coalesce(?,use_memory), suggest_memory=coalesce(?,suggest_memory) WHERE id=?')
-      .run(number(use), number(suggest), userId);
+    this.#db.prepare('UPDATE users SET use_memory=coalesce(?,use_memory), suggest_memory=coalesce(?,suggest_memory), suggest_paid=coalesce(?,suggest_paid) WHERE id=?')
+      .run(number(use), number(suggest), number(suggestPaid), userId);
     return this.settings(userId);
   }
 
@@ -83,15 +84,21 @@ function sentences(message) {
     .map(({segment}) => segment.trim()).filter(s => /[\p{L}]/u.test(s));
 }
 
+const NUMBER_TOKENS = 4;
+/** The longest request of suggestMemory(), to know its highest cost. */
+export const longestSuggestion = () => [{role: 'user', content: linePrompt(Array(MAX_LINES).fill('語'.repeat(MAX_LENGTH)))}];
+
 /** The sentence of the message that is worth remembering, word for word, or null. */
 export async function suggestMemory({ai, model, signal, message}) {
   const lines = sentences(message);
   if (!lines.length || lines.length > MAX_LINES || message.length > MAX_LINES * MAX_LENGTH) return null; // pasted text
-  const {text} = await createCaller(ai, model, signal).call('A person wrote this message to an assistant:\n' +
-    `${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}\n\n` +
-    'Which line states a lasting fact about the person who wrote it (such as their job, home, family, health, tools or tastes), ' +
-    'or a rule for how they always want answers? Ignore lines that are the task itself, text to translate or correct, stories, ' +
-    'and things that are only true today. Answer with the number of the line, or 0 if there is none.', {maxTokens: 4});
+  const {text} = await createCaller(ai, model, signal).call(linePrompt(lines), {maxTokens: NUMBER_TOKENS});
   const line = lines[Number(/\d+/.exec(text)?.[0] ?? 0) - 1];
   return line && line.length <= MAX_LENGTH && !QUOTED.test(line) ? line : null;
 }
+
+const linePrompt = lines => 'A person wrote this message to an assistant:\n' +
+  `${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}\n\n` +
+  'Which line states a lasting fact about the person who wrote it (such as their job, home, family, health, tools or tastes), ' +
+  'or a rule for how they always want answers? Ignore lines that are the task itself, text to translate or correct, stories, ' +
+  'and things that are only true today. Answer with the number of the line, or 0 if there is none.';

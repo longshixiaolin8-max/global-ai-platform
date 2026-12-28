@@ -161,6 +161,9 @@ export const MIGRATIONS = [`
   ALTER TABLE payments ADD COLUMN profit_micro_usd INTEGER NOT NULL DEFAULT 0; -- set aside from this payment
 `, `
   ALTER TABLE payments ADD COLUMN disputed INTEGER NOT NULL DEFAULT 0; -- 1 when the bank took it back, which costs a fee as well
+`, `
+  -- Suggestions by a cloud model cost the customer something each time, so nobody gets them without choosing them.
+  ALTER TABLE users ADD COLUMN suggest_paid INTEGER NOT NULL DEFAULT 0;
 `];
 
 export function openDatabase(path = ':memory:') {

@@ -465,6 +465,20 @@ Seen in a screenshot of a report by Llama 3.2 3B: the same fact in four sections
 | | Quote first, then answer | Llama 11 of 16, unchanged | No |
 
 
+## 0.80.0 (2026-12-28): what to remember, without a model
+Could rules about words ("I am a ...", "I live in ...", "always answer ...") in seven languages find a sentence worth remembering, at no cost? Rules written on the tuning set, one run each:
+
+| Messages | Facts found | Needless offers |
+| --- | --- | --- |
+| Final set, 24 | 8 of 10 | 0 of 14 |
+| 40 new ones, written before the rules | 17 of 18 | 0 of 22 |
+| 40 traps such as "I keep getting an error" | none in them | **21 of 40** |
+| Stricter rules, final set | 7 of 10 | 0 of 14 |
+| Stricter rules, 50 new and harder ones (set `hard`) | **11 of 23** | **9 of 27** |
+| The same 50, Qwen 3.5 4B with the present question | **22 of 23** | 8 of 27 |
+
+Not used. The lesson is in the second line: whoever writes both the rules and the messages gets a result that is too good. Only messages meant to break the rules showed it.
+
 ## 0.78.0 (2026-12-28): choosing a skill without a model
 On a server without a local model a program could compare the words of the message with the names and descriptions of the skills, at no cost. Tried on the tuning messages (`test/fixtures/knowledge/skill-messages.json`), first five letters of each word, common words left out:
 

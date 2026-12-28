@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.79.0-alpha)
+# State — 2026-12-28 (0.80.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -67,7 +67,7 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 - **Instructions of a skill are never rewritten by a model.** Rewriting lost 7 of 32 wishes on the final set, such as opening hours.
 - **Changes to prompts follow `docs/EXPERIMENTS.md`**: one guess, a comparison on the tuning set, a new final set, and a record of failures.
 - **All notes are always sent**, up to about 400 tokens (an estimate). No search can then miss an allergy, and the user knows exactly what the model gets. More space would need a search that is measured first.
-- **Suggestions use only a local model**, after the answer, and stop when the next message is sent. They did not make the next answer slower in our test.
+- **Suggestions use a local model, or a cheap cloud model only for customers who switched that on**, after the answer, and stop when the next message is sent. They did not make the next answer slower in our test.
 - **Long chats are shortened without a summary.** Notes written by Qwen 3.5 4B took 225 seconds for one chat and pushed out the shop's name behind lines about general topics. The user's own messages were only about 16% of the text in our examples, so they are sent word for word and only older answers are left out. No step can invent anything, and it needs no extra model call.
 - **Vectors are stored as one byte per dimension**: 768 bytes a passage, a quarter of the size, with the same results. They are compared one by one, which is fast enough at the storage limit for text with spaces.
 - **No match means no passages.** A passage must share 30% of the question's terms. The UI says when files were not used, and when an answer cites nothing.
@@ -89,7 +89,7 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 - **The client for Claude's Messages API was written after the documentation** and never met the real service. The first real call needs the owner's approval. Reports work only with models that can answer without thinking.
 - Who stops a cloud answer pays for all that the model writes, also after the stop, because the documentation does not say what a closed connection costs. The first real calls can show whether closing it is cheaper (`docs/PAID_AI.md`).
 - A stop during a calculation, a search query or a report still takes the most that this one short call can have cost.
-- **Without a local model a paying customer does not get everything.** Missing then: suggestions for the memory, and search by meaning. These use a local model only, so that they cost nothing.
+- **Without a local model a paying customer does not get everything.** Missing then: search by meaning, which uses a local model only.
 - The free trial can be used up by one person with many accounts, because email addresses are not verified. It never costs more than its share of the profit, but others then get no trial.
 - A customer cannot change to another plan while the subscription runs, only buy extra credit.
 - Plans: without verified email addresses, one person can open several free accounts.

@@ -27,7 +27,7 @@ const fake = createServer(async (req, res) => {
   if (model === 'small') {
     if (prompt.includes('slow')) await new Promise(resolve => setTimeout(resolve, 2500));
     const text = prompt.startsWith('A person asks') ? JSON.stringify({questions: [{question: 'Who is the card for?', replies: ['A friend', 'My boss']}, {question: 'How should it sound?', replies: ['Warm', 'Funny', 'Formal']}]})
-      : prompt.startsWith('Instructions for') ? JSON.stringify({name: 'Card writing', description: 'Write a card for an occasion the user names.'}) : prompt.includes('Which language is') ? 'English' : 'Explain simply';
+      : prompt.startsWith('A person wrote this') ? '1' : prompt.startsWith('Instructions for') ? JSON.stringify({name: 'Card writing', description: 'Write a card for an occasion the user names.'}) : prompt.includes('Which language is') ? 'English' : 'Explain simply';
     return res.end(events({choices: [{delta: {content: text}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: text === 'English' ? 50 : 300, completion_tokens: 4}}, '[DONE]'));
   }
   if (model === 'm') calls++;
@@ -388,6 +388,37 @@ try {
   assert.equal(await first.locator('#skill-form [name=name]').inputValue(), 'Card writing');
   if (folder) await first.screenshot({path: `${folder}/49-describe.png`});
   console.log('ok - without a local model a small cloud model asks the questions and names a skill, and says what that costs');
+
+  await first.locator('#cancel-skill').click();
+  await first.locator('#skills').getByRole('button', {name: 'Close'}).click();
+  const say = async text => { await first.locator('#new-chat').click(); await first.getByLabel('Message', {exact: true}).fill(text); await first.keyboard.press('Enter'); await first.locator('.assistant .meta').waitFor(); };
+  await say('I am vegan. What is tofu?');
+  await first.waitForTimeout(500);
+  assert.equal(await first.locator('.suggestion').count(), 0); // nobody has asked for it
+  await first.getByRole('button', {name: 'Memory', exact: true}).click();
+  const chosen = first.getByLabel(/After an answer, a small cloud model suggests what to remember\. This costs at most \$0\.00\d+ each time\./);
+  assert.deepEqual([await chosen.isChecked(), await first.locator('#suggest-memory').isVisible()], [false, false]);
+  await chosen.check();
+  await first.waitForFunction(() => !document.querySelector('#suggest-paid').disabled);
+  if (folder) await first.screenshot({path: `${folder}/50-suggest-switch.png`});
+  await first.locator('#memory').getByRole('button', {name: 'Close'}).click();
+  await say('I am vegan. What is tempeh?');
+  await first.locator('.suggestion q').getByText('I am vegan.').waitFor();
+  if (folder) await first.screenshot({path: `${folder}/51-suggested.png`});
+  await first.getByRole('button', {name: 'Try again'}).click();
+  await first.locator('.suggestion').waitFor({state: 'detached'});
+  await first.locator('.assistant .meta').waitFor();
+  await first.waitForTimeout(500);
+  assert.equal(await first.locator('.suggestion').count(), 0); // the same message is not read, and paid for, twice
+  await first.evaluate(() => localStorage.setItem('language', 'ja'));
+  await first.setViewportSize({width: 375, height: 740});
+  await first.reload();
+  await first.locator('#menu').click();
+  await first.getByRole('button', {name: '記憶', exact: true}).click();
+  await first.getByText(/小さなクラウドAIが覚える内容を提案する。費用は1回最大/).waitFor();
+  assert.equal(await first.locator('#suggest-paid').isChecked(), true); // kept in the account
+  if (folder) await first.screenshot({path: `${folder}/52-suggest-ja-mobile.png`});
+  console.log('ok - a small cloud model suggests what to remember only after the customer has switched that on');
   const visitor = await (await browser.newContext({viewport: {width: 1280, height: 800}})).newPage(), before = calls;
   visitor.setDefaultTimeout(5000);
   visitor.on('pageerror', e => problems.push(e.message));

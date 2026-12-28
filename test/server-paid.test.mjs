@@ -1485,3 +1485,64 @@ test('a free trial pays for questions too; a local model or no helper keeps them
   assert.deepEqual([missing.status, missing.sent.length, await none.most()], [503, 0, null]);
   assert.equal((await s.help({model: 'cloud:other'})).status, 503);
 });
+
+test('a cloud model suggests what to remember only for who chose that, at its real cost', async t => {
+  const s = await startHelp(t, {reply: (res, body) => res.end(body.model === 'small' ? sse(delta('1', 'stop'), usage(200, 1), '[DONE]') : sse(delta('Hallo', 'stop'), usage(100, 20), '[DONE]'))}); // 21 and 300
+  s.enable();
+  const MESSAGE = 'I am vegan. What can I cook?';
+  const suggest = async (body = {}) => {
+    const before = s.balance(), from = s.calls.cloud.length;
+    const {status, text, error} = await s.json('POST', '/api/memories/suggest', {content: MESSAGE, model: 'cloud:big', requestId: randomUUID(), ...body});
+    return {status, text, error, calls: s.calls.cloud.length - from, taken: before - s.balance()};
+  };
+  const set = settings => s.json('PUT', '/api/memories/settings', settings), nothing = {status: 200, text: null, error: undefined, calls: 0, taken: 0};
+  assert.deepEqual(await set({suggestPaid: true}), {status: 200, use: true, suggest: true, suggestPaid: true});
+  assert.deepEqual(await suggest(), nothing); // no credit
+  await s.pay();
+  await set({suggestPaid: false});
+  assert.deepEqual(await suggest(), nothing, 'the switch for free suggestions is not enough');
+  await set({suggestPaid: true, use: false});
+  assert.deepEqual(await suggest(), nothing);
+  await set({use: true, suggest: false});
+  for (const requestId of [undefined, 7, 'x:1', '']) assert.deepEqual(await suggest({requestId}), nothing);
+
+  const requestId = randomUUID();
+  assert.equal((await s.chat({requestId, content: MESSAGE})).last.type, 'done');
+  assert.deepEqual(await suggest({requestId}), {...nothing, text: 'I am vegan.', calls: 1, taken: 21});
+  assert.equal(s.calls.cloud.at(-1).body.model, 'small');
+  assert.deepEqual(await suggest({requestId}), nothing, 'one answer, one suggestion');
+  const {entries} = await s.json('GET', '/api/billing/history');
+  assert.deepEqual(entries.map(e => [e.kind, e.model, e.amountMicroUsd]), [['chat', 'Big model', -321], ['credit', null, 7_900_000]]);
+  assert.deepEqual((await s.json('GET', '/api/memories')).memories, []); // it saves nothing
+
+  // The most it can cost was said before; longer messages are not read.
+  const most = (await s.json('GET', '/api/models')).suggestMicroUsd, reply = s.behaviour.cloud;
+  s.behaviour.cloud = (res, body) => res.end(sse(delta('0', 'stop'), usage(Buffer.byteLength(body.messages[0].content), 16), '[DONE]'));
+  const long = await suggest({content: Array(12).fill('長'.repeat(298)).join('\n')});
+  assert.ok(long.calls === 1 && long.taken <= most && long.taken > most * 0.9, `${long.taken} of ${most}`);
+  assert.deepEqual(await suggest({content: 'I am vegan. '.repeat(13)}), nothing);
+  // A failure says nothing, in the log neither when it is only the credit.
+  s.behaviour.cloud = res => { res.statusCode = 500; res.end(); };
+  assert.deepEqual(await suggest(), {...nothing, calls: 1});
+  const logged = s.logged.length;
+  s.ledger.clawback(s.userId, randomUUID(), s.balance() - 5);
+  assert.deepEqual(await suggest(), nothing);
+  assert.equal(s.logged.length, logged);
+  s.ledger.credit(s.userId, 'more', 1_000_000);
+  s.behaviour.cloud = reply;
+  s.ledger.setSpendControl({...s.ledger.spendControl(), paidEnabled: false});
+  assert.deepEqual(await suggest(), nothing);
+  assert.equal((await s.json('GET', '/api/models')).suggestMicroUsd, null);
+});
+
+test('a suggestion by a cloud model ends when the next message is sent', async t => {
+  const s = await startHelp(t, {reply: () => {}}); // silent
+  s.enable(); await s.pay();
+  await s.json('PUT', '/api/memories/settings', {suggestPaid: true});
+  const before = s.balance(), stop = new AbortController(), {suggestMicroUsd: most} = await s.json('GET', '/api/models');
+  const asked = s.call('POST', '/api/memories/suggest', {content: 'I am vegan.', model: 'cloud:big', requestId: randomUUID()}, stop.signal).catch(() => {});
+  await until(() => s.calls.cloud.length === 1);
+  stop.abort(); await asked;
+  await until(() => !s.ledger.balance(s.userId).heldMicroUsd);
+  assert.ok(before - s.balance() <= most);
+});

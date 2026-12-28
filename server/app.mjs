@@ -32,7 +32,7 @@ import {ReportJobs} from './report-jobs.mjs';
 import {chooseSkill, formatSkill, parseSkill, Skills, CHOICE_TOKENS, longestChoice} from './skills.mjs';
 import {buildContext, ChatMemory} from './chat-memory.mjs';
 import {askBack, assistLimit, describeSkill} from './assist.mjs';
-import {MAX_MEMORY_TOKENS, Memories, suggestMemory} from './memories.mjs';
+import {MAX_MEMORY_TOKENS, Memories, suggestMemory, longestSuggestion} from './memories.mjs';
 import {estimateTokens} from './local-ai.mjs';
 import {citedSources} from './web/markdown.js';
 
@@ -201,7 +201,8 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
           return {...m, ...(settings.reports === true && {reportLimitMicroUsd: reportLimit(settings)})};
         }) : [], webSearch: cloud && web && {costMicroUsd: web.costMicroUsd},
         // The most that questions before the work, or a name for a skill, cost without a local model; null: not possible.
-        assistMicroUsd: cloud?.helper() && ledger.spendControl().paidEnabled ? assistMost(cloud.helper()) : null});
+        assistMicroUsd: helperOn() ? assistMost(cloud.helper()) : null,
+        suggestMicroUsd: helperOn() ? cloud.maxCost(cloud.helper(), longestSuggestion(), 16) : null});
     }
     if (key === 'GET /api/billing') return send(res, 200, billing ? billingState(user.id) : {available: false});
     if (key === 'GET /api/billing/history') {
@@ -258,7 +259,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
       if (!settings) throw new HttpError(400, 'invalid_request');
       return send(res, 200, settings);
     }
-    if (key === 'POST /api/memories/suggest') return suggest(req, res, user);
+    if (key === 'POST /api/memories/suggest') return suggest(req, res, user, plan);
     const note = /^\/api\/memories\/([0-9a-f-]{36})$/.exec(pathname);
     if (key === 'POST /api/memories' || (note && req.method === 'PUT')) {
       const result = memories.save(user.id, (await readJson(req)).text, note?.[1] ?? null);
@@ -435,20 +436,27 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
     return knowledge.list(userId).map(f => status.has(f.id) ? {...f, scan: status.get(f.id)} : f);
   }
 
-  // Only a local model reads the message for this, so it never costs money. It is a nicety: chats come first.
-  async function suggest(req, res, user) {
-    const {content, model} = await readJson(req);
+  const helperOn = () => Boolean(cloud?.helper()) && ledger.spendControl().paidEnabled;
+  /** Without any local model the operator's cheap cloud model helps those who use a cloud model. */
+  const helperFor = (localModels, model) => !localModels.length && cloud?.model(model) ? cloud.helper() : null;
+
+  // A nicety, so chats come first and nothing is said when it fails. A cloud model reads the message only for customers who chose that.
+  async function suggest(req, res, user, plan) {
+    const {content, model, requestId} = await readJson(req); // requestId: of the answer, whose line in the list the cost joins
     if (typeof content !== 'string') throw new HttpError(400, 'invalid_request');
-    const none = () => send(res, 200, {text: null}), {use, suggest: wanted} = memories.settings(user.id);
-    if (!use || !wanted || busy.size || suggesting.has(user.id) || !(await ai.models()).includes(model)) return none();
+    const none = () => send(res, 200, {text: null}), {use, suggest: wanted, suggestPaid} = memories.settings(user.id);
+    const localModels = await ai.models(), helper = helperFor(localModels, model);
+    if (!use || suggesting.has(user.id)) return none();
+    if (helper ? !suggestPaid || typeof requestId !== 'string' || !/^[\w-]{8,100}$/.test(requestId) : !wanted || busy.size || !localModels.includes(model)) return none();
     const stop = new AbortController(), onClose = () => stop.abort(), timer = setTimeout(onClose, 60_000);
     suggesting.add(user.id);
     res.on('close', onClose);
     try {
-      const text = await suggestMemory({ai, model, signal: stop.signal, message: content});
+      const costs = helper && paidCalls({cloud, ledger, accountId: user.id, id: `memory-${requestId}`, model: helper, plan, limitMicroUsd: Infinity, pausesMs: []});
+      const text = await suggestMemory({ai: costs ?? ai, model: helper ?? model, signal: stop.signal, message: content});
       return text && !memories.list(user.id).some(m => m.text === text) ? send(res, 200, {text}) : none();
     } catch (error) {
-      if (!stop.signal.aborted) log(error);
+      if (!stop.signal.aborted && !REFUSED[error.code] && error.code !== 'too_many_active_requests') log(error);
       if (!res.destroyed) none();
     } finally {
       clearTimeout(timer);
@@ -467,7 +475,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
     if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
     const notes = memories.settings(user.id).use && !forSkill ? memories.list(user.id).map(m => m.text) : [];
     if ([content, ...notes].reduce((sum, text) => sum + estimateTokens(text), ASSIST_TOKENS) > contextTokens) throw new HttpError(413, 'message_too_long');
-    const localModels = await ai.models(), helper = !localModels.length && cloud?.model(model) ? cloud.helper() : null;
+    const localModels = await ai.models(), helper = helperFor(localModels, model);
     if (!helper && !localModels.includes(model)) throw new HttpError(503, 'model_unavailable');
     if (assisting.has(user.id)) throw new HttpError(409, 'assist_busy');
     if (!limiter(`assist:${user.id}`, 60)) throw new HttpError(429, 'too_many_attempts');

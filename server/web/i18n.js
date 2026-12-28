@@ -75,6 +75,7 @@ export const ja = {
   'The provider of the cloud model declined a part of this report. Try another topic or another model.': 'クラウドAIの提供会社がこのレポートの一部を断りました。テーマを変えるか、別のAIをお試しください。',
   'The cloud model finished without writing an answer. What it used was taken from your credit. Try again, or use another model.': 'クラウドAIが回答を書かずに終わりました。使った分はクレジットから引きました。もう一度試すか、別のAIをお使いください。',
   'The cloud model did not answer. Only what was needed before, such as choosing a skill or a calculation, was taken from your credit. Try again later.': 'クラウドAIが回答しませんでした。スキル選びや計算など、回答の前に必要だった分だけをクレジットから引きました。後でもう一度お試しください。',
+  'After an answer, a small cloud model suggests what to remember. This costs at most {0} each time.': '回答の後に、小さなクラウドAIが覚える内容を提案する。費用は1回最大{0}です。',
   '“Ask me first” uses a small cloud model and costs at most {0}.': '「先に質問してもらう」は小さなクラウドAIを使います。費用は最大{0}です。',
   'A small cloud model reads your instructions for this. That costs at most {0}.': '小さなクラウドAIが説明を読んで記入します。費用は最大{0}です。',
   'This took {0} of your credit.': 'クレジットを{0}使いました。',

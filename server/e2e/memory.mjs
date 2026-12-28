@@ -1,6 +1,6 @@
 // Measures long-term memory with a REAL local model: which sentences it suggests to remember, and
 // whether saved notes reach the answers that need them without turning up in others.
-// Usage: node server/e2e/memory.mjs <model> [tuning|final]   ('final' must not be used to choose the method)
+// Usage: node server/e2e/memory.mjs <model> [tuning|final|hard]   ('hard' only with PART=suggest; 'final' must not be used to choose the method)
 import {readFileSync} from 'node:fs';
 import {LocalAI} from '../local-ai.mjs';
 import {memoryPrompt, suggestMemory} from '../memories.mjs';

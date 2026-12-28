@@ -92,13 +92,13 @@ test('notes reach the model only when saved and switched on', async t => {
   const {use, suggest} = (await call('GET', '/api/memories')).json;
   assert.deepEqual([use, suggest], [true, true]);
   for (const bad of [{}, {use: 'no'}, {suggest: 1}, {use: null}]) assert.equal((await set(bad)).status, 400);
-  assert.deepEqual((await set({use: false})).json, {use: false, suggest: true});
+  assert.deepEqual((await set({use: false})).json, {use: false, suggest: true, suggestPaid: false});
   assert.doesNotMatch(await system(), /vegan/);
   await call('POST', '/api/assist/questions', {content: 'Dinner', model: 'm'});
   assert.doesNotMatch(JSON.stringify(ai.prompts.at(-1)), /vegan/);
   const asked = ai.prompts.length;
   assert.equal((await call('POST', '/api/memories/suggest', {content: 'I like tea. Hi.', model: 'm'})).json.text, null);
-  assert.deepEqual((await set({use: true, suggest: false})).json, {use: true, suggest: false});
+  assert.deepEqual((await set({use: true, suggest: false})).json, {use: true, suggest: false, suggestPaid: false});
   assert.equal((await call('POST', '/api/memories/suggest', {content: 'I like tea. Hi.', model: 'm'})).json.text, null);
   assert.equal(ai.prompts.length, asked, 'the model does not even read the message');
   const mine = cookie;
@@ -106,7 +106,7 @@ test('notes reach the model only when saved and switched on', async t => {
   await call('POST', '/api/register', {email: 'b@example.com', password: 'correct horse battery'});
   assert.equal((await call('GET', '/api/memories')).json.suggest, true, 'another account has its own switches');
   cookie = mine;
-  assert.match((await call('GET', '/api/export')).text, /"memorySettings":\{"use":true,"suggest":false\}/);
+  assert.match((await call('GET', '/api/export')).text, /"memorySettings":\{"use":true,"suggest":false,"suggestPaid":false\}/);
   assert.match((await call('GET', '/api/export')).text, /I am vegan\./);
   assert.equal((await call('PUT', `/api/memories/${saved.json.id}`, {text: 'I eat fish.'})).status, 200);
   assert.match(await system(), /- I eat fish\./);
