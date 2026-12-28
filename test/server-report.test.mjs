@@ -4,7 +4,7 @@ import {openDatabase} from '../server/db.mjs';
 import {Knowledge} from '../server/knowledge.mjs';
 import {Ledger} from '../server/ledger.mjs';
 import {ReportJobs, REPORT_UNITS} from '../server/report-jobs.mjs';
-import {createCaller, isSupported, matchingSentence, numbersSupported, outlineOf, planReport, repeats, setAside, reportMarkdown, splitClaims} from '../server/report.mjs';
+import {createCaller, isSupported, listedThings, matchingSentence, missingThings, numbersSupported, outlineOf, planReport, repeats, setAside, reportMarkdown, splitClaims} from '../server/report.mjs';
 
 const plan = {weeklyUnits: 25, monthlyUnits: 100, maxConcurrent: 2};
 const user = {id: 'u'};
@@ -13,12 +13,12 @@ const PLAN = JSON.stringify({title: 'Coffee', sections: [{heading: 'Care', mater
 
 // Scripted model: decides by prompt type. Overrides replace a single step.
 function scripted(overrides = {}) {
-  const steps = {pick: () => 'none', relevant: () => 'Yes', belongs: () => 'Yes', language: () => 'English.', plan: () => PLAN, write: () => 'Descale every 60 days. [1] Descale every 90 days [1]. It extends machine life [1].',
+  const steps = {pick: () => 'none', relevant: () => 'Yes', list: () => '{"items": []}', about: () => 'Yes', belongs: () => 'Yes', language: () => 'English.', plan: () => PLAN, write: () => 'Descale every 60 days. [1] Descale every 90 days [1]. It extends machine life [1].',
     check: prompt => /Statement: It extends/.test(prompt) ? 'No' : 'Yes', ...overrides};
   const prompts = [];
   return {prompts, async *chat({messages, signal}) {
     const prompt = messages[0].content;
-    const step = prompt.startsWith('Plan a') ? 'plan' : prompt.startsWith('Text:') ? 'check'
+    const step = prompt.startsWith('Plan a') ? 'plan' : prompt.includes('Which single things') ? 'list' : prompt.includes('contain any information about') ? 'about' : prompt.startsWith('Text:') ? 'check'
       : prompt.includes('Does this section belong') ? 'belongs'
       : /^(?:Someone asked|Request):/.test(prompt) ? 'relevant'
       : prompt.includes('Which of these numbered') ? 'pick' : prompt.includes('Which language is') ? 'language' : 'write';
@@ -214,6 +214,57 @@ test('in a repetition only the words that stand in the files have to be the same
     ['Notice must be given in writing 2 months before the end.', ['Notice must be given 2 months before the end.'], 'Notice must be given in writing.'],
     ['Dogs are allowed in the garden.\nDogs are not allowed in the kitchen.', ['Dogs are allowed in the garden, and the kitchen is open to all.'], 'Dogs are not allowed in the kitchen.'],
   ]) assert.ok(!says(file, earlier, text), text);
+});
+
+test('only what a request lists one after the other is looked for', async () => {
+  const list = (topic, items) => listedThings({json: async () => ({items})}, topic);
+  for (const [topic, items] of [
+    ['A guide: plots, prices, opening hours and who to contact.', ['plots', 'prices', 'opening hours', 'who to contact']],
+    ['料金と駐車場、予約についてまとめてください。', ['料金', '駐車場', '予約']],
+    ["Résume les horaires, les tarifs et l'accès.", ['horaires', 'tarifs', 'accès']],
+    ['总结价格、时间和停车。', ['价格', '时间', '停车']],
+    ['Compare the prices and the opening hours.', ['prices', 'opening hours']],
+  ]) assert.deepEqual(await list(topic, items), items, topic);
+  // Words that the model picks out of a sentence, and words of its own.
+  assert.deepEqual(await list('Fasse zusammen, was Gäste der Ferienwohnung wissen müssen.', ['Gäste', 'Ferienwohnung', 'wissen müssen']), []);
+  assert.deepEqual(await list('Tell the volunteers, in short, what the food bank needs.', ['volunteers', 'food bank', 'this contract']), []);
+  // Without any list the model is not asked.
+  assert.deepEqual(await listedThings({json: () => assert.fail()}, 'Summarise my garden notes.'), []);
+});
+
+test('a report names what was asked for but is not in the files', async () => {
+  const run = async overrides => {
+    const s = setup(scripted(overrides));
+    s.knowledge.add('u', 'coffee.md', Buffer.from(FILE));
+    const {id} = s.jobs.start(user, plan, {...request, topic: 'Coffee guide: care, parking and rent'});
+    return {report: await s.finish(id), markdown: s.jobs.markdown('u', id)};
+  };
+  const list = () => '{"items": ["care", "parking", "rent"]}';
+  const {report, markdown} = await run({list, about: prompt => /"parking"/.test(prompt) ? 'No' : 'Yes'});
+  assert.deepEqual(report.result.notFound, ['parking']);
+  assert.match(markdown, /nothing was found about it in your files: parking\./);
+  assert.equal((await run({list})).report.result.notFound, undefined);
+  // The report is finished by then. It is not lost because the model fails at this.
+  const broken = await run({list: () => 'care, parking'});
+  assert.deepEqual([broken.report.state, broken.report.result.notFound], ['done', undefined]);
+});
+
+test('something is called missing only if the model is sure of it', async () => {
+  const run = async (yes, {files = [{name: 'a.txt', content: 'Prices: 5 euros.'}], found = []} = {}) => {
+    const asked = [], caller = {json: async () => ({items: ['prices', 'parking']}), call: async prompt => {
+      asked.push(prompt);
+      return {text: 'no', firstToken: [{token: 'yes', logprob: Math.log(yes)}, {token: 'no', logprob: Math.log(1 - yes)}]};
+    }};
+    return {missing: await missingThings({caller, topic: 'prices, parking', files, search: async () => found, maxPassageTokens: 100}), asked};
+  };
+  assert.deepEqual((await run(0.02)).missing, ['prices', 'parking']);
+  assert.deepEqual((await run(0.3)).missing, []); // "no", but not sure
+  // Long files are searched; if nothing is found, nothing is claimed.
+  const long = [{name: 'a.txt', content: 'word '.repeat(2000)}];
+  const nothing = await run(0.02, {files: long});
+  assert.deepEqual([nothing.missing, nothing.asked.length], [[], 0]);
+  const some = await run(0.02, {files: long, found: [{name: 'a.txt', content: 'Bikes only.'}]});
+  assert.ok(some.missing.length === 2 && some.asked.every(p => p.includes('Bikes only.') && p.length < 1000));
 });
 
 test('lines copied from the request are no sentences of the report', async () => {

@@ -863,6 +863,7 @@ function drawReport() {
   if (result.periods) box.append(element('p', 'hint', [...result.periods.map(p => p.words ? t('“{0}” was read as {1}.', p.words, formatDays(p)) : `${formatDays(p)}.`),
     ...(result.otherTimes ? [t('Sentences about other times that were not used: {0}.', result.otherTimes)] : [])].join(' ')));
   if (result.offTopic) box.append(element('p', 'warning', t('Your files may not cover this request. Check that this report answers it.')));
+  if (result.notFound) box.append(element('p', 'warning', t('You asked for this, but nothing was found about it in your files: {0}.', result.notFound.join('; '))));
   const {full, aside, missing} = readable(result.sections);
   const write = (section, into, level) => {
     into.append(element(level, '', section.heading));

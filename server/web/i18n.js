@@ -125,6 +125,7 @@ export const ja = {
   'Add files first. Reports are written only from your files.': '先にファイルを追加してください。レポートはファイルの内容だけから作成します。',
   'Planning sections': '構成を考えています', 'Writing “{0}”': '「{0}」を書いています', 'Checking “{0}” against your files': '「{0}」をファイルと照合しています',
   'Section {0} of {1}': '{1}項目中{0}項目め', 'Cancel report': '作成を中止', 'Download (.md)': 'ダウンロード（.md）', 'Try again': 'もう一度作成',
+  'You asked for this, but nothing was found about it in your files: {0}.': 'ご依頼のうち、ファイルに見つからなかったこと: {0}',
   'Planned, but nothing could be confirmed in your files: {0}.': '予定していたが、ファイルで確認できる内容がなかった項目: {0}',
   '{0} sentences confirmed, {1} quoted from your files, {2} left out': '確認できた文 {0}件、ファイルからの引用 {1}件、除外した文 {2}件',
   'Replaced by sentences from your files': 'ファイルの文に置き換えた文',

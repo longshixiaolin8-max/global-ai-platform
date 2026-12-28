@@ -50,7 +50,7 @@ export function createCaller(ai, model, signal) {
         if (valid(value)) return value;
       } catch { /* small models sometimes break the format; try once more */ }
     }
-    throw new Error(`Model did not return the requested format${complete ? '' : ': the answer was cut off'}`);
+    throw Object.assign(new Error(`Model did not return the requested format${complete ? '' : ': the answer was cut off'}`), {badFormat: true});
   };
   return {call, json, stats};
 }
@@ -84,6 +84,47 @@ export async function detectLanguage(caller, topic) {
     {maxTokens: 8});
   const name = text.replace(/[.\s]+$/, '');
   return /^[A-Za-z][A-Za-z ()-]{2,29}$/.test(name) ? name : 'the language of the request';
+}
+
+// "prices, parking and opening hours": what stands between two things of a list.
+const LISTED = /^(?=.*[^\s])(?!\s*(?:the|der|die|das|den|el|la|los|las|le|les|l['’]|os|as|il|lo|gli)?\s*$)\s*(?:[,，、;；・/&]\s*)?(?:(?:and|or|und|oder|sowie|y|o|et|ou|e|ed|i|en|och|og|ja|a|および|及び|と|や|和|与|及|以及|과|와|및)(?:\s|(?<=[^\x00-\x7f])))?\s*(?:(?:the|der|die|das|den|el|la|los|las|le|les|l['’]|o|os|as|il|lo|i|gli)\s*)?$/iu;
+const ITEMS_SCHEMA = {type: 'object', required: ['items'], additionalProperties: false, properties: {items: {type: 'array', items: {type: 'string'}}}};
+const MAX_ITEMS = 10;
+
+/** The things a request lists one after the other. A model finds them; only what really stands there as a list counts. */
+export async function listedThings(caller, topic) {
+  if (!/[,，、;；・]|[^\x00-\x7f](?:と|や|和|与|及)|\s(?:and|und|y|e|et|ou|och|en)\s/iu.test(topic)) return [];
+  const {items} = await caller.json(`Request: ${topic}\n\nWhich single things does this request name that the report has to cover? ` +
+    'List them in the words of the request, one thing per entry. Give an empty list if it names no single things.', ITEMS_SCHEMA, v => Array.isArray(v?.items) && v.items.every(i => typeof i === 'string'), 300)
+    .catch(error => { if (error.badFormat) return {items: []}; throw error; }); // the report is written by now and must not be lost
+  let from = 0;
+  const found = [...new Set(items.map(i => i.trim()).filter(Boolean))].flatMap(item => {
+    const at = topic.indexOf(item, from);
+    if (at < 0) return [];
+    from = at + item.length;
+    return [{item, at, end: from}];
+  });
+  const neighbours = (a, b) => Boolean(a && b) && a.end < b.at && LISTED.test(topic.slice(a.end, b.at));
+  return found.filter((f, i) => neighbours(found[i - 1], f) || neighbours(f, found[i + 1])).map(f => f.item).slice(0, MAX_ITEMS);
+}
+
+// To say "not in your files" about something that is there is worse than to say nothing, so the model has to be sure.
+// Asked "does the text say anything about", models took "there is no bus" for nothing about transport (docs/EXPERIMENTS.md, 0.67.0).
+const SURELY_NOT = 0.1;
+export async function saysNothing(caller, item, text) {
+  return await likelyYes(caller, `Text:\n${text}\n\nDoes the text contain any information about "${item}", even if it only says that there is none? ` +
+    'Answer with one word: yes or no.') < SURELY_NOT;
+}
+
+/** What a request lists and the files say nothing about. Long files are searched for each thing. */
+export async function missingThings({caller, topic, files, search, maxPassageTokens, prepare = passages => passages}) {
+  const text = passages => passages.map(p => `${p.name}\n${p.content.trim()}`).join('\n\n');
+  const whole = text(files), fits = estimateTokens(whole) <= maxPassageTokens, missing = [];
+  for (const item of await listedThings(caller, topic)) {
+    const found = fits ? files : prepare(await search(item, {limit: PASSAGES_PER_SECTION, maxTokens: maxPassageTokens}));
+    if (found.length && await saysNothing(caller, item, text(found))) missing.push(item); // nothing to read is no proof
+  }
+  return missing;
 }
 
 const clean = text => text.replace(/[\r\n#]+/g, ' ').trim().slice(0, 150);
@@ -386,10 +427,11 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
     // No shared words, for example because the file is in another language: let the model point.
     if (!section.claims.length && !section.repeated && sentences.length) for (const sentence of await pickSentences(caller, planned, sentences)) quote(sentence);
   }
+  const notFound = await missingThings({caller, topic, files: current, search, maxPassageTokens, prepare: passages => passages.map(inTime).filter(hasFacts)});
   await setAside(caller, request, sections); // first, because what is about something else made the model doubt the rest
   const text = readable(sections).full.flatMap(s => s.claims.map(c => c.text)).join('\n');
   const onTopic = text !== '' && await answersRequest(caller, request, text);
-  return {title: plan.title, offTopic: !onTopic, sections, sources, stats: caller.stats, ...time, ...(periods.length && {otherTimes: left.size})};
+  return {title: plan.title, offTopic: !onTopic, ...(notFound.length && {notFound}), sections, sources, stats: caller.stats, ...time, ...(periods.length && {otherTimes: left.size})};
 }
 
 /** Numbered headings of the files: {text} for the plan, {parts: [{name, line}]} to look the choices up. */
@@ -413,10 +455,11 @@ export function outlineOf(files, maxTokens) {
   return {text: lines.join('\n'), parts};
 }
 
-export function reportMarkdown({title, offTopic, sections, sources, stats, periods, otherTimes}, {topic, model, cloud = false}) {
+export function reportMarkdown({title, offTopic, notFound = [], sections, sources, stats, periods, otherTimes}, {topic, model, cloud = false}) {
   const out = [`# ${title}`, '', `> Request: ${topic.replace(/\s+/g, ' ')}`, ''];
   if (periods) out.push(`Time covered: ${periods.map(p => `${p.words ? `“${p.words}” = ` : ''}${p.from} to ${p.to}`).join('; ')}. ${otherTimes} sentence${otherTimes === 1 ? '' : 's'} about other times not used.`, '');
   if (offTopic) out.push('**Warning: your files may not cover this request. Check that this report answers it.**', '');
+  if (notFound.length) out.push(`**You asked for this, but nothing was found about it in your files: ${notFound.join('; ')}.**`, '');
   const {full, aside, missing} = readable(sections);
   const notes = ({sums = [], weekdays = []} = {}) => [...sums.map(w => fill(FILE_SUM, w.sum, w.right, w.wrong)), ...weekdays.map(w => fill(FILE_DAY, w.written, say(new Date(w.date))))].map(note => `\n\n${literal(note)}`).join('');
   const write = (s, level) => out.push(`${level} ${s.heading}`, '', s.claims.map(c => `${c.quote ? `> “${c.text}”` : c.text} ${c.sources.map(n => `[${n}]`).join('')}${notes(c.mistakes)}`).join('\n\n'), '');

@@ -1,0 +1,253 @@
+{
+ "about": "Requests for a report with the things they list. 1: the files say something about it, also that there is none. 0: nothing. No items: the request lists nothing. 'path' names a fixture file, 'all' stands for all text fixtures together, so that they have to be searched. Written by the developers. 'tuning' may be used to choose, 'final' only to report results.",
+ "tuning": [
+  {
+   "topic": "Write a guide to the community garden: plots, prices, parking, opening hours and who to contact.",
+   "file": "Community garden Millfield\nEach plot is 20 square metres.\nA plot costs 45 dollars a year.\nWater is free from April to October.\nThere are no toilets in the garden.\nTools must not be left on the paths.\nCompost can be collected on Fridays.\n",
+   "items": {
+    "plots": 1,
+    "prices": 1,
+    "parking": 0,
+    "opening hours": 0,
+    "who to contact": 0
+   }
+  },
+  {
+   "topic": "会議室の使い方を、予約、料金、設備、キャンセル、駐車場についてまとめてください。",
+   "file": "会議室さくら 利用案内\n定員は12名です。\n予約は利用日の1か月前から受け付けます。\n料金は1時間1,200円です。\nプロジェクターはありません。\n飲み物の持ち込みはできますが、食事はできません。\n使ったあとは机を元の位置に戻してください。\n",
+   "items": {
+    "予約": 1,
+    "料金": 1,
+    "設備": 1,
+    "キャンセル": 0,
+    "駐車場": 0
+   }
+  },
+  {
+   "topic": "Schreibe einen Überblick über den Sprachkurs: Termine, Preise, Lehrkräfte, Prüfung und Rückerstattung.",
+   "file": "Sprachkurs Italienisch A1\nDer Kurs findet dienstags und donnerstags von 18 bis 19:30 Uhr statt.\nEr dauert 10 Wochen.\nDer Preis beträgt 210 Euro.\nBücher sind nicht im Preis enthalten.\nEs gibt keine Prüfung am Ende.\nMehr als 14 Personen werden nicht aufgenommen.\n",
+   "items": {
+    "Termine": 1,
+    "Preise": 1,
+    "Lehrkräfte": 0,
+    "Prüfung": 1,
+    "Rückerstattung": 0
+   }
+  },
+  {
+   "topic": "Haz un resumen del campamento de verano: fechas, precio, comida, transporte y seguro.",
+   "file": "Campamento de verano Pinar\nEl campamento va del 6 al 17 de julio.\nPueden ir niños de 7 a 13 años.\nEl precio es de 320 euros por niño.\nNo hay servicio de autobús.\nLos teléfonos móviles no están permitidos.\nCada niño debe traer su propio saco de dormir.\n",
+   "items": {
+    "fechas": 1,
+    "precio": 1,
+    "comida": 0,
+    "transporte": 1,
+    "seguro": 0
+   }
+  }
+ ],
+ "final": [
+  {
+   "topic": "Explain my lease: rent, deposit, pets, parking, internet and subletting.",
+   "path": "semantic/home-lease.txt",
+   "items": {
+    "rent": 1,
+    "deposit": 1,
+    "pets": 1,
+    "parking": 0,
+    "internet": 0,
+    "subletting": 1
+   }
+  },
+  {
+   "topic": "Summarise the insurance: medical care, luggage, rental cars, cancellation and legal costs.",
+   "path": "knowledge/travel-insurance.md",
+   "items": {
+    "medical care": 1,
+    "luggage": 1,
+    "rental cars": 0,
+    "cancellation": 1,
+    "legal costs": 0
+   }
+  },
+  {
+   "topic": "Resume la guía: horario, cuotas, clases dirigidas, taquillas, sauna y aparcamiento.",
+   "path": "semantic/guia-gimnasio.md",
+   "items": {
+    "horario": 1,
+    "cuotas": 1,
+    "clases dirigidas": 0,
+    "taquillas": 1,
+    "sauna": 0,
+    "aparcamiento": 0
+   }
+  },
+  {
+   "topic": "Fasse den Kundenservice zusammen: Versand, Rückgabe, Newsletter, Gutscheine, Ratenzahlung und Filialen.",
+   "path": "semantic/kundenservice.md",
+   "items": {
+    "Versand": 1,
+    "Rückgabe": 1,
+    "Newsletter": 0,
+    "Gutscheine": 1,
+    "Ratenzahlung": 0,
+    "Filialen": 0
+   }
+  },
+  {
+   "topic": "请总结图书馆指南：借书、逾期罚款、打印复印、饮食、停车和儿童活动。",
+   "path": "semantic/图书馆指南.md",
+   "items": {
+    "借书": 1,
+    "逾期罚款": 1,
+    "打印复印": 0,
+    "饮食": 1,
+    "停车": 0,
+    "儿童活动": 1
+   }
+  },
+  {
+   "topic": "パソコンの規程を、パスワード、紛失時の対応、プリンター、ソフトの追加、テレビ会議、返却の順にまとめて。",
+   "path": "semantic/パソコン利用規程.md",
+   "items": {
+    "パスワード": 1,
+    "紛失時の対応": 1,
+    "プリンター": 0,
+    "ソフトの追加": 1,
+    "テレビ会議": 0,
+    "返却": 1
+   }
+  },
+  {
+   "topic": "就業規則から、勤務時間、有給休暇、育児休業、在宅勤務、賞与をまとめてください。",
+   "path": "knowledge/就業規則.md",
+   "items": {
+    "勤務時間": 1,
+    "有給休暇": 1,
+    "育児休業": 0,
+    "在宅勤務": 1,
+    "賞与": 0
+   }
+  },
+  {
+   "topic": "Write a page about the coffee machine: cleaning, error codes, milk, ordering beans and guarantee.",
+   "path": "knowledge/coffee-machine.txt",
+   "items": {
+    "cleaning": 1,
+    "error codes": 1,
+    "milk": 0,
+    "ordering beans": 1,
+    "guarantee": 0
+   }
+  },
+  {
+   "topic": "Fais le point sur la cantine : prix, inscription, menus, goûter, allergies et transport scolaire.",
+   "file": "Cantine de l'école Jean Moulin\nLe repas coûte 4,20 euros.\nL'inscription se fait avant le 25 du mois précédent.\nUne absence doit être signalée la veille avant 10 heures, sinon le repas est facturé.\nUn menu sans viande est proposé chaque jour.\nLes allergies doivent être confirmées par un certificat médical.\nLes factures sont envoyées par courriel le 5 de chaque mois.\n",
+   "items": {
+    "prix": 1,
+    "inscription": 1,
+    "menus": 1,
+    "goûter": 0,
+    "allergies": 1,
+    "transport scolaire": 0
+   }
+  },
+  {
+   "topic": "Summarise the plan: price, data, voicemail, SIM cards, insurance and contract length.",
+   "file": "Mobile plan Plus 20\nThe plan costs 24 pounds a month for 20 GB of data.\nThe contract runs for 24 months from 5 May 2026.\nIt can be cancelled with 30 days of notice before it ends.\nCalls to numbers outside Europe cost 45 pence a minute.\nUnused data does not carry over to the next month.\nA replacement SIM card costs 8 pounds.\n",
+   "items": {
+    "price": 1,
+    "data": 1,
+    "voicemail": 0,
+    "SIM cards": 1,
+    "insurance": 0,
+    "contract length": 1
+   }
+  },
+  {
+   "topic": "Was gilt in der Ferienwohnung? Anreise, Haustiere, Rauchen, WLAN, Parkplatz und Müll.",
+   "file": "Ferienwohnung Seeblick\nDie Anreise ist ab 16 Uhr möglich, die Abreise bis 10 Uhr.\nDer Schlüssel liegt im Kasten neben der Tür, der Code wird am Tag der Anreise per SMS geschickt.\nDie Endreinigung kostet 60 Euro und wird vor Ort bezahlt.\nRauchen ist nur auf dem Balkon erlaubt.\nHaustiere sind nach Absprache willkommen.\nDer Müll wird donnerstags abgeholt.\n",
+   "items": {
+    "Anreise": 1,
+    "Haustiere": 1,
+    "Rauchen": 1,
+    "WLAN": 0,
+    "Parkplatz": 0,
+    "Müll": 1
+   }
+  },
+  {
+   "topic": "Write an overview: pets, parental leave, luggage insurance, compost, parking and vouchers.",
+   "path": "all",
+   "items": {
+    "pets": 1,
+    "parental leave": 0,
+    "luggage insurance": 1,
+    "compost": 1,
+    "parking": 0,
+    "vouchers": 1
+   }
+  },
+  {
+   "topic": "勤務時間、駐車場、パスワード、有給休暇、社員食堂、図書館で借りられる冊数をまとめて。",
+   "path": "all",
+   "items": {
+    "勤務時間": 1,
+    "駐車場": 0,
+    "パスワード": 1,
+    "有給休暇": 1,
+    "社員食堂": 0,
+    "図書館で借りられる冊数": 1
+   }
+  },
+  {
+   "topic": "Haz un resumen: piscina, taquillas, rosas, bicicletas, garantía y lavandería.",
+   "path": "all",
+   "items": {
+    "piscina": 1,
+    "taquillas": 1,
+    "rosas": 1,
+    "bicicletas": 0,
+    "garantía": 1,
+    "lavandería": 0
+   }
+  },
+  {
+   "topic": "Schreibe einen Überblick: Versand, Tomaten, Hundeschule, Kaffeebohnen, Fahrstuhl und Teich.",
+   "path": "all",
+   "items": {
+    "Versand": 1,
+    "Tomaten": 1,
+    "Hundeschule": 0,
+    "Kaffeebohnen": 1,
+    "Fahrstuhl": 0,
+    "Teich": 1
+   }
+  },
+  {
+   "topic": "What should a new tenant do first, and why?",
+   "path": "semantic/home-lease.txt",
+   "items": {}
+  },
+  {
+   "topic": "新しい社員が最初の週に知っておくべきことを、わかりやすく説明して。",
+   "path": "knowledge/就業規則.md",
+   "items": {}
+  },
+  {
+   "topic": "Fasse zusammen, was Kunden wissen müssen, bevor sie bestellen.",
+   "path": "semantic/kundenservice.md",
+   "items": {}
+  },
+  {
+   "topic": "Write a report for my boss and his team about the insurance.",
+   "path": "knowledge/travel-insurance.md",
+   "items": {}
+  },
+  {
+   "topic": "Explícame, por favor, las normas del gimnasio.",
+   "path": "semantic/guia-gimnasio.md",
+   "items": {}
+  }
+ ]
+}
