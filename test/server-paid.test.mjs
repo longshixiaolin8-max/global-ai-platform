@@ -1550,7 +1550,7 @@ test('a suggestion by a cloud model ends when the next message is sent', async t
 
 // A provider with a cache, written after its documentation: it keeps what is marked and later reads the longest beginning it knows.
 const CACHED = {api: 'anthropic', model: {...MODEL, thinking: false, cacheReadUsdPerMillion: 0.1, cacheWriteUsdPerMillion: 1.25}};
-function cachingProvider(reply = 'A long answer. '.repeat(40)) {
+function cachingProvider(reply = 'A long answer. '.repeat(40), output = 150) {
   const kept = new Set(), bills = [];
   return {kept, bills, reply: (res, {system, messages}) => {
     const flat = messages.map(m => typeof m.content === 'string' ? m : {role: m.role, content: m.content[0].text});
@@ -1563,7 +1563,7 @@ function cachingProvider(reply = 'A long answer. '.repeat(40)) {
     bills.push(bill);
     res.end(sse({type: 'message_start', message: {usage: {input_tokens: bill.input, cache_read_input_tokens: bill.read, cache_creation_input_tokens: bill.write, output_tokens: 1}}},
       {type: 'content_block_delta', index: 0, delta: {type: 'text_delta', text: reply}},
-      {type: 'message_delta', delta: {stop_reason: 'end_turn'}, usage: {output_tokens: 150}}, {type: 'message_stop'}));
+      {type: 'message_delta', delta: {stop_reason: 'end_turn'}, usage: {output_tokens: output}}, {type: 'message_stop'}));
   }};
 }
 const charged = ({read, write, input}) => Math.ceil(input + read * 0.1 + write * 1.25 + 1500);
@@ -1651,4 +1651,101 @@ test('a beginning that keeps changing is not written to the cache again and agai
   assert.deepEqual(marked, ['a2', 'a3', 'a4', 'b5', 'd8', 'd9', 'e10']); // not c6 and d7: the beginnings before them were used again only once
   assert.equal(sent.worthKeeping('chat', 'other', chat('e', 11)), false);
   assert.equal(sent.worthKeeping('another chat', 'm', chat('e', 11)), false);
+});
+
+// Without a local model a cheap cloud model finds the passages.
+const LEASE = `# Lease\nReptiles and other exotic animals are forbidden in the apartment.\n`, GYM = `# Gimnasio\nLos objetos olvidados se guardan durante quince días.\n`;
+const isFinding = body => typeof body.messages[0].content !== 'string' || body.messages[0].content.startsWith('Passages from the files');
+async function startFinding(t, {find = res => res.end(sse(delta('lease.md [1]', 'stop'), usage(200, 4), '[DONE]')), files = {'lease.md': LEASE, 'gym.md': GYM}, ...options} = {}) { // 22
+  const s = await start(t, {localModels: [], moreModels: [HELPER], ...options});
+  s.find = find;
+  s.answer = s.behaviour.cloud; // 300
+  s.behaviour.cloud = (res, body) => isFinding(body) ? s.find(res, body) : s.answer(res, body);
+  s.upload = async (name, body, cookie = s.cookie()) => { const r = await fetch(`${s.base}/api/files?name=${name}`, {method: 'POST', body, headers: {origin: s.base, cookie}}); assert.equal(r.status, 201); return (await r.json()).id; };
+  for (const [name, body] of Object.entries(files)) await s.upload(name, body);
+  s.enable();
+  s.ask = async (extra = {}, signal) => {
+    const before = s.balance(), from = s.calls.cloud.length, {status, last} = await s.chat({content: 'Can I keep a snake?', useFiles: true, ...extra}, signal);
+    assert.equal(s.ledger.balance(s.userId).heldMicroUsd, 0);
+    const sent = s.calls.cloud.slice(from).map(c => c.body);
+    return {status, last, sent, taken: before - s.balance(), files: (await newest(s))?.sources?.map(f => f.name)};
+  };
+  s.most = async () => (await s.json('GET', '/api/files')).findMicroUsd;
+  return s;
+}
+
+test('without a local model a cheap cloud model finds the passage that shares no word with the question', async t => {
+  const s = await startFinding(t);
+  assert.deepEqual([(await s.ask()).status, s.calls.cloud.length], [402, 0]); // no credit, no call at all
+  await s.pay();
+  const {last, sent, taken, files} = await s.ask();
+  assert.deepEqual([last.type, last.costMicroUsd, taken, files, sent.length, sent[0].model], ['done', 322, 322, ['lease.md'], 2, 'small']);
+  assert.match(sent[0].messages[0].content, /File lease\.md\n\[1\] Lease Reptiles[^]*File gym\.md\n\[1\][^]*asks: Can I keep a snake\?/);
+  assert.match(sent[1].messages.at(-1).content, /Reptiles and other exotic animals are forbidden[^]*Can I keep a snake\?/);
+  assert.doesNotMatch(sent[1].messages.at(-1).content, /Gimnasio/);
+  assert.ok(taken - 300 <= await s.most());
+  const {entries} = await s.json('GET', '/api/billing/history');
+  assert.deepEqual(entries.map(e => [e.kind, e.model, e.amountMicroUsd]), [['chat', 'Big model', -322], ['credit', null, 7_900_000]]);
+
+  // The next message may only make sense after the one before.
+  s.find = res => res.end(sse(delta('gym.md [99]\nother.md [1]\n- gym.md [1]\ngym.md [1]', 'stop'), usage(200, 9), '[DONE]'));
+  const next = await s.ask({content: 'And how long are lost things kept?'});
+  assert.match(next.sent[0].messages[0].content, /message before was: Can I keep a snake\?\nThe person asks: And how long/);
+  assert.deepEqual(next.files, ['gym.md'], 'what does not exist is passed over');
+
+  // Words still count where the model names nothing, and only one\'s own files are ever read.
+  s.find = res => res.end(sse(delta('none', 'stop'), usage(200, 1), '[DONE]'));
+  assert.deepEqual((await s.ask({content: 'exotic animals apartment'})).files, ['lease.md']);
+  await s.upload('long.md', [1, 2, 3, 4, 5, 6, 7].map(n => `# Part ${n}\n${`w${n} `.repeat(400)}\n`).join('\n'));
+  s.find = res => res.end(sse(delta('long.md [4]\nlong.md [1]\nlong.md [7]', 'stop'), usage(200, 9), '[DONE]'));
+  assert.equal((await s.ask({content: 'Something'})).files.length, 5, 'more than the four that words alone may find');
+  const other = await s.call('POST', '/api/register', {email: 'b@example.com', password: 'correct horse battery'});
+  assert.equal(other.status, 201);
+  assert.equal(await s.most(), null);
+});
+
+test('files are not read by a cloud model where that is not wanted, not needed or not possible', async t => {
+  const s = await startFinding(t);
+  await s.pay();
+  assert.deepEqual((await s.ask({useFiles: false})).sent.map(b => b.model), ['big']);
+  // A failure or a silent model costs an answer nothing but the passages.
+  s.find = res => { res.statusCode = 500; res.end(); };
+  const failed = await s.ask({content: 'Which exotic animals are forbidden?'});
+  assert.deepEqual([failed.last.type, failed.taken, failed.files], ['done', 300, ['lease.md']]);
+  s.ledger.setSpendControl({...s.ledger.spendControl(), paidEnabled: false});
+  assert.equal(await s.most(), null);
+  const slow = await startFinding(t, {find: () => {}, choiceTimeoutMs: 100});
+  await slow.pay();
+  const started = Date.now();
+  assert.equal((await slow.ask()).last.type, 'done');
+  assert.ok(Date.now() - started < 2000, 'the answer does not wait for it');
+  const local = await startFinding(t, {localModels: ['tiny']});
+  await local.pay();
+  assert.deepEqual([(await local.ask()).sent.map(b => b.model), await local.most()], [['big'], null]);
+  const none = await startFinding(t, {moreModels: []});
+  await none.pay();
+  assert.deepEqual([(await none.ask()).sent.map(b => b.model), await none.most()], [['big'], null]);
+  const empty = await startFinding(t, {files: {}});
+  await empty.pay();
+  assert.deepEqual([(await empty.ask()).sent.map(b => b.model), await empty.most()], [['big'], null]);
+});
+
+test('what a cloud model reads follows the files, and its cache is used when questions follow quickly', async t => {
+  const provider = cachingProvider('lease.md [1]', 4), small = {...HELPER, thinking: false, cacheReadUsdPerMillion: 0.01, cacheWriteUsdPerMillion: 0.125};
+  const s = await startFinding(t, {api: 'anthropic', model: CACHED.model, moreModels: [small], find: provider.reply, cloudReply: cachingProvider().reply,
+    files: {'lease.md': LEASE + 'The rent of the apartment is due on the first of the month. '.repeat(40), 'gym.md': GYM}});
+  await s.pay();
+  const most = await s.most();
+  for (let i = 0; i < 3; i++) { const {status, taken, files} = await s.ask(); assert.deepEqual([status, new Set(files)], [200, new Set(['lease.md'])]); assert.ok(taken > 1500 && taken < 1500 + 1000 + most); }
+  assert.deepEqual(provider.bills.map(b => [b.read > 0, b.write > 0]), [[false, false], [false, true], [true, false]]);
+  assert.ok(most > 0);
+  // The newest file is replaced by one with as many passages, which the database may give the same numbers.
+  const {files} = await s.json('GET', '/api/files');
+  assert.equal((await s.call('DELETE', `/api/files/${files.find(f => f.name === 'gym.md').id}`)).status, 200);
+  await s.upload('garden.md', '# Garden\nFrogs survive under the ice.\n');
+  await s.ask();
+  const read = JSON.stringify(s.calls.cloud.filter(c => isFinding(c.body)).at(-1).body);
+  assert.ok(read.includes('Frogs') && !read.includes('Gimnasio'));
+  assert.deepEqual([provider.bills.at(-1).read, provider.bills.at(-1).write], [0, 0]);
+  assert.deepEqual(s.logged, []);
 });

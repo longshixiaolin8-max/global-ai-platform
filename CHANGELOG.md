@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.82.0-alpha — 2026-12-28
+- Files are found by meaning and across languages without a local model, too: the operator's cheap cloud model (`helper`) reads the main words of the files and names the passages, at its real cost. The message box says before what that costs at most. With a small local model in its place, the right passage was found for 16 of 24 questions in other words, instead of 3. No cloud model has been measured.
+
 ## 0.81.0-alpha — 2026-12-28
 - Long chats with a cloud model cost less when the messages follow quickly: the app uses the provider's cache and passes the discount on. Calculated, a chat of 20 quick messages costs 55 to 58% less. A cache that would not be read again is not asked for. Tried with a stand-in only; the settings need two more prices.
 - Discounts that compatible providers report as `cached_tokens` go to the customer, too.

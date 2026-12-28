@@ -193,7 +193,7 @@ A chat of only two quick messages costs about 3% more, one of 40 messages in the
 - The highest cost held before a message is up to a quarter higher for the part that may be written. Who has too little credit for that gets the answer without the cache.
 - Set `cacheReadUsdPerMillion` and `cacheWriteUsdPerMillion`, also inside `longPrompt`. Without them the cache is not asked for.
 - Compatible providers often keep a cache without being asked and report `cached_tokens`. Set only `cacheReadUsdPerMillion` there, or their discount stays with you instead of the customer.
-- Reports, exact totals and the small tasks of the helper do not use it.
+- Of the small tasks of the helper only the search in files uses it. Reports and exact totals do not.
 - What the app remembers for this, a fingerprint of the last request of each chat, is in memory only and gone after 5 minutes.
 
 ## Choosing a skill with a cloud model
@@ -218,6 +218,17 @@ After an answer the app can offer to remember a sentence of the message. With a 
 - By our own estimate it costs about $0.00002 for a short message with the everyday model of the example, and never more than $0.0012, which is shown next to the switch. It joins the line of its answer in the customer's list.
 - Messages of more than 12 sentences are not read, and none is read twice when an answer is made again. With too little credit, or if it fails, nothing is said and nothing offered.
 - Qwen 3.5 4B found 22 of 23 facts in a hard set and made 8 needless offers in 27 other messages. **No cloud model has been measured.**
+
+## Finding passages in files
+Search by meaning needs a local model. Without one only words were compared, and a question in other words than the file, or in another language, found the right passage for 3 of 24 questions. So the model with `"helper": true` reads the files before the answer: each passage shortened to the 30 words that tell it apart, about a third of the text. It names up to four passages. The best one's neighbours and what the words find are added, six passages at most.
+
+- With Qwen 3.5 4B in place of the cloud model, the right passage was found for **16 of 24** questions kept for the last check, among 111 passages. **No cloud model has been measured.**
+- It runs when "Use my files" is ticked, there is credit and no local model is installed. The box is ticked from the start once there are files, and the most it can cost is shown above the message.
+- By our own estimate one search in those 111 passages (about 20,000 words) costs $0.0007 with the everyday model of the example, and a tenth of that for more questions within 5 minutes if the cache prices are set. The largest collections cost about $0.0025, and never more than $0.01. Every message with the box ticked pays for it, also "thank you". Next to an answer by the everyday model, about $0.0004, that is much; next to one by the strong model, about $0.007, little.
+- The answer gets up to two passages more than before: about 600 tokens, $0.0012 with the strong model.
+- More than 1,000 passages are not read whole: only those that share a word with the question. There a question in other words can still find nothing.
+- If it fails, takes longer than 15 seconds or the credit is too small for both, the words are searched as before. It joins the line of its answer in the customer's list.
+- Reports still search by words only.
 
 ## What a stopped or broken answer costs
 Providers report the use at the end of an answer. In the documentation of Anthropic on [streaming](https://platform.claude.com/docs/en/build-with-claude/streaming), [errors](https://platform.claude.com/docs/en/api/errors) and [prices](https://platform.claude.com/docs/en/about-claude/pricing) nothing was found (2026-12-28, not every page was read in full) on what a connection costs that the app closes early, or whether the model then stops. So the app does not guess in anybody's favour:

@@ -216,6 +216,7 @@ async function loadModels() {
 const isCloud = () => state.cloud.includes($('model').value);
 $('model').onchange = () => { localStorage.setItem('model', $('model').value); renderEmpty(); showLastActions(); };
 $('use-web').onchange = renderEmpty;
+$('use-files').onchange = renderEmpty;
 
 const usd = (value, digits = 2) => new Intl.NumberFormat(language, {style: 'currency', currency: 'USD', maximumFractionDigits: digits}).format(value);
 const roundedUp = microUsd => usd(Math.ceil(microUsd / 100) / 1e4, 4);
@@ -413,6 +414,8 @@ function renderEmpty() {
   $('use-web-label').hidden = !(isCloud() && state.webSearch);
   $('web-note').hidden = $('use-web-label').hidden || !$('use-web').checked;
   if (state.webSearch) $('web-note').textContent = t('For a web search, a short query also goes to a search service. Each search costs {0} more.', usd(state.webSearch.costMicroUsd / 1e6, 4));
+  $('files-note').hidden = !(isCloud() && state.findMicroUsd && $('use-files').checked && !state.report);
+  $('files-note').textContent = t('With “Use my files”, a small cloud model first reads the main words of your files to find the right passages. That costs at most {0} more.', roundedUp(state.findMicroUsd ?? 0));
   // Without a model that can choose, "Automatic" would do nothing.
   const automatic = [...$('skill').options].find(o => o.value === 'auto'), choosing = $('skill').value === 'auto' || (!$('skill').value && localStorage.getItem('skill') === 'auto');
   if (automatic) automatic.hidden = automatic.disabled = isCloud() && state.choiceMicroUsd === null;
@@ -494,10 +497,10 @@ document.addEventListener('keydown', event => {
 async function loadFiles() {
   const had = state.files.length > 0;
   clearTimeout(state.meaningPoll);
-  const {files, meaning} = await api('GET', '/api/files');
-  state.files = files;
-  $('meaning-command').hidden = meaning.available || hosted;
-  $('meaning').textContent = !meaning.available ? t('Search finds files by their words. To also find them by meaning and across languages, download this free model:')
+  const {files, meaning, findMicroUsd} = await api('GET', '/api/files');
+  Object.assign(state, {files, findMicroUsd});
+  $('meaning-command').hidden = meaning.available || hosted || Boolean(findMicroUsd);
+  $('meaning').textContent = findMicroUsd || (hosted && state.assistMicroUsd) ? t('Files are searched by their words and, with a cloud model, by meaning and across languages.') : !meaning.available ? t('Search finds files by their words. To also find them by meaning and across languages, download this free model:')
     : meaning.pending ? t('Preparing search by meaning: {0} passages left. You can already ask questions.', meaning.pending)
       : t('Search finds files by words and by meaning, also across languages.');
   if ((meaning.available && meaning.pending || files.some(f => f.scan?.waiting)) && $('files').open) state.meaningPoll = setTimeout(() => loadFiles().catch(() => {}), 2000);
@@ -505,6 +508,7 @@ async function loadFiles() {
   $('use-files-label').hidden = !has;
   if (!has) $('use-files').checked = false;
   else if (!had) $('use-files').checked = true;
+  renderEmpty();
   $('file-list').replaceChildren(...(has ? state.files.map(file => {
     const item = element('li');
     const remove = element('button', 'link', t('Delete'));
@@ -1139,6 +1143,7 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
       }
       else if (part.type === 'searching') wait.say('Searching the web for “{0}”…', part.query);
       else if (part.type === 'calculating') wait.say('Working with the table…');
+      else if (part.type === 'finding') wait.say('Looking through your files…');
       else if (part.type === 'error') throw Object.assign(new Error(part.error), {code: part.error});
       else result = part;
     }

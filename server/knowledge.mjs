@@ -209,8 +209,9 @@ export class Knowledge {
   /**
    * Best passages first, within maxTokens. Empty when nothing is relevant enough.
    * before: the passages the last answer named. A message such as "and how do I fix that?" is still about them.
+   * chosen: ids of passages that a model found (passage-finder.mjs), which come first.
    */
-  search(userId, question, {limit = 4, maxTokens = Infinity, vector = null, before = []} = {}) {
+  search(userId, question, {limit = 4, maxTokens = Infinity, vector = null, before = [], chosen = []} = {}) {
     // The scores of the two searches cannot be compared, so their ranks are added instead.
     const merged = new Map();
     const {near, unrelated, continued} = vector ? this.#byMeaning(userId, vector, before) : {near: [], unrelated: new Set(), continued: []};
@@ -221,9 +222,10 @@ export class Knowledge {
         merged.set(row.id, entry);
       });
     const ranked = [...merged.values()].sort((a, b) => b.score - a.score).map(({row}) => row);
+    const first = chosen.length ? chosen.map(id => this.#read(userId, id)).filter(Boolean) : continued;
     const result = [];
     let budget = maxTokens;
-    for (const {id, ...row} of [...continued, ...ranked.filter(row => !continued.some(c => c.id === row.id))]) {
+    for (const {id, ...row} of [...first, ...ranked.filter(row => !first.some(c => c.id === row.id))]) {
       const cost = estimateTokens(row.content) + estimateTokens(row.name);
       if (cost > budget) continue;
       budget -= cost;
@@ -244,12 +246,28 @@ export class Knowledge {
       if (score >= MIN_SIMILARITY) near.push({id, score});
       else if (score < UNRELATED) unrelated.add(id);
     }
-    const read = this.#db.prepare(`SELECT p.id, d.id AS documentId, d.name, p.position, p.start_line AS startLine,
-      p.end_line AS endLine, p.content, p.page FROM passages p JOIN documents d ON d.id=p.document_id WHERE p.id=?`);
     const at = this.#db.prepare('SELECT p.id FROM passages p JOIN documents d ON d.id=p.document_id WHERE d.user_id=? AND d.id=? AND p.position=?');
     const continued = best >= CLEAR ? [] : before.map(s => at.get(userId, s.documentId, s.position)?.id)
-      .filter(id => scores.get(id) >= UNRELATED).slice(0, MAX_CONTINUED).map(id => read.get(id));
-    return {unrelated, continued, near: near.sort((a, b) => b.score - a.score || a.id - b.id).slice(0, CANDIDATES).map(({id}) => read.get(id))};
+      .filter(id => scores.get(id) >= UNRELATED).slice(0, MAX_CONTINUED).map(id => this.#read(userId, id));
+    return {unrelated, continued, near: near.sort((a, b) => b.score - a.score || a.id - b.id).slice(0, CANDIDATES).map(({id}) => this.#read(userId, id))};
+  }
+
+  #read(userId, id) {
+    return this.#db.prepare(`SELECT p.id, d.id AS documentId, d.name, p.position, p.start_line AS startLine,
+      p.end_line AS endLine, p.content, p.page FROM passages p JOIN documents d ON d.id=p.document_id WHERE d.user_id=? AND p.id=?`).get(userId, id);
+  }
+
+  countPassages(userId) {
+    return this.#db.prepare('SELECT COUNT(*) AS n FROM passages p JOIN documents d ON d.id=p.document_id WHERE d.user_id=?').get(userId).n;
+  }
+
+  /** Passages file by file, the oldest file first. question: only those that share a word with it, the best if there are more. */
+  passages(userId, {limit, question = null}) {
+    const wanted = question === null ? null : [...new Set(terms(question))].slice(0, MAX_QUERY_TERMS);
+    if (wanted && !wanted.length) return [];
+    return this.#db.prepare(`SELECT p.id, d.name, p.content FROM passages p JOIN documents d ON d.id=p.document_id
+      WHERE d.user_id=? ${wanted ? 'AND p.id IN (SELECT i.rowid FROM passage_index i JOIN passages q ON q.id=i.rowid JOIN documents e ON e.id=q.document_id WHERE passage_index MATCH ? AND e.user_id=d.user_id ORDER BY bm25(passage_index) LIMIT ?)' : ''}
+      ORDER BY d.created_at, d.id, p.position LIMIT ?`).all(userId, ...(wanted ? [wanted.map(t => `"${t}"`).join(' OR '), limit] : []), limit);
   }
 
   #byWords(userId, question) {

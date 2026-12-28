@@ -11,7 +11,7 @@ import {MAX_QUERY, WEB_TOKENS} from './web-search.mjs';
 import {Auth} from './auth.mjs';
 import {ChatStore, MAX_TITLE} from './chat-store.mjs';
 import {Ledger} from './ledger.mjs';
-import {Knowledge, MAX_FILE_BYTES, questionWithPassages} from './knowledge.mjs';
+import {Knowledge, MAX_FILE_BYTES, PASSAGE_TOKENS, questionWithPassages} from './knowledge.mjs';
 import {Embeddings} from './embeddings.mjs';
 import {isPdf, MAX_PDF_BYTES, readPdf} from './pdf.mjs';
 import {isWord, readWord} from './word.mjs';
@@ -20,6 +20,7 @@ import {hasTables, isSheets, readSheets, rowsOf} from './sheets.mjs';
 import {chatWithResults} from './calculator.mjs';
 import {untilStopped} from './stopped.mjs';
 import {onlyRest, restMessages, restTokens, writeRest} from './rest.mjs';
+import {MAX_FOUND, PassageFinder} from './passage-finder.mjs';
 import {SentChats} from './sent-chats.mjs';
 import {calculateFor, CALCULATORS, MAX_RESULT_TOKENS, resultText, withResult} from './tables.mjs';
 import {MAX_OFFICE_BYTES} from './office.mjs';
@@ -41,6 +42,7 @@ const MAX_BODY_BYTES = 128 * 1024;
 const LANGUAGE_TOKENS = 15;
 const STAYS_LOADED_MS = 4 * 60_000; // Ollama takes a model out of memory after five idle minutes
 const PASSAGE_PROMPT_TOKENS = 150; // wording and [n] labels added by questionWithPassages
+const FOUND_TOKENS = MAX_FOUND * (PASSAGE_TOKENS + 25); // room for the passages a cloud model finds in the files
 const REFUSED = {duplicate_request: 409, insufficient_credit: 402, paid_usage_disabled: 503, platform_limit: 503}; // others: 429
 const COOKIE = 'gap_session';
 const HISTORY = 50; // entries of the list of credit in the app; the export has all
@@ -84,7 +86,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
   }
   const unseenAnswers = new Set(); // stopped cloud answers whose real cost is not known yet: {stop, done}
   const busy = new Set(), suggesting = new Set(), assisting = new Set(), lastUsed = new Map();
-  const sent = new SentChats(cacheMs);
+  const sent = new SentChats(cacheMs), sentFiles = new SentChats(cacheMs), finder = new PassageFinder(knowledge);
   const embeddings = new Embeddings({db, ai, log, busy: () => busy.size > 0});
   embeddings.start(); // files added before the search model was installed
   const scans = new OcrJobs({db, knowledge, log, onText: () => embeddings.start(), ...ocr});
@@ -273,7 +275,11 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
       return send(res, 200, {ok: true});
     }
 
-    if (key === 'GET /api/files') return send(res, 200, {files: withScans(user.id), meaning: await embeddings.status(user.id)});
+    if (key === 'GET /api/files') {
+      const helper = helperOn() && !(await ai.models()).length ? cloud.helper() : null;
+      return send(res, 200, {files: withScans(user.id), meaning: await embeddings.status(user.id),
+        findMicroUsd: helper && finder.most(user.id, (messages, maxTokens) => cloud.maxCost(helper, cloud.asksForCache(helper) ? messages : messages.map(({cache, ...m}) => m), maxTokens))});
+    }
     if (key === 'POST /api/files') {
       const name = searchParams.get('name');
       const bytes = await readBody(req, /\.pdf$/i.test(name ?? '') ? MAX_PDF_BYTES : /\.(?:do[ct][xm]?|p[po][ts][xm]?|xl[st][xmb]?|png|jpe?g)$/i.test(name ?? '') ? MAX_OFFICE_BYTES : MAX_FILE_BYTES);
@@ -596,10 +602,12 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
       return s.calculation ? {...s, content: resultText({name: s.name, columns: []}, {...s.calculation, listed: []})} : {...s, content: passage.content};
     }) : [];
     let found = []; // on the web
+    let chosen = []; // by the operator's cheap cloud model, in the files
+    const searcher = paid && useFiles && knowledge.countPassages(user.id) ? helperFor(localModels, model) : null;
     const context = (s, result = null, mostTokens = maxInput) => {
       const system = withSkill(s), dates = estimateTokens(system) + estimateTokens(content) + dateTokens <= maxInput ? notes : '';
       // Files may fill at most half the input, and never push the question itself out.
-      let passages = useFiles ? knowledge.search(user.id, content, {vector, before: named.filter(s => !s.web),
+      let passages = useFiles ? knowledge.search(user.id, content, {vector, ...(chosen.length && {chosen, limit: MAX_FOUND}), before: named.filter(s => !s.web),
         maxTokens: Math.min(maxInput / 2, maxInput - estimateTokens(system) - estimateTokens(content) - (dates && dateTokens) - PASSAGE_PROMPT_TOKENS - LANGUAGE_TOKENS) - webTokens -
           (result ? estimateTokens(result.content) + estimateTokens(result.name) : 0)}) : given;
       if (result) passages = withResult(passages, result);
@@ -614,7 +622,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
     };
     // Providers differ in whether they accept an unfinished answer at the end, so a cloud model is asked for the rest.
     const toCloud = ({messages, rest}) => {
-      const kept = keepsCache && sent.worthKeeping(conversationId, paid.id, messages) ? messages.with(-2, {...messages.at(-2), cache: true}) : messages;
+      const kept = keepsCache && messages.length > 2 && sent.worthKeeping(conversationId, paid.id, messages) ? messages.with(-2, {...messages.at(-2), cache: true}) : messages;
       return goOn ? restMessages(kept, rest) : kept;
     };
     let candidates = !goOn && wanted === 'auto' && chooser ? skills.list(user.id).filter(skillFits) : [];
@@ -628,6 +636,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
     // An answer without a skill is better than none.
     if (paid && candidates.length && maxCostMicroUsd > ledger.balance(user.id).availableMicroUsd) { candidates = []; maxCostMicroUsd = highest([skill]); }
     if (useWeb) maxCostMicroUsd += Math.ceil(webTokens * BYTES_PER_TOKEN * paid.inputUsdPerMillion); // room for what is found
+    if (searcher) maxCostMicroUsd = Math.max(maxCostMicroUsd, Math.min(ledger.balance(user.id).availableMicroUsd, maxCostMicroUsd + Math.ceil(FOUND_TOKENS * BYTES_PER_TOKEN * paid.inputUsdPerMillion)));
     // Totals over tables: by a free local model if there is one, otherwise by the customer's cloud model if the operator allows it.
     const calculator = goOn || !useFiles ? null : CALCULATORS.find(id => localModels.includes(id)) ?? (paid?.tables === true ? paid : null);
     // Room for the result, so that no calculation is paid for and then left out; but little credit goes to the answer first.
@@ -672,6 +681,20 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
         for (let most = Math.min(maxInput, sentTokens + room); !fits(c) && most > maxInput / 4; most *= 0.8) c = context(skill, result, most);
         return c;
       };
+      if (searcher) {
+        res.write(JSON.stringify({type: 'finding'}) + '\n');
+        const costs = paidCalls({cloud, ledger, accountId: user.id, id: `find-${requestId}`, model: searcher, plan, limitMicroUsd: Infinity, pausesMs: []});
+        const soon = AbortSignal.timeout(choiceTimeoutMs); // named, so that it lives as long as the search
+        const keep = asked => {
+          const kept = cloud.asksForCache(searcher) && sentFiles.worthKeeping(user.id, searcher.id, asked);
+          sentFiles.add(user.id, searcher.id, asked);
+          return kept;
+        };
+        try { chosen = await finder.find({ai: costs, model: searcher, signal: AbortSignal.any([signal, soon]), userId: user.id, question: content, earlier: conversation.messages.at(-2)?.content, keep}); }
+        catch (error) { if (!signal.aborted && error.code !== 'insufficient_credit') log(error); } // the words of the question are searched for in any case
+        extraMicroUsd += costs.costMicroUsd;
+        ({passages, messages, rest} = fitted(null, FOUND_TOKENS));
+      }
       if (useWeb) {
         const looked = await lookUp({id: requestId, userId: user.id, webId, paid, plan, content, messages: conversation.messages, today, signal, limitMicroUsd: maxCostMicroUsd,
           onQuery: query => res.write(JSON.stringify({type: 'searching', query}) + '\n')});
@@ -681,7 +704,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
           return finish(res, {type: 'error', error: looked.error === 'web_failed' && extraMicroUsd ? 'web_failed_charged' : looked.error});
         }
         found = looked.results;
-        ({passages, messages, rest} = fitted(null, webTokens));
+        ({passages, messages, rest} = fitted(null, webTokens + (searcher ? FOUND_TOKENS : 0)));
       }
       let calculated = null;
       // It may cost as much as the answer can, and is held and settled on its own.
@@ -692,7 +715,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
       } catch (error) { if (!signal.aborted && error.code !== 'insufficient_credit') log(error); } // the answer then uses the rows that were found, with a note
       // It must fit the held amount as well. What was paid for may push out the oldest messages, a free result may not.
       if (calculated) {
-        const more = billed ? fitted(calculated, webTokens + MAX_RESULT_TOKENS) : context(skill, calculated);
+        const more = billed ? fitted(calculated, webTokens + (searcher ? FOUND_TOKENS : 0) + MAX_RESULT_TOKENS) : context(skill, calculated);
         if ((billed || more.messages.length === messages.length) && fits(more)) ({passages, messages} = more);
       }
       if (useFiles || useWeb) {

@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.81.0-alpha)
+# State — 2026-12-28 (0.82.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -20,7 +20,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - Files: upload PDF (20 MB, 1,000 pages), Word (.docx), PowerPoint (.pptx, by slide, with tables, charts and speaker notes), Excel (.xlsx, by sheet), .csv and .tsv (tables; totals, counts, averages and comparisons are worked out by the program over the whole table) and text files, answers with source passages, view the passage, delete. The next message can refer to the last answer ("and how do I fix that?"), with EmbeddingGemma installed.
 - While the model reads, the chat shows the passages found, which can be opened at once, and the seconds passed.
 - Scanned PDF pages, PNG and JPEG: read in the background on this computer, marked as read from a picture, unreliable pages left out.
-- File search by words and by meaning, across languages, with the optional model EmbeddingGemma.
+- File search by words and by meaning, across languages, with the optional model EmbeddingGemma, or without a local model by the cheap cloud model (`server/passage-finder.mjs`; tried with a stand-in and measured with Qwen 3.5 4B only).
 - Reports from files: runs in the background, checks each sentence, quotes the file when the model's own wording is not confirmed, lists what was left out, warns when the files may not cover the request, Markdown download. Reports know today's date; words such as "last month" limit them to exact days (`server/periods.mjs`: English, German, French, Spanish, Portuguese, Italian, Dutch, Japanese, Chinese, Korean). Uses 10 messages; failed or cancelled reports use none.
 - Skills: five built in and the user's own, chosen by hand or automatically, `SKILL.md` import and download, name and description suggested from the user's instructions. Only the one in use is sent.
 - Backup command for operators, checked by opening the copy and reading a chat from it.
@@ -90,7 +90,8 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 - **The client for Claude's Messages API was written after the documentation** and never met the real service. The first real call needs the owner's approval. Reports work only with models that can answer without thinking.
 - Who stops a cloud answer pays for all that the model writes, also after the stop, because the documentation does not say what a closed connection costs. The first real calls can show whether closing it is cheaper (`docs/PAID_AI.md`).
 - A stop during a calculation, a search query or a report still takes the most that this one short call can have cost.
-- **Without a local model a paying customer does not get everything.** Missing then: search by meaning, which uses a local model only.
+- **Without a local model** reports search files by words only, and so does a question about more than 1,000 passages of which none shares a word with it.
+- The search by the cheap cloud model runs for every message while "Use my files" is ticked, also for one that needs no file.
 - The free trial can be used up by one person with many accounts, because email addresses are not verified. It never costs more than its share of the profit, but others then get no trial.
 - A customer cannot change to another plan while the subscription runs, only buy extra credit.
 - Plans: without verified email addresses, one person can open several free accounts.

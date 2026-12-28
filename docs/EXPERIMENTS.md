@@ -465,6 +465,28 @@ Seen in a screenshot of a report by Llama 3.2 3B: the same fact in four sections
 | | Quote first, then answer | Llama 11 of 16, unchanged | No |
 
 
+## 0.82.0 (2026-12-28): search by meaning without an embedding model
+On a server without a local model only words are compared. Can a cheap chat model close the gap? Qwen 3.5 4B took its place. 111 passages of 23 files, one run each. "Other words": the right passage is among those given to the answer. "Long files": 10 questions about our own documents of up to 39 passages, written for this.
+
+| Tuning questions | Other words (24) | Long files (10) | Unrelated: the model names nothing (16) |
+| --- | --- | --- | --- |
+| Words only | 1 | 3 | (12 find nothing) |
+| Model writes search words | 13 | not tried | 11 to 13 |
+| Model names the file from its first lines | 21, all parts of the file | 2, the right file | 14 |
+| Model reads all passages in full, answers with numbers | 19 | 6, with words 8 | not tried |
+| The same with 30 words of each passage | 16 | 6, with words 8 | **4** |
+| 30 words, answers with file name and number | 16 | 5 | **16** |
+| **The same, with neighbours, six passages** | **20** | **7** | **16** |
+
+Final questions, run once with the finished code: **16 of 24** (first: 10), words only 3 of 24. 6 of 16 unrelated questions found nothing, words only 6 as well: the ten wrong matches are the same, from the words.
+
+- **How the answer has to look mattered as much as what the model reads.** Asked for numbers in one long list it was often off by one and named something for 12 of 16 unrelated questions. Asked for a file name with a number in that file, it said "none" to all 16.
+- A third of the text was as good as all of it, at a third of the cost.
+- The words are still searched: they find codes and names. All wrong matches for unrelated questions now come from them. Leaving them out where the model says "none" was not measured; it would lose at least one right answer of the long files.
+- The final result is lower than the 20 of the tuning set, on which the format and the number of passages were chosen.
+- For long files a weak model is still often in the wrong part. Whether a cloud model is better was not measured. EmbeddingGemma stays the first choice where it is installed: free, 30 ms a question, and 24 of 24.
+- Own mistake: the first final run was started next to other tests on the same processor and ran into a time limit, before any question was answered.
+
 ## 0.81.0 (2026-12-28): the provider's cache
 - Always asking for the cache makes slow chats up to 21% dearer (40 messages, calculated). Asking only after a quick reply gives up some of the gain and limits the loss to 11%.
 - The first version looked right in every test and still lost money: for a model with room for 3,000 tokens the app shortens the chat every second message, and each time the cache was written for nothing (3% dearer over 40 messages, 5% over the last 20). Playing whole long chats against a stand-in that keeps a cache like the real one showed it. A test of single requests cannot.

@@ -25,9 +25,9 @@ const fake = createServer(async (req, res) => {
   const {model, messages, max_tokens: most} = JSON.parse(body), prompt = messages[0].content;
   assert.ok(['m', 'small', 'local-model'].includes(model));
   if (model === 'small') {
-    if (prompt.includes('slow')) await new Promise(resolve => setTimeout(resolve, 2500));
+    if (prompt.includes('slow') || prompt.includes('snake')) await new Promise(resolve => setTimeout(resolve, 2500));
     const text = prompt.startsWith('A person asks') ? JSON.stringify({questions: [{question: 'Who is the card for?', replies: ['A friend', 'My boss']}, {question: 'How should it sound?', replies: ['Warm', 'Funny', 'Formal']}]})
-      : prompt.startsWith('A person wrote this') ? '1' : prompt.startsWith('Instructions for') ? JSON.stringify({name: 'Card writing', description: 'Write a card for an occasion the user names.'}) : prompt.includes('Which language is') ? 'English' : 'Explain simply';
+      : prompt.startsWith('A person wrote this') ? '1' : prompt.startsWith('Passages from the files') ? 'lease.md [1]' : prompt.startsWith('Instructions for') ? JSON.stringify({name: 'Card writing', description: 'Write a card for an occasion the user names.'}) : prompt.includes('Which language is') ? 'English' : 'Explain simply';
     return res.end(events({choices: [{delta: {content: text}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: text === 'English' ? 50 : 300, completion_tokens: 4}}, '[DONE]'));
   }
   if (model === 'm') calls++;
@@ -419,6 +419,33 @@ try {
   assert.equal(await first.locator('#suggest-paid').isChecked(), true); // kept in the account
   if (folder) await first.screenshot({path: `${folder}/52-suggest-ja-mobile.png`});
   console.log('ok - a small cloud model suggests what to remember only after the customer has switched that on');
+  await first.evaluate(() => localStorage.setItem('language', 'en'));
+  await first.setViewportSize({width: 1280, height: 800});
+  await first.reload();
+  await first.getByRole('button', {name: 'Files', exact: true}).click();
+  await first.locator('#files input[type=file]').setInputFiles({name: 'lease.md', mimeType: 'text/markdown', buffer: Buffer.from('# Lease\nReptiles and other exotic animals are forbidden.\n')});
+  await first.locator('#files').getByText('Files are searched by their words and, with a cloud model, by meaning and across languages.').waitFor();
+  assert.equal(await first.locator('#meaning-command').isVisible(), false);
+  if (folder) await first.screenshot({path: `${folder}/53-files-meaning.png`});
+  await first.locator('#files').getByRole('button', {name: 'Close'}).click();
+  await first.locator('#new-chat').click();
+  await first.getByText(/a small cloud model first reads the main words of your files to find the right passages\. That costs at most \$0\.00\d+ more\./).waitFor();
+  await first.getByLabel('Use my files').uncheck();
+  assert.equal(await first.locator('#files-note').isVisible(), false);
+  await first.getByLabel('Use my files').check();
+  await first.getByLabel('Message', {exact: true}).fill('Can I keep a snake?');
+  await first.keyboard.press('Enter');
+  await first.getByText('Looking through your files…').waitFor();
+  if (folder) await first.screenshot({path: `${folder}/54-finding.png`});
+  await first.locator('.assistant').getByText('lease.md').first().waitFor();
+  if (folder) await first.screenshot({path: `${folder}/55-found.png`});
+  await first.evaluate(() => localStorage.setItem('language', 'ja'));
+  await first.setViewportSize({width: 375, height: 740});
+  await first.reload();
+  await first.getByText('先に小さなクラウドAIがファイルの主な言葉を読んで').waitFor();
+  assert.equal(await first.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  if (folder) await first.screenshot({path: `${folder}/56-find-ja-mobile.png`});
+  console.log('ok - without a local model a small cloud model finds a passage that shares no word with the question');
   const visitor = await (await browser.newContext({viewport: {width: 1280, height: 800}})).newPage(), before = calls;
   visitor.setDefaultTimeout(5000);
   visitor.on('pageerror', e => problems.push(e.message));

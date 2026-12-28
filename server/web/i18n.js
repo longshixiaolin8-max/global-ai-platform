@@ -79,6 +79,8 @@ export const ja = {
   '“Ask me first” uses a small cloud model and costs at most {0}.': '「先に質問してもらう」は小さなクラウドAIを使います。費用は最大{0}です。',
   'A small cloud model reads your instructions for this. That costs at most {0}.': '小さなクラウドAIが説明を読んで記入します。費用は最大{0}です。',
   'This took {0} of your credit.': 'クレジットを{0}使いました。',
+  'With “Use my files”, a small cloud model first reads the main words of your files to find the right passages. That costs at most {0} more.': '「ファイルを使う」がオンのときは、先に小さなクラウドAIがファイルの主な言葉を読んで、関係する部分を探します。追加の費用は最大{0}です。',
+  'Files are searched by their words and, with a cloud model, by meaning and across languages.': 'ファイルは言葉で検索します。クラウドのモデルを使うときは、意味や別の言語でも検索します。', 'Looking through your files…': 'ファイルを調べています…',
   'A small cloud model chooses the skill first. That costs at most {0} more.': '先に小さなクラウドAIがスキルを選びます。追加の費用は最大{0}です。',
   'The cloud model stopped before finishing. It may have been billed, so its highest possible cost was taken from your credit.': 'クラウドAIが途中で止まりました。費用が発生した可能性があるため、想定される最大の費用を残高から引きました。',
   Skill: 'スキル', Skills: 'スキル', Automatic: '自動', 'No skill': 'スキルなし', Name: '名前', 'When to use it': 'どんなときに使うか', Instructions: '手順',

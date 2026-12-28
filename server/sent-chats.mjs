@@ -34,6 +34,6 @@ export class SentChats {
   /** Where the beginning before this one was used again only once, as in a long chat for a model with little room, writing it cost more than reading saved. */
   worthKeeping(id, model, messages) {
     const last = this.#continued(id, model, messages);
-    return Boolean(last) && messages.length > 2 && (last.usesBefore !== 1 || last.uses > 0);
+    return Boolean(last) && (last.usesBefore !== 1 || last.uses > 0);
   }
 }
