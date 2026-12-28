@@ -169,6 +169,18 @@ export const MIGRATIONS = [`
   ALTER TABLE subscriptions ADD COLUMN plan TEXT;
   ALTER TABLE subscriptions ADD COLUMN changed_at INTEGER;
   ALTER TABLE payments ADD COLUMN charged_at INTEGER;
+`, `
+  -- Pictures made from a description (pictures.mjs). data: the file as the service sent it.
+  CREATE TABLE pictures (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    prompt TEXT NOT NULL, shape TEXT NOT NULL, model TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('making','done','failed')), error TEXT,
+    type TEXT, size INTEGER NOT NULL DEFAULT 0, cost_micro_usd INTEGER, created_at INTEGER NOT NULL, finished_at INTEGER, data BLOB
+  ) STRICT;
+  CREATE INDEX pictures_by_user ON pictures(user_id, created_at);
+  -- Apart from the pictures, so that deleting them does not reset the count.
+  CREATE TABLE declined_pictures (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, at INTEGER NOT NULL) STRICT;
+  CREATE INDEX declined_pictures_by_user ON declined_pictures(user_id, at);
 `];
 
 export function openDatabase(path = ':memory:') {

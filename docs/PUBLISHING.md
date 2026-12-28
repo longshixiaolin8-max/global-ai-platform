@@ -40,6 +40,8 @@ All 600 answers were stored and charged exactly once. Each took up to 29 KB of o
 | Outbound data, 19 MB a month for each customer | 10 TB ([Oracle](https://cloud.oracle.com/free)): not the limit | 1 GB: **about 50 customers** |
 | Disk, 22 MB a year for each customer, with 15 GB used for the database | **about 700 customers** for a year | the same |
 
+Pictures come on top: up to 50 MB for each customer who makes many, so only 300 such customers fill those 15 GB. How large real pictures are was not measured.
+
 So the disk is what fills up first on Oracle. `node server/operator.mjs status` shows the space left and warns in time. Before that, other limits may show that a stand-in cannot: how many requests a minute the AI provider allows a new account, and real people who upload many scans at once.
 
 ### Choosing it

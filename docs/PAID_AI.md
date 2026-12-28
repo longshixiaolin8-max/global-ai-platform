@@ -28,6 +28,7 @@ With the example numbers, on a free server:
 | Answers from the web, only the strong model | 130 | 370 | 1,150 |
 | Reports at their highest cost, only the everyday model | 88 | 252 | 782 |
 | Reports at their highest cost, only the strong model | 4 | 12 | 39 |
+| Pictures at their highest cost | 16 | 46 | 144 |
 
 A dearer plan keeps a smaller share as profit and gives more AI for each dollar, but brings more profit for each customer.
 `test/paid-example.test.mjs` works these numbers out from the example file, so the table cannot become outdated unnoticed.
@@ -38,7 +39,7 @@ Estimated on 2026-12-28, not measured with customers.
 - **Enough messages: yes.** ChatGPT had about 700 million weekly users who sent 18 billion messages a week in July 2025 ([OpenAI](https://openai.com/index/how-people-are-using-chatgpt/)). That is about 26 a week or 110 a month for each user. Light pays for about three times that with the strong model alone. People who pay probably write more than the average.
 - **The prices are real ones, the choice is open.** $0.10 and $0.50 are the list prices of Claude Haiku 5.5 for prompts up to 100,000 tokens, $2 and $10 those of Claude Sonnet 5.6 ([Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read on 2026-12-28). Neither was measured on our tasks, and the terms for reselling were not read.
 - **The amount of AI is not a reason to pay.** Everyday text chat is unlimited in the free ChatGPT, and ChatGPT Go costs $8 ([Engadget](https://engadget.com/2234173/chatgpt-free-features-2026)). People will pay $10 only for something they do not get there: reports whose sentences are checked against their files, exact totals over tables, a choice of models with the real cost shown.
-- **What is missing for $10**, most important first: making pictures. Exact totals (0.74), answers from the web (0.75) and the automatic choice of a skill (0.78) are built, but were tried only with stand-ins.
+- **Built for $10, but tried only with stand-ins:** exact totals (0.74), answers from the web (0.75), the automatic choice of a skill (0.78) and pictures (0.84).
 
 ## When does the operator earn, and when not
 Everything known that can take money is counted: tax, refunds, disputes, and monthly costs such as a domain. Worked out from the table above:
@@ -85,6 +86,26 @@ The 10% for fees follow Stripe's Japanese price lists, read on 2026-12-28: 3.6% 
 - Credit that is left stays usable after the plan has ended.
 - Who reaches the free limit or picks a cloud model without a subscription is told so and gets a button to the plans. Who already subscribes sees no "Subscribe" button, so that nobody pays twice by mistake.
 - Optional `topUp`: a second Payment Link for one payment of extra credit, shown only to subscribers. It does not extend the plan and does not pay the hosting a second time.
+
+## Pictures
+Customers describe a picture and pay its real cost from their credit. It needs `images` in the settings and the key `IMAGE_AI_KEY`; without them nothing of it is shown. **Built with a stand-in; no picture was made by a real service, and none was paid for.**
+
+- **Cost.** The most a picture can cost (`maxUsdPerImage` and its description) is held first and shown before. Then the reported tokens are charged. If the service reports none, the held amount is charged, so a service with a fixed price for each picture has only `maxUsdPerImage`.
+- **`maxUsdPerImage` must be high enough** for the dearest of the three shapes (1024x1024, 1536x1024, 1024x1536) in the chosen quality. A picture that costs more turns all paid AI off.
+- **When it fails.** An answer of 400 or more counts as free, as for chats. A lost connection, a time limit of three minutes or a stopped server counts as the most it can cost.
+- **Who.** Only accounts that have paid, never the free trial: anybody can open an account, and a provider can shut out the whole service because of a few people. After five declined descriptions an account has to wait a day.
+- **What is sent.** The description and a code made from the account's number, which OpenAI [recommends](https://developers.openai.com/api/docs/guides/safety-best-practices) so that it can tell apart who misuses it. No address and no chat.
+- **Where they are.** In the database, 50 MB for each account, seen only by the account and deleted with it. 600 accounts that use all of it fill 30 GB, and backups grow by the same, so watch the disk. The export lists the descriptions; pictures are downloaded one by one.
+
+| Price on 2026-12-28 | For a picture of about 1024x1024 | From |
+| --- | --- | --- |
+| GPT Image 2.6 (Flare and Sunburst) | $30 for a million tokens of a picture, $8 for a million tokens of input; the one example of a cost seen is $0.025 | [OpenAI](https://developers.openai.com/api/docs/pricing) |
+| Gemini 3.1 Flash Image | about $0.067 | [Google](https://ai.google.dev/gemini-api/docs/pricing) |
+| Nano Banana 2 Lite | about $0.034 | [Google Cloud](https://cloud.google.com/model-garden/pricing) |
+
+These come from summaries of search results; the pages could not be opened from the development machine, so **read the price before switching it on**. The app speaks only OpenAI's way (`/images/generations`, fields taken from its library 7.82.1). Google's own way is not built. The $0.12 of the example is a guess for "medium" with some room: how many tokens this model uses for each quality was not found. No quality of pictures was compared.
+
+Before switching it on, also read: whether a description that is declined only after the picture was made costs something; the provider's rules for pictures of real people and of children; and the duty in the EU to mark pictures made by AI. The app passes on the file as it comes, so a mark inside it stays, but adds none itself. OpenAI's [agreement](https://openai.com/policies/services-agreement/) gives its customer, the operator, the rights in the output and does not allow use by minors without consent of their parents, according to the same kind of summary. The terms of the service have to pass both on.
 
 ## Changing the plan
 Customers change their plan on Stripe's customer portal, behind "Manage or cancel". The app offers it only with `"planChanges": true` under `billing`, because it cannot see how the portal is set up. **Built with a stand-in; no change was made at Stripe.**
@@ -285,7 +306,7 @@ Each step has a cost or legal effect, so each is the owner's decision.
 2. In Stripe test mode, create a monthly subscription in US dollars with its own Payment Link for each plan, and a customer portal link. For extra credit, add another Payment Link with a one-time price that always creates a customer (`customer_creation: always`); without a customer the payment cannot be matched, and the server writes that to its log.
 3. Add a webhook for `checkout.session.completed`, `charge.succeeded`, `charge.refunded`, `charge.dispute.created`, `customer.subscription.created`, `customer.subscription.updated` and `customer.subscription.deleted`. The last three tell the app of cancellations and changes of the plan; their fields were taken from Stripe's documentation and its library for the API version 2026-12-16, and have not been tried with Stripe itself.
 4. Copy `paid-config.example.json` outside the repository and fill it in, with the plans and the free trial, or without `trial`. The server does not start if a price leaves nothing for AI.
-5. Set `PAID_CONFIG` to that file, and `PAID_AI_KEY`, `STRIPE_WEBHOOK_SECRET` and, with `search`, `WEB_SEARCH_KEY` as environment variables. Never commit them.
+5. Set `PAID_CONFIG` to that file, and `PAID_AI_KEY`, `STRIPE_WEBHOOK_SECRET` and, with `search`, `WEB_SEARCH_KEY`, with `images`, `IMAGE_AI_KEY` as environment variables. Never commit them.
 6. Start the server, then allow spending up to a monthly total for all customers:
 
 ```bash

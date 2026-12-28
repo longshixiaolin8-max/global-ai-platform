@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {Billing, freeTrial, messagePlans} from '../server/billing.mjs';
+import {ImageAI} from '../server/images.mjs';
 import {CloudAI} from '../server/cloud-ai.mjs';
 import {openDatabase} from '../server/db.mjs';
 import {Ledger} from '../server/ledger.mjs';
@@ -39,6 +40,9 @@ test('the example settings start, and the documented credit, profit and messages
     const {inputUsdPerMillion: input, outputUsdPerMillion: output} = models[i];
     assert.deepEqual(row(`Answers from the web, only the ${name} model`), plans.map(p => n(round(p.creditMicroUsd / (search + 2500 * input + 500 * output)))));
   }
+
+  const images = new ImageAI(config.images, 'key');
+  assert.deepEqual(row('Pictures at their highest cost'), plans.map(p => n(Math.floor(p.creditMicroUsd / images.highestMicroUsd))));
 
   // Profit and loss: what is left after the trials, the customers a server needs, refunds and disputes after all credit was used.
   const {feeBps, refundReserveBps, taxReserveBps, monthlyCostsCents, disputeFeeCents} = config.billing, SERVER = 10e6;

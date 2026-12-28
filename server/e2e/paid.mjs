@@ -9,6 +9,7 @@ import {openDatabase} from '../db.mjs';
 import {Ledger} from '../ledger.mjs';
 import {CloudAI} from '../cloud-ai.mjs';
 import {WebSearch} from '../web-search.mjs';
+import {ImageAI} from '../images.mjs';
 import {messagePlans} from '../billing.mjs';
 import {LocalAI} from '../local-ai.mjs';
 import {createApp} from '../app.mjs';
@@ -56,10 +57,19 @@ const search = createServer(async (req, res) => {
   await new Promise(resolve => setTimeout(resolve, 600)); // so that the search can be seen
   res.end(JSON.stringify({results: [{title: 'Opening hours of the museum', url: 'https://www.museum.example/visit/opening_hours', content: 'The museum opens at 10:00 on Sundays.'}, {title: 'City news', url: 'https://news.example/a', content: 'A new exhibition starts in January.'}]}));
 });
+let drawing = null, drawn = null; // the stand-in for the picture service sends a photo of a page
+const painter = createServer(async (req, res) => {
+  let body = '';
+  for await (const part of req) body += part;
+  drawn = JSON.parse(body);
+  await new Promise(resolve => setTimeout(resolve, 1500)); // so that the waiting can be seen
+  if (drawn.prompt.includes('forbidden')) { res.statusCode = 400; return res.end('{"error":{"code":"moderation_blocked"}}'); }
+  res.end(JSON.stringify({data: [{b64_json: drawing.toString('base64')}], usage: {input_tokens: 20, output_tokens: 1700}}));
+});
 const EXAMPLE = {id: 'm', name: 'Example cloud model', inputUsdPerMillion: 1, outputUsdPerMillion: 5, contextTokens: 32000, maxAnswerTokens: 2000, reports: true, tables: true};
 const url = await listen(fake), db = openDatabase(), ledger = new Ledger(db);
 ledger.setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
-const options = {web: new WebSearch({url: `${await listen(search)}/search`, usdPerSearch: 0.008}, 'key'), plans: messagePlans({free: {weeklyMessages: 1, monthlyMessages: 60}, paid: [{id: 'light', weeklyMessages: 200, monthlyMessages: 800}, {id: 'standard', weeklyMessages: 500, monthlyMessages: 2000}, {id: 'pro', weeklyMessages: 1500, monthlyMessages: 6000}]}),
+const options = {web: new WebSearch({url: `${await listen(search)}/search`, usdPerSearch: 0.008}, 'key'), images: new ImageAI({url: await listen(painter), model: 'painter', name: 'Example painter', quality: 'medium', maxUsdPerImage: 0.12, inputUsdPerMillion: 8, outputUsdPerMillion: 30}, 'key'), plans: messagePlans({free: {weeklyMessages: 1, monthlyMessages: 60}, paid: [{id: 'light', weeklyMessages: 200, monthlyMessages: 800}, {id: 'standard', weeklyMessages: 500, monthlyMessages: 2000}, {id: 'pro', weeklyMessages: 1500, monthlyMessages: 6000}]}),
   cloud: new CloudAI({url: `${url}/v1`, models: [EXAMPLE, {...EXAMPLE, id: 'small', name: 'Small cloud model', inputUsdPerMillion: 0.1, outputUsdPerMillion: 0.5, tables: false, reports: false, helper: true}]}, 'key'),
   billing: {secret: SECRET, config: {testMode: true, planChanges: true, portalLink: 'https://billing.example/p',
     plans: [{id: 'light', name: 'Light', priceCents: 1000, marginBps: 3000, paymentLink: 'https://buy.example/light'}, {id: 'standard', name: 'Standard', priceCents: 2000, marginBps: 2500, paymentLink: 'https://buy.example/standard'},
@@ -108,7 +118,7 @@ try {
   assert.deepEqual(await cards.locator('.price').allTextContents(), ['$0.00 a month', '$10.00 a month', '$20.00 a month', '$50.00 a month']);
   assert.deepEqual((await cards.nth(2).innerText()).split(/\n+/).slice(2), ['$8.60 of credit for cloud models a month',
     'Example cloud model: about 2,400 short messages, or about 210 messages in very long chats, or at least 32 reports',
-    'Small cloud model: about 24,000 short messages, or about 2,100 messages in very long chats', 'Models without credit: 500 messages a week, 2,000 a month', 'Subscribe to Standard']);
+    'Small cloud model: about 24,000 short messages, or about 2,100 messages in very long chats', 'Pictures: at least 59', 'Models without credit: 500 messages a week, 2,000 a month', 'Subscribe to Standard']);
   assert.deepEqual(await dialog.locator('a.primary:visible').allTextContents(), ['Subscribe to Light', 'Subscribe to Standard', 'Subscribe to Pro']);
   await shot('21-free-plan-used-up');
   await close();
@@ -120,6 +130,13 @@ try {
   await page.getByText('Cloud models are part of the paid plans').waitFor();
   assert.equal(calls, 0);
   await shot('22-no-credit');
+  await page.locator('#open-pictures').click();
+  await page.locator('#pictures').getByText('Pictures are part of the paid plans.').waitFor();
+  assert.equal(await page.locator('#picture-form').isVisible(), false);
+  await shot('63-picture-free');
+  await page.locator('#pictures').getByRole('button', {name: 'See the paid plans'}).click();
+  await dialog.getByText('You have the free plan.').waitFor();
+  await close();
   console.log('ok - without a payment the cloud model is not called');
 
   await offer.click();
@@ -330,6 +347,50 @@ try {
   await page.locator('#menu').click();
   await page.getByRole('button', {name: 'プラン', exact: true}).click();
   console.log('ok - a change to a larger plan reported by Stripe is shown, with what it costs said before');
+
+  await dialog.getByRole('button', {name: '閉じる'}).click();
+  await page.setViewportSize({width: 1280, height: 800});
+  const pictures = page.locator('#pictures'), studio = await browser.newPage({viewport: {width: 900, height: 600}});
+  await studio.setContent('<body style="margin:0;height:100vh;background:linear-gradient(#7cc5f0,#e8f6ff 60%,#6aa84f 60%)"><div style="position:absolute;left:380px;top:120px;width:130px;height:130px;background:#d33;transform:rotate(45deg)">');
+  drawing = await studio.screenshot({type: 'jpeg'});
+  await studio.close();
+  for (const [language, width, prompt] of [['en', 1280, 'A red kite over a green field, in the style of a children’s book'], ['ja', 375, '緑の草原の上を飛ぶ赤い凧']]) {
+    await page.evaluate(value => localStorage.setItem('language', value), language);
+    await page.setViewportSize({width, height: 800});
+    await page.reload();
+    if (width < 600) await page.locator('#menu').click();
+    await page.locator('#open-pictures').click();
+    await pictures.locator('textarea').fill(prompt);
+    const cost = 0.12 + Buffer.byteLength(prompt) * 8e-6;
+    await pictures.getByText(`$${(Math.ceil(cost * 1e4) / 1e4).toFixed(4)}`).waitFor();
+    await pictures.locator('select').selectOption('wide');
+    await shot(`59-picture-${language}`);
+    await pictures.locator('#make-picture').click();
+    await pictures.getByText(language === 'en' ? 'Your picture is being made.' : '画像を作成中です。').waitFor();
+    await shot(`60-picture-making-${language}`);
+    const image = pictures.getByRole('img', {name: prompt});
+    await image.waitFor();
+    await page.waitForFunction(() => document.querySelector('#picture-list img').naturalWidth === 900);
+    assert.deepEqual([drawn.prompt, drawn.size], [prompt, '1536x1024']);
+    assert.match(await pictures.locator('#picture-list li').first().innerText(), /Example painter · \$0\.0512/);
+    assert.equal(await pictures.locator('#make-picture').isEnabled(), true);
+    await image.scrollIntoViewIfNeeded();
+    await shot(`61-picture-made-${language}`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#pictures').scrollWidth <= document.querySelector('#pictures').clientWidth), true);
+  }
+  await pictures.locator('textarea').fill('forbidden');
+  await pictures.locator('#make-picture').click();
+  await pictures.getByText('提供元がこの説明文を断りました。クレジットは使っていません。').waitFor();
+  await shot('62-picture-declined');
+  page.once('dialog', d => d.accept());
+  await pictures.getByRole('button', {name: '削除 forbidden'}).click();
+  await pictures.getByText('提供元がこの説明文を断りました。').waitFor({state: 'detached'});
+  assert.equal(await pictures.locator('#picture-list li').count(), 2);
+  await pictures.getByRole('button', {name: '閉じる'}).first().click();
+  await page.locator('#menu').click();
+  await page.getByRole('button', {name: 'プラン', exact: true}).click();
+  console.log('ok - a picture says before what it costs at most, appears when it is made, and a declined one is free');
+
   await stripe('customer.subscription.updated', {id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: true}, time + 1);
   await dialog.getByRole('button', {name: '閉じる'}).click();
   await page.reload();
@@ -524,5 +585,5 @@ try {
   console.log('ok - Japanese, 375px, no browser errors');
 } finally {
   await browser.close();
-  for (const s of [app, hosted, withTrial, fake, search]) { s.closeAllConnections(); s.close(); }
+  for (const s of [app, hosted, withTrial, fake, search, painter]) { s.closeAllConnections(); s.close(); }
 }

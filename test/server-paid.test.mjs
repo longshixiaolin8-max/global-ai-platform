@@ -14,6 +14,8 @@ import {paymentStatus} from '../server/subscriptions.mjs';
 import {createApp} from '../server/app.mjs';
 import {LocalAI} from '../server/local-ai.mjs';
 import {WebSearch} from '../server/web-search.mjs';
+import {ImageAI} from '../server/images.mjs';
+import {MAX_SPACE, Pictures} from '../server/pictures.mjs';
 
 // Everything here is a stand-in on this machine: no real payment and no real cloud AI is used.
 const SECRET = 'whsec_test', KEY = 'test-key';
@@ -1861,4 +1863,175 @@ test('the app offers a change of the plan only if the operator has switched it o
   const off = await onLight(t), on = await onLight(t, {config: {...CONFIG, planChanges: true}});
   assert.deepEqual([(await off.json('GET', '/api/billing')).planChanges, (await on.json('GET', '/api/billing')).planChanges], [false, true]);
   assert.throws(() => new Billing({db: off.db, ledger: off.ledger, secret: SECRET, config: {...CONFIG, planChanges: 'yes'}}), /planChanges/);
+});
+
+// ---- Pictures ----
+const IMAGES = {model: 'painter', name: 'Example painter', quality: 'medium', maxUsdPerImage: 0.12, inputUsdPerMillion: 8, outputUsdPerMillion: 30};
+const JPEG = Buffer.concat([Buffer.from('ffd8ffe000104a464946', 'hex'), Buffer.alloc(3000, 7)]);
+const drawn = (extra = {}) => ({data: [{b64_json: JPEG.toString('base64')}], usage: {input_tokens: 20, output_tokens: 1700}, ...extra});
+const PICTURE_COST = 20 * 8 + 1700 * 30, MOST = prompt => 120_000 + Buffer.byteLength(prompt) * 8;
+
+async function withPictures(t, {config = IMAGES, ...options} = {}) {
+  const asked = [], painter = {reply: res => res.end(JSON.stringify(drawn()))};
+  const server = createServer(async (req, res) => {
+    let raw = ''; for await (const part of req) raw += part;
+    asked.push({url: req.url, key: req.headers.authorization, body: JSON.parse(raw)});
+    painter.reply(res);
+  });
+  const images = new ImageAI({url: `${await listen(server)}/v1`, ...config}, 'picture-key');
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const s = await start(t, {images, ...options});
+  const draw = (body = {}) => s.json('POST', '/api/pictures', {prompt: 'A red kite', shape: 'square', ...body});
+  const list = () => s.json('GET', '/api/pictures');
+  const finished = async () => {
+    for (let i = 0; i < 500; i++) { const l = await list(); if (!l.pictures.some(p => p.state === 'making')) return l.pictures; await new Promise(r => setTimeout(r, 10)); }
+    throw new Error('The picture is never finished');
+  };
+  return Object.assign(s, {asked, painter, images, draw, list, finished});
+}
+
+test('a picture is made only for a customer, costs what was used, and only its owner sees it', async t => {
+  const s = await withPictures(t);
+  s.enable();
+  assert.deepEqual([(await s.draw()).error, s.asked.length], ['pictures_need_plan', 0]);
+  await s.pay();
+  const before = s.balance(), {status, id} = await s.draw({prompt: '  A red kite  ', shape: 'wide'});
+  assert.equal(status, 201);
+  const [picture] = await s.finished();
+  assert.deepEqual({...picture, createdAt: null}, {id, prompt: 'A red kite', shape: 'wide', model: 'Example painter', state: 'done', error: null, costMicroUsd: PICTURE_COST, createdAt: null});
+  assert.equal(s.balance(), before - PICTURE_COST);
+  const [{url, key, body}] = s.asked;
+  assert.deepEqual([url, key, body.model, body.prompt, body.n, body.size, body.quality], ['/v1/images/generations', 'Bearer picture-key', 'painter', 'A red kite', 1, '1536x1024', 'medium']);
+  // The service learns neither who asks nor the id of the account.
+  assert.match(body.safety_identifier, /^[0-9a-f]{64}$/);
+  assert.ok(!JSON.stringify(body).includes(s.userId) && !JSON.stringify(body).includes('example.com'));
+
+  const file = await s.call('GET', `/api/pictures/${id}`);
+  assert.deepEqual([file.status, file.headers.get('content-type'), file.headers.get('cache-control'), file.headers.get('x-content-type-options')], [200, 'image/jpeg', 'private, no-cache', 'nosniff']);
+  assert.ok(Buffer.from(await file.arrayBuffer()).equals(JPEG));
+  const again = headers => fetch(`${s.base}/api/pictures/${id}`, {headers: {'if-none-match': `"${id}"`, ...headers}});
+  assert.equal((await again({cookie: s.cookie()})).status, 304);
+  assert.equal((await again({})).status, 401); // signed out, although the browser still has it
+
+  const {entries} = await s.json('GET', '/api/billing/history');
+  assert.deepEqual([entries[0].kind, entries[0].model, entries[0].amountMicroUsd, entries[0].highest], ['picture', 'Example painter', -PICTURE_COST, false]);
+  const exported = await s.json('GET', '/api/export');
+  assert.deepEqual(exported.pictures.map(p => p.prompt), ['A red kite']);
+  assert.ok(!JSON.stringify(exported).includes('picture-key'));
+  // At its highest cost, with the longest description: $7.90 / $0.144.
+  assert.equal((await s.json('GET', '/api/billing')).plans[1].pictures, 54);
+
+  const owner = s.cookie();
+  await s.call('POST', '/api/logout');
+  await s.json('POST', '/api/register', {email: 'b@example.com', password: 'correct horse battery'});
+  assert.deepEqual([(await s.call('GET', `/api/pictures/${id}`)).status, (await s.call('DELETE', `/api/pictures/${id}`)).status, (await again({cookie: s.cookie()})).status, (await s.list()).pictures.length], [404, 404, 404, 0]);
+  const mine = (method, path = `/${id}`) => fetch(`${s.base}/api/pictures${path}`, {method, headers: {origin: s.base, cookie: owner}});
+  await s.call('POST', '/api/logout');
+  await s.json('POST', '/api/login', {email: 'a@example.com', password: 'correct horse battery'});
+  assert.equal((await s.call('DELETE', `/api/pictures/${id}`)).status, 200);
+  assert.deepEqual([(await s.call('GET', `/api/pictures/${id}`)).status, (await s.list()).usedBytes], [404, 0]);
+  assert.equal((await mine('GET')).status, 401);
+  assert.deepEqual(s.logged, []);
+});
+
+test('the highest cost of a picture is held before it is asked for', async t => {
+  const s = await withPictures(t);
+  s.enable(); await s.pay();
+  let go; s.painter.reply = async res => { await new Promise(r => { go = r; }); res.end(JSON.stringify(drawn())); };
+  const full = s.balance(), prompt = 'Ein Drachen über dem Fluß', {id} = await s.draw({prompt});
+  while (!go) await new Promise(r => setTimeout(r, 5));
+  assert.equal(full - s.balance(), MOST(prompt));
+  assert.deepEqual([(await s.draw()).error, (await s.json('DELETE', `/api/pictures/${id}`)).error, s.asked.length], ['picture_running', 'picture_running', 1]);
+  assert.equal((await s.call('GET', `/api/pictures/${id}`)).status, 404);
+  assert.equal((await s.chat()).last.type, 'done'); // a chat goes on meanwhile
+  go(); await s.finished();
+  // Too little credit: nothing is asked for.
+  s.ledger.clawback(s.userId, 'test', s.balance() - MOST('A red kite') + 1);
+  const poor = await s.draw();
+  assert.deepEqual([poor.status, poor.error, poor.maxCostMicroUsd, poor.balanceMicroUsd, s.asked.length], [402, 'insufficient_credit', MOST('A red kite'), MOST('A red kite') - 1, 1]);
+  s.ledger.setSpendControl({paidEnabled: false, monthlyLimitMicroUsd: 1e9});
+  assert.deepEqual([(await s.draw()).error, (await s.finished()).length], ['paid_usage_disabled', 1]);
+});
+
+test('a picture that fails costs nothing if none was made, and otherwise the most it can', async t => {
+  const s = await withPictures(t), png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(20)]);
+  s.enable(); await s.pay();
+  const json = value => res => res.end(JSON.stringify(value)), status = (code, value) => res => { res.statusCode = code; res.end(value); };
+  for (const [reply, state, error, cost] of [
+    [status(500, 'oh no'), 'failed', 'failed', 0],
+    [status(429, '{}'), 'failed', 'failed', 0],
+    [status(400, JSON.stringify({error: {code: 'moderation_blocked'}})), 'failed', 'declined', 0],
+    [res => res.destroy(), 'failed', 'charged', MOST('A red kite')],
+    [json(null), 'failed', 'charged', MOST('A red kite')],
+    [json(drawn({data: [{b64_json: Buffer.from('<svg onload=alert(1)>').toString('base64')}]})), 'failed', 'charged', PICTURE_COST],
+    [json(drawn({data: []})), 'failed', 'charged', PICTURE_COST],
+    [json(drawn({usage: undefined})), 'done', null, MOST('A red kite')],
+    [json(drawn({usage: {input_tokens: -5, output_tokens: 1}})), 'done', null, MOST('A red kite')],
+    [json(drawn({data: [{b64_json: png.toString('base64')}]})), 'done', null, PICTURE_COST],
+  ]) {
+    const before = s.balance();
+    s.painter.reply = reply;
+    const {id} = await s.draw(), made = (await s.finished()).find(p => p.id === id);
+    assert.deepEqual([made.state, made.error, made.costMicroUsd, before - s.balance()], [state, error, cost, cost], `${reply}`);
+    assert.equal((await s.call('GET', `/api/pictures/${id}`)).status, state === 'done' ? 200 : 404);
+  }
+  assert.equal(s.ledger.spendControl().paidEnabled, true);
+});
+
+test('who keeps asking for pictures that are not allowed has to stop for a day, also after deleting them', async t => {
+  const s = await withPictures(t);
+  s.enable(); await s.pay();
+  s.painter.reply = res => { res.statusCode = 400; res.end(JSON.stringify({error: {code: 'moderation_blocked'}})); };
+  for (let i = 0; i < 5; i++) { const {id} = await s.draw(); await s.finished(); assert.equal((await s.call('DELETE', `/api/pictures/${id}`)).status, 200); }
+  const refused = await s.draw();
+  assert.deepEqual([refused.status, refused.error, s.asked.length], [429, 'pictures_declined', 5]);
+  s.db.exec('UPDATE declined_pictures SET at=at-86400000');
+  assert.equal((await s.draw()).status, 201);
+  await s.finished();
+});
+
+test('wrong requests, full space and a restart', async t => {
+  const s = await withPictures(t);
+  s.enable(); await s.pay();
+  for (const [body, error] of [[{prompt: ' '}, 'empty_message'], [{prompt: 5}, 'empty_message'], [{prompt: 'x'.repeat(1001)}, 'invalid_request'], [{shape: 'round'}, 'invalid_request'], [{shape: 'constructor'}, 'invalid_request']])
+    assert.deepEqual([(await s.draw(body)).error, s.asked.length], [error, 0]);
+  await s.draw(); await s.finished();
+  s.db.prepare('UPDATE pictures SET size=?').run(MAX_SPACE);
+  assert.deepEqual([(await s.draw()).error, s.asked.length], ['pictures_full', 1]);
+  s.db.prepare("UPDATE pictures SET size=1, state='making'").run();
+  const {pictures: [left]} = new Pictures({db: s.db, images: s.images, ledger: s.ledger, log() {}}).list(s.userId);
+  assert.deepEqual([left.state, left.error], ['failed', 'interrupted']);
+
+  // Deleting the account ends what is being made; its cost is not forgotten.
+  let asked; s.painter.reply = () => asked();
+  const waiting = new Promise(r => { asked = r; });
+  await s.draw(); await waiting;
+  await s.json('DELETE', '/api/me', {password: 'correct horse battery', subscriptionCancelled: true});
+  assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM pictures').get().n, 0);
+  assert.equal(s.db.prepare("SELECT actual_cost_micro_usd AS n FROM reservations WHERE request_id LIKE 'picture-%' ORDER BY created_at DESC LIMIT 1").get().n, MOST('A red kite'));
+});
+
+test('a picture that takes too long is ended and charged at the most', async t => {
+  const s = await withPictures(t);
+  s.enable(); await s.pay();
+  s.painter.reply = () => {};
+  const quick = new Pictures({db: s.db, images: s.images, ledger: s.ledger, log() {}, timeoutMs: 100}), before = s.balance();
+  assert.equal(quick.start({id: s.userId}, {weeklyUnits: 1, monthlyUnits: 1, maxConcurrent: 1}, {prompt: 'A red kite', shape: 'tall'}).ok, true);
+  const [made] = await s.finished();
+  assert.deepEqual([made.error, before - s.balance()], ['charged', MOST('A red kite')]);
+});
+
+test('without the service there are no pictures, and wrong settings do not start', async t => {
+  const s = await start(t), url = 'https://pictures.example/v1';
+  assert.deepEqual(await s.json('GET', '/api/pictures'), {status: 200, available: false});
+  assert.equal((await s.json('POST', '/api/pictures', {prompt: 'A', shape: 'square'})).status, 404);
+  assert.equal((await s.json('GET', '/api/billing')).plans[0].pictures, 0);
+  assert.ok(!('pictures' in await s.json('GET', '/api/export')));
+  for (const bad of [{url: 'http://pictures.example'}, {maxUsdPerImage: undefined}, {maxUsdPerImage: 0}, {maxUsdPerImage: 11}, {quality: 'auto'}, {name: ''}, {inputUsdPerMillion: undefined}, {outputUsdPerMillion: 0}])
+    assert.throws(() => new ImageAI({url, ...IMAGES, ...bad}, 'key'), JSON.stringify(bad));
+  assert.throws(() => new ImageAI({url, ...IMAGES}, ' '), /key/);
+  // A service with a fixed price for each picture.
+  const fixed = new ImageAI({url, ...IMAGES, inputUsdPerMillion: undefined, outputUsdPerMillion: undefined}, 'key');
+  assert.deepEqual([fixed.maxCost('A red kite'), fixed.highestMicroUsd], [120_000, 120_000]);
+  assert.throws(() => createApp({db: s.db, ai: {}, images: fixed, plans: {}}), /billing/);
 });

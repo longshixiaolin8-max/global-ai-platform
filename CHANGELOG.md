@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.84.0-alpha — 2026-12-28
+- Pictures: customers describe one, see before what it costs at most, and pay the real cost from their credit. It is made in the background, can be downloaded and deleted, and only its owner sees it. A declined description costs nothing. Off until the operator adds a picture service (`docs/PAID_AI.md`). Tried with a stand-in only; no quality was judged.
+- The plans say for how many pictures the credit is enough at least.
+
 ## 0.83.0-alpha — 2026-12-28
 - Customers can change their plan while the subscription runs, on Stripe's page. A larger plan starts at once for its price less the unused part of the month, a smaller one with the next payment. Before, a payment for such a change would have counted as the smallest plan. Off until the operator has set up Stripe's page (`planChanges`). Tried with a stand-in only.
 - The notes under the plans are easier to tell apart.

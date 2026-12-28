@@ -50,6 +50,7 @@
       <button id="open-files" class="link">Files</button>
       <button id="open-memory" class="link">Memory</button>
       <button id="open-skills" class="link">Skills</button>
+      <button id="open-pictures" class="link" hidden>Pictures</button>
       <button id="open-billing" class="link" hidden>Plan</button>
       <button id="open-account" class="link">Account</button>
       <button id="sign-out" class="link">Sign out</button>
@@ -154,6 +155,21 @@
     <label><span id="memory-label">Add a note</span> <textarea name="text" dir="auto" rows="2" required maxlength="300"></textarea></label>
     <div class="actions"><button class="primary">Save</button><button type="button" id="cancel-memory" hidden>Cancel</button><button type="button" data-close>Close</button></div>
   </form>
+</dialog>
+
+<dialog id="pictures" aria-labelledby="pictures-title">
+  <h2 id="pictures-title">Pictures</h2>
+  <p id="pictures-note" class="hint"></p>
+  <form id="picture-form">
+    <label>Describe the picture <textarea name="prompt" dir="auto" rows="3" required maxlength="1000"></textarea></label>
+    <label>Shape <select name="shape"><option value="square">Square</option><option value="wide">Wide</option><option value="tall">Tall</option></select></label>
+    <p id="picture-cost" class="hint" role="status"></p>
+    <p id="picture-error" class="error" role="alert"></p>
+    <div class="actions"><button id="make-picture" class="primary">Make the picture</button><button type="button" data-close>Close</button></div>
+  </form>
+  <div id="pictures-plan" class="actions" hidden><button class="primary" id="pictures-see-plans">See the paid plans</button><button data-close>Close</button></div>
+  <ul id="picture-list"></ul>
+  <p id="pictures-space" class="hint" hidden></p>
 </dialog>
 
 <dialog id="skills" aria-labelledby="skills-title">

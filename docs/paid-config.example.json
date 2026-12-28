@@ -27,6 +27,7 @@
     ]
   },
   "search": {"url": "https://api.tavily.com/search", "usdPerSearch": 0.008},
+  "images": {"url": "https://api.openai.com/v1", "model": "gpt-image-2.6-flare", "name": "GPT Image 2.6 Flare", "quality": "medium", "maxUsdPerImage": 0.12, "inputUsdPerMillion": 8, "outputUsdPerMillion": 30},
   "plans": {
     "free": {"weeklyMessages": 20, "monthlyMessages": 60},
     "paid": [

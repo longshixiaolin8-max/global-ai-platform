@@ -31,6 +31,7 @@ import {datedTexts, dateNotes, todayIn, todayLine, withDates} from './dates.mjs'
 import {wrongWeekdays} from './weekdays.mjs';
 import {OcrJobs} from './ocr-jobs.mjs';
 import {ReportJobs} from './report-jobs.mjs';
+import {Pictures} from './pictures.mjs';
 import {chooseSkill, formatSkill, parseSkill, Skills, CHOICE_TOKENS, longestChoice} from './skills.mjs';
 import {buildContext, ChatMemory} from './chat-memory.mjs';
 import {askBack, assistLimit, describeSkill} from './assist.mjs';
@@ -73,11 +74,13 @@ class HttpError extends Error {
  * plans: {free: {weeklyUnits, monthlyUnits, maxConcurrent}, <id of a paid plan>: {...}}; ai: LocalAI-compatible client.
  * cloud: CloudAI, and billing: {config, secret}. Both or neither: paid AI is only for paying customers,
  * and with trial: {creditCents, profitShareBps} for the first few messages of new accounts. web: WebSearch, for answers of cloud models.
+ * images: ImageAI, for pictures.
  */
-export function createApp({db, ai, cloud = null, web = null, billing: billingOptions = null, trial: trialOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
+export function createApp({db, ai, cloud = null, web = null, images = null, billing: billingOptions = null, trial: trialOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
   requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, choiceTimeoutMs = 15_000, cacheMs = 300_000, publicOrigin = null, authLimit = 30, log = console.error}) {
   const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
+  if (images && !billingOptions) throw new Error('Pictures need billing');
   const billing = billingOptions && new Billing({db, ledger, log, ...billingOptions});
   const trial = billing && freeTrial(trialOptions, cloud, billingOptions.config);
   for (const {id, name} of billing ? cloud.models() : []) {
@@ -96,6 +99,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
   const inputTokens = contextTokens - maxAnswerTokens;
   if (inputTokens < 256) throw new Error('contextTokens must exceed maxAnswerTokens by at least 256');
   const reports = new ReportJobs({db, ai, cloud, ledger, knowledge, embeddings, timeoutMs: reportTimeoutMs, maxInputTokens: inputTokens, log});
+  const pictures = images && new Pictures({db, images, ledger, log});
   const publicUrl = publicOrigin ? new URL(publicOrigin) : null;
 
   const server = createServer(async (req, res) => {
@@ -190,7 +194,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
       if (billing?.subscription(user.id) === 'running' && subscriptionCancelled !== true) throw new HttpError(409, 'subscription_running');
       if ([...busy].some(id => chats.get(user.id, id))) throw new HttpError(409, 'conversation_busy');
       if (!await auth.checkPassword(user.id, password)) throw new HttpError(403, 'wrong_password');
-      await reports.stopFor(user.id);
+      await Promise.all([reports.stopFor(user.id), pictures?.stopFor(user.id)]);
       auth.deleteAccount(user.id);
       scans.prune();
       res.setHeader('set-cookie', cookie(req, '', 0));
@@ -217,7 +221,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
       res.setHeader('content-disposition', 'attachment; filename="global-ai-platform-export.json"');
       return send(res, 200, {exportedAt: new Date().toISOString(), email: user.email, conversations: chats.export(user.id),
         files: knowledge.export(user.id), reports: reports.export(user.id), skills: skills.export(user.id), memories: memories.export(user.id),
-        memorySettings: memories.settings(user.id), credit: ledger.history(user.id)});
+        memorySettings: memories.settings(user.id), ...(pictures && {pictures: pictures.list(user.id).pictures}), credit: ledger.history(user.id)});
     }
     if (key === 'GET /api/conversations') return send(res, 200, {conversations: chats.list(user.id)});
     if (key === 'POST /api/conversations') return send(res, 201, chats.create(user.id));
@@ -337,6 +341,33 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
       return send(res, 200, {ok: true});
     }
 
+    if (key === 'GET /api/pictures') return send(res, 200, pictures ? {available: true, name: images.name, isCustomer: billing.isCustomer(user.id),
+      perPictureMicroUsd: images.perPictureMicroUsd, perByteMicroUsd: images.perByteMicroUsd, ...pictures.list(user.id)} : {available: false});
+    if (pictures && key === 'POST /api/pictures') {
+      const wanted = await readJson(req);
+      // Not from the free trial: anybody can open an account, and the provider holds the whole service responsible.
+      if (!billing.isCustomer(user.id)) throw new HttpError(402, 'pictures_need_plan');
+      const {ok, id, reason, maxCostMicroUsd} = pictures.start(user, plan, wanted);
+      if (!ok) throw new HttpError({empty_message: 400, invalid_request: 400, picture_running: 409, pictures_full: 409}[reason] ?? REFUSED[reason] ?? 429, reason,
+        reason === 'insufficient_credit' ? {maxCostMicroUsd, balanceMicroUsd: ledger.balance(user.id).availableMicroUsd} : {});
+      return send(res, 201, {id});
+    }
+    const picture = pictures && /^\/api\/pictures\/([0-9a-f-]{36})$/.exec(pathname);
+    if (picture && req.method === 'GET') {
+      const found = pictures.get(user.id, picture[1]), etag = `"${picture[1]}"`;
+      if (!found) throw new HttpError(404, 'not_found');
+      // The browser may keep it but has to ask each time, so that nobody sees it after signing out.
+      const headers = {'cache-control': 'private, no-cache', etag};
+      if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
+      res.writeHead(200, {...headers, 'content-type': found.type, 'content-length': found.data.length});
+      return res.end(found.data);
+    }
+    if (picture && req.method === 'DELETE') {
+      const removed = pictures.remove(user.id, picture[1]);
+      if (!removed) throw removed === null ? new HttpError(404, 'not_found') : new HttpError(409, 'picture_running');
+      return send(res, 200, {ok: true});
+    }
+
     const match = /^\/api\/conversations\/([0-9a-f-]{36})(\/messages)?$/.exec(pathname);
     if (match) {
       const conversation = chats.get(user.id, match[1]);
@@ -384,6 +415,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
     // Who already subscribes must not be able to start a second subscription by mistake.
     const mayBuy = !paidUntil && subscription !== 'running';
     const paidPlans = offers.map(({creditMicroUsd, paymentLink, ...offer}) => ({...offer, creditMicroUsd, messages: messages(plans[offer.id] ?? plans.free),
+      pictures: images ? Math.floor(creditMicroUsd / images.highestMicroUsd) : 0,
       paymentLink: mayBuy && free >= creditMicroUsd ? paymentLink : null,
       // What the credit of one month is enough for, one of these at a time.
       enoughFor: cloud.models().map(({id, name}) => {
@@ -808,7 +840,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
   }
 
   const stopUnseen = () => Promise.all([...unseenAnswers].map(job => { job.stop(); return job.done; }));
-  server.stopJobs = () => Promise.all([stopUnseen(), reports.stopAll(), embeddings.stop(), scans.stop()]);
+  server.stopJobs = () => Promise.all([stopUnseen(), reports.stopAll(), pictures?.stopAll(), embeddings.stop(), scans.stop()]);
   return server;
 }
 

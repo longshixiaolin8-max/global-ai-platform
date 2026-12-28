@@ -72,6 +72,10 @@ const ERRORS = {
   insufficient_credit: 'You do not have enough credit for this. Add credit to go on.',
   paid_usage_disabled: 'Cloud models are switched off at the moment. Try again later.',
   platform_limit: 'Cloud models have reached their limit for this month. Try again next month.',
+  pictures_need_plan: 'Pictures are part of the paid plans.',
+  picture_running: 'Your last picture is still being made. Wait until it is finished.',
+  pictures_full: 'Your space for pictures is full. Download pictures you want to keep, then delete some.',
+  pictures_declined: 'Too many of your descriptions were declined. You can make pictures again tomorrow.',
   cloud_failed: 'The cloud model did not answer. No credit was used. Try again later.',
   cloud_failed_prepared: 'The cloud model did not answer. Only what was needed before, such as choosing a skill or a calculation, was taken from your credit. Try again later.',
   cloud_failed_charged: 'The cloud model stopped before finishing. It may have been billed, so its highest possible cost was taken from your credit.',
@@ -196,7 +200,7 @@ async function start() {
   $('workspace').hidden = false;
   $('use-web').checked = false; // it costs more, so nobody inherits it from the last person
   open(null);
-  await Promise.all([loadBilling().then(loadModels), loadConversations(), loadUsage(), loadFiles(), loadReports(), loadSkills(), loadMemory()]);
+  await Promise.all([loadBilling().then(loadModels), loadConversations(), loadUsage(), loadFiles(), loadReports(), loadSkills(), loadMemory(), loadPictures()]);
   $('input').focus();
 }
 
@@ -243,10 +247,11 @@ async function loadBilling() {
   };
   const free = card(t('Free'), 0, billing.freeMessages, !billing.plan);
   free.classList.add('free-models'); // without a model that needs no credit it would be an empty promise
-  $('plans').replaceChildren(free, ...billing.plans.map(({id, name, priceCents, creditMicroUsd, messages, paymentLink, enoughFor}) => {
+  $('plans').replaceChildren(free, ...billing.plans.map(({id, name, priceCents, creditMicroUsd, messages, paymentLink, enoughFor, pictures}) => {
     const item = card(name, priceCents, messages, billing.plan?.id === id, element('p', '', t('{0} of credit for cloud models a month', usd(creditMicroUsd / 1e6))),
       ...enoughFor.map(({name, short, longest, reports}) => element('p', 'hint', `${name}: ${[t('about {0} short messages', many(short)), longest && t('about {0} messages in very long chats', many(longest)),
-        reports && t('at least {0} reports', many(reports))].filter(Boolean).join(t(', or '))}`)));
+        reports && t('at least {0} reports', many(reports))].filter(Boolean).join(t(', or '))}`)),
+      ...(pictures ? [element('p', 'hint', t('Pictures: at least {0}', many(pictures)))] : []));
     if (paymentLink) {
       const buy = element('a', 'button primary', t('Subscribe to {0}', name));
       Object.assign(buy, {href: paymentLink, target: '_blank', rel: 'noopener'});
@@ -275,7 +280,7 @@ async function loadBilling() {
   $('credit-low').lastElementChild.hidden = !topUp && !canBuy;
   renderEmpty();
 }
-const CHANGES = {chat: 'Chat', report: 'Report', trial: 'Free trial', credit: 'Credit from a payment', refund: 'Refunded or disputed payment'};
+const CHANGES = {chat: 'Chat', report: 'Report', picture: 'Picture', trial: 'Free trial', credit: 'Credit from a payment', refund: 'Refunded or disputed payment'};
 async function loadHistory() {
   const {entries, more} = await api('GET', '/api/billing/history'), box = $('billing-history');
   const amount = new Intl.NumberFormat(language, {style: 'currency', currency: 'USD', maximumFractionDigits: 6, signDisplay: 'exceptZero'});
@@ -801,6 +806,88 @@ $('memory-form').onsubmit = async event => {
     await loadMemory();
   } catch (error) { $('memory-error').textContent = message(error); }
 };
+
+// ---- Pictures ----
+const PICTURE_PROBLEMS = {
+  declined: 'The provider declined this description. No credit was used. Try other words.',
+  failed: 'The picture service did not make a picture. No credit was used. Try again later.',
+  charged: 'No picture came back. The service may have charged for it, so the cost was taken from your credit.',
+  interrupted: 'The server stopped while this picture was being made. It may have been billed, so its highest possible cost was taken from your credit.',
+};
+let picturesTimer = null;
+async function loadPictures() {
+  clearTimeout(picturesTimer);
+  const data = state.pictures = await api('GET', '/api/pictures');
+  $('open-pictures').hidden = !data.available;
+  if (!data.available) return;
+  const {pictures, isCustomer} = data, making = pictures.some(p => p.state === 'making');
+  $('pictures-note').textContent = isCustomer ? t('{0} makes the picture at a cloud provider. Your description is sent there with a code in place of your name. People, text and details in the pictures can be wrong.', data.name)
+    : t('Pictures are part of the paid plans.');
+  $('picture-form').hidden = !isCustomer;
+  $('pictures-plan').hidden = isCustomer;
+  $('make-picture').disabled = making;
+  showPictureCost();
+  $('picture-list').replaceChildren(...pictures.map(pictureItem));
+  $('pictures-space').hidden = !pictures.length;
+  $('pictures-space').textContent = t('{0}% of your space for pictures is used.', Math.min(100, Math.ceil(data.usedBytes / data.maxBytes * 100)));
+  if (making) picturesTimer = setTimeout(() => loadPictures().then(() => state.pictures.pictures.some(p => p.state === 'making') || loadBilling()).catch(() => {}), 2000);
+}
+function showPictureCost() {
+  const {perPictureMicroUsd, perByteMicroUsd} = state.pictures, bytes = new TextEncoder().encode($('picture-form').prompt.value.trim()).length;
+  $('picture-cost').textContent = $('make-picture').disabled ? t('Your picture is being made. This can take two minutes. You can close this page meanwhile.')
+    : t('Costs at most {0} of your credit. Only the real cost is taken.', roundedUp(perPictureMicroUsd + Math.ceil(bytes * perByteMicroUsd)));
+}
+function pictureItem({id, prompt, state: progress, error, costMicroUsd, createdAt, model}) {
+  const item = element('li'), text = element('p', '', prompt), actions = element('div', 'actions');
+  text.dir = 'auto';
+  if (progress === 'done') {
+    const image = element('img');
+    Object.assign(image, {src: `/api/pictures/${id}`, alt: t('AI picture: {0}', prompt), loading: 'lazy'});
+    const save = element('a', 'button', t('Download'));
+    Object.assign(save, {href: image.src, download: `ai-picture-${id.slice(0, 8)}`});
+    item.append(image);
+    actions.append(save);
+  }
+  item.append(text, element('p', 'hint', progress === 'making' ? t('Being made…') : `${formatDate(createdAt)} · ${model} · ${usd(costMicroUsd / 1e6, 4)}`));
+  if (error) item.append(element('p', 'error', t(PICTURE_PROBLEMS[error])));
+  if (progress === 'making') return item;
+  const button = (label, run) => {
+    const b = element('button', '', t(label));
+    b.setAttribute('aria-label', `${t(label)} ${prompt}`);
+    b.onclick = () => run().catch(problem => { $('picture-error').textContent = message(problem); });
+    actions.append(b);
+  };
+  button('Use this description', async () => {
+    $('picture-form').prompt.value = prompt;
+    showPictureCost();
+    $('picture-form').prompt.focus();
+  });
+  button('Delete', async () => {
+    if (!confirm(t('Delete “{0}”? This cannot be undone.', prompt.slice(0, 80)))) return;
+    await api('DELETE', `/api/pictures/${id}`);
+    await loadPictures();
+  });
+  item.append(actions);
+  return item;
+}
+$('open-pictures').onclick = () => {
+  toggleMenu(false);
+  $('picture-error').textContent = '';
+  $('pictures').showModal();
+  loadPictures().catch(error => { $('picture-error').textContent = message(error); });
+};
+$('pictures-see-plans').onclick = () => { $('pictures').close(); $('open-billing').click(); };
+$('picture-form').prompt.oninput = showPictureCost;
+$('picture-form').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.target;
+  $('make-picture').disabled = true;
+  $('picture-error').textContent = '';
+  try { await api('POST', '/api/pictures', {prompt: form.prompt.value, shape: form.shape.value}); form.prompt.value = ''; }
+  catch (error) { $('picture-error').textContent = pictureProblem(error); }
+  await loadPictures().catch(() => { $('make-picture').disabled = false; });
+};
+const pictureProblem = error => error.code === 'insufficient_credit' ? t('This picture can cost up to {0}, but your credit is {1}.', usd(error.maxCostMicroUsd / 1e6, 4), usd(error.balanceMicroUsd / 1e6, 4)) : problem(error);
 
 // Asks only after the answer is complete, and gives way to the next message.
 async function suggestMemory(content, item, requestId) {
