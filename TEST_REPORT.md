@@ -1,11 +1,11 @@
-# Test report — 2026-12-28 (0.80.0-alpha)
+# Test report — 2026-12-28 (0.81.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 376 passed, 0 failed |
+| `npm test` | 383 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.68.0-alpha. A run before it was stopped by its time limit of 280 s after 15 steps, while `npm run check` ran at the same time. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 18 of 18 steps: three plans to choose from, memory suggestions only after switching them on, questions first by a small cloud model, a skill chosen by a small cloud model, a stopped answer at its real cost, an answer from the web, a declined message, an exact total prepared by the cloud model, the free trial from its offer to its end, a server without a local model, the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
@@ -20,6 +20,9 @@ Tested with stand-ins only, no real payment: limits before and after a payment, 
 
 ## Long chats and little credit
 Calculated with the code of the app, without any AI: a model for $5 and $25 per million tokens with 200,000 tokens of context held up to $2.03 for one message in a Japanese chat of 50 messages, of $7.90 credit a month. Since 0.54 the request is fitted to the credit: in 45 combinations of language, length and credit the held amount never exceeded the credit (at most 89% of it).
+
+## The provider's cache
+With a stand-in that keeps and bills text as the documentation says: the real cost of reading and writing, the higher hold, too little credit for it, a stopped answer, slow messages, another model, a new note, the same question again, prices for long prompts, wrong settings, and compatible providers that report wrong numbers. Fourteen protections were taken out one at a time in a copy; a test noticed 13 at once and the last, a mark on the question itself, after one more check was added. Calculated savings are in `docs/PAID_AI.md`. Not tested: the real service, and how quickly customers write.
 
 ## Memory suggestions by a cloud model
 With stand-ins only: never without the customer's choice, real cost in the line of the answer, one per answer, no credit, switched off, failure, stop, the longest message within the cost shown before. Ten protections were taken out one at a time in a copy, and a test noticed each. Measured: Qwen 3.5 4B on the new set `hard`, 22 of 23 facts and 8 needless offers in 27 messages, one run. Not tested: how well a cloud model suggests.

@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.80.0-alpha)
+# State — 2026-12-28 (0.81.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -35,6 +35,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - The operator is told how much of a payment can be refunded without paying for used AI, and what is left after all known costs.
 - The operator's status command counts paying customers and lists payments and subscriptions that need a refund or a cancellation in Stripe.
 - Before paying, a customer sees about how many messages or reports a month's credit is enough for, worked out from the prices of each cloud model.
+- Quick messages in a long chat use the provider's cache at its own prices, if the settings have them (`server/sent-chats.mjs` decides when). Tried with a stand-in only.
 - With little credit a long chat is shortened instead of refused (at least 3,000 tokens are sent); the server warns of cloud models that are too expensive for the plan.
 - Low credit is said before it is used up; an account with a running subscription is deleted only after the customer confirms the cancellation or Stripe has reported it.
 - A list of what a customer's credit was used for, which adds up to the balance, also in the export. Costs from before 0.52 have no model name.

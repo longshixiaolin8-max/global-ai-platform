@@ -16,6 +16,9 @@ const positive = v => Number.isSafeInteger(v) && v > 0;
 /** Dollars per million tokens is the same number as micro-dollars per token. */
 const price = v => typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 10_000;
 
+/** Tokens a provider reads again from its cache cost less, and writing them there can cost more. Without these prices they count in full. */
+const CACHE_PRICES = ['cacheReadUsdPerMillion', 'cacheWriteUsdPerMillion'];
+
 /** Some models cost more for the whole request when its input is long. */
 const prices = (model, inputTokens) => model.longPrompt && inputTokens > model.longPrompt.overTokens ? model.longPrompt : model;
 
@@ -23,6 +26,7 @@ export class CloudAI {
   #url; #key; #maxTokensField; #models; #messagesApi;
 
   /** config.models: [{id, name, inputUsdPerMillion, outputUsdPerMillion, contextTokens, maxAnswerTokens, reports, tables, helper, longPrompt: {overTokens, inputUsdPerMillion, outputUsdPerMillion}}]
+   *  cacheReadUsdPerMillion and cacheWriteUsdPerMillion, there and in longPrompt: the prices of the provider's cache. With "anthropic" the app then asks for it.
    *  helper: true for one cheap model that chooses skills, whichever model answers.
    *  config.api: 'openai' (compatible) or 'anthropic'; only there a model can have thinking: false and effort. */
   constructor({url, models, api = 'openai', maxTokensField = 'max_tokens'}, key) {
@@ -43,6 +47,15 @@ export class CloudAI {
       if (long !== undefined && !(positive(long?.overTokens) && price(long.inputUsdPerMillion) && price(long.outputUsdPerMillion) &&
           long.inputUsdPerMillion >= m.inputUsdPerMillion && long.outputUsdPerMillion >= m.outputUsdPerMillion))
         throw new Error(`${m.id}: longPrompt needs overTokens and both prices, which are not lower than the normal ones`);
+      for (const p of [m, ...(long ? [long] : [])]) {
+        const [read, write] = CACHE_PRICES.map(key => p[key]);
+        if (CACHE_PRICES.some(key => (p[key] === undefined) !== (m[key] === undefined))) throw new Error(`${m.id}: longPrompt needs the same cache prices as the model`);
+        if ((read !== undefined && !(price(read) && read <= p.inputUsdPerMillion)) || (write !== undefined && !(price(write) && write >= p.inputUsdPerMillion)))
+          throw new Error(`${m.id}: reading from the cache cannot cost more than normal input, and writing to it cannot cost less`);
+        // Others keep a cache without being asked, so only their discount counts.
+        if (this.#messagesApi ? (read === undefined) !== (write === undefined) : write !== undefined)
+          throw new Error(`${m.id}: "anthropic" needs both cache prices, any other api only cacheReadUsdPerMillion`);
+      }
       if (!this.#messagesApi && (m.thinking !== undefined || m.effort !== undefined)) throw new Error(`${m.id}: thinking and effort need "api": "anthropic"`);
       if (![undefined, false].includes(m.thinking)) throw new Error(`${m.id}: thinking can only be false, or left out`);
       if (m.effort !== undefined && !(m.thinking === false ? EFFORTS.slice(0, 3) : EFFORTS).includes(m.effort)) throw new Error(`${m.id}: this effort is not possible`);
@@ -66,11 +79,15 @@ export class CloudAI {
     return this.#messagesApi && model.thinking !== false ? Math.min(maxTokens + THINKING_TOKENS, model.maxAnswerTokens) : maxTokens;
   }
 
+  /** Whether the app has to ask for the provider's cache, by `cache: true` on the last message that is to be kept in it. */
+  asksForCache(model) { return model.cacheWriteUsdPerMillion !== undefined; }
+
   /** The most this request can cost. Text never has more tokens than UTF-8 bytes. */
   maxCost(model, messages, maxTokens) {
-    const input = messages.reduce((n, m) => n + Buffer.byteLength(m.content) + 32, 64);
-    const price = prices(model, input);
-    return Math.ceil(input * price.inputUsdPerMillion + this.#limit(model, maxTokens) * price.outputUsdPerMillion);
+    const size = list => list.reduce((n, m) => n + Buffer.byteLength(m.content) + 32, 64);
+    const input = size(messages), kept = messages.findLastIndex(m => m.cache) + 1, price = prices(model, input);
+    const writing = kept ? size(messages.slice(0, kept)) * (price.cacheWriteUsdPerMillion - price.inputUsdPerMillion) : 0;
+    return Math.ceil(input * price.inputUsdPerMillion + writing + this.#limit(model, maxTokens) * price.outputUsdPerMillion);
   }
 
   /** The most tokens, as estimateTokens() counts them, that a request may send so that it costs no more than this. */
@@ -103,20 +120,21 @@ export class CloudAI {
     return microUsd < hold ? 0 : Math.floor((microUsd - hold) / (SHORT.input * input + SHORT.output * output)) + 1;
   }
 
-  /** Null when the provider did not report usage. Cache discounts are ignored, so this is never too low. */
-  cost(model, {inputTokens, outputTokens, free} = {}) {
+  /** Null when the provider did not report usage. inputTokens: all of them, also those read from the cache or written to it. */
+  cost(model, {inputTokens, outputTokens, cacheReadTokens = 0, cacheWriteTokens = 0, free} = {}) {
     if (free) return 0;
     if (inputTokens == null || outputTokens == null) return null;
     const price = prices(model, inputTokens);
-    return Math.ceil(inputTokens * price.inputUsdPerMillion + outputTokens * price.outputUsdPerMillion);
+    const {inputUsdPerMillion: full, cacheReadUsdPerMillion: read = full, cacheWriteUsdPerMillion: write = full} = price;
+    return Math.ceil((inputTokens - cacheReadTokens - cacheWriteTokens) * full + cacheReadTokens * read + cacheWriteTokens * write + outputTokens * price.outputUsdPerMillion);
   }
 
-  /** The most a request can have cost whose real use was not fully reported. Never above what was held for it. */
-  mostCost(model, inputTokens, heldMicroUsd, maxTokens) {
-    return Math.min(heldMicroUsd, this.cost(model, {inputTokens, outputTokens: this.#limit(model, maxTokens)}) ?? heldMicroUsd);
+  /** The most a request can have cost whose real use was not fully reported. Never above what was held for it. input: what onInput got, if anything. */
+  mostCost(model, input, heldMicroUsd, maxTokens) {
+    return Math.min(heldMicroUsd, this.cost(model, {...input, outputTokens: this.#limit(model, maxTokens)}) ?? heldMicroUsd);
   }
 
-  /** Same events as LocalAI.chat(). onInput: may get the input tokens before the answer begins. An error with `refused` means that no answer was started. */
+  /** Same events as LocalAI.chat(). onInput: may get {inputTokens} and what of them was in the cache before the answer begins. An error with `refused` means that no answer was started. */
   async *chat({model, messages, signal, maxTokens, onInput}) {
     const limit = this.#limit(model, maxTokens), request = this.#messagesApi ? messageRequest(this.#key, model, messages, limit) : {
       headers: {authorization: `Bearer ${this.#key}`},

@@ -20,6 +20,7 @@ import {hasTables, isSheets, readSheets, rowsOf} from './sheets.mjs';
 import {chatWithResults} from './calculator.mjs';
 import {untilStopped} from './stopped.mjs';
 import {onlyRest, restMessages, restTokens, writeRest} from './rest.mjs';
+import {SentChats} from './sent-chats.mjs';
 import {calculateFor, CALCULATORS, MAX_RESULT_TOKENS, resultText, withResult} from './tables.mjs';
 import {MAX_OFFICE_BYTES} from './office.mjs';
 import {isPicture} from './ocr.mjs';
@@ -72,7 +73,7 @@ class HttpError extends Error {
  * and with trial: {creditCents, profitShareBps} for the first few messages of new accounts. web: WebSearch, for answers of cloud models.
  */
 export function createApp({db, ai, cloud = null, web = null, billing: billingOptions = null, trial: trialOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
-  requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, choiceTimeoutMs = 15_000, publicOrigin = null, authLimit = 30, log = console.error}) {
+  requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, choiceTimeoutMs = 15_000, cacheMs = 300_000, publicOrigin = null, authLimit = 30, log = console.error}) {
   const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
   const billing = billingOptions && new Billing({db, ledger, log, ...billingOptions});
@@ -83,6 +84,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
   }
   const unseenAnswers = new Set(); // stopped cloud answers whose real cost is not known yet: {stop, done}
   const busy = new Set(), suggesting = new Set(), assisting = new Set(), lastUsed = new Map();
+  const sent = new SentChats(cacheMs);
   const embeddings = new Embeddings({db, ai, log, busy: () => busy.size > 0});
   embeddings.start(); // files added before the search model was installed
   const scans = new OcrJobs({db, knowledge, log, onText: () => embeddings.start(), ...ocr});
@@ -611,12 +613,18 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
       return {passages, rest, messages: buildContext({system, recall, history: conversation.messages, question, maxTokens: mostTokens - more - (rest && estimateTokens(rest))})};
     };
     // Providers differ in whether they accept an unfinished answer at the end, so a cloud model is asked for the rest.
-    const toCloud = ({messages, rest}) => goOn ? restMessages(messages, rest) : messages;
+    const toCloud = ({messages, rest}) => {
+      const kept = keepsCache && sent.worthKeeping(conversationId, paid.id, messages) ? messages.with(-2, {...messages.at(-2), cache: true}) : messages;
+      return goOn ? restMessages(kept, rest) : kept;
+    };
     let candidates = !goOn && wanted === 'auto' && chooser ? skills.list(user.id).filter(skillFits) : [];
     // Local answers cost nothing and only use the message quota. For a cloud answer the highest
     // possible cost is held first, whichever skill is chosen, so it can never exceed the balance.
     const highest = list => Math.max(...list.map(s => cloud.maxCost(paid, toCloud(context(s)))));
+    // Writing to the provider's cache costs more than normal input, so it needs a higher hold. Who has too little credit for that goes without.
+    let keepsCache = Boolean(paid) && cloud.asksForCache(paid);
     let maxCostMicroUsd = paid ? highest([skill, ...candidates]) : 0;
+    if (keepsCache && maxCostMicroUsd > ledger.balance(user.id).availableMicroUsd) { keepsCache = false; maxCostMicroUsd = highest([skill, ...candidates]); }
     // An answer without a skill is better than none.
     if (paid && candidates.length && maxCostMicroUsd > ledger.balance(user.id).availableMicroUsd) { candidates = []; maxCostMicroUsd = highest([skill]); }
     if (useWeb) maxCostMicroUsd += Math.ceil(webTokens * BYTES_PER_TOKEN * paid.inputUsdPerMillion); // room for what is found
@@ -656,7 +664,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
       }
       if (skill) res.write(JSON.stringify({type: 'skill', name: skill.name, builtIn: skill.builtIn}) + '\n');
       let {passages, messages, rest} = context(skill);
-      const fits = c => !paid || cloud.maxCost(paid, c.messages) <= maxCostMicroUsd;
+      const fits = c => !paid || cloud.maxCost(paid, toCloud(c)) <= maxCostMicroUsd;
       // Next to a result or pages fewer passages are sent, so a chat that was shortened may fit whole again and cost more than was held.
       const sentTokens = messages.reduce((n, m) => n + estimateTokens(m.content), 0);
       const fitted = (result, room) => {
@@ -692,15 +700,17 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
           web ? {web, url, name, content} : ({documentId, name, position, startLine, endLine, page, ...(calculation ? {rows, calculation} : page && hasTables(name) && rowsOf(content))}));
         res.write(JSON.stringify({type: 'sources', sources}) + '\n');
       }
-      let costMicroUsd = 0, inputTokens = null;
+      let costMicroUsd = 0, input = null;
       try {
         signal.throwIfAborted();
         // Files can change while a skill is chosen; the held amount must still cover the request.
-        if (paid && cloud.maxCost(paid, toCloud({messages, rest})) > maxCostMicroUsd) throw new Error('The request grew after its cost was held');
+        const request = paid && toCloud({messages, rest});
+        if (paid && cloud.maxCost(paid, request) > maxCostMicroUsd) throw new Error('The request grew after its cost was held');
         if (paid && !ledger.markDispatched(user.id, requestId)) throw new Error('The hold for this request is gone');
         // On an ordinary computer a reasoning model can spend the whole answer length on thinking.
+        if (paid) sent.add(conversationId, paid.id, messages);
         costMicroUsd = maxCostMicroUsd; // until the provider reports the real use
-        const fromCloud = () => untilStopped(cloud.chat({model: paid, messages: toCloud({messages, rest}), signal: provider.signal, onInput: n => { inputTokens = n; }}), signal, ended => { unseen = ended; });
+        const fromCloud = () => untilStopped(cloud.chat({model: paid, messages: request, signal: provider.signal, onInput: tokens => { input = tokens; }}), signal, ended => { unseen = ended; });
         for await (const part of paid ? goOn ? onlyRest(fromCloud(), rest, {keepAll: true}) : fromCloud() // nothing the customer paid for is thrown away
           : (goOn ? writeRest : chatWithResults)(ai, {model, messages, signal, thinking: false}, `${last?.content ?? ''}\n${content}`, rest)) {
           if (part.done) end = part;
@@ -711,11 +721,11 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
         if (error.refused) costMicroUsd = 0;
         if (!signal.aborted) log(error);
       }
-      const most = () => cloud.mostCost(paid, inputTokens, maxCostMicroUsd);
+      const most = () => cloud.mostCost(paid, input, maxCostMicroUsd);
       if (paid && costMicroUsd) costMicroUsd = (end && cloud.cost(paid, end)) ?? most();
       const allMicroUsd = costMicroUsd + extraMicroUsd + (billed?.costMicroUsd ?? 0);
       const settle = (actualCostMicroUsd, end) => ledger.settle(user.id, requestId,
-        {actualCostMicroUsd, inputTokens: end?.inputTokens ?? inputTokens, outputTokens: end?.outputTokens ?? null});
+        {actualCostMicroUsd, inputTokens: end?.inputTokens ?? input?.inputTokens ?? null, outputTokens: end?.outputTokens ?? null});
       const later = Boolean(unseen) && !timedOut;
       if (later) {
         const job = {stop: () => provider.abort()};

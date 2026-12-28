@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.81.0-alpha — 2026-12-28
+- Long chats with a cloud model cost less when the messages follow quickly: the app uses the provider's cache and passes the discount on. Calculated, a chat of 20 quick messages costs 55 to 58% less. A cache that would not be read again is not asked for. Tried with a stand-in only; the settings need two more prices.
+- Discounts that compatible providers report as `cached_tokens` go to the customer, too.
+
 ## 0.80.0-alpha — 2026-12-28
 - Suggestions for the memory without a local model: a customer can switch them on under Memory, where the highest cost is shown. The operator's cheap cloud model (`helper`) then reads each message once, at its real cost. Off from the start. Tried with a stand-in only.
 - A message whose answer is made again or continued is not read a second time for a suggestion.

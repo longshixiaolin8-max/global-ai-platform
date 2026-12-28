@@ -119,7 +119,9 @@ export async function* readCompletion(response, signal) {
   // A stream that just stops is a crashed model server, not a finished answer.
   if (!finishReason) throw new Error('The model stream ended early');
   const count = v => Number.isSafeInteger(v) && v >= 0 ? v : null;
-  yield {done: true, finishReason, firstToken, inputTokens: count(usage?.prompt_tokens), outputTokens: count(usage?.completion_tokens)};
+  const inputTokens = count(usage?.prompt_tokens), cached = count(usage?.prompt_tokens_details?.cached_tokens);
+  yield {done: true, finishReason, firstToken, inputTokens, outputTokens: count(usage?.completion_tokens),
+    ...(cached && cached <= inputTokens && {cacheReadTokens: cached})}; // a part of prompt_tokens
 }
 
 /** The data of every server-sent event. */

@@ -51,7 +51,7 @@ test('the text is read from any mix of blocks and unknown events, and all tokens
   const {text: answer, end: last, model} = await s.ask();
   assert.equal(answer, 'Hello 漢');
   assert.deepEqual([last.done, last.finishReason, last.inputTokens, last.outputTokens], [true, 'stop', 180, 20]);
-  assert.equal(s.cloud.cost(model, last), 180 + 200, 'a discount for repeated text is not counted, so the cost is never too low');
+  assert.equal(s.cloud.cost(model, last), 180 + 200, 'without prices for the cache its tokens count in full');
 });
 
 test('the last report of the tokens counts, and a missing one is unknown', async t => {
@@ -145,4 +145,34 @@ test('settings that cannot work with the Messages API stop the start', () => {
   assert.throws(make({reports: true, thinking: undefined}), /reports/);
   for (const bad of [{}, {...LONG, overTokens: 0}, {...LONG, inputUsdPerMillion: 0.5}, {...LONG, outputUsdPerMillion: undefined}]) assert.throws(make({longPrompt: bad}), /longPrompt/);
   assert.throws(make({}, {api: undefined}), /thinking/, 'the other interface has no such setting, and would ignore it');
+});
+
+test('the provider\'s cache is asked for, held and charged at its own prices', async t => {
+  const CACHED = {...FAST, cacheReadUsdPerMillion: 0.1, cacheWriteUsdPerMillion: 1.25, longPrompt: {...LONG, cacheReadUsdPerMillion: 0.5, cacheWriteUsdPerMillion: 6.25}};
+  const s = await standIn(t, begin({input_tokens: 100, cache_creation_input_tokens: 40, cache_read_input_tokens: 500, output_tokens: 1}) + text('Hello') + end('end_turn'), {models: [CACHED, DEEP]});
+  const seen = [], {end: last, model} = await s.ask({onInput: input => seen.push(input), messages: [{role: 'system', content: 'Be brief.'}, {role: 'user', content: 'Hi'},
+    {role: 'assistant', content: 'Yes?', cache: true}, {role: 'user', content: 'Go on'}]});
+  assert.deepEqual(s.calls[0].body.messages, [{role: 'user', content: 'Hi'},
+    {role: 'assistant', content: [{type: 'text', text: 'Yes?', cache_control: {type: 'ephemeral'}}]}, {role: 'user', content: 'Go on'}]);
+  assert.equal(last.inputTokens, 640);
+  assert.equal(s.cloud.cost(model, last), 100 + 50 + 50 + 200);
+  assert.equal(s.cloud.mostCost(model, seen[0], 1e6, 100), 100 + 50 + 50 + 1000, 'also when the answer was stopped');
+  assert.equal(s.cloud.mostCost(model, null, 777, 100), 777);
+  assert.equal(s.cloud.cost(model, {inputTokens: 2000, cacheReadTokens: 1000, cacheWriteTokens: 800, outputTokens: 10}), 200 * 5 + 500 + 5000 + 500, 'a long prompt has other prices');
+
+  // Everything up to the mark may be written, the rest is normal input.
+  const messages = [{role: 'user', content: 'x'.repeat(268)}, {role: 'user', content: 'y'.repeat(68)}], most = list => s.cloud.maxCost(model, list, 0);
+  assert.deepEqual([most(messages), most([{...messages[0], cache: true}, messages[1]])], [464, 464 + 91]); // 364 / 4
+  const long = [{role: 'user', content: 'x'.repeat(4000), cache: true}, messages[1]];
+  assert.equal(most(long), Math.ceil(4096 * 6.25 + 100 * 5));
+  assert.deepEqual([s.cloud.asksForCache(model), s.cloud.asksForCache(s.cloud.model('cloud:deep'))], [true, false]);
+});
+
+test('prices of a cache that cannot be right stop the start', () => {
+  const create = (model, api = 'anthropic') => new CloudAI({api, url: 'https://ai.example/v1', models: [{...FAST, ...model}]}, KEY);
+  const both = {cacheReadUsdPerMillion: 0.1, cacheWriteUsdPerMillion: 1.25}, open = {thinking: undefined, effort: undefined};
+  create(both); create({...open, cacheReadUsdPerMillion: 0.1}, 'openai');
+  for (const wrong of [{cacheReadUsdPerMillion: 0.1}, {cacheWriteUsdPerMillion: 1.25}, {...both, cacheReadUsdPerMillion: 1.1}, {...both, cacheWriteUsdPerMillion: 0.9}, {...both, cacheReadUsdPerMillion: 0},
+    {...both, cacheWriteUsdPerMillion: '2'}, {...both, longPrompt: LONG}, {longPrompt: {...LONG, ...both}}]) assert.throws(() => create(wrong), /cache/, JSON.stringify(wrong));
+  assert.throws(() => create({...open, ...both}, 'openai'), /cache/);
 });

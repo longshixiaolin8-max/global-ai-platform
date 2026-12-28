@@ -157,9 +157,12 @@ An example for `ai`, with [prices](https://platform.claude.com/docs/en/about-cla
   "url": "https://api.anthropic.com/v1",
   "models": [
     {"id": "claude-haiku-5-5", "name": "Claude Haiku 5.5", "inputUsdPerMillion": 0.1, "outputUsdPerMillion": 0.5,
-      "longPrompt": {"overTokens": 100000, "inputUsdPerMillion": 0.5, "outputUsdPerMillion": 2.5},
+      "cacheReadUsdPerMillion": 0.01, "cacheWriteUsdPerMillion": 0.125,
+      "longPrompt": {"overTokens": 100000, "inputUsdPerMillion": 0.5, "outputUsdPerMillion": 2.5,
+        "cacheReadUsdPerMillion": 0.05, "cacheWriteUsdPerMillion": 0.625},
       "contextTokens": 64000, "maxAnswerTokens": 4000, "thinking": false, "effort": "low", "reports": true, "tables": true, "helper": true},
     {"id": "claude-sonnet-5-6", "name": "Claude Sonnet 5.6", "inputUsdPerMillion": 2, "outputUsdPerMillion": 10,
+      "cacheReadUsdPerMillion": 0.1, "cacheWriteUsdPerMillion": 2.5,
       "contextTokens": 28000, "maxAnswerTokens": 4000, "effort": "low", "tables": true}
   ]
 }
@@ -168,9 +171,30 @@ An example for `ai`, with [prices](https://platform.claude.com/docs/en/about-cla
 - **Reports** need `"thinking": false`, because they ask many questions with one word as the answer. The server does not start otherwise. For the short calls that prepare a total or a web search, 1,000 tokens are added for thoughts (an assumption, not measured) and held first.
 - **Long prompts.** Haiku 5.5 costs five times as much, for the whole request, once its input is over 100,000 tokens. `longPrompt` holds and charges that price. Because the app holds as if every byte were a token, it already holds the higher price from about 100 kB of text: up to $0.13 for a message in the longest chat.
 - **Declined requests.** The provider's safety checks can decline a request, even a harmless one, before or in the middle of an answer. As Anthropic asks, the beginning of such an answer is not kept. The customer is told and pays only what [is billed](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/pricing): nothing if it was declined before any output, except for some categories. The app does not send it to another model by itself, because only the cost of the chosen one was held.
-- **The provider's cache** for repeated text is not used, so there is no discount and no extra charge for it.
+- **Long chats cost less** when both cache prices are set; see the next section.
 
 Tried with a stand-in written after the documentation, never with the real service.
+
+## The provider's cache: long chats for less
+Every message sends the whole chat again, so in a long chat most of the money goes into text the model has read before. Anthropic keeps marked text for 5 minutes: writing it costs 1.25 times the input price, reading it 0.1 times (Haiku 5.5) or 0.05 times (Sonnet 5.6 and Opus 5.6), from 512 tokens on ([documentation](https://platform.claude.com/docs/en/build-with-claude/prompt-caching), [prices](https://platform.claude.com/docs/en/about-claude/pricing), read on 2026-12-28). The customer gets the discount: the cost is worked out from the tokens the provider reports.
+
+Writing what is never read again would make chats dearer. So the app asks for the cache only when a message follows the one before within 5 minutes and begins with exactly the same text, and not in a chat whose beginning was last used again only once. Calculated for questions of 100 and answers of 500 tokens without thoughts, change of the cost of a whole chat:
+
+| 20 messages | Everyday model | Strong model | If it were always asked for |
+| --- | --- | --- | --- |
+| All within 5 minutes | -55% | -58% | the same |
+| 8 of 10 within 5 minutes | -32% | -35% | -41% to -43% |
+| 2 of 10 | +1% | 0% | +2% to +3% |
+| None | 0% | 0% | +17% |
+| Always two together, then a break: the worst case | +9% | +9% | -20% to -22% |
+
+A chat of only two quick messages costs about 3% more, one of 40 messages in the worst case 11%. With a stand-in for the provider and the app's real requests, 90 quick messages to the strong model cost 66% less, and the last 20 of them, when the app was already shortening the chat, 61% less. **All of this is calculated with assumed lengths. How quickly customers write, and the real service, were not measured.** Thoughts make the share saved smaller.
+
+- The highest cost held before a message is up to a quarter higher for the part that may be written. Who has too little credit for that gets the answer without the cache.
+- Set `cacheReadUsdPerMillion` and `cacheWriteUsdPerMillion`, also inside `longPrompt`. Without them the cache is not asked for.
+- Compatible providers often keep a cache without being asked and report `cached_tokens`. Set only `cacheReadUsdPerMillion` there, or their discount stays with you instead of the customer.
+- Reports, exact totals and the small tasks of the helper do not use it.
+- What the app remembers for this, a fingerprint of the last request of each chat, is in memory only and gone after 5 minutes.
 
 ## Choosing a skill with a cloud model
 With "Automatic" as the skill, a model reads the message with the names and descriptions of the skills and names one. A suitable local model does this for free. On a server without one, the model with `"helper": true` does it, whichever model answers. Without either, "Automatic" cannot be selected.

@@ -5,6 +5,7 @@ import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {readFileSync} from 'node:fs';
 import {openDatabase} from '../server/db.mjs';
+import {SentChats} from '../server/sent-chats.mjs';
 import {Ledger} from '../server/ledger.mjs';
 import {CloudAI} from '../server/cloud-ai.mjs';
 import {Billing, costsAfterwards, freeTrial, messagePlans, refundable, validSignature} from '../server/billing.mjs';
@@ -1545,4 +1546,109 @@ test('a suggestion by a cloud model ends when the next message is sent', async t
   stop.abort(); await asked;
   await until(() => !s.ledger.balance(s.userId).heldMicroUsd);
   assert.ok(before - s.balance() <= most);
+});
+
+// A provider with a cache, written after its documentation: it keeps what is marked and later reads the longest beginning it knows.
+const CACHED = {api: 'anthropic', model: {...MODEL, thinking: false, cacheReadUsdPerMillion: 0.1, cacheWriteUsdPerMillion: 1.25}};
+function cachingProvider(reply = 'A long answer. '.repeat(40)) {
+  const kept = new Set(), bills = [];
+  return {kept, bills, reply: (res, {system, messages}) => {
+    const flat = messages.map(m => typeof m.content === 'string' ? m : {role: m.role, content: m.content[0].text});
+    const upTo = n => JSON.stringify([system, flat.slice(0, n)]), tokens = n => Math.ceil(Buffer.byteLength(upTo(n)) / 4);
+    const mark = messages.findIndex(m => typeof m.content !== 'string') + 1;
+    let read = 0;
+    if (mark) for (let n = 1; n <= mark; n++) if (kept.has(upTo(n))) read = tokens(n);
+    if (mark) kept.add(upTo(mark));
+    const bill = {read, write: mark ? tokens(mark) - read : 0, input: tokens(flat.length) - (mark ? tokens(mark) : 0)};
+    bills.push(bill);
+    res.end(sse({type: 'message_start', message: {usage: {input_tokens: bill.input, cache_read_input_tokens: bill.read, cache_creation_input_tokens: bill.write, output_tokens: 1}}},
+      {type: 'content_block_delta', index: 0, delta: {type: 'text_delta', text: reply}},
+      {type: 'message_delta', delta: {stop_reason: 'end_turn'}, usage: {output_tokens: 150}}, {type: 'message_stop'}));
+  }};
+}
+const charged = ({read, write, input}) => Math.ceil(input + read * 0.1 + write * 1.25 + 1500);
+
+test('messages that follow quickly cost less, because the provider need not read the chat again', async t => {
+  const provider = cachingProvider(), s = await start(t, {...CACHED, cloudReply: provider.reply});
+  s.enable(); await s.pay();
+  const costs = [];
+  for (let i = 0; i < 6; i++) {
+    const before = s.balance(), {last} = await s.chat({content: `Question ${i}: tell me more.`});
+    assert.deepEqual([last.costMicroUsd, before - s.balance()], [charged(provider.bills[i]), charged(provider.bills[i])]);
+    costs.push(last.costMicroUsd);
+  }
+  const [first, second, ...later] = provider.bills;
+  assert.deepEqual([first.read, first.write, second.read], [0, 0, 0]);
+  assert.ok(second.write > 0 && later.every((b, i) => b.read === [second, ...later][i].read + [second, ...later][i].write), 'each message reads all that was kept before');
+  const full = provider.bills.reduce((n, b) => n + b.read + b.write + b.input + 1500, 0);
+  assert.ok(costs.reduce((a, b) => a + b) < full);
+  assert.ok(s.calls.cloud.every(c => typeof c.body.messages.at(-1).content === 'string'), 'the question is sent with notes that are not repeated later, so it is never kept');
+  assert.equal((await s.json('GET', '/api/billing/history')).entries.length, 7);
+
+  // The same question again: the chat before it is still there.
+  await s.chat({content: 'Question 5: tell me more.', replaceLast: true});
+  assert.ok(provider.bills.at(-1).read === later.at(-1).read + later.at(-1).write && provider.bills.at(-1).write === 0);
+  // Another beginning, such as a new note, would be paid for in vain; the message after it can use the cache again.
+  assert.equal((await s.json('POST', '/api/memories', {text: 'I am vegan.'})).error, undefined);
+  await s.chat();
+  assert.deepEqual([provider.bills.at(-1).read, provider.bills.at(-1).write], [0, 0]);
+  await s.chat(); await s.chat();
+  assert.ok(provider.bills.at(-2).write && provider.bills.at(-1).read);
+});
+
+test('nothing is kept at the provider for who writes slowly, has too little credit or uses another model', async t => {
+  const slow = cachingProvider(), a = await start(t, {...CACHED, cloudReply: slow.reply, cacheMs: 0});
+  a.enable(); await a.pay();
+  for (let i = 0; i < 3; i++) await a.chat();
+  assert.ok(slow.bills.every(b => !b.read && !b.write));
+
+  const provider = cachingProvider(), s = await start(t, {...CACHED, cloudReply: provider.reply, moreModels: [{...CACHED.model, id: 'other', name: 'Other'}]});
+  s.enable(); await s.pay();
+  await s.chat(); await s.chat({model: 'cloud:other'});
+  assert.equal(provider.bills.at(-1).write, 0, 'every model has a cache of its own');
+  await s.chat({model: 'cloud:other'});
+  assert.ok(provider.bills.at(-1).write);
+  // The hold is higher with the cache. Credit that is enough only without it is still enough.
+  const {db} = s, held = () => db.prepare('SELECT max_cost_micro_usd AS most FROM reservations ORDER BY rowid DESC LIMIT 1').get().most;
+  await s.chat({model: 'cloud:other'});
+  s.ledger.clawback(s.userId, randomUUID(), s.balance() - held() - 100);
+  const calls = provider.bills.length;
+  assert.equal((await s.chat({model: 'cloud:other'})).last.type, 'done');
+  assert.deepEqual([provider.bills.length, provider.bills.at(-1).write, provider.bills.at(-1).read], [calls + 1, 0, 0]);
+  assert.deepEqual([a, s].flatMap(x => x.logged), []);
+});
+
+test('a stopped answer that began with writing to the cache is charged for that, never above its hold', async t => {
+  const provider = cachingProvider(), s = await start(t, {...CACHED, cloudReply: provider.reply});
+  s.enable(); await s.pay();
+  await s.chat();
+  s.behaviour.cloud = res => { res.write(sse({type: 'message_start', message: {usage: {input_tokens: 10, cache_creation_input_tokens: 400, output_tokens: 1}}},
+    {type: 'content_block_delta', index: 0, delta: {type: 'text_delta', text: 'Half'}})); setTimeout(() => res.destroy(), 50); };
+  const before = s.balance();
+  await s.chat();
+  await until(() => !s.ledger.balance(s.userId).heldMicroUsd);
+  assert.equal(before - s.balance(), 10 + 500 + 1000 * 10);
+});
+
+test('a compatible provider that reports its own cache gives the customer the discount', async t => {
+  const reply = details => res => res.end(sse(delta('Hello', 'stop'), {choices: [], usage: {prompt_tokens: 1000, completion_tokens: 20, prompt_tokens_details: details}}, '[DONE]'));
+  const s = await start(t, {model: {...MODEL, cacheReadUsdPerMillion: 0.1}, cloudReply: reply({cached_tokens: 600})});
+  s.enable(); await s.pay();
+  assert.equal((await s.chat()).last.costMicroUsd, 400 + 60 + 200);
+  for (const details of [undefined, null, {}, {cached_tokens: 1001}, {cached_tokens: -1}, {cached_tokens: '600'}]) {
+    s.behaviour.cloud = reply(details);
+    assert.equal((await s.chat()).last.costMicroUsd, 1200, JSON.stringify(details));
+  }
+  assert.ok(s.calls.cloud.every(c => c.body.messages.every(m => typeof m.content === 'string' && !('cache' in m))));
+});
+
+test('a beginning that keeps changing is not written to the cache again and again', () => {
+  const sent = new SentChats(1000), marked = [], chat = (start, n) => [{role: 'system', content: start}, ...Array.from({length: 2 * n}, (_, i) => ({role: 'user', content: `${i}`})), {role: 'user', content: 'now'}];
+  for (const [start, n] of ['a1', 'a2', 'a3', 'a4', 'b4', 'b5', 'c5', 'c6', 'd6', 'd7', 'd8', 'd9', 'e9', 'e10'].map(x => [x[0], Number(x.slice(1))])) {
+    if (sent.worthKeeping('chat', 'm', chat(start, n))) marked.push(`${start}${n}`);
+    sent.add('chat', 'm', chat(start, n));
+  }
+  assert.deepEqual(marked, ['a2', 'a3', 'a4', 'b5', 'd8', 'd9', 'e10']); // not c6 and d7: the beginnings before them were used again only once
+  assert.equal(sent.worthKeeping('chat', 'other', chat('e', 11)), false);
+  assert.equal(sent.worthKeeping('another chat', 'm', chat('e', 11)), false);
 });

@@ -465,6 +465,11 @@ Seen in a screenshot of a report by Llama 3.2 3B: the same fact in four sections
 | | Quote first, then answer | Llama 11 of 16, unchanged | No |
 
 
+## 0.81.0 (2026-12-28): the provider's cache
+- Always asking for the cache makes slow chats up to 21% dearer (40 messages, calculated). Asking only after a quick reply gives up some of the gain and limits the loss to 11%.
+- The first version looked right in every test and still lost money: for a model with room for 3,000 tokens the app shortens the chat every second message, and each time the cache was written for nothing (3% dearer over 40 messages, 5% over the last 20). Playing whole long chats against a stand-in that keeps a cache like the real one showed it. A test of single requests cannot.
+- Own mistake: the stand-in first charged 150 tokens for answers of 500, which made the saving look like 74% instead of 66%.
+
 ## 0.80.0 (2026-12-28): what to remember, without a model
 Could rules about words ("I am a ...", "I live in ...", "always answer ...") in seven languages find a sentence worth remembering, at no cost? Rules written on the tuning set, one run each:
 
