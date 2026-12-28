@@ -1,5 +1,5 @@
 {
- "note": "Written by the developers. [question, answer, kind, file]. Asked as if it were Saturday 26 December 2026. 'days' needs the calendar and a date that stands in the file; 'other' does not and must not get worse. The answer is a day (or several, separated by |) or a pattern, looked for in the whole answer.",
+ "note": "Written by the developers. All four sets have been read and are tuning sets from here on. [question, answer, kind, file]. Asked as if it were Saturday 26 December 2026. 'days' needs the calendar and a date that stands in the file; 'other' does not and must not get worse. The answer is a day (or several, separated by |) or a pattern, looked for in the whole answer.",
  "tuning": {
   "files": {
    "lease.txt": "Lease for flat 12, Harbour Street 8\nTenant: Mara Lindt. Landlord: J. Okafor.\nThe lease began on 1 September 2024 and ends on 31 August 2027.\nThe rent is 940 euros a month and is due on the 3rd.\nEither side can end the lease early with a notice period of 3 months to the end of a month.\nWithout a letter at least 3 months before the end, the lease is extended by one year.",
@@ -148,7 +148,7 @@
    ],
    [
     "Is my travel cover active today?",
-    "\\bno\\b|\\bnot\\b|n't",
+    "^(?!\\W*yes\\b)[^]*(?:\\bno\\b|\\bnot\\b|n't)",
     "days",
     "insurance.txt"
    ],
@@ -247,6 +247,258 @@
     "\\b70\\b",
     "other",
     "contrato.txt"
+   ]
+  ]
+ },
+ "periods": {
+  "files": {
+   "order.txt": "Order 7731, Baker Furniture\nDelivered on 15 December 2026: one oak table, 640 dollars.\nReturns are accepted within 30 days of delivery. Bring the receipt.\nThe guarantee on wood is 5 years from delivery.\nOil the table every 6 months.",
+   "mitgliedschaft.txt": "Fitnessstudio Nordbad, Vertrag 4410\nVertragsbeginn: 1. März 2026. Vertragsende: 28. Februar 2027.\nKündigung spätestens 6 Wochen vor Vertragsende, sonst verlängert sich der Vertrag um 12 Monate.\nDer Beitrag beträgt 34 Euro im Monat.",
+   "見積書.txt": "見積書 第88号 青木工務店\n発行日: 2026年12月18日\n屋根の修理 一式 420,000円\nこの見積もりの有効期限は発行日から45日間です。\n工事には3週間かかります。",
+   "visa.txt": "Visa notes for Ivan Petrov\nEntry on 5 November 2026. He may stay 90 days from the day of entry.\nApply for an extension at least 14 days before the stay ends.\nThe fee is 120 dollars.",
+   "prestamo.txt": "Préstamo de la biblioteca municipal\nLibro: Cien recetas. Fecha del préstamo: 21 de diciembre de 2026.\nHay que devolverlo en 15 días. Se puede renovar una vez por 15 días más.\nMulta: 0,20 euros por día de retraso.",
+   "kurs.txt": "Swimming course for Lena\nThe course starts on 11 January 2027 and lasts 8 weeks, always on Monday at 17:00.\nYou can cancel free of charge up to 10 days before it starts.\nThe price is 95 euros. Teacher: Ms Okoye."
+  },
+  "questions": [
+   [
+    "Until which date can I return the oak table?",
+    "2027-01-14",
+    "days",
+    "order.txt"
+   ],
+   [
+    "Until when does the guarantee on the table last?",
+    "2031-12-15|2031-12-14",
+    "days",
+    "order.txt"
+   ],
+   [
+    "Bis zu welchem Datum muss ich das Fitnessstudio spätestens kündigen?",
+    "2027-01-17",
+    "days",
+    "mitgliedschaft.txt"
+   ],
+   [
+    "Wenn ich nicht kündige: Bis wann läuft der Vertrag mit dem Fitnessstudio dann?",
+    "2028-02-28|2028-02-29",
+    "days",
+    "mitgliedschaft.txt"
+   ],
+   [
+    "青木工務店の見積もりは何月何日まで有効ですか？",
+    "2027-02-01|2027-01-31",
+    "days",
+    "見積書.txt"
+   ],
+   [
+    "Until which date may Ivan stay?",
+    "2027-02-03|2027-02-02",
+    "days",
+    "visa.txt"
+   ],
+   [
+    "¿Hasta qué fecha tengo que devolver el libro de recetas?",
+    "2027-01-05",
+    "days",
+    "prestamo.txt"
+   ],
+   [
+    "What is the last date to cancel the swimming course for free?",
+    "2027-01-01",
+    "days",
+    "kurs.txt"
+   ],
+   [
+    "On which date does the swimming course end, about 8 weeks after it starts?",
+    "2027-03-08|2027-03-01|2027-03-07",
+    "days",
+    "kurs.txt"
+   ],
+   [
+    "Can I still return the table today?",
+    "\\byes\\b|you can still|still (?:be )?return",
+    "days",
+    "order.txt"
+   ],
+   [
+    "How often should I oil the table?",
+    "(?:6|six) months",
+    "other",
+    "order.txt"
+   ],
+   [
+    "How many weeks does the swimming course last?",
+    "\\b(?:8|eight)\\b",
+    "other",
+    "kurs.txt"
+   ],
+   [
+    "屋根の工事には何週間かかりますか？",
+    "(?:3|三)\\s*週間",
+    "other",
+    "見積書.txt"
+   ],
+   [
+    "¿Cuánto es la multa por día de retraso?",
+    "0,20|20 c[ée]nt",
+    "other",
+    "prestamo.txt"
+   ],
+   [
+    "Wie viel kostet das Fitnessstudio im Monat?",
+    "\\b34\\b",
+    "other",
+    "mitgliedschaft.txt"
+   ],
+   [
+    "How many days may Ivan stay in total?",
+    "\\b90\\b",
+    "other",
+    "visa.txt"
+   ],
+   [
+    "Um wie viele Monate verlängert sich der Vertrag, wenn ich nicht kündige?",
+    "\\b(?:12|zwölf)\\b",
+    "other",
+    "mitgliedschaft.txt"
+   ],
+   [
+    "Who teaches the swimming course?",
+    "Okoye",
+    "other",
+    "kurs.txt"
+   ]
+  ]
+ },
+ "last": {
+  "files": {
+   "hotel.txt": "Booking 90311, Hotel Miramar\nArrival 12 February 2027, departure 19 February 2027. Two adults.\nFree cancellation until 21 days before arrival. After that the first night (130 euros) is charged.\nBreakfast costs 14 euros per person.",
+   "parking-fine.txt": "Notice of a parking fine, reference PF-2280\nDate of issue: 9 December 2026\nAmount: 80 pounds. If you pay within 14 days of the date of issue, you pay only 40 pounds.\nAn appeal must reach us within 28 days of the date of issue.\nPlace: Mill Lane car park.",
+   "probezeit.md": "# Arbeitsvertrag Jonas Weil\nBeginn des Arbeitsverhältnisses: 1. Oktober 2026\nDie Probezeit endet 6 Monate nach dem Beginn. In der Probezeit gilt eine Kündigungsfrist von 2 Wochen.\nDie Arbeitszeit beträgt 38 Stunden in der Woche. Der Urlaub beträgt 29 Tage im Jahr.",
+   "保証書.txt": "電気ケトル 保証書\nお買い上げ日: 2026年3月14日\n保証期間はお買い上げ日から1年間です。\n初期不良の交換は、お買い上げ日から10日以内にお申し出ください。\n型番はKT-55、消費電力は1200ワットです。",
+   "seguro-coche.txt": "Póliza del coche, matrícula 4471\nVence el 15 de marzo de 2027.\nSi no quiere renovar, avise por escrito un mes antes del vencimiento, o como tarde 30 días antes.\nLa prima anual es de 410 euros. La franquicia es de 200 euros.",
+   "library.txt": "Community library, reader card of Mina Sato\nBorrowed on 18 December 2026: The Long Winter, Garden Birds.\nBooks are due 3 weeks after borrowing. Films are due after one week.\nLate fee: 0.30 dollars per day. Opening hours: 10 to 18, closed on Sunday."
+  },
+  "questions": [
+   [
+    "What is the last day on which I can cancel the hotel for free?",
+    "2027-01-22",
+    "days",
+    "hotel.txt"
+   ],
+   [
+    "How many nights did I book at the hotel?",
+    "\\b(?:7|seven)\\b",
+    "days",
+    "hotel.txt"
+   ],
+   [
+    "Until which date does an appeal against the parking fine have to arrive?",
+    "2027-01-06",
+    "days",
+    "parking-fine.txt"
+   ],
+   [
+    "Can I still pay the reduced 40 pounds for the parking fine today?",
+    "^(?!\\W*yes\\b)[^]*(?:\\bno\\b|\\bnot\\b|n't|expired|passed|ended)",
+    "days",
+    "parking-fine.txt"
+   ],
+   [
+    "Wann endet die Probezeit von Jonas?",
+    "2027-04-01|2027-03-31",
+    "days",
+    "probezeit.md"
+   ],
+   [
+    "Ist Jonas heute noch in der Probezeit?",
+    "\\bja\\b",
+    "days",
+    "probezeit.md"
+   ],
+   [
+    "電気ケトルの保証はいつまでですか？",
+    "2027-03-14|2027-03-13",
+    "days",
+    "保証書.txt"
+   ],
+   [
+    "電気ケトルの保証はあと何日ありますか？",
+    "(?<!\\d)7[78]\\s*日",
+    "days",
+    "保証書.txt"
+   ],
+   [
+    "¿Hasta qué fecha puedo avisar, como tarde, para no renovar el seguro del coche?",
+    "2027-02-13|2027-02-15",
+    "days",
+    "seguro-coche.txt"
+   ],
+   [
+    "When do I have to bring back Garden Birds?",
+    "2027-01-08",
+    "days",
+    "library.txt"
+   ],
+   [
+    "How many days do I still have before Garden Birds is due?",
+    "\\b13\\b",
+    "days",
+    "library.txt"
+   ],
+   [
+    "¿Cuántos días faltan para que venza la póliza del coche?",
+    "\\b79\\b",
+    "days",
+    "seguro-coche.txt"
+   ],
+   [
+    "How much is the late fee per day at the library?",
+    "0\\.30|30 cents",
+    "other",
+    "library.txt"
+   ],
+   [
+    "Wie viele Urlaubstage hat Jonas im Jahr?",
+    "\\b29\\b",
+    "other",
+    "probezeit.md"
+   ],
+   [
+    "電気ケトルの型番は何ですか？",
+    "KT-55",
+    "other",
+    "保証書.txt"
+   ],
+   [
+    "¿De cuánto es la franquicia del seguro del coche?",
+    "\\b200\\b",
+    "other",
+    "seguro-coche.txt"
+   ],
+   [
+    "What does breakfast cost per person at the hotel?",
+    "\\b14\\b",
+    "other",
+    "hotel.txt"
+   ],
+   [
+    "How long is the notice period during the Probezeit of Jonas?",
+    "(?:2|two)[ -](?:weeks?|Wochen)",
+    "other",
+    "probezeit.md"
+   ],
+   [
+    "When does the hotel stay start?",
+    "2027-02-12",
+    "other",
+    "hotel.txt"
+   ],
+   [
+    "Where was the car parked when I got the fine?",
+    "Mill Lane",
+    "other",
+    "parking-fine.txt"
    ]
   ]
  }

@@ -1,5 +1,5 @@
 // Measures whether a REAL local model answers questions about dates in files better with facts counted by the program.
-// Usage: [SET=final] node server/e2e/file-dates.mjs <model> <results file> [way ...]   Finished answers are skipped. SHOW=1 prints the wrong ones.
+// Usage: [SET=final|periods|last] node server/e2e/file-dates.mjs <model> <results file> [way ...]   Finished answers are skipped. SHOW=1 prints the wrong ones.
 import {appendFileSync, existsSync, readFileSync} from 'node:fs';
 import {dateNotes, datedTexts, todayIn, todayLine, withDates} from '../dates.mjs';
 import {questionWithPassages} from '../knowledge.mjs';
@@ -12,7 +12,7 @@ const ai = new LocalAI({url: process.env.LOCAL_AI_URL ?? 'http://127.0.0.1:11434
 const {files, questions} = JSON.parse(readFileSync(new URL('../../test/fixtures/knowledge/file-dates.json', import.meta.url)))[set], names = Object.keys(files);
 const WAYS = {
   before: (q, passages) => withDates(questionWithPassages(q, passages), dateNotes(q, today)), // only dates in the question, as until 0.61
-  beside: (q, passages) => { const texts = datedTexts(passages.map(p => p.content), today); return withDates(questionWithPassages(q, passages.map((p, i) => ({...p, content: texts[i]}))), dateNotes(q, today)); },
+  now: (q, passages) => { const texts = datedTexts(passages.map(p => p.content), today); return withDates(questionWithPassages(q, passages.map((p, i) => ({...p, content: texts[i]}))), dateNotes(q, today)); },
 };
 /** The file that has the answer among two others, as the search would find them. */
 const passagesFor = (name, i) => { const others = names.filter(n => n !== name), list = [others[i % others.length], others[(i + 1) % others.length]]; list.splice(i % 3, 0, name); return list.map(n => ({name: n, content: files[n]})); };
@@ -22,7 +22,7 @@ const monthNames = month => ['en', 'de', 'es', 'fr'].flatMap(l => ['long', 'shor
 const pattern = expected => /^\d{4}-/.test(expected) ? expected.split('|').map(day => {
   const [y, m, d] = day.split('-').map(Number), names = monthNames(m);
   const year = `(?!,?\\s*(?:de |of )?(?!${y})\\d{4})`; // without a year is fine, with a wrong one not
-  return `${day}|(?<!\\d)${d}(?:st|nd|rd|th|\\.)?\\s*(?:of |de )?(?:${names})\\b${year}|(?:${names})\\.? ${d}(?!\\d)${year}|(?<!(?!${y})\\d{4}年\\s*)(?<!\\d)${m}月\\s*${d}日|(?<!\\d)0?${d}\\.\\s?0?${m}\\.${year}`;
+  return `${day}|(?<!\\d)${d}(?:st|nd|rd|th|\\.)?\\s*(?:of |de )?(?:${names})\\b${year}|(?:${names})\\.? ${d}(?!\\d)${year}|(?<!(?!${y})\\d{4}\\s*年\\s*)(?<!\\d)${m}\\s*月\\s*${d}\\s*日|(?<!\\d)0?${d}\\.\\s?0?${m}\\.${year}`;
 }).join('|') : expected;
 const right = (text, expected) => new RegExp(pattern(expected), 'i').test(text.replace(/[*`$\\]/g, ''));
 for (const way of ways.length ? ways : Object.keys(WAYS)) {

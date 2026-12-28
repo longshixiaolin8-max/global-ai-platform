@@ -13,6 +13,21 @@ More rounds are not automatically better. The sets are small: trying thousands o
 the one that suits those questions by luck. New questions, best from real users who agree, teach more than more rounds.
 Differences of one or two questions can be chance.
 
+## 0.63.0 (2026-12-28): deadlines in files
+"Payable within 21 days of the invoice date", with the invoice date in the same passage. 26 questions about dates, used for choosing (`SET=tuning` and `final`), one run:
+
+| Behind a period stands | Qwen 3.5 4B | Gemma 3 4B | Llama 3.2 3B |
+| --- | --- | --- | --- |
+| Nothing (0.62) | 20 | 17 | 15 |
+| The end, for every period and from every date | not measured | 7 of 12 (from 7) | 16 |
+| **The end, only if a word gives the direction; days that are over are left out** | **25** | **21** | **22** |
+
+- The second way put "3 months after the end" behind "a notice period of 3 months", and gave two days where one was over. Models then used the wrong one, also for questions they had right before. A fact that is true but beside the point does harm.
+- The note stands at the end of the clause. In the middle of it ("30 days (...) before the end") the sentence falls apart.
+- With "arrival 12 February, departure 19 February" and "21 days before arrival", Gemma and Llama counted from the departure. The word in front of a date now decides.
+- "Is Jonas still in his trial period?" stays hard for Gemma and Llama, although the last day is given.
+- Grading: an answer that begins with "Yes" and ends with "expired" is wrong, and Qwen writes "2027 年 3 月 14 日" with spaces.
+
 ## 0.62.0 (2026-12-28): dates that stand in files
 "How many days until my lease ends?", with the date in a file (`server/e2e/file-dates.mjs`). Tuning set, 12 questions about dates, one run.
 
@@ -25,7 +40,6 @@ Differences of one or two questions can be chance.
 - First try: a list of facts below the question, as for dates in the question (0.42), with "3 months after ..., 3 months before ...". Graded with a fixed answer line: Qwen went from 10 to 8, Llama from 2 to 0 and from 5 to 3 of 6 on other questions. With several dates and periods the models take a fact of another date. A fact has to stand beside what it is about.
 - "End with a line Answer: ..., dates as YYYY-MM-DD" spoiled the test: models gave the date where days or a weekday were asked, or left the line out. The numbers in the table are without that line. Ask as users do.
 - A pattern for a date has to refuse another year, and "not active yet, it starts ..." must not count as right because of "starts". Both were found only by reading the answers.
-- Open: the end of a period that starts at a date in the file.
 
 ## 0.61.0 (2026-12-28): Llama refuses right sentences of a report (not solved)
 Tuning claims (`server/e2e/claims.mjs`), 36 right ones and the 33 wrong ones whose figures are in the source, one run. The final claims were run too, but not looked at, because nothing was changed.

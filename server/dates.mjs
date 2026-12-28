@@ -23,7 +23,10 @@ function dictionary(entries) {
 export const MONTHS = dictionary(LANGUAGES.flatMap(language => Array.from({length: 12}, (_, month) => ['long', 'short'].flatMap(style => [{month: style}, {day: 'numeric', month: style}]
   .map(options => [new Intl.DateTimeFormat(language, {...options, timeZone: 'UTC'}).formatToParts(new Date(Date.UTC(2026, month, 15))).find(p => p.type === 'month').value, month + 1]))).flat()));
 const UNITS = dictionary([...LANGUAGES.flatMap(language => ['day', 'week', 'month', 'year'].flatMap(unit => [1, 2, 5, 100]
-  .map(n => [new Intl.NumberFormat(language, {style: 'unit', unit, unitDisplay: 'long'}).formatToParts(n).filter(p => p.type === 'unit').map(p => p.value).join('').trim(), unit])))]);
+  .map(n => [new Intl.NumberFormat(language, {style: 'unit', unit, unitDisplay: 'long'}).formatToParts(n).filter(p => p.type === 'unit').map(p => p.value).join('').trim(), unit]))),
+  // "in 21 Tagen", "před 5 dny": in these languages the unit has other forms in a sentence.
+  ...['de', 'cs', 'fi', 'hu'].flatMap(language => ['day', 'week', 'month', 'year'].flatMap(unit => [1, -1, 5, -5].map(n =>
+    [new Intl.RelativeTimeFormat(language).format(n, unit).match(/\d\s+(\p{L}+)/u)[1], unit])))]);
 export const WEEKDAYS = dictionary(LANGUAGES.flatMap(language => Array.from({length: 7}, (_, day) =>
   [new Intl.DateTimeFormat(language, {weekday: 'long', timeZone: 'UTC'}).format(new Date(Date.UTC(2026, 1, 1 + day))), day]))); // 1 February 2026 is a Sunday
 const CJK_UNITS = {日: 'day', 天: 'day', 일: 'day', 週: 'week', 周: 'week', 주: 'week', 月: 'month', 개월: 'month', 年: 'year', 년: 'year'};
@@ -182,31 +185,70 @@ function facts(question, today) {
   return {text, dates, lines: [...new Set(lines)]};
 }
 
-const MAX_FILE_DATES = 12;
-/** Texts of files with the weekday and the distance from today behind every date that has a year, for the model only. Unchanged if they hold many dates. */
-export function datedTexts(texts, today) {
-  let notes = 0;
-  const done = texts.map(text => {
-    const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text);
-    return text.split('\n').map(line => {
-      let rest = lower(line);
-      if (rest.length !== line.length) return line; // the places would not match
-      const found = [];
-      for (const [pattern, read] of DATES) rest = rest.replace(pattern, (...match) => {
-        const [year, month, day] = read(match) ?? [], date = year && dayOf(year, month, day), end = match.find(m => typeof m === 'number') + match[0].length;
-        if (date && !/^(?:[a-z\d]|[-_/.:][a-z\d])/i.test(line.slice(end))) found.push({end, date}); // not in a time stamp or a file name
-        return ';'.repeat(match[0].length);
-      });
-      notes += found.length;
-      return found.sort((a, b) => b.end - a.end).reduce((out, {end, date}) => {
-        const days = between(today, date), weekday = new Intl.DateTimeFormat(japanese ? 'ja' : 'en', {weekday: 'long', timeZone: 'UTC'}).format(date);
-        const note = japanese ? `（${weekday}、${days ? `今日${days > 0 ? `から${days}日後` : `の${-days}日前`}` : '今日'}）`
-          : ` (${weekday}, ${days ? days > 0 ? `in ${count(days, 'day')}` : `${count(-days, 'day')} ago` : 'today'})`;
-        return out.slice(0, end) + note + out.slice(end);
-      }, line);
-    }).join('\n');
+const MAX_FILE_DATES = 12, MAX_PERIODS = 6;
+// Which way a period counts, by the words right behind or in front of it: "30 days before", "24 months from", "within 21 days". Without such a word it is left alone.
+const near = words => re(`^[^.;。、,]{0,16}?(?<![\\p{L}\\p{N}])(?:${words})(?!\\p{L})`), front = words => re(`(?<![\\p{L}\\p{N}])(?:${words})\\s*$`);
+const BACK = [near('before|prior|vor|avant|antes|prima|voor|före|innan|før|ennen|przed|před|înainte|előtt|önce|πριν|до|перед|sebelum|trước|पहले'), /^\s*(?:以?前|전)/u];
+const ON = [near('after|from|since|nach|ab|seit|après|depuis|à compter|después|desde|a partir|após|depois|dopo|dal|dalla|dall|vanaf|na|efter|från|fra|etter|jälkeen|po|od|după|sonra|içinde|itibaren|μετά|από|после|с|після|від|setelah|sejak|kể từ|बाद|से'),
+  /^\s*(?:以内|以內|之?[後后内]|이내|후)/u];
+const WITHIN = [front('within|innerhalb(?: von)?|binnen|dans|dans les|sous|en|dentro de|em|entro|inom|inden|w ciągu|în|в течение|протягом|dalam|trong|vòng'), /(?:から|自|부터)\s*$/u];
+const some = (patterns, text) => patterns.some(p => text.search(p) >= 0);
+const wordsOf = text => text.match(/\p{L}{4,}/gu) ?? [];
+function periodNote(starts, today, amount, unit, back, japanese) {
+  const day = date => japanese ? new Intl.DateTimeFormat('ja', {dateStyle: 'long', timeZone: 'UTC'}).format(date) : say(date).replace(/^\S+ /, '');
+  const all = starts.map(start => ({start, date: move(start, back ? -amount : amount, unit)})), ahead = all.filter(p => p.date >= today);
+  // Of two possible days, one that is over is hardly the one that was meant.
+  const parts = (ahead.length ? ahead : all).map(({start, date}) => {
+    const days = between(today, date);
+    return japanese ? `${day(start)}の${amount}${{day: '日', week: '週間', month: 'か月', year: '年'}[unit]}${back ? '前' : '後'}は${day(date)}、${fromToday(days, japanese)}`
+      : `${count(amount, unit)} ${back ? 'before' : 'after'} ${day(start)}: ${day(date)}, ${fromToday(days, japanese)}`;
   });
-  return notes > MAX_FILE_DATES ? texts : done;
+  return japanese ? `（${parts.join('。')}）` : ` (${parts.join('; ')})`;
+}
+const fromToday = (days, japanese) => japanese ? days ? `今日${days > 0 ? `から${days}日後` : `の${-days}日前`}` : '今日'
+  : days ? days > 0 ? `in ${count(days, 'day')}` : `${count(-days, 'day')} ago` : 'today';
+/** The dates of a text by line, and the periods that start at them: {line, dates: [{end, date}], periods: [{end, note}]}. */
+function datesOf(text, today, japanese) {
+  const starts = new Map(); // date -> the words in front of it, which say what day it is: "Arrival 12 February"
+  const lines = text.split('\n').map(line => {
+    let rest = lower(line);
+    const dates = [], periods = [];
+    if (rest.length !== line.length) return {line, rest: '', dates, periods}; // the places would not match
+    for (const [pattern, read] of DATES) rest = rest.replace(pattern, (...match) => {
+      const [year, month, day] = read(match) ?? [], date = year && dayOf(year, month, day);
+      const at = match.find(m => typeof m === 'number'), end = at + match[0].length;
+      if (date) starts.set(date.getTime(), [...starts.get(date.getTime()) ?? [], ...wordsOf(rest.slice(Math.max(0, at - 40), at).replace(/^.*[.,;。、]/, ''))]);
+      if (date && !/^(?:[a-z\d]|[-_/.:][a-z\d])/i.test(line.slice(end))) dates.push({end, date}); // not in a time stamp or a file name
+      return ';'.repeat(match[0].length);
+    });
+    return {line, rest, dates, periods};
+  });
+  // "Within 21 days of the invoice date" is counted from the date of the text, or from both if there are two and no word tells which.
+  if (starts.size && starts.size < 3) for (const {rest, periods} of lines) for (const [pattern, unitOf] of AMOUNTS) for (const m of rest.matchAll(pattern)) {
+    const after = m.index + m[0].length, tail = rest.slice(after, after + 60), back = some(BACK, tail);
+    if (!Number(m[1]) || !back && !some(ON, tail) && !some(WITHIN, rest.slice(Math.max(0, m.index - 30), m.index))) continue;
+    const end = after + rest.slice(after).search(/[.,;:!?]?\s*$|[.,;:!?]\s|[。、；]/), about = wordsOf(rest.slice(after, end));
+    // Counting back from a day that is over helps nobody; the text then means another day, such as the end of a stay.
+    const possible = [...starts.keys()].filter(d => !back || d >= today).sort((a, b) => a - b), named = possible.filter(d => starts.get(d).some(word => about.includes(word)));
+    const from = (named.length === 1 ? named : possible).map(d => new Date(d));
+    if (from.length) periods.push({end, note: periodNote(from, today, Number(m[1]), unitOf(m), back, japanese)});
+  }
+  return lines;
+}
+
+/** Texts of files with the weekday and the distance from today behind every date that has a year, and the day on which a period ends. For the model only. */
+export function datedTexts(texts, today) {
+  const all = texts.map(text => { const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text); return {japanese, lines: datesOf(text, today, japanese)}; });
+  const total = kind => all.reduce((sum, {lines}) => sum + lines.reduce((n, line) => n + line[kind].length, 0), 0);
+  if (total('dates') > MAX_FILE_DATES) return texts; // a table of dates
+  const withPeriods = total('periods') <= MAX_PERIODS;
+  return all.map(({japanese, lines}) => lines.map(({line, dates, periods}) => {
+    const notes = dates.map(({end, date}) => {
+      const weekday = new Intl.DateTimeFormat(japanese ? 'ja' : 'en', {weekday: 'long', timeZone: 'UTC'}).format(date), far = fromToday(between(today, date), japanese);
+      return {end, note: japanese ? `（${weekday}、${far}）` : ` (${weekday}, ${far})`};
+    });
+    return [...notes, ...withPeriods ? periods : []].sort((a, b) => b.end - a.end).reduce((out, {end, note}) => out.slice(0, end) + note + out.slice(end), line);
+  }).join('\n'));
 }
 
 /** The question with the facts, for the model only. Below the question a small model uses them more often than above it. */

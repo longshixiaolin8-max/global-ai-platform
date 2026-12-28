@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.63.0-alpha — 2026-12-28
+- Deadlines in files are worked out by the app: for "payable within 21 days of the invoice date" the model is told the day and how far away it is, if the same passage gives the date it starts from. Before, models often counted wrong or only repeated the sentence.
+- Fixed: "in 45 Tagen" and similar forms in German, Czech, Finnish and Hungarian were not understood as a number of days.
+
 ## 0.62.0-alpha — 2026-12-28
 - Questions about dates that stand in files ("how many days until my contract ends?", "on which weekday is the meeting?") are answered right much more often: the app counts the days and tells the model beside each date with a year. Sources and quotes still show the file as it is. Chats only, not reports.
 

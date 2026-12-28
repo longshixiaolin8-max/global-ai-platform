@@ -95,3 +95,29 @@ test('dates in files get the weekday and the distance from today behind them', (
   for (const piece of ['1', '1 ', '年', '5 ma', '1/', ' ', '5 May 2027 ']) dated(piece.repeat(6000 / piece.length));
   assert.ok(performance.now() - started < 1500);
 });
+
+test('the end of a period that starts at a date in a file stands behind it', () => {
+  const dated = text => datedTexts([text], today)[0].split('\n').at(-1);
+  assert.equal(dated('Invoice of 10 December 2026\nPay within 21 days of the invoice date. Thank you.'), 'Pay within 21 days of the invoice date (21 days after 10 December 2026: 31 December 2026, in 5 days). Thank you.');
+  assert.equal(dated('発行日: 2026年12月18日\n有効期限は発行日から45日間です。'), '有効期限は発行日から45日間です（2026年12月18日の45日後は2027年2月1日、今日から37日後）。');
+  assert.match(dated('Fecha: 21 de diciembre de 2026\nHay que devolverlo en 15 días'), /en 15 días \(15 days after 21 December 2026: 5 January 2027, in 10 days\)$/);
+  // Two dates: the one the text names, else the one that is not over, else both.
+  const stay = 'Arrival 12 February 2027, departure 19 February 2027.\n';
+  assert.match(dated(`${stay}Free until 21 days before arrival.`), /arrival \(21 days before 12 February 2027: 22 January 2027, in 27 days\)\.$/);
+  assert.match(dated('From 1 September 2024 to 31 August 2027\nTell us 3 months before the end.'), /end \(3 months before 31 August 2027: 31 May 2027, in 156 days\)\.$/);
+  assert.match(dated(`${stay}Free until 21 days before.`), /22 January 2027, in 27 days; 21 days before 19 February 2027: 29 January/);
+  // No direction, counting back from a day that is over, no date, or more than two.
+  for (const [dates, text] of [['Bought on 14 March 2025', 'Clean it every 8 weeks.'], ['Bought on 14 March 2025', 'The notice period is 3 months.'], ['Entry on 5 November 2026', 'Apply 14 days before the stay ends.'],
+    ['Entry in autumn', 'Leave within 90 days.'], ['1 May 2027, 2 May 2027, 3 May 2027', 'Pay within 21 days.'], ['1 May 2027', 'Pay within 0 days.']]) assert.equal(dated(`${dates}\n${text}`), text);
+  const many = dated(`Invoice of 10 December 2026\n${'Pay within 21 days. '.repeat(7)}`);
+  assert.equal(many, 'Pay within 21 days. '.repeat(7), 'too many periods');
+  const started = performance.now();
+  for (const piece of ['9 days ', '9日', '9 days before ', 'aaaa ']) dated(`5 May 2027 ${piece.repeat(6000 / piece.length)}`);
+  assert.ok(performance.now() - started < 1500, `${performance.now() - started} ms`);
+});
+
+test('a number of days is understood in the forms a sentence uses', () => {
+  for (const question of ['Welches Datum ist in 45 Tagen?', 'jaké datum bude za 45 dní?']) assert.match(notes(question), /^45 days after today: Tuesday 9 February 2027/, question);
+  assert.match(notes('Was ist in 6 Monaten?'), /^6 months after today/);
+  assert.match(notes('Wo war ich vor 2 Jahren?'), /2 years before today/);
+});
