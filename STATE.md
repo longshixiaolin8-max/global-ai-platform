@@ -1,11 +1,11 @@
-# State — 2026-12-28 (0.71.0-alpha)
+# State — 2026-12-28 (0.72.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
 **`server/` is the main application** (owner's decision, 2026-12-22). The V14 import is no longer planned.
 **The audience is everyone, worldwide** (owner, 2026-12-22): English first, with no feature tied to one country.
 
-**Production runs on cloud models that customers pay for** (owner, 2026-12-28). Local models are for development, tests and people who run the app themselves. **The server should be a free one** (owner, 2026-12-28); candidates are in `docs/PUBLISHING.md`.
+**Production runs on cloud models that customers pay for** (owner, 2026-12-28). Local models are for development, tests and people who run the app themselves. **The server should be a free one** (owner, 2026-12-28); when it becomes too small, the profit pays for a larger one. Candidates, and how many customers fit, are in `docs/PUBLISHING.md`.
 
 ## Works and was tested
 - Accounts: sign up, sign in, change password (signs out all other devices), one-time recovery code for a forgotten password, delete account.

@@ -27,4 +27,16 @@ test('the example settings start, and the documented credit, profit and messages
   }
   assert.ok(lines.some(line => line.includes(`${config.trial.creditCents} cents, is about ${cloud.shortMessages(models[0], trial.creditMicroUsd)} short messages`)));
   assert.equal(dollars(creditPerTopUp), '$3.80');
+
+  // Profit and loss: what is left after the trials, the customers a server needs, and refunds after all credit was used.
+  const {feeBps, refundReserveBps} = config.billing, SERVER = 10e6;
+  const left = config.plans.paid.map(p => p.priceCents * p.marginBps * (1 - config.trial.profitShareBps / 10_000));
+  const loss = config.plans.paid.map((p, i) => plans[i].creditMicroUsd + p.priceCents * feeBps);
+  assert.deepEqual(row('Left for each customer after trials'), left.map(dollars));
+  assert.deepEqual(row('Customers that pay for a server of $10 a month'), left.map(micro => String(Math.ceil(SERVER / micro))));
+  assert.deepEqual(row('Loss from one full refund after all credit was used'), loss.map(dollars));
+  assert.deepEqual(row('Such refunds that turn the profit into a loss, of all payments'), config.plans.paid.map((p, i) => {
+    const kept = left[i] + p.priceCents * refundReserveBps; // without a refund the reserve is kept, too
+    return `${Math.floor(100 * kept / (kept + loss[i]))}%`;
+  }));
 });

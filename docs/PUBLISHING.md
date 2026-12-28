@@ -22,6 +22,27 @@ The system and the proxy come on top. At most two PDFs and one scan are read at 
 | Google Cloud Free Tier, e2-micro | Second choice: one small machine in three US regions, 30 GB disk ([Google](https://docs.cloud.google.com/free/docs/free-cloud-features)) | Only 1 GB of outbound data a month is free; what is above costs money. Memory is tight for scans. Not found: whether the public address is free |
 | Render, free | No: files are lost at every new deployment, and it sleeps ([report](https://dev.to/build996/render-free-hosting-review-2026-deploy-web-apps-databases-and-cron-jobs-for-free-b39)) | |
 
+### How many customers fit
+Measured with `node server/e2e/load.mjs <folder>` on 2026-12-28, with the app on **one processor core** and a stand-in that writes 500 tokens in 10 seconds:
+
+| Answers at the same time | First words, middle / 95% within | Memory of the app |
+| --- | --- | --- |
+| 50 | 0.3 s / 0.3 s | 128 MB |
+| 150 | 0.3 s / 0.6 s | 154 MB |
+| 400 | 0.7 s / 1.6 s | 174 MB |
+
+All 600 answers were stored and charged exactly once. Each took up to 29 KB of outbound data and 5 KB of disk; opening the app takes 157 KB; a file with 20 pages takes 170 KB of disk.
+**Estimated** from this, for a customer who writes 330 messages a month (three times the average of ChatGPT), opens the app 60 times and uploads 20 files of 20 pages a year:
+
+| Limit | Oracle, free | Google, free |
+| --- | --- | --- |
+| Answers at the same time | more than 400 on our core; an ARM core may be slower | not measured; it has only a share of a core |
+| Outbound data, 19 MB a month for each customer | 10 TB ([Oracle](https://cloud.oracle.com/free)): not the limit | 1 GB: **about 50 customers** |
+| Disk, 22 MB a year for each customer, with 15 GB used for the database | **about 700 customers** for a year | the same |
+
+So the disk is what fills up first on Oracle. `node server/operator.mjs status` shows the space left and warns in time. Before that, other limits may show that a stand-in cannot: how many requests a minute the AI provider allows a new account, and real people who upload many scans at once.
+
+### Choosing it
 - Choose a small A1 machine, such as 1 core and 2 GB. That is enough, and its memory is then not mostly unused. Do not run programs that only make it look busy; that would be getting around the rules.
 - **A free server can disappear.** With paying customers a daily backup on another computer is a must, and the first profit should go into a small paid server. Then put its cost in `fixedCostCents`.
 - Not checked: whether the terms of the free offers allow a commercial service (read them before signing up), the app on an ARM processor (all parts it needs exist for ARM), a free address instead of a bought domain.

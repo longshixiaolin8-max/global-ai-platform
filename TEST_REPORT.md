@@ -1,4 +1,4 @@
-# Test report — 2026-12-28 (0.71.0-alpha)
+# Test report — 2026-12-28 (0.72.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
@@ -11,6 +11,7 @@ Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values 
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
 | axe-core (WCAG 2.2 A and AA, and best practices), 11 screens and dialogs, light on desktop and dark on a phone | 0 violations. Automatic checks find only some problems; nobody has tested with a screen reader |
 | `node server/e2e/answers.mjs`, a stand-in for the model | 22 of 22 steps: wrong weekdays named below an answer, a wrong total corrected, the first screen on a phone, a report about this year, deleting the account, writing the rest of an answer, PowerPoint, Excel and CSV files with calculated totals, menu, skills and reports without files on a phone, chat download, memory switches on two devices, passages shown while waiting, recovery code, try again and edit, chat search and rename, layout, phone width, right-to-left, hostile links, scripts and pictures |
+| `node server/e2e/load.mjs <folder>`, the app on one processor core, a stand-in for the cloud model | 50, 150 and 400 answers at the same time: all 600 stored and charged exactly once; first words within 1.6 s for 95% at 400; memory at most 174 MB. Not measured on ARM or on a free server |
 | Ledger race: 4 processes, 160 attempts for 10 available holds (measured on 0.17) | exactly 10 approved |
 | Ledger reserve + settle on disk, account with 5,000 requests (measured on 0.16) | median 1.5 ms, p95 2.8 ms |
 

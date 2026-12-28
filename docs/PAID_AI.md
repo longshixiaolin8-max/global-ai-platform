@@ -38,6 +38,24 @@ Estimated on 2026-12-28, not measured with customers.
 - **The amount of AI is not a reason to pay.** Everyday text chat is unlimited in the free ChatGPT, and ChatGPT Go costs $8 ([Engadget](https://engadget.com/2234173/chatgpt-free-features-2026)). People will pay $10 only for something they do not get there: reports whose sentences are checked against their files, exact totals over tables, a choice of models with the real cost shown.
 - **What is missing for $10**, most important first: exact totals without a local model, answers from the web with sources, making pictures.
 
+## When does the operator earn, and when not
+The server is free at first. When it becomes too small, the profit pays for a larger one. Worked out from the table above; the trials take up to 10% of the profit.
+
+| | Light | Standard | Pro |
+| --- | --- | --- | --- |
+| Left for each customer after trials | $2.70 | $4.50 | $9.00 |
+| Customers that pay for a server of $10 a month | 4 | 3 | 2 |
+| Loss from one full refund after all credit was used | $4.50 | $11.00 | $31.50 |
+| Such refunds that turn the profit into a loss, of all payments | 41% | 33% | 26% |
+
+A small server cost about 6 euros a month without tax in the autumn of 2026 ([Hetzner's CAX11](https://www.bitdoze.com/hetzner-cloud-cost-optimized-plans/), not always available), so $10 leaves room.
+With 100 customers on Light and a server of $10, about $260 a month is left; with 60 on Light, 30 on Standard and 10 on Pro, about $377.
+
+**The AI itself cannot cause a loss**, because no more is spent than the credit that was paid. A profit is still not certain:
+- With very few customers one refund or dispute is more than the profit. So write into the terms that credit that was used is not refunded, as far as the law of the customer's country allows it. Unused credit is taken back by the app.
+- 10% is set aside for tax. Some countries take 20% and more of the price. At 20%, included in the price, $1.67 of $10 is tax and Light keeps $2.33 instead of $3.00.
+- Not in the table: Stripe's charge for a dispute, a domain, the operator's own time, an accountant.
+
 ## The fee, the tax and the hosting
 **Plan prices and tax are placeholders, not checked amounts.** Hosting is 0 only as long as the server is free (`docs/PUBLISHING.md`); when it is not, put its share for each customer in `fixedCostCents`, or it comes out of the profit. The fee follows Stripe's Japanese price list, read on 2026-12-28: 3.6% for cards and 2% for currency conversion; the rest is a margin for charges that were not checked, such as those for subscriptions. Read the price list of your own country before launch.
 

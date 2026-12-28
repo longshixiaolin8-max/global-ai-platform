@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.72.0-alpha — 2026-12-28
+- How many customers a free server holds, measured with `server/e2e/load.mjs`: 400 answers at the same time on one processor core, all stored and charged once. The disk is the first limit, at about 700 customers for a year (estimated).
+- When the profit pays for a larger server, and which refunds and taxes would turn it into a loss: `docs/PAID_AI.md`, checked by a test.
+- The operator's status command shows the size of the database and the space left, and warns before the disk is full.
+
 ## 0.71.0-alpha — 2026-12-28
 - The example settings use a free server and two models, an everyday one and a strong one. All that is saved goes to the customers: Light has $3.80 of AI credit instead of $2.80, enough for about 540 short messages with the strong model or 10,000 with the everyday one (estimated).
 - A test works out the numbers in `docs/PAID_AI.md` from the example file.

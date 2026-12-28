@@ -3,7 +3,7 @@
 //   node server/operator.mjs on <dollars>  allow paid AI up to this much per month, for all customers together
 //   node server/operator.mjs off           stop paid AI at once
 //   node server/operator.mjs backup <file> copy the whole database while the server runs
-import {existsSync, mkdirSync, statSync} from 'node:fs';
+import {existsSync, mkdirSync, statfsSync, statSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {openDatabase} from './db.mjs';
@@ -24,9 +24,13 @@ else if (command !== 'status') fail('Use: status, on <dollars>, off or backup <f
 const usd = micro => `$${(micro / 1e6).toFixed(2)}`;
 const {paidEnabled, monthlyLimitMicroUsd} = ledger.spendControl(), m = ledger.money(), trials = ledger.trials();
 const {running, cancelled, attention} = paymentStatus(db);
+const {bavail, bsize} = statfsSync(dirname(path)), size = statSync(path).size, free = bavail * bsize, space = bytes => bytes < 1e9 ? `${(bytes / 1e6).toFixed(1)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
+// A backup needs as much space again. Without space no chat can be saved.
+if (free < 2 * size + 1e9) attention.unshift(`The disk is nearly full: ${space(free)} left. Move to a larger server or disk before it is used up`);
 console.log(`Paid AI:                    ${paidEnabled ? `on, up to ${usd(monthlyLimitMicroUsd)} a month` : 'off'}
 AI cost this month:         ${usd(ledger.platformCommitted())} (including requests in progress)
 Paying customers:           ${running + cancelled}${cancelled ? `, ${cancelled} of them cancelled` : ''}
+Database:                   ${space(size)}, ${space(free)} left on its disk
 
 Since the start
 Received from customers:    ${usd(m.receivedMicroUsd)}
