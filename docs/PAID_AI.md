@@ -10,7 +10,7 @@ It is off until the operator does all of the steps below. Developing and testing
 4. Before each cloud request, its highest possible cost is held from that credit. If the credit is too small, nothing is sent.
 5. The provider's reported use is charged and the rest of the hold is returned.
 
-With the example numbers:
+With the example numbers, on a free server:
 
 | | Light | Standard | Pro |
 | --- | --- | --- | --- |
@@ -18,12 +18,28 @@ With the example numbers:
 | Payment fees, 7% | $0.70 | $1.40 | $3.50 |
 | Tax, 10% | $1.00 | $2.00 | $5.00 |
 | Refunds, 5% | $0.50 | $1.00 | $2.50 |
-| Hosting and support | $2.00 | $2.00 | $2.00 |
+| Hosting | $0.00 | $0.00 | $0.00 |
+| Support | $1.00 | $1.00 | $1.00 |
 | **Profit** | **$3.00 (30%)** | **$5.00 (25%)** | **$10.00 (20%)** |
-| **AI credit for the customer** | **$2.80 (28%)** | **$8.60 (43%)** | **$27.00 (54%)** |
+| **AI credit for the customer** | **$3.80 (38%)** | **$9.60 (48%)** | **$28.00 (56%)** |
+| Short messages, only the everyday model | 10,000 | 27,000 | 80,000 |
+| Short messages, only the strong model | 540 | 1,300 | 4,000 |
+| Reports at their highest cost, only the everyday model | 142 | 360 | 1,050 |
+| Reports at their highest cost, only the strong model | 7 | 18 | 52 |
 
-A dearer plan keeps a smaller share as profit and gives more AI for each dollar, but brings more profit for each customer, because hosting and support cost the same.
-**Prices, tax and hosting are placeholders, not checked amounts.** The fee follows Stripe's Japanese price list, read on 2026-12-28: 3.6% for cards and 2% for currency conversion; the rest is a margin for charges that were not checked, such as those for subscriptions. Read the price list of your own country before launch.
+A dearer plan keeps a smaller share as profit and gives more AI for each dollar, but brings more profit for each customer.
+`test/paid-example.test.mjs` works these numbers out from the example file, so the table cannot become outdated unnoticed.
+
+## Is $10 enough for a customer?
+Estimated on 2026-12-28, not measured with customers.
+
+- **Enough messages: yes.** ChatGPT had about 700 million weekly users who sent 18 billion messages a week in July 2025 ([OpenAI](https://openai.com/index/how-people-are-using-chatgpt/)). That is about 26 a week or 110 a month for each user. Light pays for about five times that with the strong model alone. People who pay probably write more than the average.
+- **The prices are real ones, the choice is open.** $0.10 and $0.50 are the list prices of Claude Haiku 5.5 for prompts up to 100,000 tokens, $2 and $10 those of Claude Sonnet 5.6 ([Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read on 2026-12-28). Neither was measured on our tasks, and the terms for reselling were not read.
+- **The amount of AI is not a reason to pay.** Everyday text chat is unlimited in the free ChatGPT, and ChatGPT Go costs $8 ([Engadget](https://engadget.com/2234173/chatgpt-free-features-2026)). People will pay $10 only for something they do not get there: reports whose sentences are checked against their files, exact totals over tables, a choice of models with the real cost shown.
+- **What is missing for $10**, most important first: exact totals without a local model, answers from the web with sources, making pictures.
+
+## The fee, the tax and the hosting
+**Plan prices and tax are placeholders, not checked amounts.** Hosting is 0 only as long as the server is free (`docs/PUBLISHING.md`); when it is not, put its share for each customer in `fixedCostCents`, or it comes out of the profit. The fee follows Stripe's Japanese price list, read on 2026-12-28: 3.6% for cards and 2% for currency conversion; the rest is a margin for charges that were not checked, such as those for subscriptions. Read the price list of your own country before launch.
 
 ## The plans
 | | Free | Light, Standard, Pro |
@@ -44,8 +60,8 @@ A dearer plan keeps a smaller share as profit and gives more AI for each dollar,
 ## The free trial
 Without a local model a free account could not send any message. With `trial` in the settings file, a new account can try the cloud models once. **It is paid from the profit that customers have already brought**, so you never add money for it. Leave `trial` out and there is none.
 
-- `creditCents`: what one account gets. The example, 5 cents, is about 11 short messages at the example prices (estimated). The first model in the list is the one people start with, so put a cheap one there; the server does not start if the credit is not enough for one message with it.
-- `profitShareBps`: the share of the profit that may go to trials. With the example, 10%, one payment pays for 6 (Light), 10 (Standard) or 20 (Pro) trials.
+- `creditCents`: what one account gets. The example, 2 cents, is about 51 short messages with the everyday model (estimated). The first model in the list is the one people start with, so put a cheap one there; the server does not start if the credit is not enough for one message with it.
+- `profitShareBps`: the share of the profit that may go to trials. With the example, 10%, one payment pays for 15 (Light), 25 (Standard) or 50 (Pro) trials.
 - A payment counts 14 days after it was made, because Stripe pays out a first payment after up to 14 days, and only as far as it was not refunded. So there are no trials before the first customer and for two weeks after. When the share is used up, new people see the paid plans.
 - It starts with the first message to a cloud model, not at sign-up. Who has ever paid gets none.
 - An address on the internet can start five trials a day; the count starts again when the server restarts. Email addresses are not verified, so one person can still open several accounts and use up the trials of others.
@@ -53,7 +69,7 @@ Without a local model a free account could not send any message. With `trial` in
 - `operator.mjs status` shows how many trials there were and what they can cost.
 
 ## What customers can check
-Before they pay, the plan dialog says for each cloud model about how many messages or reports a month's credit is enough for. With the example prices, Standard: 2,400 short messages, 210 messages in chats as long as contextTokens allows, or 32 reports at their highest cost. A short message is assumed to send 1,000 tokens and receive 500. These are estimates from the prices in the settings file; compare them with real use after the first customers.
+Before they pay, the plan dialog says for each cloud model about how many messages or reports a month's credit is enough for. The table above shows them for the example. A short message is assumed to send 1,000 tokens and receive 500. These are estimates from the prices in the settings file; compare them with real use after the first customers.
 
 "Where your credit went" in the plan dialog lists every answer, report, payment and refund with its amount in credit. A payment is listed with the credit it brought, not with its price. The list comes from the same ledger as the balance, so both always agree.
 
@@ -66,13 +82,13 @@ An account with a running subscription is deleted only after the customer ticks 
 ## Choosing contextTokens
 Every message sends the chat so far, up to contextTokens. A provider may allow 200,000, but then one message in a long chat can cost many times a short one. contextTokens may be lower than what the provider allows; older parts of a chat are then shortened, as with the models on the server.
 
-The app holds the highest possible cost before each message, by our estimate about four times the real one. The server prints a line at the start for every model whose messages can hold more than a tenth of a month's credit in the smallest plan. With the example prices and 32,000 tokens it is $0.13, 5% of that credit.
+The app holds the highest possible cost before each message, by our estimate about four times the real one. The server prints a line at the start for every model whose messages can hold more than a tenth of a month's credit in the smallest plan. In the example it is $0.03 for the everyday model with 64,000 tokens and $0.26 for the strong one with 32,000, 1% and 7% of that credit.
 
 ## Reports with a cloud model
 - Set `"reports": true` for a model after you have tried it. It must be able to answer with one word and with plain JSON, because the app sends only settings that every provider accepts. A model that thinks at length before it answers is not suitable: it would use up the short answers.
-- The customer sees the most a report can cost before starting it. With the example prices that is $0.27. No call is started that could go above it, and the credit must cover it at the start.
+- The customer sees the most a report can cost before starting it. In the example that is $0.03 with the everyday model and $0.53 with the strong one. No call is started that could go above it, and the credit must cover it at the start.
 - Each call is held and settled on its own. The real cost is taken also when a report fails or is cancelled, and is shown to the customer.
-- With the example prices, three reports by free models would have cost $0.007 to $0.010 each. A better model may write more.
+- At $1 and $5 for a million tokens, three reports by free models would have cost $0.007 to $0.010 each. A better model may write more.
 
 ## What this protects against, and what it does not
 Someone who has not paid cannot cause a cloud AI cost beyond the free trial, and that includes the operator. Without `trial` they

@@ -1,0 +1,30 @@
+// The example settings are what an operator copies, and docs/PAID_AI.md explains them with numbers. Both must stay true.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import {Billing, freeTrial, messagePlans} from '../server/billing.mjs';
+import {CloudAI} from '../server/cloud-ai.mjs';
+import {openDatabase} from '../server/db.mjs';
+import {Ledger} from '../server/ledger.mjs';
+import {reportLimit} from '../server/paid-calls.mjs';
+
+const read = file => readFileSync(new URL(`../docs/${file}`, import.meta.url), 'utf8');
+
+test('the example settings start, and the documented credit, profit and messages follow from them', () => {
+  const config = JSON.parse(read('paid-config.example.json')), db = openDatabase(':memory:');
+  const cloud = new CloudAI(config.ai, 'key'), models = cloud.models().map(({id}) => cloud.model(id));
+  messagePlans(config.plans);
+  const {plans, creditPerTopUp} = new Billing({db, ledger: new Ledger(db), secret: 'whsec_x', config: {...config.billing, plans: config.plans.paid}});
+  const trial = freeTrial(config.trial, cloud), lines = read('PAID_AI.md').replaceAll('*', '').split('\n');
+  const row = name => lines.find(line => line.startsWith(`| ${name} |`))?.split('|').slice(2, -1).map(cell => cell.trim());
+  const dollars = micro => `$${(micro / 1e6).toFixed(2)}`, n = value => value.toLocaleString('en-US');
+
+  assert.deepEqual(row('AI credit for the customer')?.map(cell => cell.split(' ')[0]), plans.map(p => dollars(p.creditMicroUsd)));
+  assert.deepEqual(row('Profit'), config.plans.paid.map(p => `${dollars(p.priceCents * p.marginBps)} (${p.marginBps / 100}%)`));
+  for (const [i, name] of ['everyday', 'strong'].entries()) {
+    assert.deepEqual(row(`Short messages, only the ${name} model`), plans.map(p => n(cloud.messagesFor(models[i], p.creditMicroUsd).short)));
+    assert.deepEqual(row(`Reports at their highest cost, only the ${name} model`), plans.map(p => n(Math.floor(p.creditMicroUsd / reportLimit(models[i])))));
+  }
+  assert.ok(lines.some(line => line.includes(`${config.trial.creditCents} cents, is about ${cloud.shortMessages(models[0], trial.creditMicroUsd)} short messages`)));
+  assert.equal(dollars(creditPerTopUp), '$3.80');
+});

@@ -4,10 +4,19 @@
     "maxTokensField": "max_tokens",
     "models": [
       {
-        "id": "provider-model-id",
-        "name": "Name shown to customers",
-        "inputUsdPerMillion": 1.0,
-        "outputUsdPerMillion": 5.0,
+        "id": "everyday-model-id",
+        "name": "Name of the everyday model",
+        "inputUsdPerMillion": 0.1,
+        "outputUsdPerMillion": 0.5,
+        "contextTokens": 64000,
+        "maxAnswerTokens": 4000,
+        "reports": true
+      },
+      {
+        "id": "strong-model-id",
+        "name": "Name of the strong model",
+        "inputUsdPerMillion": 2.0,
+        "outputUsdPerMillion": 10.0,
         "contextTokens": 32000,
         "maxAnswerTokens": 2000,
         "reports": true
@@ -22,7 +31,7 @@
       {"id": "pro", "name": "Pro", "priceCents": 5000, "marginBps": 2000, "paymentLink": "https://buy.stripe.com/test_replace_pro", "weeklyMessages": 1500, "monthlyMessages": 6000}
     ]
   },
-  "trial": {"creditCents": 5, "profitShareBps": 1000},
+  "trial": {"creditCents": 2, "profitShareBps": 1000},
   "billing": {
     "testMode": true,
     "portalLink": "https://billing.stripe.com/p/login/test_replace_me",
@@ -30,7 +39,7 @@
     "feeFixedCents": 0,
     "taxReserveBps": 1000,
     "refundReserveBps": 500,
-    "fixedCostCents": 100,
+    "fixedCostCents": 0,
     "supportCents": 100,
     "topUp": {"priceCents": 1000, "marginBps": 3000, "paymentLink": "https://buy.stripe.com/test_replace_me_too"}
   }

@@ -1,7 +1,30 @@
 # Publishing on the internet
 
 **Nothing is published yet.** This page is the plan for the day the owner decides to. Publishing needs the owner's approval, a computer that
-stays on, a domain name (both usually cost money) and the open points at the end.
+stays on, an address and the open points at the end.
+
+## Where: a free server
+The owner wants a free server (2026-12-28). Without a local model the app is small. Measured on 2026-12-28 on x86 with a stand-in for the cloud model, memory of the server and its helpers:
+
+| | Memory |
+| --- | --- |
+| Waiting | 105 MB |
+| 20 people signing up at once | 235 MB |
+| 20 answers at once | 119 MB |
+| Reading a PDF | 205 MB |
+| Reading a scanned PDF (OCR) | 462 MB |
+
+The system and the proxy come on top. At most two PDFs and one scan are read at a time, others wait. The app needs a disk that keeps its files, because the database is one file.
+
+| Offer | Fits? | Known limits |
+| --- | --- | --- |
+| Oracle Cloud Always Free, Ampere A1 | **First choice**: up to 2 cores and 12 GB for free ([Oracle](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)) | No SLA and no support; a card is needed to prove who you are; one account for each person ([FAQ](https://www.oracle.com/cloud/free/faq/)). Halved in June 2026 without an announcement ([InfoQ](https://www.infoq.com/news/2026/07/oracle-cloud-free-tier-limits/)). A machine may be taken back if for 7 days processor, network and memory are all used less than 20% |
+| Google Cloud Free Tier, e2-micro | Second choice: one small machine in three US regions, 30 GB disk ([Google](https://docs.cloud.google.com/free/docs/free-cloud-features)) | Only 1 GB of outbound data a month is free; what is above costs money. Memory is tight for scans. Not found: whether the public address is free |
+| Render, free | No: files are lost at every new deployment, and it sleeps ([report](https://dev.to/build996/render-free-hosting-review-2026-deploy-web-apps-databases-and-cron-jobs-for-free-b39)) | |
+
+- Choose a small A1 machine, such as 1 core and 2 GB. That is enough, and its memory is then not mostly unused. Do not run programs that only make it look busy; that would be getting around the rules.
+- **A free server can disappear.** With paying customers a daily backup on another computer is a must, and the first profit should go into a small paid server. Then put its cost in `fixedCostCents`.
+- Not checked: whether the terms of the free offers allow a commercial service (read them before signing up), the app on an ARM processor (all parts it needs exist for ARM), a free address instead of a bought domain.
 
 The app listens only on its own computer. A reverse proxy in front of it adds HTTPS. [Caddy](https://caddyserver.com) is free and gets the certificate by itself.
 

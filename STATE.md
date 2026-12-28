@@ -1,11 +1,11 @@
-# State — 2026-12-28 (0.70.0-alpha)
+# State — 2026-12-28 (0.71.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
 **`server/` is the main application** (owner's decision, 2026-12-22). The V14 import is no longer planned.
 **The audience is everyone, worldwide** (owner, 2026-12-22): English first, with no feature tied to one country.
 
-**Production runs on cloud models that customers pay for** (owner, 2026-12-28). Local models are for development, tests and people who run the app themselves.
+**Production runs on cloud models that customers pay for** (owner, 2026-12-28). Local models are for development, tests and people who run the app themselves. **The server should be a free one** (owner, 2026-12-28); candidates are in `docs/PUBLISHING.md`.
 
 ## Works and was tested
 - Accounts: sign up, sign in, change password (signs out all other devices), one-time recovery code for a forgotten password, delete account.
@@ -29,7 +29,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - `server/ledger.mjs`: durable, atomic quota and prepaid ledger. Quota is live in the app.
 
 ## Built and tested only with stand-ins
-- Three paid plans with their own margins (owner, 2026-12-28). Prices are a proposal.
+- Three paid plans with their own margins (owner, 2026-12-28). Prices are a proposal. $10 pays for enough messages, but chat alone is free elsewhere: what makes it worth paying is in `docs/PAID_AI.md`.
 - A free trial of the cloud models, once for each account, paid from a share of the profit customers have brought. Off unless the operator sets it.
 - A small free plan and a paid plan: a subscription payment brings the higher message limits and credit for cloud models, a refund or the end of the paid month takes them away. Limits and prices are in the operator's file. Extra credit can be bought once. On your own computer without that file nothing changes.
 - The operator's status command counts paying customers and lists payments and subscriptions that need a refund or a cancellation in Stripe.

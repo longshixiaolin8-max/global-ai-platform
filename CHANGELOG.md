@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.71.0-alpha — 2026-12-28
+- The example settings use a free server and two models, an everyday one and a strong one. All that is saved goes to the customers: Light has $3.80 of AI credit instead of $2.80, enough for about 540 short messages with the strong model or 10,000 with the everyday one (estimated).
+- A test works out the numbers in `docs/PAID_AI.md` from the example file.
+- Free servers compared, and the app's memory measured, in `docs/PUBLISHING.md`.
+
 ## 0.70.0-alpha — 2026-12-28
 - Three paid plans, each with its own price, credit and share of profit. The amount of a payment tells which plan it is for.
 - The free trial is paid from a share of the profit that customers have already brought, not by the operator. Without customers there is no trial.
