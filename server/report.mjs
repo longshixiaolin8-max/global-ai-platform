@@ -447,11 +447,17 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
   return {title: plan.title, offTopic: !onTopic, ...(notFound.length && {notFound}), sections, sources, stats: caller.stats, ...time, ...(periods.length && {otherTimes: left.size})};
 }
 
-/** Numbered headings of the files: {text} for the plan, {parts: [{name, line}]} to look the choices up. */
+/** Numbered lines of the files, of long ones only the headings: {text} for the plan, {parts: [{name, line}]} to look the choices up. */
 export function outlineOf(files, maxTokens) {
   const parts = [], lines = [];
   const share = Math.floor(maxTokens / files.length); // a long file must not hide the others
   for (const {name, content} of files) {
+    // Only the first line of a file without headings let the model plan sections about what is not there and miss what is.
+    const every = content.split('\n').flatMap((raw, index) => raw.trim() ? [{line: index + 1, text: `${name.slice(0, 60)}: ${raw.trim()}`}] : []);
+    if (estimateTokens(every.map(e => `000. ${e.text}`).join('\n')) <= share) {
+      for (const {line, text} of every) lines.push(`${parts.push({name, line})}. ${text}`);
+      continue;
+    }
     let left = share, any = false;
     for (const [index, raw] of content.split('\n').entries()) {
       const line = raw.trim();

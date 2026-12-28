@@ -157,7 +157,11 @@ test('the outline covers every file even when one is huge, and points at the rig
   assert.ok(text.length < 2500);
   assert.match(text, /^1\. big\.md: H$/m);
   assert.match(text, /small\.txt: First line/);
-  assert.deepEqual(parts.slice(-2), [{name: 'small.txt', line: 2}, {name: 'small.txt', line: 4}]);
+  // A short file is given in full, or the plan has headings for what is not there and none for what is.
+  assert.deepEqual(parts.slice(-3), [2, 3, 4].map(line => ({name: 'small.txt', line})));
+  assert.match(text, /small\.txt: more\n\d+\. small\.txt: ## Two$/);
+  const long = outlineOf([{name: 'long.txt', content: `Title\n${'A line of text.\n'.repeat(500)}`}], 400);
+  assert.deepEqual([long.text, long.parts.length], ['1. long.txt: Title', 1]);
 });
 
 test('an unconfirmed sentence is replaced by the sentence in the file, once', async () => {
