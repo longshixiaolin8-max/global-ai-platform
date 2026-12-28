@@ -1,5 +1,5 @@
 // Writes reports about short files with REAL local models and saves them, to count what they say twice.
-// Reports that are already in the results file are not written again. Usage: node server/e2e/report-repeats.mjs <results file> <tuning|final> <model> [model ...]
+// Reports that are already in the results file are not written again. Usage: node server/e2e/report-repeats.mjs <results file> <tuning|final|gaps> <model> [model ...]
 import {appendFileSync, existsSync, readFileSync} from 'node:fs';
 import {openDatabase} from '../db.mjs';
 import {Embeddings} from '../embeddings.mjs';

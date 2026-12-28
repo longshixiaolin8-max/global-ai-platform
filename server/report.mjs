@@ -278,9 +278,12 @@ async function* findPassages({search, locate}, {materials, question, heading}, m
 // "The passages contain nothing about roses" is a remark of the model to us, and the check would confirm it.
 const PASSAGES = /passage|pasaje|passagem|passaggi/i;
 // The same goes for "There is no specific deadline mentioned". A file that says so itself uses the word itself.
-const SILENT = /\b(?:no|not|never|none|nothing|nicht|kein\w*|no se|ningun[ao]?|pas|aucune?|não|non)\b.*\b(?:mention(?:ed|s)?|specified|stated|erwähnt|angegeben|genannt|menciona\w*|especifica\w*|mentionn\w*|précis\w*|menzionat\w*|specificat\w*)\b|(?:記載|言及|明記)(?:(?:されて|して)(?:いない|いません|おらず|おりません)|[がは](?:ない|なく|ありません|無い))/iu;
-const SAYS = /mention|specif|stated|erwähnt|angegeben|genannt|menciona|especifica|précis|menzion|記載|言及|明記/iu;
-const aboutPassages = (text, passages) => [[PASSAGES, PASSAGES], [SILENT, SAYS]].some(([remark, own]) => remark.test(text) && !passages.some(p => own.test(p.content)));
+const SILENT = /\b(?:no|not|never|none|nothing|nicht|kein\w*|no se|ningun[ao]?|pas|aucune?|não|non)\b.*\b(?:mention(?:ed|s)?|specified|stated|erwähnt|angegeben|genannt|menciona\w*|especifica\w*|mentionn\w*|précis\w*|menzionat\w*|specificat\w*)\b|(?:記載|記述|言及|明記)(?:(?:されて|して)(?:いない|いません|おらず|おりません)|[がは](?:ない|なく|ありません|無い))/iu;
+const SAYS = /mention|specif|stated|erwähnt|angegeben|genannt|menciona|especifica|précis|menzion|記載|記述|言及|明記/iu;
+// "There is no information about discounts" says it with a noun, and "the rules only mention barbecues" is no fact about barbecues.
+const NO_INFORMATION = /\b(?:there (?:is|are) no|there (?:isn['’]t|aren['’]t) any|(?:has|have) no|not have any|es gibt keine|liegen keine|enthält keine|no hay|no contiene|il n['’]y a (?:pas|aucune?)|ne contient (?:pas|aucune?)|não há|não contém|non ci sono|non c['’]è|non contiene)(?!\p{L}).{0,25}\b(?:information|details|angaben|informaci|détails|informaç|informazion)|\bonly mentions?\b|\bmentions? only\b|erwähnt (?:lediglich|nur)|情報[はが](?:[^。]{0,20}(?:含まれて|記されて|示されて))?(?:いない|いません|おらず|ない|なく|ありません)/iu;
+const INFORMATION = /information|details|angaben|informaci|détails|informaç|informazion|mention|erwähnt|情報/iu;
+const aboutPassages = (text, passages) => [[PASSAGES, PASSAGES], [SILENT, SAYS], [NO_INFORMATION, INFORMATION]].some(([remark, own]) => remark.test(text) && !passages.some(p => own.test(p.content)));
 
 const isoDay = date => date.toISOString().slice(0, 10);
 
