@@ -13,6 +13,21 @@ More rounds are not automatically better. The sets are small: trying thousands o
 the one that suits those questions by luck. New questions, best from real users who agree, teach more than more rounds.
 Differences of one or two questions can be chance.
 
+## 0.60.0 (2026-12-28): wrong weekdays and results in reports
+Does the model that checks a report notice them? 10 wrong and 10 right sentences in five languages, one run each (`server/e2e/report-mistakes.mjs`). "Alone" is the source only, "in a text" the same between other paragraphs of a short file (LONG=1):
+
+| Model | Wrong ones refused, alone | in a text | Right ones kept, alone | in a text |
+| --- | --- | --- | --- | --- |
+| Qwen 3.5 4B | 10 of 10 | 10 of 10 | 8 of 10 | 7 of 10 |
+| Gemma 3 4B | 9 of 10 | 7 of 10 | 10 of 10 | 8 of 10 |
+| Llama 3.2 3B | 10 of 10 | not run | 1 of 10 | not run |
+| **With the program** | 10 of 10 for all | 10 of 10 for both | as above | as above |
+
+- The models were better at this than expected. The program mainly helps Gemma, and it saves a call to the model. It also makes the note "a mistake in your file" true, because what the model gets wrong no longer reaches the report.
+- Dates without a year are not compared with the calendar in reports: files can be years old. They are only compared with the file.
+- Over 984 texts from saved real reports and 3,062 from the test files the notes appeared twice, both times rightly.
+- Llama refuses nearly every right sentence that contains a date or a sum; the report then quotes the file. That is safe but reads badly (open).
+
 ## 0.59.0 (2026-12-28): asking a cloud model for the rest
 Not every provider accepts an unfinished answer as the last message, so a cloud model is asked to write the unfinished line once more (the way of 0.58). No cloud model was called. Local models stood in its place, 12 questions, one run each, joins read by hand:
 

@@ -124,6 +124,8 @@ export const ja = {
   'Section {0} of {1}': '{1}項目中{0}項目め', 'Cancel report': '作成を中止', 'Download (.md)': 'ダウンロード（.md）', 'Try again': 'もう一度作成',
   'Planned, but nothing could be confirmed in your files: {0}.': '予定していたが、ファイルで確認できる内容がなかった項目: {0}',
   '{0} sentences confirmed, {1} quoted from your files, {2} left out': '確認できた文 {0}件、ファイルからの引用 {1}件、除外した文 {2}件',
+  'There seems to be a mistake in your file here. Checked by the app: {0} = {1}, not {2}.': 'ファイルのこの部分に間違いがあるようです。アプリで確かめた結果: {0} = {1}（ファイルでは {2}）',
+  'There seems to be a mistake in your file here. It says “{0}”, but in the calendar that day is {1}.': 'ファイルのこの部分に間違いがあるようです。「{0}」と書かれていますが、カレンダーでは{1}です。',
   'Your files may not cover this request. Check that this report answers it.': 'ファイルの内容が依頼に合っていない可能性があります。求めた内容になっているか確認してください。',
   'Probably not about your request': '依頼と関係がなさそうな項目',
   'This answer contains a wrong calculation. Checked by the app: {0} = {1}, not {2}.': 'この回答には計算の間違いがあります。アプリで確かめた結果: {0} = {1}（回答では {2}）',

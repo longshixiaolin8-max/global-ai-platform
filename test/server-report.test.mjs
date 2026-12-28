@@ -57,6 +57,28 @@ test('only confirmed sentences reach the report; the rest and any gaps are shown
   assert.match(markdown, /1\. coffee\.md, lines 1–5/);
 });
 
+test('a weekday or result that the file does not give is refused, and a mistake of the file itself is named', async () => {
+  const ai = scripted({write: () => 'The meeting is on Tuesday, 11 January 2027 [1]. The rent is 900 + 120 = 1800 euros [1]. The party is on Friday, 5 March [1]. The tour is on Monday, 7 June 2027 [1]. The food is 20 + 30 = 60 euros [1].'}), s = setup(ai);
+  s.knowledge.add('u', 'plan.md', Buffer.from('# Plan\nThe meeting is on Monday, 11 January 2027. The rent is 900 + 120 = 1020 euros. The deposit is 1800 euros. The party is on Friday, 5 March. The tour is on Tuesday, 8 June 2027, or on 7 June 2027. The food is 20 + 30 = 60 euros. The trip is on Sunday, 14 June 2027.\n'));
+  const report = await s.finish(s.jobs.start(user, plan, request).id), {claims, rejected} = report.result.sections[0];
+  assert.deepEqual(rejected, ['The meeting is on Tuesday, 11 January 2027.', 'The rent is 900 + 120 = 1800 euros.']);
+  assert.deepEqual(claims, [
+    {text: 'The meeting is on Monday, 11 January 2027.', quote: true, sources: [1]},
+    {text: 'The rent is 900 + 120 = 1020 euros.', quote: true, sources: [1]},
+    {text: 'The party is on Friday, 5 March.', sources: [1]}, // no year, so the calendar cannot tell
+    {text: 'The tour is on Monday, 7 June 2027.', sources: [1]},
+    {text: 'The food is 20 + 30 = 60 euros.', sources: [1], mistakes: {sums: [{sum: '20 + 30', right: '50', wrong: '60 euros'}]}},
+  ]);
+  assert.equal(ai.prompts.filter(([step]) => step === 'check').length, 3, 'what a program can see is not asked');
+  assert.match(s.jobs.markdown('u', report.id), /60 euros\. \[1\]\n\nThere seems to be a mistake in your file here\. Checked by the app: 20 \\?\+ 30 = 50, not 60 euros\./);
+
+  const quoting = setup(scripted({write: () => 'The trip is nice [1].', check: () => 'No', pick: () => '1'}));
+  quoting.knowledge.add('u', 'plan.md', Buffer.from('# Plan\nThe trip is on Sunday, 14 June 2027.\n'));
+  const quoted = await quoting.finish(quoting.jobs.start(user, plan, request).id);
+  assert.deepEqual(quoted.result.sections[0].claims[0].mistakes, {weekdays: [{written: 'Sunday, 14 June 2027', date: '2027-06-14'}]});
+  assert.match(quoting.jobs.markdown('u', quoted.id), /It says “Sunday, 14 June 2027”, but in the calendar that day is Monday 14 June 2027\./);
+});
+
 test('failures return the quota and explain themselves', async () => {
   for (const [overrides, error] of [
     [{plan: () => 'not json'}, 'model_failed'],

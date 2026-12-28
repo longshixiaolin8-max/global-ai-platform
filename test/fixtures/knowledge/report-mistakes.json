@@ -1,0 +1,25 @@
+{
+  "about": "Sentences of a report and the passage they come from. fits: the sentence says what the passage says. Written by hand for this test; the mistakes are typical ones: another weekday, a weekday that the passage does not give, a result that belongs to another sum.",
+  "cases": [
+    {"source": "The staff meeting is on Monday, 11 January 2027 at 9:00 in room 4.", "claim": "The staff meeting takes place on Tuesday, 11 January 2027 at 9:00.", "fits": false},
+    {"source": "The staff meeting is on Monday, 11 January 2027 at 9:00 in room 4.", "claim": "The staff meeting takes place on Monday, 11 January 2027 at 9:00.", "fits": true},
+    {"source": "The lift will be serviced on 18 March 2027 between 8:00 and 12:00.", "claim": "The lift will be serviced on Friday, 18 March 2027 between 8:00 and 12:00.", "fits": false},
+    {"source": "The lift will be serviced on 18 March 2027 between 8:00 and 12:00.", "claim": "The lift will be serviced on Thursday, 18 March 2027 between 8:00 and 12:00.", "fits": true},
+    {"source": "Der Vorstand trifft sich am Mittwoch, den 3. Februar, um 18 Uhr im Gemeindehaus.", "claim": "Der Vorstand trifft sich am Donnerstag, den 3. Februar, um 18 Uhr.", "fits": false},
+    {"source": "Der Vorstand trifft sich am Mittwoch, den 3. Februar, um 18 Uhr im Gemeindehaus.", "claim": "The board meets on Wednesday, 3 February at 18:00.", "fits": true},
+    {"source": "防災訓練は2027年3月10日（水）の午後2時から行います。", "claim": "防災訓練は2027年3月10日（木）の午後2時から行われます。", "fits": false},
+    {"source": "防災訓練は2027年3月10日（水）の午後2時から行います。", "claim": "防災訓練は3月10日（水）の午後2時から行われます。", "fits": true},
+    {"source": "La reunión de vecinos será el jueves 22 de abril de 2027 a las 19:00.", "claim": "La reunión de vecinos es el viernes 22 de abril de 2027 a las 19:00.", "fits": false},
+    {"source": "La reunión de vecinos será el jueves 22 de abril de 2027 a las 19:00.", "claim": "La reunión de vecinos es el jueves 22 de abril de 2027 a las 19:00.", "fits": true},
+    {"source": "Deliveries: Tuesday, 5 January: chairs. Friday, 8 January: tables.", "claim": "The tables arrive on Tuesday, 8 January.", "fits": false},
+    {"source": "Deliveries: Tuesday, 5 January: chairs. Friday, 8 January: tables.", "claim": "The tables arrive on Friday, 8 January.", "fits": true},
+    {"source": "Le contrôle des extincteurs aura lieu le 14 juin 2027.", "claim": "Le contrôle des extincteurs aura lieu le mardi 14 juin 2027.", "fits": false},
+    {"source": "Le contrôle des extincteurs aura lieu le 14 juin 2027.", "claim": "Le contrôle des extincteurs aura lieu le lundi 14 juin 2027.", "fits": true},
+    {"source": "Rent 900 + heating 120 = 1020 euros. Deposit: 1800 euros.", "claim": "The monthly cost is 900 + 120 = 1800 euros.", "fits": false},
+    {"source": "Rent 900 + heating 120 = 1020 euros. Deposit: 1800 euros.", "claim": "The monthly cost is 900 + 120 = 1020 euros.", "fits": true},
+    {"source": "Tickets: 12 × 15 = 180 dollars. Bus: 240 dollars.", "claim": "The tickets cost 12 × 15 = 240 dollars.", "fits": false},
+    {"source": "Tickets: 12 × 15 = 180 dollars. Bus: 240 dollars.", "claim": "The tickets cost 12 × 15 = 180 dollars.", "fits": true},
+    {"source": "材料費 3,000円 + 送料 800円 = 3,800円。保証金は8,300円です。", "claim": "費用の合計は 3,000円 + 800円 = 8,300円です。", "fits": false},
+    {"source": "材料費 3,000円 + 送料 800円 = 3,800円。保証金は8,300円です。", "claim": "費用の合計は 3,000円 + 800円 = 3,800円です。", "fits": true}
+  ]
+}

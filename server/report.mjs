@@ -4,12 +4,14 @@
 // The reader sees what was left out.
 import {setImmediate} from 'node:timers/promises';
 import {estimateTokens} from './local-ai.mjs';
-import {todayLine} from './dates.mjs';
+import {say, todayLine} from './dates.mjs';
 import {terms} from './knowledge.mjs';
 import {SCRIPT_LANGUAGES} from './languages.mjs';
 import {headingsAbove, periodsIn, sentencesIn, within} from './periods.mjs';
 import {hasTables, rowsOf} from './sheets.mjs';
-import {readable, sawPartOfTable} from './web/markdown.js';
+import {wrongSums} from './web/arithmetic.js';
+import {FILE_DAY, FILE_SUM, literal, readable, sawPartOfTable} from './web/markdown.js';
+import {weekdaysSupported, wrongWeekdays} from './weekdays.mjs';
 
 const MAX_SECTIONS = 5;
 const PASSAGES_PER_SECTION = 4;
@@ -120,6 +122,20 @@ export function numbersSupported(claim, source) {
   return figures(claim).every(values => values.some(v => known.has(v)));
 }
 
+/** A result or weekday that the source does not give is wrong too, whatever the model says; Gemma confirmed 3 of 10 (docs/EXPERIMENTS.md, 0.60.0). */
+function countedRight(claim, source) {
+  const inSource = new Set(wrongSums(source).map(w => `${w.right} ${w.wrong}`));
+  return weekdaysSupported(claim, source) && wrongSums(claim).every(w => inSource.has(`${w.right} ${w.wrong}`));
+}
+
+const fill = (text, ...values) => text.replace(/\{(\d)\}/g, (_, n) => values[n]);
+
+/** What is wrong in a sentence of the report. The model's own mistakes are refused before, so it stands in the file like this. */
+function mistakesIn(text) {
+  const sums = wrongSums(text), weekdays = wrongWeekdays(text);
+  return sums.length || weekdays.length ? {mistakes: {...(sums.length && {sums}), ...(weekdays.length && {weekdays})}} : {};
+}
+
 // How likely the model is to answer yes. Its confidence says more than the word alone;
 // servers that do not report likelihoods still give a plain yes (1) or no (0).
 export async function likelyYes(caller, prompt) {
@@ -136,7 +152,7 @@ export async function likelyYes(caller, prompt) {
 // One plain question: JSON, longer instructions, quoted evidence, worked examples and asking a
 // second time about only the closest sentences were not better on fresh examples (TEST_REPORT.md).
 export async function isSupported(caller, claim, source) {
-  return numbersSupported(claim, source) && await likelyYes(caller, `Text:\n${source}\n\nStatement: ${claim}\n\n` +
+  return numbersSupported(claim, source) && countedRight(claim, source) && await likelyYes(caller, `Text:\n${source}\n\nStatement: ${claim}\n\n` +
     'Does the text support the statement? Answer with one word: yes or no.') >= 0.5;
 }
 
@@ -344,13 +360,13 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
       covered.add(sentence);
       quoted.add(sentence.text);
       written.push(sentence.text);
-      section.claims.push({text: sentence.text, quote: true, sources: [sourceNumber(passages[sentence.passage])]});
+      section.claims.push({text: sentence.text, quote: true, sources: [sourceNumber(passages[sentence.passage])], ...mistakesIn(sentence.text)});
     };
     for (const {text: wording, supported, cited, original} of checked) {
       if (supported) {
         if (said(wording)) { section.repeated = true; continue; } // by a sentence just above
         written.push(wording);
-        section.claims.push({text: wording, sources: cited.map(n => sourceNumber(passages[n - 1]))});
+        section.claims.push({text: wording, sources: cited.map(n => sourceNumber(passages[n - 1])), ...mistakesIn(wording)});
       }
       else { section.rejected.push(wording); quote(original); }
     }
@@ -389,7 +405,8 @@ export function reportMarkdown({title, offTopic, sections, sources, stats, perio
   if (periods) out.push(`Time covered: ${periods.map(p => `${p.words ? `“${p.words}” = ` : ''}${p.from} to ${p.to}`).join('; ')}. ${otherTimes} sentence${otherTimes === 1 ? '' : 's'} about other times not used.`, '');
   if (offTopic) out.push('**Warning: your files may not cover this request. Check that this report answers it.**', '');
   const {full, aside, missing} = readable(sections);
-  const write = (s, level) => out.push(`${level} ${s.heading}`, '', s.claims.map(c => `${c.quote ? `> “${c.text}”` : c.text} ${c.sources.map(n => `[${n}]`).join('')}`).join('\n\n'), '');
+  const notes = ({sums = [], weekdays = []} = {}) => [...sums.map(w => fill(FILE_SUM, w.sum, w.right, w.wrong)), ...weekdays.map(w => fill(FILE_DAY, w.written, say(new Date(w.date))))].map(note => `\n\n${literal(note)}`).join('');
+  const write = (s, level) => out.push(`${level} ${s.heading}`, '', s.claims.map(c => `${c.quote ? `> “${c.text}”` : c.text} ${c.sources.map(n => `[${n}]`).join('')}${notes(c.mistakes)}`).join('\n\n'), '');
   for (const s of full) write(s, '##');
   if (missing.length) out.push(`*Planned, but nothing could be confirmed in the files: ${missing.join('; ')}.*`, '');
   if (aside.length) {

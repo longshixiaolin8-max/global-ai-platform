@@ -152,7 +152,7 @@ export function sawPartOfTable(sources) {
   return [...seen.values()].some(missing => missing > 0);
 }
 
-const literal = text => text.replace(/[\\`*_[\]<>]/g, '\\$&');
+export const literal = text => text.replace(/[\\`*_[\]<>]/g, '\\$&');
 
 /** An answer that was cut off inside a code block would turn the rest of the file into code. */
 function closeCode(text) {
@@ -180,6 +180,8 @@ export const SAW_PART = 'This answer saw only some rows of a longer table. Do no
 
 export const WRONG_DAYS = 'Weekdays in this answer do not fit their dates. Check which day is meant. The calendar says:';
 export const WRONG_SUM = 'This answer contains a wrong calculation. Checked by the app: {0} = {1}, not {2}.';
+export const FILE_SUM = 'There seems to be a mistake in your file here. Checked by the app: {0} = {1}, not {2}.';
+export const FILE_DAY = 'There seems to be a mistake in your file here. It says “{0}”, but in the calendar that day is {1}.';
 
 /** One chat as a Markdown file: questions as quotes, answers as they were written. */
 export function chatMarkdown({title, messages}, {t, placeOf, fullDay}) {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {LANGUAGES, dayOf} from '../server/dates.mjs';
-import {wrongWeekdays} from '../server/weekdays.mjs';
+import {weekdaysSupported, wrongWeekdays} from '../server/weekdays.mjs';
 
 const TODAY = dayOf(2026, 12, 27), DAY_MS = 86_400_000;
 const found = text => wrongWeekdays(text, TODAY).map(({written, date}) => `${written} = ${date}`);
@@ -47,6 +47,21 @@ test('no date that Intl writes is called wrong, in any language', () => {
   }
   assert.ok(caught.length >= 20, `${caught}`);
   for (const language of ['en', 'en-US', 'de', 'fr', 'es', 'pt', 'it', 'ja', 'ko', 'zh']) assert.ok(caught.includes(language), language);
+});
+
+test('without a day to compare with, only dates with a year count', () => {
+  assert.deepEqual(wrongWeekdays('Tuesday, 28 December. In 2025: Monday, 29 December 2026.'), [{written: 'Monday, 29 December 2026', date: '2026-12-29'}]);
+  assert.deepEqual(wrongWeekdays('On Monday, 16 July 1970 it began.'), [{written: 'Monday, 16 July 1970', date: '1970-07-16'}]);
+});
+
+test('a sentence must give the weekday of its source, or the one of the calendar', () => {
+  for (const [claim, source, expected] of [
+    ['Tuesday, 5 March', 'Wednesday, 5 March', false], ['Mittwoch, 5. März', 'Wednesday, 5 March', true], ['3月5日（水）', '5 March 2025 (Wednesday)', true],
+    ['Friday, 5 March 2027', 'on 5 March', true], ['Monday, 5 March 2027', 'on 5 March', false], ['Monday, 5 March', 'on 5 March 2027', false],
+    ['Monday, 5 March', 'on 5 March', true], ['Monday, 5 March', 'Friday, 5 March 2027 and Monday, 5 March 2029', true], ['Monday, 5 March 2027', 'Monday, 5 March 2029', false],
+    ['Monday, 5 March 2027', 'Monday, 5 March 2027', true], // a mistake of the file is kept and named
+    ['5 March 2027', 'Friday, 5 March 2027', true], ['We meet on Monday', 'We meet on Tuesday', true],
+  ]) assert.equal(weekdaysSupported(claim, source), expected, `${claim} / ${source}`);
 });
 
 test('a long text is read quickly', () => {

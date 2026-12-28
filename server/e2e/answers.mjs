@@ -398,8 +398,28 @@ try {
   await aside.locator('summary').click();
   await aside.getByText('Parking has 12 places').waitFor();
   await shot('report-this-year');
-  writing = null;
   ok('a report about this year leaves out last year and says so, and folds away what is about something else');
+
+  writing = (prompt, schema) => schema ? JSON.stringify({title: 'Club dates', sections: [{heading: 'Dates', materials: [1], question: 'club dates'}]})
+    : prompt.includes('<passages>') ? 'The trip is on Sunday, 14 June 2027 [1]. Food costs 20 + 30 = 60 euros [1]. The dance is on Monday, 1 July 2027 [1].' : 'Yes';
+  await page.locator('#open-files').click();
+  await page.locator('#file-input').setInputFiles({name: 'club.md', mimeType: 'text/markdown', buffer: Buffer.from('# Club dates\nThe trip is on Sunday, 14 June 2027.\nFood costs 20 + 30 = 60 euros.\nThe dance is on Thursday, 1 July 2027.\n')});
+  await page.locator('#files li', {hasText: 'club.md'}).waitFor();
+  await page.locator('#files [data-close]').click();
+  await page.locator('#new-report').click();
+  await page.locator('#report-form [name=topic]').fill('What are the club dates?');
+  await page.locator('#report-form .primary').click();
+  await page.locator('#report blockquote', {hasText: 'Thursday, 1 July 2027'}).waitFor(); // the model wrote Monday
+  assert.deepEqual(await page.locator('#report .warning').allInnerTexts(), [
+    'There seems to be a mistake in your file here. It says “Sunday, 14 June 2027”, but in the calendar that day is Monday, June 14, 2027.',
+    'There seems to be a mistake in your file here. Checked by the app: 20 + 30 = 50, not 60 euros.']);
+  await page.setViewportSize({width: 375, height: 740});
+  assert.ok(await fits());
+  await shot('report-file-mistakes-phone');
+  await page.setViewportSize({width: 1100, height: 800});
+  await shot('report-file-mistakes');
+  writing = null;
+  ok('a report names mistakes of the file and quotes it where the model wrote another weekday');
 
   await page.locator('#open-account').click();
   await page.locator('#delete-account [name=password]').fill('a different password');

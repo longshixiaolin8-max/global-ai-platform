@@ -1,6 +1,6 @@
 import {hosted, language, setLanguage, t, translatePage} from './i18n.js';
 import {wrongSums} from './arithmetic.js';
-import {CALCULATED, calculationText, chatMarkdown, citedSources, fileName, parseInline, parseMarkdown, readable, SAW_PART, sawPartOfTable, WRONG_DAYS, WRONG_SUM} from './markdown.js';
+import {CALCULATED, calculationText, chatMarkdown, citedSources, FILE_DAY, FILE_SUM, fileName, parseInline, parseMarkdown, readable, SAW_PART, sawPartOfTable, WRONG_DAYS, WRONG_SUM} from './markdown.js';
 
 translatePage();
 const $ = id => document.getElementById(id);
@@ -869,6 +869,8 @@ function drawReport() {
         paragraph.append(cite);
       }
       into.append(paragraph);
+      for (const {sum, right, wrong} of claim.mistakes?.sums ?? []) into.append(element('p', 'warning', t(FILE_SUM, sum, right, wrong)));
+      for (const {written, date} of claim.mistakes?.weekdays ?? []) into.append(element('p', 'warning', t(FILE_DAY, written, fullDay(date))));
     }
   };
   for (const section of full) write(section, box, 'h3');

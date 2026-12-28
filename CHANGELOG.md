@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.60.0-alpha — 2026-12-28
+- Reports point out mistakes in the user's own file: a weekday that does not fit its date (only if the year is given), or a calculation with a wrong result. Reports written before this version have no such notes.
+- A sentence of the model with another weekday or another result than the file is no longer left to the model's own check: the app refuses it and quotes the file instead.
+
 ## 0.59.0-alpha — 2026-12-28
 - "Write the rest" also works with a cloud model. It is asked for the unfinished line once more, as in 0.58; everything that is sent is held from the credit first, and the real cost is taken. A reply that does not repeat the line is kept as a new paragraph, because the customer pays for it.
 - The parts also fit together when a model begins with an earlier line (the head of a table), leaves out the beginning of the line, or writes it in capitals.
