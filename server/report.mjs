@@ -184,16 +184,21 @@ const NEGATION = /\b(?:no|not|never|without|non|nicht|kein\w*|ohne|nunca|sin|ne|
 /**
  * True when a sentence says nothing that an earlier one has not said: every word, figure and "not" of it is there.
  * One different word is enough to keep it, because "Monday" and "Tuesday" are one word apart.
+ * With the passages, only words that stand in them count: in "the rent must be paid by the 3rd", "must be paid" is the model's wording.
+ * One earlier sentence has to say all of it. Words from several would hide "the gym closes at 20:00" behind the pool's times.
  */
-export function repeats(text, earlier) {
-  if (new Set(terms(text)).size < 3) return false;
+export function repeats(text, earlier, passages = null) {
+  const sentences = passages && sentencesOf(passages), original = sentences && matchingSentence(text, sentences);
+  const inFiles = original && new Set(passages.flatMap(p => terms(`${p.name ?? ''}\n${p.content}`)));
+  const counts = inFiles ? t => inFiles.has(t) : () => true;
+  if (!original && new Set(terms(text)).size < 3) return false;
   const [saying, denying] = byNegation(text);
   return earlier.some(sentence => {
-    const [said, denied] = byNegation(sentence);
-    if (!denying) return covers(said, saying);
+    const [said, denied] = byNegation(sentence), same = Boolean(original) && matchingSentence(sentence, sentences) === original;
+    if (!denying) return covers(said, saying, counts, same);
     // What is denied has to be mostly the same thing; the rest of its words may stand elsewhere in the sentence.
-    const same = new Set(terms(denied)), words = terms(denying);
-    return words.filter(t => same.has(t)).length * 2 > words.length && covers(said, saying) && covers(sentence, denying);
+    const present = new Set(terms(denied)), words = terms(denying).filter(counts);
+    return words.filter(t => present.has(t)).length * 2 > words.length && covers(said, saying, counts, same) && covers(sentence, denying, counts, same);
   });
 }
 // "Run it monthly, and do not drink the water" says "run it monthly" and denies "drink the water".
@@ -201,11 +206,12 @@ function byNegation(text) {
   const parts = Object.groupBy(text.split(/[,;、，；]\s*/), part => NEGATION.test(part) ? 'no' : 'yes');
   return [parts.yes?.join(' ') ?? '', parts.no?.join(' ') ?? ''];
 }
-function covers(whole, part) {
+function covers(whole, part, counts, same) {
   const present = new Set(terms(whole)), own = figures(part), known = figures(whole);
   // With a second figure in it, the words may belong to that one: "ten years of service give 25 days, all others 20".
-  return (!own.length || own.length === known.length) && own.every(values => values.some(v => known.flat().includes(v)))
-    && terms(part).every(t => present.has(t));
+  // Not if both come from the same sentence of the file.
+  return (same || !own.length || own.length === known.length) && own.every(values => values.some(v => known.flat().includes(v)))
+    && terms(part).filter(counts).every(t => present.has(t));
 }
 
 // The sentences of the passages, exactly as they stand in the files.
@@ -300,7 +306,7 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
   const request = today ? `${topic}\n(${todayLine(today).trim()}${periods.filter(p => p.words).map(p => ` “${p.words}” means ${isoDay(p.from)} to ${isoDay(p.to)}.`).join('')})` : topic;
   const plan = await planReport({caller, topic, request, outline});
   const sources = [], sections = [], seen = new Set(), quoted = new Set(), written = [];
-  const said = text => written.includes(text) || repeats(text, written);
+  const said = (text, passages) => written.includes(text) || repeats(text, written, passages);
   const sourceNumber = passage => {
     let index = sources.findIndex(s => s.documentId === passage.documentId && s.position === passage.position);
     if (index < 0) {
@@ -344,7 +350,7 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
     onProgress({step: 'checking', ...at});
     const sentences = sentencesOf(passages), checked = [];
     for (const claim of claims) {
-      if (said(claim.text)) { section.repeated = true; continue; }
+      if (said(claim.text, passages)) { section.repeated = true; continue; }
       if (seen.has(claim.text)) continue;
       seen.add(claim.text);
       let cited = claim.citations.filter(n => passages[n - 1]);
@@ -359,7 +365,7 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
     /** False when there is no such sentence. */
     const quote = sentence => {
       if (!sentence) return false;
-      if (covered.has(sentence) || quoted.has(sentence.text) || said(sentence.text)) return true; // the report says it already
+      if (covered.has(sentence) || quoted.has(sentence.text) || said(sentence.text, passages)) return true; // the report says it already
       covered.add(sentence);
       quoted.add(sentence.text);
       written.push(sentence.text);
@@ -368,7 +374,7 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
     };
     for (const {text: wording, supported, cited, original} of checked) {
       if (supported) {
-        if (said(wording)) { section.repeated = true; continue; } // by a sentence just above
+        if (said(wording, passages)) { section.repeated = true; continue; } // by a sentence just above
         written.push(wording);
         section.claims.push({text: wording, sources: cited.map(n => sourceNumber(passages[n - 1])), ...mistakesIn(wording)});
       }

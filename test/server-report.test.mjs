@@ -195,6 +195,27 @@ test('a sentence that only repeats an earlier one is left out', () => {
   ]) assert.ok(!repeats(text, [earlier]), text);
 });
 
+test('in a repetition only the words that stand in the files have to be the same', () => {
+  const says = (file, earlier, text) => repeats(text, earlier, [{name: 'notes.txt', content: file}]);
+  const lease = 'The lease began on 1 September 2026 and ends on 31 August 2027.\nThe rent is 940 dollars a month and is due on the 3rd.';
+  for (const [file, earlier, text] of [
+    [lease, 'The rent is 940 dollars a month, due on the 3rd.', 'The tenant is responsible for paying the rent of 940 dollars a month on the 3rd.'],
+    [lease, 'The lease runs from September 1, 2026, to August 31, 2027, with a monthly rent of $940.', 'The tenancy period runs from September 1, 2026, to August 31, 2027.'],
+    ['解約は、契約終了日の2か月前までに書面で通知してください。', '解約するには、契約終了日の 2 か月前までに書面で通知してください。', '契約終了日の 2 か月前までに書面で通知すれば解約可能です。'],
+    ['After ten years staff get 25 days of leave, all others 20 days.', 'After ten years staff get 25 days of leave, all others 20 days.', 'All others receive 20 days.'],
+  ]) assert.ok(says(file, ['Other.', earlier], text), text);
+  for (const [file, earlier, text] of [
+    // The words stand in two earlier sentences, but none of them says it.
+    ['The pool closes at 20:00.\nThe gym closes at 20:00.\nThe gym has 8 lockers.', ['The pool closes at 20:00.', 'The gym has 8 lockers.'], 'The gym closes at 20:00.'],
+    ['A社の納期は3日です。\nB社の納期は3日です。\nB社は大阪にあります。', ['A社の納期は3日です。', 'B社は大阪にあります。'], 'B社の納期は3日です。'],
+    // The word that makes the difference stands in the heading.
+    ['# Kyoto\nThe shop opens from 9 to 18.\n# Osaka\nThe shop opens from 9 to 18.', ['The Kyoto shop opens from 9 to 18.'], 'The Osaka shop opens from 9 to 18.'],
+    ['Staff get 20 days of leave.\nAfter ten years they get 25 days of leave.', ['After ten years, staff get 25 days of leave.'], 'Staff get 20 days of leave.'],
+    ['Notice must be given in writing 2 months before the end.', ['Notice must be given 2 months before the end.'], 'Notice must be given in writing.'],
+    ['Dogs are allowed in the garden.\nDogs are not allowed in the kitchen.', ['Dogs are allowed in the garden, and the kitchen is open to all.'], 'Dogs are not allowed in the kitchen.'],
+  ]) assert.ok(!says(file, earlier, text), text);
+});
+
 test('lines copied from the request are no sentences of the report', async () => {
   const s = setup(scripted({check: () => 'Yes', write: () => 'Section: Care [1]\nDescale every 60 days [1].\nQuestion: descale days\nNONE [1]'}));
   s.knowledge.add('u', 'coffee.md', Buffer.from(FILE));
