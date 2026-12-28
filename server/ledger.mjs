@@ -13,6 +13,7 @@ const whole = v => Number.isSafeInteger(v) && v >= 0;
 const id = v => typeof v === 'string' && v.length > 0 && v.length <= 200;
 const TRIAL = 'trial'; // the reference of its entry; payments have "stripe:..."
 /** Stripe pays out a first payment after up to 14 days. Before that, the money is not there to be spent on others. */
+const MONTH_MS = 30 * 86_400_000;
 const PAID_OUT_MS = 14 * 86_400_000;
 const WINDOWS = {weekly: 'calendar_week', monthly: 'calendar_month'};
 
@@ -133,9 +134,9 @@ export class Ledger {
     return tx(this.#db, () => this.trialOpen(accountId, trial, now) && this.credit(accountId, TRIAL, trial.creditMicroUsd, now).ok);
   }
 
-  trialOpen(accountId, {creditMicroUsd, profitShareBps}, now = Date.now()) {
+  trialOpen(accountId, {creditMicroUsd, profitShareBps, costs}, now = Date.now()) {
     if (this.#db.prepare("SELECT 1 FROM ledger_entries WHERE account_id=? AND kind='credit'").get(accountId)) return false;
-    const fund = Math.floor(this.profit(now - PAID_OUT_MS) * profitShareBps / 10_000) - this.trials().totalMicroUsd;
+    const fund = Math.floor(this.earned(costs, now, now - PAID_OUT_MS) * profitShareBps / 10_000) - this.trials().totalMicroUsd;
     return creditMicroUsd <= fund && creditMicroUsd <= this.room(now);
   }
 
@@ -143,6 +144,20 @@ export class Ledger {
   profit(until = Date.now()) {
     return this.#db.prepare(`SELECT COALESCE(SUM(profit_micro_usd*(amount_cents-refunded_cents)/amount_cents),0) AS n
       FROM payments WHERE created_at<=?`).get(until).n;
+  }
+
+  /**
+   * The profit of the payments up to `until`, less everything that no payment sets aside: the costs of every month since
+   * the first payment, the fee of each dispute, payment fees that a refund does not bring back, and AI that was used and
+   * then refunded. The refund reserve is not counted, so there is rather more than this. Below 0 it is a loss.
+   */
+  earned({monthlyMicroUsd = 0, disputeMicroUsd = 0, feeBps = 0, feeFixedMicroUsd = 0} = {}, now = Date.now(), until = now) {
+    const {first, disputes, refunded, refunds} = this.#db.prepare(`SELECT min(created_at) AS first, coalesce(sum(disputed),0) AS disputes,
+      coalesce(sum(refunded_cents),0) AS refunded, coalesce(sum(refunded_cents>0),0) AS refunds FROM payments`).get();
+    const {n: unpaid} = this.#db.prepare(`SELECT coalesce(-sum(min(n,0)),0) AS n FROM
+      (SELECT sum(amount_micro_usd) AS n FROM ledger_entries GROUP BY account_id)`).get();
+    const months = first === null ? 0 : Math.max(1, Math.ceil((now - first) / MONTH_MS));
+    return this.profit(until) - months * monthlyMicroUsd - disputes * disputeMicroUsd - refunded * feeBps - refunds * feeFixedMicroUsd - unpaid; // a cent has 10,000 micro-dollars, and so has 100% basis points
   }
 
   /** What this account got as a trial, 0 if it had none. */

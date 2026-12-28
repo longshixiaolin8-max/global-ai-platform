@@ -38,7 +38,7 @@ const options = {plans: messagePlans({free: {weeklyMessages: 1, monthlyMessages:
   billing: {secret: SECRET, config: {testMode: true, portalLink: 'https://billing.example/p',
     plans: [{id: 'light', name: 'Light', priceCents: 1000, marginBps: 3000, paymentLink: 'https://buy.example/light'}, {id: 'standard', name: 'Standard', priceCents: 2000, marginBps: 2500, paymentLink: 'https://buy.example/standard'},
       {id: 'pro', name: 'Pro', priceCents: 5000, marginBps: 2000, paymentLink: 'https://buy.example/pro'}], topUp: {priceCents: 1000, marginBps: 3000, paymentLink: 'https://buy.example/more'},
-    feeBps: 700, feeFixedCents: 0, taxReserveBps: 1000, refundReserveBps: 500, fixedCostCents: 100, supportCents: 100}}};
+    feeBps: 700, feeFixedCents: 0, taxReserveBps: 1000, refundReserveBps: 500, fixedCostCents: 100, supportCents: 100, monthlyCostsCents: 100, disputeFeeCents: 1200}}};
 const app = createApp({...options, db, ai: new LocalAI({url, maxTokens: 100})});
 // As it is meant to be run for customers: no local model at all.
 const hostedDb = openDatabase();

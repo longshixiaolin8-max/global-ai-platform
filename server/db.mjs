@@ -159,6 +159,8 @@ export const MIGRATIONS = [`
 `, `
   ALTER TABLE payments ADD COLUMN plan TEXT; -- id of the paid plan; NULL for extra credit
   ALTER TABLE payments ADD COLUMN profit_micro_usd INTEGER NOT NULL DEFAULT 0; -- set aside from this payment
+`, `
+  ALTER TABLE payments ADD COLUMN disputed INTEGER NOT NULL DEFAULT 0; -- 1 when the bank took it back, which costs a fee as well
 `];
 
 export function openDatabase(path = ':memory:') {

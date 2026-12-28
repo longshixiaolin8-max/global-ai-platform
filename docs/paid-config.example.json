@@ -17,7 +17,7 @@
         "name": "Name of the strong model",
         "inputUsdPerMillion": 2.0,
         "outputUsdPerMillion": 10.0,
-        "contextTokens": 32000,
+        "contextTokens": 28000,
         "maxAnswerTokens": 2000,
         "reports": true
       }
@@ -35,12 +35,14 @@
   "billing": {
     "testMode": true,
     "portalLink": "https://billing.stripe.com/p/login/test_replace_me",
-    "feeBps": 700,
+    "feeBps": 1000,
     "feeFixedCents": 0,
-    "taxReserveBps": 1000,
+    "taxReserveBps": 2130,
     "refundReserveBps": 500,
     "fixedCostCents": 0,
     "supportCents": 100,
+    "monthlyCostsCents": 200,
+    "disputeFeeCents": 1200,
     "topUp": {"priceCents": 1000, "marginBps": 3000, "paymentLink": "https://buy.stripe.com/test_replace_me_too"}
   }
 }

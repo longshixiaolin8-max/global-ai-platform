@@ -15,17 +15,17 @@ With the example numbers, on a free server:
 | | Light | Standard | Pro |
 | --- | --- | --- | --- |
 | Price a month | $10.00 | $20.00 | $50.00 |
-| Payment fees, 7% | $0.70 | $1.40 | $3.50 |
-| Tax, 10% | $1.00 | $2.00 | $5.00 |
+| Payment fees, 10% | $1.00 | $2.00 | $5.00 |
+| Tax, 21.3% | $2.13 | $4.26 | $10.65 |
 | Refunds, 5% | $0.50 | $1.00 | $2.50 |
 | Hosting | $0.00 | $0.00 | $0.00 |
 | Support | $1.00 | $1.00 | $1.00 |
 | **Profit** | **$3.00 (30%)** | **$5.00 (25%)** | **$10.00 (20%)** |
-| **AI credit for the customer** | **$3.80 (38%)** | **$9.60 (48%)** | **$28.00 (56%)** |
-| Short messages, only the everyday model | 10,000 | 27,000 | 80,000 |
-| Short messages, only the strong model | 540 | 1,300 | 4,000 |
-| Reports at their highest cost, only the everyday model | 142 | 360 | 1,050 |
-| Reports at their highest cost, only the strong model | 7 | 18 | 52 |
+| **AI credit for the customer** | **$2.37 (24%)** | **$6.74 (34%)** | **$20.85 (42%)** |
+| Short messages, only the everyday model | 6,700 | 19,000 | 59,000 |
+| Short messages, only the strong model | 330 | 960 | 2,900 |
+| Reports at their highest cost, only the everyday model | 88 | 252 | 782 |
+| Reports at their highest cost, only the strong model | 4 | 12 | 39 |
 
 A dearer plan keeps a smaller share as profit and gives more AI for each dollar, but brings more profit for each customer.
 `test/paid-example.test.mjs` works these numbers out from the example file, so the table cannot become outdated unnoticed.
@@ -33,31 +33,40 @@ A dearer plan keeps a smaller share as profit and gives more AI for each dollar,
 ## Is $10 enough for a customer?
 Estimated on 2026-12-28, not measured with customers.
 
-- **Enough messages: yes.** ChatGPT had about 700 million weekly users who sent 18 billion messages a week in July 2025 ([OpenAI](https://openai.com/index/how-people-are-using-chatgpt/)). That is about 26 a week or 110 a month for each user. Light pays for about five times that with the strong model alone. People who pay probably write more than the average.
+- **Enough messages: yes.** ChatGPT had about 700 million weekly users who sent 18 billion messages a week in July 2025 ([OpenAI](https://openai.com/index/how-people-are-using-chatgpt/)). That is about 26 a week or 110 a month for each user. Light pays for about three times that with the strong model alone. People who pay probably write more than the average.
 - **The prices are real ones, the choice is open.** $0.10 and $0.50 are the list prices of Claude Haiku 5.5 for prompts up to 100,000 tokens, $2 and $10 those of Claude Sonnet 5.6 ([Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read on 2026-12-28). Neither was measured on our tasks, and the terms for reselling were not read.
 - **The amount of AI is not a reason to pay.** Everyday text chat is unlimited in the free ChatGPT, and ChatGPT Go costs $8 ([Engadget](https://engadget.com/2234173/chatgpt-free-features-2026)). People will pay $10 only for something they do not get there: reports whose sentences are checked against their files, exact totals over tables, a choice of models with the real cost shown.
 - **What is missing for $10**, most important first: exact totals without a local model, answers from the web with sources, making pictures.
 
 ## When does the operator earn, and when not
-The server is free at first. When it becomes too small, the profit pays for a larger one. Worked out from the table above; the trials take up to 10% of the profit.
+Everything known that can take money is counted: tax, refunds, disputes, and monthly costs such as a domain. Worked out from the table above:
 
 | | Light | Standard | Pro |
 | --- | --- | --- | --- |
 | Left for each customer after trials | $2.70 | $4.50 | $9.00 |
-| Customers that pay for a server of $10 a month | 4 | 3 | 2 |
-| Loss from one full refund after all credit was used | $4.50 | $11.00 | $31.50 |
-| Such refunds that turn the profit into a loss, of all payments | 41% | 33% | 26% |
+| Customers that pay for $12 a month: a server for $10 and other costs of $2 | 5 | 3 | 2 |
+| Loss from one full refund after all credit was used | $3.37 | $8.74 | $25.85 |
+| Such refunds that turn the profit into a loss, of all payments | 48% | 38% | 30% |
+| Loss from one dispute after all credit was used | $15.37 | $20.74 | $37.85 |
+| Other customers that make up for one such dispute | 5 | 4 | 4 |
 
 A small server cost about 6 euros a month without tax in the autumn of 2026 ([Hetzner's CAX11](https://www.bitdoze.com/hetzner-cloud-cost-optimized-plans/), not always available), so $10 leaves room.
-With 100 customers on Light and a server of $10, about $260 a month is left; with 60 on Light, 30 on Standard and 10 on Pro, about $377.
+With 100 customers on Light, about $258 a month is left after those $12; with 60 on Light, 30 on Standard and 10 on Pro, about $375.
 
-**The AI itself cannot cause a loss**, because no more is spent than the credit that was paid. A profit is still not certain:
-- With very few customers one refund or dispute is more than the profit. So write into the terms that credit that was used is not refunded, as far as the law of the customer's country allows it. Unused credit is taken back by the app.
-- 10% is set aside for tax. Some countries take 20% and more of the price. At 20%, included in the price, $1.67 of $10 is tax and Light keeps $2.33 instead of $3.00.
-- Not in the table: Stripe's charge for a dispute, a domain, the operator's own time, an accountant.
+What the app does about each of them:
+
+- **Refunds.** The plan dialog says before the payment that used credit is not refunded, except where the law gives that right. `node server/operator.mjs refund <charge>` says how much of a payment can be given back without paying for used AI. In the EU a customer who withdraws within 14 days after asking for an immediate start owes a proportionate amount ([overview](https://www.eh.at/en/cjeu-on-the-right-of-withdrawal-for-streaming-subscriptions-what-providers-need-to-review-now/)); how to work it out is debated, so a lawyer has to read the terms.
+- **Tax.** 21.3% of the price is set aside. That covers 27% on top of the net price, the highest rate in the EU ([Stripe's list](https://stripe.com/resources/more/eu-vat-rates)). Where the tax is lower, the rest stays with you. Income tax on the profit is not counted.
+- **Disputes.** Stripe charged businesses in Japan 1,500 yen for each dispute, even one that is won ([Stripe, 2023](https://support.stripe.com/questions/october-2023-japan-consumption-tax-updates-and-pricing-updates-for-businesses-based-in-japan)). `disputeFeeCents`, $12 in the example, covers that down to 125 yen for a dollar. A dispute ends the plan and takes the credit back at once.
+- **Costs of a month.** `monthlyCostsCents` holds what the whole service costs a month, whatever the number of customers, such as a domain and later the server. The $2 in the example is a guess.
+- **Trials wait for all of that.** They are paid only from what is left after disputes, refunds and the monthly costs since the first payment. `operator.mjs status`, started with `PAID_CONFIG`, shows it as "Left for you", less the trials.
+
+**The AI itself cannot cause a loss**, because no more is spent than the credit that was paid. **A profit is still not certain** while there are only a few customers: one dispute costs more than five of them bring. Nothing has to be paid before the first customer if the server and the address are free; buy a domain from the first profit.
 
 ## The fee, the tax and the hosting
-**Plan prices and tax are placeholders, not checked amounts.** Hosting is 0 only as long as the server is free (`docs/PUBLISHING.md`); when it is not, put its share for each customer in `fixedCostCents`, or it comes out of the profit. The fee follows Stripe's Japanese price list, read on 2026-12-28: 3.6% for cards and 2% for currency conversion; the rest is a margin for charges that were not checked, such as those for subscriptions. Read the price list of your own country before launch.
+**Plan prices are a proposal.** Hosting is 0 only as long as the server is free (`docs/PUBLISHING.md`); when it is not, add it to `monthlyCostsCents`, or put a share for each customer in `fixedCostCents`.
+
+The 10% for fees follow Stripe's Japanese price lists, read on 2026-12-28: 3.6% for cards, 2% for currency conversion and 3.5% for [Managed Payments](https://stripe.com/en-jp/managed-payments/pricing), where Stripe is the seller and handles sales taxes in more than 80 countries. Without such a service you would have to register and pay these taxes in many countries yourself. Not confirmed: whether a business in Japan can use it, and whether other fees come on top. Read the price list of your own country before launch.
 
 ## The plans
 | | Free | Light, Standard, Pro |
@@ -80,6 +89,7 @@ Without a local model a free account could not send any message. With `trial` in
 
 - `creditCents`: what one account gets. The example, 2 cents, is about 51 short messages with the everyday model (estimated). The first model in the list is the one people start with, so put a cheap one there; the server does not start if the credit is not enough for one message with it.
 - `profitShareBps`: the share of the profit that may go to trials. With the example, 10%, one payment pays for 15 (Light), 25 (Standard) or 50 (Pro) trials.
+- The costs of the month, disputes and refunds are taken from the profit first.
 - A payment counts 14 days after it was made, because Stripe pays out a first payment after up to 14 days, and only as far as it was not refunded. So there are no trials before the first customer and for two weeks after. When the share is used up, new people see the paid plans.
 - It starts with the first message to a cloud model, not at sign-up. Who has ever paid gets none.
 - An address on the internet can start five trials a day; the count starts again when the server restarts. Email addresses are not verified, so one person can still open several accounts and use up the trials of others.
@@ -100,7 +110,7 @@ An account with a running subscription is deleted only after the customer ticks 
 ## Choosing contextTokens
 Every message sends the chat so far, up to contextTokens. A provider may allow 200,000, but then one message in a long chat can cost many times a short one. contextTokens may be lower than what the provider allows; older parts of a chat are then shortened, as with the models on the server.
 
-The app holds the highest possible cost before each message, by our estimate about four times the real one. The server prints a line at the start for every model whose messages can hold more than a tenth of a month's credit in the smallest plan. In the example it is $0.03 for the everyday model with 64,000 tokens and $0.26 for the strong one with 32,000, 1% and 7% of that credit.
+The app holds the highest possible cost before each message, by our estimate about four times the real one. The server prints a line at the start for every model whose messages can hold more than a tenth of a month's credit in the smallest plan. In the example it is $0.03 for the everyday model with 64,000 tokens and $0.23 for the strong one with 28,000, 1% and 10% of that credit.
 
 ## Reports with a cloud model
 - Set `"reports": true` for a model after you have tried it. It must be able to answer with one word and with plain JSON, because the app sends only settings that every provider accepts. A model that thinks at length before it answers is not suitable: it would use up the short answers.

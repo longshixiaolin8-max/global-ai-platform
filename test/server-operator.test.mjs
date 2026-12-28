@@ -23,6 +23,12 @@ test('a backup taken while the server has the database open can be opened again'
   live.exec("INSERT INTO payments (charge_id,customer_id,amount_cents,refunded_cents,created_at) VALUES ('ch_x','cus_x',2000,0,0)");
   assert.match(run('status').stdout, /Paying customers: +0\n[^]*Needs your attention \(\d\)\n[^]*- Payment ch_x of 1970-01-01, \$20\.00/);
 
+  live.exec(`INSERT INTO payment_customers (customer_id,user_id) VALUES ('cus_x','u'); UPDATE payments SET credit_micro_usd=8000000, profit_micro_usd=5000000;
+    INSERT INTO ledger_entries (account_id,kind,reference,amount_micro_usd,created_at) VALUES ('u','credit','stripe:ch_x',8000000,1),('u','usage','r',-2000000,2)`);
+  assert.match(run('refund', 'ch_x').stdout, /Used of its credit: +25%\nCan be refunded: +\$15\.00\n/);
+  assert.match(run('refund', 'ch_y').stderr, /No payment ch_y/);
+  assert.match(run('status').stdout, /Left for you: +set PAID_CONFIG/);
+
   const saved = run('backup', file);
   assert.equal(saved.status, 0, saved.stderr);
   assert.match(saved.stdout, /1 accounts, .* checked/);

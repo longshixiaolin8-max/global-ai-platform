@@ -31,15 +31,32 @@ export function messagePlans(config, maxConcurrent = 2) {
  * A trial of the cloud models for new accounts: {creditCents, profitShareBps}. Without it there is none.
  * It is paid from that share of the profit customers have already brought, so the operator never adds money.
  * The first model is the one a new person starts with, so the credit must be enough for at least one message with it.
+ * `billing` names the costs that are paid from the profit before anything is left for trials.
  */
-export function freeTrial(config, cloud) {
+export function freeTrial(config, cloud, billing) {
   if (config == null) return null;
   const {creditCents, profitShareBps} = config;
   if (!whole(creditCents) || !creditCents || !whole(profitShareBps) || !profitShareBps || profitShareBps > 10_000)
     throw new Error('trial needs creditCents, and profitShareBps from 1 to 10000');
   const creditMicroUsd = creditCents * MICRO_PER_CENT;
   if (!cloud.shortMessages(cloud.model(cloud.models()[0].id), creditMicroUsd)) throw new Error('trial.creditCents is not enough for one message with the first model');
-  return {creditMicroUsd, profitShareBps};
+  return {creditMicroUsd, profitShareBps, costs: costsAfterwards(billing)};
+}
+
+/** What no single payment sets aside, in the form that Ledger.earned() takes. */
+export const costsAfterwards = ({monthlyCostsCents, disputeFeeCents, feeBps, feeFixedCents}) =>
+  ({monthlyMicroUsd: monthlyCostsCents * MICRO_PER_CENT, disputeMicroUsd: disputeFeeCents * MICRO_PER_CENT, feeBps, feeFixedMicroUsd: feeFixedCents * MICRO_PER_CENT});
+
+/**
+ * How much of a payment can be given back without paying for AI that was used: the share of its credit that is left.
+ * Null for a payment that is not known or gave no credit.
+ */
+export function refundable(db, ledger, chargeId) {
+  const p = db.prepare('SELECT p.*, c.user_id AS userId FROM payments p JOIN payment_customers c USING (customer_id) WHERE charge_id=?').get(chargeId);
+  if (!p?.credit_micro_usd) return null;
+  const unused = Math.min(p.credit_micro_usd - p.taken_micro_usd, Math.max(0, ledger.balance(p.userId).availableMicroUsd));
+  return {amountCents: p.amount_cents, refundedCents: p.refunded_cents, usedShare: 1 - unused / (p.credit_micro_usd - p.taken_micro_usd || 1),
+    cents: Math.min(p.amount_cents - p.refunded_cents, Math.floor(p.amount_cents * unused / p.credit_micro_usd))};
 }
 
 /** Stripe's documented scheme: HMAC-SHA256 of "<t>.<raw body>", sent as v1. */
@@ -56,12 +73,13 @@ export class Billing {
 
   /**
    * config: {testMode, portalLink, feeBps, feeFixedCents, taxReserveBps, refundReserveBps, fixedCostCents, supportCents,
+   * monthlyCostsCents, disputeFeeCents,
    * plans: [{id, name, priceCents, marginBps, paymentLink}], topUp: {priceCents, marginBps, paymentLink}}.
    * US dollars only, like the AI prices. Plans stand in the order of their price.
    * topUp is optional: extra credit for customers who already subscribe.
    */
   constructor({db, ledger, config, secret, log = console.error}) {
-    const amounts = ['feeBps', 'feeFixedCents', 'taxReserveBps', 'refundReserveBps', 'fixedCostCents', 'supportCents'];
+    const amounts = ['feeBps', 'feeFixedCents', 'taxReserveBps', 'refundReserveBps', 'fixedCostCents', 'supportCents', 'monthlyCostsCents', 'disputeFeeCents'];
     for (const name of amounts) if (!whole(config?.[name])) throw new Error(`billing.${name} must be a whole number, 0 or more`);
     if (typeof config.testMode !== 'boolean') throw new Error('billing.testMode must be true or false');
     if (typeof secret !== 'string' || !secret.startsWith('whsec_')) throw new Error('The Stripe webhook secret is missing');
@@ -161,7 +179,7 @@ export class Billing {
 
   #dispute({charge}, now) {
     if (!id(charge)) return 200;
-    const changed = this.#db.prepare('UPDATE payments SET refunded_cents=amount_cents WHERE charge_id=?').run(charge).changes;
+    const changed = this.#db.prepare('UPDATE payments SET refunded_cents=amount_cents, disputed=1 WHERE charge_id=?').run(charge).changes;
     if (!changed) return 503; // its charge event has not arrived yet
     this.#apply(charge, now);
     return 200;

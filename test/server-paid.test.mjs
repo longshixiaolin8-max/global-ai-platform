@@ -6,7 +6,7 @@ import {once} from 'node:events';
 import {openDatabase} from '../server/db.mjs';
 import {Ledger} from '../server/ledger.mjs';
 import {CloudAI} from '../server/cloud-ai.mjs';
-import {Billing, freeTrial, messagePlans, validSignature} from '../server/billing.mjs';
+import {Billing, costsAfterwards, freeTrial, messagePlans, refundable, validSignature} from '../server/billing.mjs';
 import {paidCalls, reportLimit} from '../server/paid-calls.mjs';
 import {paymentStatus} from '../server/subscriptions.mjs';
 import {createApp} from '../server/app.mjs';
@@ -18,7 +18,7 @@ const PLANS = [{id: 'light', name: 'Light', priceCents: 1000, marginBps: 3000, p
   {id: 'standard', name: 'Standard', priceCents: 2000, marginBps: 3000, paymentLink: 'https://buy.example/standard'},
   {id: 'pro', name: 'Pro', priceCents: 5000, marginBps: 2000, paymentLink: 'https://buy.example/pro'}];
 const CONFIG = {testMode: true, plans: PLANS, portalLink: 'https://billing.example/p',
-  topUp: {priceCents: 1000, marginBps: 3000, paymentLink: 'https://buy.example/more'}, feeBps: 400, feeFixedCents: 30, taxReserveBps: 1000, refundReserveBps: 500, fixedCostCents: 100, supportCents: 100};
+  topUp: {priceCents: 1000, marginBps: 3000, paymentLink: 'https://buy.example/more'}, feeBps: 400, feeFixedCents: 30, taxReserveBps: 1000, refundReserveBps: 500, fixedCostCents: 100, supportCents: 100, monthlyCostsCents: 0, disputeFeeCents: 0};
 const MODEL = {id: 'big', name: 'Big model', inputUsdPerMillion: 1, outputUsdPerMillion: 10, contextTokens: 8000, maxAnswerTokens: 1000};
 const listen = async server => { server.listen(0, '127.0.0.1'); await once(server, 'listening'); return `http://127.0.0.1:${server.address().port}`; };
 const sse = (...chunks) => chunks.map(c => `data: ${typeof c === 'string' ? c : JSON.stringify(c)}\n\n`).join('');
@@ -734,6 +734,49 @@ test('free trials are paid only from profit that customers have brought', async 
   assert.equal(await offered(), false);
 });
 
+test('costs that no payment sets aside are taken from the profit before trials', async t => {
+  const config = {...CONFIG, monthlyCostsCents: 200, disputeFeeCents: 1200}, costs = costsAfterwards(config);
+  const s = await start(t, {trial: TRIAL, config}), offered = async () => Boolean((await s.json('GET', '/api/billing')).trial);
+  s.enable();
+  assert.equal(s.ledger.earned(costs), 0); // nothing is counted before the first payment
+  earn(s, 2);
+  assert.deepEqual([s.ledger.earned(costs), await offered()], [0, false]); // the domain took all of it
+  earn(s, 1);
+  assert.deepEqual([s.ledger.earned(costs), await offered()], [1_000_000, true]);
+  assert.equal(s.ledger.earned(costs, Date.now() + 30 * 86_400_000), -1_000_000); // the next month has begun
+
+  // A dispute costs the profit of the payment, its fee, Stripe's fee for the dispute and the AI that was used.
+  await s.pay();
+  const before = s.ledger.earned(costs), {profit_micro_usd: profit, credit_micro_usd: credit} = s.db.prepare("SELECT * FROM payments WHERE charge_id='ch_1'").get();
+  assert.equal((await s.chat()).status, 200);
+  const used = credit - s.balance();
+  assert.ok(used > 0);
+  assert.equal(await s.hook(event('charge.dispute.created', {charge: 'ch_1'})), 200);
+  assert.equal(await s.hook(event('charge.dispute.created', {charge: 'ch_1'})), 200); // told twice, counted once
+  assert.equal(s.ledger.earned(costs), before - profit - 1_100_000 - 12_000_000 - used);
+  assert.equal(await offered(), false);
+  // A plain refund has no dispute fee.
+  s.db.exec("UPDATE payments SET disputed=0 WHERE charge_id='ch_1'");
+  assert.equal(s.ledger.earned(costs), before - profit - 1_100_000 - used);
+});
+
+test('a refund of the amount the operator is told never costs AI that was used', async t => {
+  const s = await start(t);
+  s.enable(); await s.pay();
+  const can = () => refundable(s.db, s.ledger, 'ch_1');
+  assert.equal(refundable(s.db, s.ledger, 'ch_none'), null);
+  assert.deepEqual([can().cents, can().usedShare], [2000, 0]); // nothing used: all of it
+  const {id} = await s.json('POST', '/api/conversations');
+  for (let i = 0; i < 3; i++) assert.equal((await s.call('POST', `/api/conversations/${id}/messages`, {requestId: randomUUID(), content: 'Hi', model: 'cloud:big'}).then(r => r.text())).includes('done'), true);
+  const {cents} = can();
+  assert.ok(cents < 2000 && cents > 1980, String(cents));
+  assert.equal(await s.hook(charge({amount_refunded: 500}, 'charge.refunded')), 200);
+  assert.equal(can().cents, cents - 500);
+  assert.equal(await s.hook(charge({amount_refunded: cents}, 'charge.refunded')), 200);
+  assert.ok(s.balance() >= 0 && s.balance() < 10_000, String(s.balance())); // less than the credit of one cent is left
+  assert.equal(can().cents, 0);
+});
+
 test('two first messages at once start one trial, and its rules hold in the ledger', async t => {
   const s = await start(t, {trial: TRIAL}), offer = {creditMicroUsd: 50_000, profitShareBps: 1000};
   s.enable(); earn(s, 1);
@@ -770,8 +813,8 @@ test('one address can start only a few trials a day, and is told so', async t =>
 
 test('settings of the free trial that make no sense stop the start', async () => {
   const cloud = new CloudAI({url: 'https://ai.example/v1', models: [MODEL]}, KEY);
-  assert.deepEqual(freeTrial(TRIAL, cloud), {creditMicroUsd: 50_000, profitShareBps: 1000});
+  assert.deepEqual(freeTrial(TRIAL, cloud, CONFIG), {creditMicroUsd: 50_000, profitShareBps: 1000, costs: {monthlyMicroUsd: 0, disputeMicroUsd: 0, feeBps: 400, feeFixedMicroUsd: 300_000}});
   assert.equal(freeTrial(undefined, cloud), null);
   for (const bad of [{creditCents: 5}, {creditCents: 0, profitShareBps: 1000}, {creditCents: 1.5, profitShareBps: 1000}, {creditCents: 5, profitShareBps: 10_001},
-    {creditCents: 5, profitShareBps: 0}, {creditCents: 1, profitShareBps: 1000}]) assert.throws(() => freeTrial(bad, cloud), /trial/); // the last is not enough for one message
+    {creditCents: 5, profitShareBps: 0}, {creditCents: 1, profitShareBps: 1000}]) assert.throws(() => freeTrial(bad, cloud, CONFIG), /trial/); // the last is not enough for one message
 });

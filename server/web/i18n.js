@@ -53,6 +53,7 @@ export const ja = {
   'The paid plans are not on sale at the moment.': '現在、有料プランの販売は停止しています。',
   'About what the credit of one month is enough for, estimated from the prices of each model; one of these, not all together. Every message sends the chat so far, so a long chat costs more. Models that think before they answer cost more, too.': '1か月分のクレジットで使える量の目安で、各モデルの料金から計算しています。どれか1つに使った場合の数で、全部は使えません。メッセージごとにそれまでの会話も送るため、長い会話ほど費用が増えます。考えてから答えるモデルも費用が増えます。',
   'about {0} short messages': '短いやりとり 約{0}件', 'about {0} messages in very long chats': 'とても長い会話なら 約{0}件', 'at least {0} reports': 'レポート {0}件以上', ', or ': '、または',
+  'Credit that you have used is not refunded, except where the law gives you that right.': '使ったクレジットは返金されません。ただし、法律で返金が認められている場合は除きます。',
   'The price also covers payment fees, tax, hosting, support and our margin.': '月額には、決済手数料、税金、サーバー、サポート、当社の利益も含まれます。',
   'Cancel your subscription first, under Plan, then "Manage or cancel". Deleting the account does not stop the payments.':
     '先に「プラン」の「契約の確認・解約」から解約してください。アカウントを削除しても、支払いは止まりません。', 'Unused credit is lost.': '未使用のクレジットは失われます。',

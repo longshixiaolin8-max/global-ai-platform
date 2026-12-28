@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.72.0-alpha)
+# State — 2026-12-28 (0.73.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -30,8 +30,9 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
 ## Built and tested only with stand-ins
 - Three paid plans with their own margins (owner, 2026-12-28). Prices are a proposal. $10 pays for enough messages, but chat alone is free elsewhere: what makes it worth paying is in `docs/PAID_AI.md`.
-- A free trial of the cloud models, once for each account, paid from a share of the profit customers have brought. Off unless the operator sets it.
+- A free trial of the cloud models, once for each account, paid from a share of the profit customers have brought. Off unless the operator sets it. Monthly costs, disputes and refunds are taken from the profit first.
 - A small free plan and a paid plan: a subscription payment brings the higher message limits and credit for cloud models, a refund or the end of the paid month takes them away. Limits and prices are in the operator's file. Extra credit can be bought once. On your own computer without that file nothing changes.
+- The operator is told how much of a payment can be refunded without paying for used AI, and what is left after all known costs.
 - The operator's status command counts paying customers and lists payments and subscriptions that need a refund or a cancellation in Stripe.
 - Before paying, a customer sees about how many messages or reports a month's credit is enough for, worked out from the prices of each cloud model.
 - With little credit a long chat is shortened instead of refused (at least 3,000 tokens are sent); the server warns of cloud models that are too expensive for the plan.

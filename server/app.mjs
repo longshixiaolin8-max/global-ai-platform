@@ -70,7 +70,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
   const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
   const billing = billingOptions && new Billing({db, ledger, log, ...billingOptions});
-  const trial = billing && freeTrial(trialOptions, cloud);
+  const trial = billing && freeTrial(trialOptions, cloud, billingOptions.config);
   for (const {id, name} of billing ? cloud.models() : []) {
     const highest = cloud.highestCost(cloud.model(id)), percent = Math.round(100 * highest / billing.plans[0].creditMicroUsd);
     if (percent > 10) log(`${name}: one message can hold up to $${(highest / 1e6).toFixed(2)} of credit, ${percent}% of what the smallest plan brings a month. Set a lower contextTokens for it.`);

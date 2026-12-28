@@ -15,7 +15,7 @@ test('the example settings start, and the documented credit, profit and messages
   const cloud = new CloudAI(config.ai, 'key'), models = cloud.models().map(({id}) => cloud.model(id));
   messagePlans(config.plans);
   const {plans, creditPerTopUp} = new Billing({db, ledger: new Ledger(db), secret: 'whsec_x', config: {...config.billing, plans: config.plans.paid}});
-  const trial = freeTrial(config.trial, cloud), lines = read('PAID_AI.md').replaceAll('*', '').split('\n');
+  const trial = freeTrial(config.trial, cloud, config.billing), lines = read('PAID_AI.md').replaceAll('*', '').split('\n');
   const row = name => lines.find(line => line.startsWith(`| ${name} |`))?.split('|').slice(2, -1).map(cell => cell.trim());
   const dollars = micro => `$${(micro / 1e6).toFixed(2)}`, n = value => value.toLocaleString('en-US');
 
@@ -26,17 +26,19 @@ test('the example settings start, and the documented credit, profit and messages
     assert.deepEqual(row(`Reports at their highest cost, only the ${name} model`), plans.map(p => n(Math.floor(p.creditMicroUsd / reportLimit(models[i])))));
   }
   assert.ok(lines.some(line => line.includes(`${config.trial.creditCents} cents, is about ${cloud.shortMessages(models[0], trial.creditMicroUsd)} short messages`)));
-  assert.equal(dollars(creditPerTopUp), '$3.80');
+  assert.equal(dollars(creditPerTopUp), '$2.37');
 
-  // Profit and loss: what is left after the trials, the customers a server needs, and refunds after all credit was used.
-  const {feeBps, refundReserveBps} = config.billing, SERVER = 10e6;
+  // Profit and loss: what is left after the trials, the customers a server needs, refunds and disputes after all credit was used.
+  const {feeBps, refundReserveBps, taxReserveBps, monthlyCostsCents, disputeFeeCents} = config.billing, SERVER = 10e6;
+  assert.ok(taxReserveBps >= 10_000 * 27 / 127, 'the highest tax in the EU, 27% on top of the net price, is covered');
   const left = config.plans.paid.map(p => p.priceCents * p.marginBps * (1 - config.trial.profitShareBps / 10_000));
   const loss = config.plans.paid.map((p, i) => plans[i].creditMicroUsd + p.priceCents * feeBps);
   assert.deepEqual(row('Left for each customer after trials'), left.map(dollars));
-  assert.deepEqual(row('Customers that pay for a server of $10 a month'), left.map(micro => String(Math.ceil(SERVER / micro))));
+  assert.deepEqual(row('Customers that pay for $12 a month: a server for $10 and other costs of $2'), left.map(micro => String(Math.ceil((SERVER + monthlyCostsCents * 1e4) / micro))));
   assert.deepEqual(row('Loss from one full refund after all credit was used'), loss.map(dollars));
-  assert.deepEqual(row('Such refunds that turn the profit into a loss, of all payments'), config.plans.paid.map((p, i) => {
-    const kept = left[i] + p.priceCents * refundReserveBps; // without a refund the reserve is kept, too
-    return `${Math.floor(100 * kept / (kept + loss[i]))}%`;
-  }));
+  const kept = config.plans.paid.map((p, i) => left[i] + p.priceCents * refundReserveBps); // without a refund the reserve is kept, too
+  assert.deepEqual(row('Such refunds that turn the profit into a loss, of all payments'), kept.map((k, i) => `${Math.floor(100 * k / (k + loss[i]))}%`));
+  const disputed = loss.map(micro => micro + disputeFeeCents * 1e4);
+  assert.deepEqual(row('Loss from one dispute after all credit was used'), disputed.map(dollars));
+  assert.deepEqual(row('Other customers that make up for one such dispute'), kept.map((k, i) => String(Math.ceil(disputed[i] / k))));
 });

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.73.0-alpha — 2026-12-28
+- The example settings set aside enough tax for every country of the EU (27%), and fees that include Stripe as the seller, who handles sales taxes. Light then has $2.37 of AI credit instead of $3.80, about 330 short messages with the strong model (estimated).
+- New settings for what no payment sets aside: `monthlyCostsCents` (a domain, a server) and `disputeFeeCents`. Free trials are paid only from what is left after these, disputes and refunds.
+- `node server/operator.mjs refund <charge>` says how much can be given back without paying for used AI; `status` shows what is left for the operator.
+- The plan dialog says before the payment that used credit is not refunded, except where the law gives that right.
+
 ## 0.72.0-alpha — 2026-12-28
 - How many customers a free server holds, measured with `server/e2e/load.mjs`: 400 answers at the same time on one processor core, all stored and charged once. The disk is the first limit, at about 700 customers for a year (estimated).
 - When the profit pays for a larger server, and which refunds and taxes would turn it into a loss: `docs/PAID_AI.md`, checked by a test.
