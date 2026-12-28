@@ -1,6 +1,6 @@
 # Roadmap
 
-Between the steps: improvement rounds as described in `.claude/skills/improve-app/SKILL.md`. Next: use the app as a new user, on a phone width too, and repair what gets in the way.
+Between the steps: improvement rounds as described in `.claude/skills/improve-app/SKILL.md`. Next: a report names what was asked for but is not in the files; then use the app as a new user in English, on a phone width too.
 
 1. **Stripe test mode**: run a payment, a refund and a cancellation end to end. Free, but needs the owner's Stripe account.
 2. **Email verification and password reset by email** (needs a mail service). A recovery code already works without one.

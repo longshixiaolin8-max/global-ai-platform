@@ -371,7 +371,7 @@ test('nor is a remark on what the file does not mention', async () => {
     return (await s.finish(s.jobs.start(user, plan, request).id)).result.sections[0].claims.length;
   };
   for (const remark of ['No other staff members are mentioned in the log', 'The total number of days is not fully specified', 'Ein Termin wird nicht genannt', 'La fecha no se menciona', '期限は記載されていません',
-    'There is no information about any discounts', 'We do not have any information about the phone number', 'The rules only mention barbecues', 'Es gibt keine Informationen zur Buchung', 'Die Hausordnung erwähnt lediglich das Grillen',
+    'There is no information about any discounts', 'We do not have any information about the phone number', 'The rules only mention barbecues', 'Es gibt keine Informationen zur Buchung', 'Es werden keine Informationen über Lehrkräfte bereitgestellt', 'No further information is given about parking', 'Die Hausordnung erwähnt lediglich das Grillen',
     'No hay información sobre los precios', "Il n'y a pas d'autres informations sur le menu", 'Não há informações sobre o preço', '返還されるという記述はありません', '修繕義務に関する情報は、この契約書には含まれていません'])
     assert.equal(await run(remark), 1, remark);
   for (const remark of ['The output is not safe to drink', 'Beans must be specified by name', '担当者の名前を記載してください', 'No visitor may use the machine',

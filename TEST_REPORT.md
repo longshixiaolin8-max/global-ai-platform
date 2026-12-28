@@ -1,4 +1,4 @@
-# Test report — 2026-12-28 (0.65.0-alpha)
+# Test report — 2026-12-28 (0.66.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
@@ -6,7 +6,7 @@ Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values 
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
 | `npm test` | 312 passed, 0 failed |
-| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.65.0-alpha, at the first attempt. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
+| `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.66.0-alpha, at the first attempt. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 9 of 9 steps: the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
 | axe-core (WCAG 2.2 A and AA, and best practices), 11 screens and dialogs, light on desktop and dark on a phone | 0 violations. Automatic checks find only some problems; nobody has tested with a screen reader |
@@ -189,6 +189,18 @@ chosen on these tasks; on 3 new ones Qwen had 33 of 38 both ways. All tasks were
 | Left out although they said something new | 0 | 0 | 0 | 0 |
 
 Two of the reports were written again with 0.65 (Qwen): 8 instead of 12 and 7 instead of 9 sentences, 21 instead of 25 and 18 instead of 21 model calls, 144 instead of 154 s and 121 instead of 130 s. Not tested: long files, cloud models.
+
+## Remarks about missing information in reports
+0.66: 12 reports about 4 new files that lack part of what was asked for (en, ja, de, es; set "gaps"), three local models, written with 0.65. The new rule was applied to the saved sentences, and the developer read all 73 of them.
+
+| | |
+| --- | --- |
+| "There is no information about ..." in the text | 4 |
+| Refused by the rule | 3; the fourth form was added afterwards |
+| Of these 3, wrong as well | 2 (the file says "there is no exam", "there is no bus") |
+| Sentences of the file that deny something, wrongly refused | 0 |
+
+Read on the way: Gemma wrote "the garden is open from April to October"; the file says that water is free in that time. The check confirmed it.
 
 ## Real reports
 Read by the developer, not scored. The files are the fixtures; the Japanese rules are the only source for working hours.

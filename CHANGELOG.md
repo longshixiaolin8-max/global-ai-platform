@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.66.0-alpha — 2026-12-28
+- Remarks such as "there is no information about parking" no longer get into the text of a report. They are often wrong, and headings for which nothing was found are named by the app itself. What the file itself denies ("there are no toilets") stays.
+
 ## 0.65.0-alpha — 2026-12-28
 - Reports about short files repeat themselves less: a sentence that says an earlier one in other words is left out ("the rent must be paid by the 3rd" after "the rent is due on the 3rd"). In 18 new reports by three local models it left out 28 of 54 repetitions and nothing else. Such a sentence is also no longer checked, which saves a few seconds.
 
