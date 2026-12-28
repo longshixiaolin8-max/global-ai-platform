@@ -133,7 +133,7 @@ try {
   await dialog.getByText('Where your credit went').click();
   await rows.nth(2).waitFor();
   assert.deepEqual((await rows.allInnerTexts()).map(row => row.split('\t').slice(1).map(s => s.trim().replace(/\s*\n\s*/g, ', '))),
-    [['Report, Example cloud model', '-$0.00492'], ['Chat, Example cloud model', '-$0.0029'], ['Credit from a payment', '+$7.90']]);
+    [['Report, Example cloud model', '-$0.00474'], ['Chat, Example cloud model', '-$0.0029'], ['Credit from a payment', '+$7.90']]);
   await shot('29-history');
   await close();
   console.log('ok - the plan lists what the credit was used for');

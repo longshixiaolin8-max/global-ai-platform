@@ -77,8 +77,8 @@ export async function planReport({caller, topic, request = topic, outline}) {
 
 // Small models drift into English unless the language is named. Where the script settles it, trust the script.
 export async function detectLanguage(caller, topic) {
-  const byScript = SCRIPT_LANGUAGES.find(([script]) => script.test(topic));
-  if (byScript) return byScript[1];
+  const known = languageOf(topic) ?? SCRIPT_LANGUAGES.find(([script]) => script.test(topic))?.[1];
+  if (known) return known; // Gemma took "Resume las reglas de la piscina" for English
   // Asked on its own: inside the planning prompt, small models answer "English" for most requests.
   const {text} = await caller.call(`${topic}\n\nWhich language is the text above written in? Answer with the English name of the language only.`,
     {maxTokens: 8});
@@ -150,7 +150,7 @@ export function splitClaims(text) {
     if (!plain || /^#/.test(plain) || /[:：]$/.test(plain)) continue;
     for (const segment of sentencesIn(plain)) {
       const citations = [...segment.matchAll(/\[([\d,\s]+)\]/g)].flatMap(m => m[1].split(',').map(Number));
-      const claim = segment.replace(/\s*\[[\d,\s]+\]/g, '').trim().replace(/,(?=[.!?]$)/, '');
+      const claim = segment.replace(/\s*\[[\d,\s]+\]/g, '').trim().replace(/,(?=[.!?]$)/, '').replace(/,$/, '.');
       if (/[\p{L}\p{N}]/u.test(claim)) claims.push({text: claim, citations: [...new Set(citations)]});
     }
   }
@@ -311,6 +311,17 @@ function closestPassage(claim, passages) {
 // plan picked also work across languages, but are sometimes wrong.
 async function* findPassages({search, locate}, {materials, question, heading}, maxTokens) {
   const options = {limit: PASSAGES_PER_SECTION, maxTokens};
+  // The model has seen these lines and chosen them. Given the whole file and a question, it wrote about other
+  // lines again and left out what the question did not ask for (docs/EXPERIMENTS.md, 0.68.0).
+  // A chosen heading stands for what is under it, so then the section is written from the passages.
+  if (materials.some(m => m.fact) && materials.every(m => m.fact || m.first)) {
+    const chosen = new Map();
+    for (const {name, line, text} of materials) {
+      const passage = locate({name, line}), key = passage && `${passage.documentId}:${passage.position}`;
+      if (passage) chosen.set(key, {...passage, lines: [...chosen.get(key)?.lines ?? [], text]});
+    }
+    if (chosen.size) yield [...chosen.values()];
+  }
   const byHeading = await search(heading, options);
   if (byHeading.length) yield byHeading;
   let budget = maxTokens;
@@ -378,7 +389,12 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
     onProgress({step: 'writing', ...at});
     const section = {heading, question, claims: [], rejected: [], replaced: []};
     sections.push(section);
-    const write = passages => caller.call(
+    const write = passages => caller.call(passages[0].lines ?
+      `${DATA_NOTE}\n<passages>\n${passages.map((p, i) => `[${i + 1}] ${p.name}\n${p.lines.join('\n')}`).join('\n\n')}\n</passages>\n\n` +
+      `Report request: ${request}\nSection: ${heading}\n\n` +
+      `Write this section in ${plan.language}: one short sentence for each fact in the passages, with all its numbers and conditions, and nothing else. ` +
+      'End every sentence with its passage number, like [1]. ' +
+      `Write only the sentences, and write them in ${plan.language} even if the passages are in another language.` :
       `${DATA_NOTE}\n<passages>\n${passages.map((p, i) => `[${i + 1}] ${p.name}\n${p.content.trim()}`).join('\n\n')}\n</passages>\n\n` +
       `Report request: ${request}\nSection: ${heading}\nQuestion: ${question}\n\n` +
       `Write this section in 2 to 5 short factual sentences, in ${plan.language}. Use only facts from the passages ` +
@@ -390,7 +406,7 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
     for await (const all of findPassages({search, locate}, planned, maxPassageTokens)) {
       const found = all.map(inTime).filter(hasFacts);
       if (!found.length) continue;
-      const key = found.map(p => `${p.documentId}:${p.position}`).sort().join();
+      const key = found.map(p => `${p.documentId}:${p.position}:${p.lines ? 'lines' : ''}`).sort().join();
       if (tried.has(key)) continue;
       tried.add(key);
       ({text, complete} = await write(found));
@@ -447,15 +463,22 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
   return {title: plan.title, offTopic: !onTopic, ...(notFound.length && {notFound}), sections, sources, stats: caller.stats, ...time, ...(periods.length && {otherTimes: left.size})};
 }
 
+const ENDS = /[.!?。！？…؟।][\p{Pe}\p{Pf}"']*$/u; // a sentence
+
 /** Numbered lines of the files, of long ones only the headings: {text} for the plan, {parts: [{name, line}]} to look the choices up. */
 export function outlineOf(files, maxTokens) {
   const parts = [], lines = [];
   const share = Math.floor(maxTokens / files.length); // a long file must not hide the others
   for (const {name, content} of files) {
     // Only the first line of a file without headings let the model plan sections about what is not there and miss what is.
-    const every = content.split('\n').flatMap((raw, index) => raw.trim() ? [{line: index + 1, text: `${name.slice(0, 60)}: ${raw.trim()}`}] : []);
-    if (estimateTokens(every.map(e => `000. ${e.text}`).join('\n')) <= share) {
-      for (const {line, text} of every) lines.push(`${parts.push({name, line})}. ${text}`);
+    const all = content.split('\n').map(raw => raw.trim()), top = all.findIndex(Boolean);
+    const every = all.flatMap((text, i) => {
+      // A line that says something on its own: not a heading, and not the end of a sentence that began in the line above.
+      const above = all[i - 1] ?? '', starts = !above || ENDS.test(above) || above.startsWith('#') || (above.length < (i - 1 === top ? 60 : 30) && !/^\p{Ll}/u.test(text));
+      return text ? [{line: i + 1, text, fact: starts && ENDS.test(text) && !text.startsWith('#'), first: i === top}] : [];
+    });
+    if (estimateTokens(every.map(e => `000. ${name.slice(0, 60)}: ${e.text}`).join('\n')) <= share) {
+      for (const part of every) lines.push(`${parts.push({name, ...part})}. ${name.slice(0, 60)}: ${part.text}`);
       continue;
     }
     let left = share, any = false;

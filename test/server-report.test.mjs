@@ -134,6 +134,7 @@ test('a report needs files and enough quota, and is private', async () => {
 test('sentences and citations are split in English and Japanese', () => {
   assert.deepEqual(splitClaims('## Title\nIt costs 1,500.50 USD. [1][2] Call first [3, 4].\n- **Bold** item. [1]\nSummary:'), [
     {text: 'It costs 1,500.50 USD.', citations: [1, 2]}, {text: 'Call first.', citations: [3, 4]}, {text: 'Bold item.', citations: [1]}]);
+  assert.equal(splitClaims('The lease began on 1 September 2026, [1]')[0].text, 'The lease began on 1 September 2026.');
   assert.deepEqual(splitClaims('週3日まで認める。[1]領収書が必要です[2]。'), [
     {text: '週3日まで認める。', citations: [1]}, {text: '領収書が必要です。', citations: [2]}]);
 });
@@ -158,10 +159,36 @@ test('the outline covers every file even when one is huge, and points at the rig
   assert.match(text, /^1\. big\.md: H$/m);
   assert.match(text, /small\.txt: First line/);
   // A short file is given in full, or the plan has headings for what is not there and none for what is.
-  assert.deepEqual(parts.slice(-3), [2, 3, 4].map(line => ({name: 'small.txt', line})));
+  assert.deepEqual(parts.slice(-3).map(p => [p.line, p.text]), [[2, 'First line'], [3, 'more'], [4, '## Two']]);
   assert.match(text, /small\.txt: more\n\d+\. small\.txt: ## Two$/);
   const long = outlineOf([{name: 'long.txt', content: `Title\n${'A line of text.\n'.repeat(500)}`}], 400);
   assert.deepEqual([long.text, long.parts.length], ['1. long.txt: Title', 1]);
+});
+
+test('a section about a short file is written from the lines that were planned for it', async () => {
+  const run = async (file, materials) => {
+    let seen;
+    const plan2 = () => JSON.stringify({title: 'Lease', sections: [{heading: 'Dogs', materials, question: 'Is a dog allowed?'}]});
+    const s = setup(scripted({plan: plan2, write: prompt => { seen ??= prompt; return 'Dogs are not allowed [1].'; }}));
+    s.knowledge.add('u', 'lease.txt', Buffer.from(file));
+    const {result} = await s.finish(s.jobs.start(user, plan, request).id);
+    assert.equal(result.sections[0].claims[0].text, 'Dogs are not allowed.');
+    return seen;
+  };
+  const file = 'Lease for flat 12\nThe rent is 940 dollars.\nDogs are not allowed.\n';
+  const lines = await run(file, [3]);
+  assert.match(lines, /\[1\] lease\.txt\nDogs are not allowed\.\n<\/passages>/);
+  assert.doesNotMatch(lines, /940|Is a dog allowed/); // nothing that invites it to write about something else, or only about the question
+  // If nothing comes of the lines, the whole passage is tried.
+  const s = setup(scripted({plan: () => JSON.stringify({title: 'L', sections: [{heading: 'Dogs', materials: [3], question: 'dogs'}]}), write: prompt => /940/.test(prompt) ? 'Dogs are not allowed [1].' : 'NONE'}));
+  s.knowledge.add('u', 'lease.txt', Buffer.from(file));
+  assert.equal((await s.finish(s.jobs.start(user, plan, request).id)).result.sections[0].claims.length, 1);
+  assert.match(await run(file, [1, 3]), /lease\.txt\nLease for flat 12\nDogs are not allowed\.\n<\/passages>/);
+  // Headings, with or without a mark, stand for what is under them.
+  for (const [text, chosen] of [['# Lease\n## Dogs\nDogs are not allowed.\n', [2]], ['Lease\n\nDogs\nDogs are not allowed.\n', [2]], [file, [1]],
+    ['Lease\nThe rent is 940 dollars.\nDogs of any size and any age that you might have\nDogs are not allowed.\n', [4]]]) // may be half a sentence
+
+    assert.match(await run(text, chosen), /Dogs are not allowed\.\n<\/passages>[^]*Question: Is a dog allowed/);
 });
 
 test('an unconfirmed sentence is replaced by the sentence in the file, once', async () => {
