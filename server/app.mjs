@@ -344,6 +344,11 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     return {available: true, ...offer, balanceMicroUsd, isCustomer, creditLow: isCustomer && balanceMicroUsd < billing.creditPerPayment / 10,
       subscription, paidUntil: paidUntil && new Date(paidUntil).toISOString(),
       messages: {free: messages(plans.free), paid: messages(plans.paid ?? plans.free)},
+      // What the credit of one month is enough for, one of these at a time.
+      enoughFor: (cloud?.models() ?? []).map(({id, name}) => {
+        const settings = cloud.model(id);
+        return {name, ...cloud.messagesFor(settings, billing.creditPerPayment), reports: settings.reports === true ? Math.floor(billing.creditPerPayment / reportLimit(settings)) : 0};
+      }),
       // Who already subscribes must not be able to start a second subscription by mistake.
       canBuy: !paidUntil && subscription !== 'running' && paidEnabled && free >= billing.creditPerPayment,
       topUp: paidUntil && topUp && paidEnabled && free >= topUp.creditMicroUsd ? topUp : null};

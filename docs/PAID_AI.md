@@ -26,6 +26,8 @@ $1.00 hosting, $1.00 support and $6.00 profit. **These are placeholders, not che
 - Optional `topUp`: a second Payment Link for one payment of extra credit, shown only to subscribers. It does not extend the plan and does not pay the hosting a second time.
 
 ## What customers can check
+Before they pay, the plan dialog says for each cloud model about how many messages or reports a month's credit is enough for. With the example prices: 2,200 short messages, 190 messages in chats as long as contextTokens allows, or 29 reports at their highest cost. A short message is assumed to send 1,000 tokens and receive 500. These are estimates from the prices in the settings file; compare them with real use after the first customers.
+
 "Where your credit went" in the plan dialog lists every answer, report, payment and refund with its amount in credit. A payment is listed with the credit it brought, not with its price. The list comes from the same ledger as the balance, so both always agree.
 
 They are told that credit is low when less than a tenth of a month's credit is left.

@@ -6,6 +6,8 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 /** The connection was never made, so nothing was sent that could cost something. */
 const NOT_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
 const BYTES_PER_TOKEN = 4; // what estimateTokens() counts as one token has at most this many bytes, apart from very short messages
+// A short message with its instructions, and an answer of a few hundred words. An assumption, not a measurement of customers.
+const SHORT = {input: 1000, output: 500};
 const positive = v => Number.isSafeInteger(v) && v > 0;
 /** Dollars per million tokens is the same number as micro-dollars per token. */
 const price = v => typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 10_000;
@@ -48,6 +50,15 @@ export class CloudAI {
   /** The most that a message in the longest chat can cost. */
   highestCost(model) {
     return Math.ceil((model.contextTokens - model.maxAnswerTokens) * BYTES_PER_TOKEN * model.inputUsdPerMillion + model.maxAnswerTokens * model.outputUsdPerMillion);
+  }
+
+  /** About how many messages an amount pays for: short ones at the start of a chat, and ones in the longest chat a model takes. Rounded down to two digits. */
+  messagesFor(model, microUsd) {
+    const {inputUsdPerMillion: input, outputUsdPerMillion: output, contextTokens, maxAnswerTokens} = model;
+    const round = n => { const step = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, n))) - 1); return Math.max(0, Math.floor(n / step) * step); };
+    // The highest possible cost of a message must still be there when it is sent, so the last credit cannot be used in a long chat.
+    const longest = Math.floor((microUsd - this.highestCost(model)) / ((contextTokens - maxAnswerTokens) * input + maxAnswerTokens * output)) + 1;
+    return {short: round(Math.floor(microUsd / (SHORT.input * input + SHORT.output * output))), longest: round(longest)};
   }
 
   /** Null when the provider did not report usage. Cache discounts are ignored, so this is never too low. */

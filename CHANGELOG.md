@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.64.0-alpha — 2026-12-28
+- The plan dialog says what a month's credit is enough for, per cloud model: about how many short messages, how many messages in very long chats, and at least how many reports. Before, a customer saw only "$7.90" and could not know what it buys. The numbers are worked out from the operator's prices; they are estimates, not measurements.
+- Japanese: one text said サインアウト where the button says ログアウト.
+
 ## 0.63.0-alpha — 2026-12-28
 - Deadlines in files are worked out by the app: for "payable within 21 days of the invoice date" the model is told the day and how far away it is, if the same passage gives the date it starts from. Before, models often counted wrong or only repeated the sentence.
 - Fixed: "in 45 Tagen" and similar forms in German, Czech, Finnish and Hungarian were not understood as a number of days.

@@ -220,6 +220,13 @@ async function loadBilling() {
   for (const plan of ['free', 'paid']) for (const window of ['weekly', 'monthly'])
     cells[`${plan}-${window}`] = new Intl.NumberFormat(language).format(messages[plan][window]);
   for (const [id, text] of Object.entries(cells)) $(id).textContent = text;
+  $('billing-enough').hidden = !billing.enoughFor.length;
+  $('billing-enough').querySelector('ul').replaceChildren(...billing.enoughFor.map(({name, short, longest, reports}) => {
+    const item = element('li'), many = n => new Intl.NumberFormat(language).format(n);
+    item.append(element('strong', '', name), element('span', '', [t('about {0} short messages', many(short)), longest && t('about {0} messages in very long chats', many(longest)),
+      reports && t('at least {0} reports', many(reports))].filter(Boolean).join(t(', or '))));
+    return item;
+  }));
   $('billing-buy').href = billing.paymentLink;
   $('billing-buy').hidden = !canBuy;
   $('billing-closed').hidden = canBuy || running || Boolean(paidUntil);

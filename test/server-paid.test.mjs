@@ -83,7 +83,8 @@ test('cloud AI is called only after a customer has paid, and costs exactly what 
   assert.equal(s.calls.cloud.length, 0);
 
   await s.pay();
-  const {creditMicroUsd, paymentLink, canBuy} = await s.json('GET', '/api/billing');
+  const {creditMicroUsd, paymentLink, canBuy, enoughFor} = await s.json('GET', '/api/billing');
+  assert.deepEqual(enoughFor, [{name: 'Big model', short: 1300, longest: 460, reports: 0}]);
   assert.equal(s.balance(), creditMicroUsd);
   assert.equal(new URL(paymentLink).searchParams.get('client_reference_id'), s.userId);
   assert.equal(canBuy, false); // a second subscription by mistake is not possible
@@ -255,6 +256,19 @@ test('customers cannot spend more than their credit, even with many requests at 
   assert.equal(sent, s.calls.cloud.length);
   assert.equal(sent, 3);
   assert.ok(s.balance() >= 0);
+});
+
+test('the number of messages a credit is enough for is never more than can be sent', () => {
+  for (const [input, output, contextTokens, maxAnswerTokens] of [[1, 10, 8000, 1000], [0.05, 0.4, 128_000, 4000], [15, 75, 200_000, 8000], [3, 15, 32_000, 2000]]) for (const credit of [7_900_000, 1_000_000, 50_000, 10]) {
+    const settings = {id: 'x', name: 'X', inputUsdPerMillion: input, outputUsdPerMillion: output, contextTokens, maxAnswerTokens};
+    const cloud = new CloudAI({url: 'https://ai.example/v1', models: [settings]}, KEY), {short, longest} = cloud.messagesFor(settings, credit);
+    const cost = cloud.cost(settings, {inputTokens: contextTokens - maxAnswerTokens, outputTokens: maxAnswerTokens});
+    let sent = 0;
+    for (let left = credit; left >= cloud.highestCost(settings) && sent < longest; left -= cost) sent++;
+    assert.equal(sent, longest);
+    assert.ok(short * cloud.cost(settings, {inputTokens: 1000, outputTokens: 500}) <= credit);
+    assert.match(String(short), /^\d{1,2}0*$/);
+  }
 });
 
 test('the held cost covers any text, and unsafe settings stop the start', async () => {

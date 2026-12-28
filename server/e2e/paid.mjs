@@ -65,6 +65,7 @@ try {
   await offer.click();
   await dialog.getByText('You have the free plan.').waitFor();
   assert.deepEqual(await dialog.locator('tbody td').allTextContents(), ['$0.00', '$20.00', '1', '500', '60', '2,000', '–', '$7.90']);
+  assert.deepEqual(await dialog.locator('#billing-enough li').allInnerTexts(), ['Example cloud model\nabout 2,200 short messages, or about 190 messages in very long chats, or at least 29 reports']);
   assert.deepEqual(await dialog.locator('.actions > :visible').allTextContents(), ['Subscribe', 'Close']);
   await shot('21-free-plan-used-up');
   await close();
