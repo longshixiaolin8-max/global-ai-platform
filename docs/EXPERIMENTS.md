@@ -465,6 +465,15 @@ Seen in a screenshot of a report by Llama 3.2 3B: the same fact in four sections
 | | Quote first, then answer | Llama 11 of 16, unchanged | No |
 
 
+## 0.78.0 (2026-12-28): choosing a skill without a model
+On a server without a local model a program could compare the words of the message with the names and descriptions of the skills, at no cost. Tried on the tuning messages (`test/fixtures/knowledge/skill-messages.json`), first five letters of each word, common words left out:
+
+| | Right skill | Right to use none |
+| --- | --- | --- |
+| Same words | 4 of 13 | 10 of 11 |
+
+None of the messages in Japanese, Spanish and French found its skill. Not used; a cheap cloud model is asked instead (`docs/PAID_AI.md`), which has not been measured.
+
 ## Before 0.25.0
 - Memory: yes-or-no questions found 5 of 10 facts, choosing a line number 9 of 10. A first wording made small models refuse general questions.
 - Long chats: a written summary took 225 seconds and lost names. The user's own words are kept instead.

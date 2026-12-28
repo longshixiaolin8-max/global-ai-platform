@@ -11,7 +11,8 @@
         "contextTokens": 64000,
         "maxAnswerTokens": 4000,
         "reports": true,
-        "tables": true
+        "tables": true,
+        "helper": true
       },
       {
         "id": "strong-model-id",

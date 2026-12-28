@@ -22,7 +22,8 @@ const prices = (model, inputTokens) => model.longPrompt && inputTokens > model.l
 export class CloudAI {
   #url; #key; #maxTokensField; #models; #messagesApi;
 
-  /** config.models: [{id, name, inputUsdPerMillion, outputUsdPerMillion, contextTokens, maxAnswerTokens, reports, tables, longPrompt: {overTokens, inputUsdPerMillion, outputUsdPerMillion}}]
+  /** config.models: [{id, name, inputUsdPerMillion, outputUsdPerMillion, contextTokens, maxAnswerTokens, reports, tables, helper, longPrompt: {overTokens, inputUsdPerMillion, outputUsdPerMillion}}]
+   *  helper: true for one cheap model that chooses skills, whichever model answers.
    *  config.api: 'openai' (compatible) or 'anthropic'; only there a model can have thinking: false and effort. */
   constructor({url, models, api = 'openai', maxTokensField = 'max_tokens'}, key) {
     const base = new URL(url);
@@ -47,6 +48,9 @@ export class CloudAI {
       if (m.effort !== undefined && !(m.thinking === false ? EFFORTS.slice(0, 3) : EFFORTS).includes(m.effort)) throw new Error(`${m.id}: this effort is not possible`);
       if (this.#messagesApi && m.reports === true && m.thinking !== false) throw new Error(`${m.id}: reports need "thinking": false, because they ask for answers of one word`);
     }
+    const helpers = models.filter(m => m.helper !== undefined);
+    if (helpers.length > 1 || helpers.some(m => m.helper !== true)) throw new Error('Only one model can have "helper": true');
+    if (this.#messagesApi && helpers.some(m => m.thinking !== false)) throw new Error(`${helpers[0].id}: helper needs "thinking": false, because it gives answers of a few words`);
     this.#url = `${base.href.replace(/\/$/, '')}/${this.#messagesApi ? 'messages' : 'chat/completions'}`;
     this.#key = key.trim();
     this.#maxTokensField = maxTokensField;
@@ -55,6 +59,8 @@ export class CloudAI {
 
   models() { return [...this.#models].map(([id, {name}]) => ({id, name})); }
   model(id) { return this.#models.get(id) ?? null; }
+  /** The model for small tasks next to an answer, or null. */
+  helper() { return [...this.#models.values()].find(m => m.helper) ?? null; }
 
   #limit(model, maxTokens = model.maxAnswerTokens) {
     return this.#messagesApi && model.thinking !== false ? Math.min(maxTokens + THINKING_TOKENS, model.maxAnswerTokens) : maxTokens;

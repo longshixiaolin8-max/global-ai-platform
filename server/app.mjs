@@ -28,7 +28,7 @@ import {datedTexts, dateNotes, todayIn, todayLine, withDates} from './dates.mjs'
 import {wrongWeekdays} from './weekdays.mjs';
 import {OcrJobs} from './ocr-jobs.mjs';
 import {ReportJobs} from './report-jobs.mjs';
-import {chooseSkill, formatSkill, parseSkill, Skills} from './skills.mjs';
+import {chooseSkill, formatSkill, parseSkill, Skills, CHOICE_TOKENS, longestChoice} from './skills.mjs';
 import {buildContext, ChatMemory} from './chat-memory.mjs';
 import {askBack, describeSkill} from './assist.mjs';
 import {MAX_MEMORY_TOKENS, Memories, suggestMemory} from './memories.mjs';
@@ -47,6 +47,7 @@ const MIN_PAID_INPUT = 3000; // tokens; about what the models on the server's co
 // Best first by our own measurements (docs/MODEL_SELECTION.md). Only decides which installed model is
 // selected until the user picks one.
 const MEASURED_MODELS = ['qwen3.5:4b', 'gemma3:4b', 'llama3.2:3b'];
+const localChooser = localModels => MEASURED_MODELS.find(id => localModels.includes(id)) ?? null;
 const STATIC = Object.fromEntries([
   ['/', 'index.html', 'text/html'], ['/app.js', 'app.js', 'text/javascript'],
   ['/i18n.js', 'i18n.js', 'text/javascript'], ['/markdown.js', 'markdown.js', 'text/javascript'], ['/arithmetic.js', 'arithmetic.js', 'text/javascript'], ['/styles.css', 'styles.css', 'text/css'], ['/icon.svg', 'icon.svg', 'image/svg+xml'],
@@ -70,7 +71,7 @@ class HttpError extends Error {
  * and with trial: {creditCents, profitShareBps} for the first few messages of new accounts. web: WebSearch, for answers of cloud models.
  */
 export function createApp({db, ai, cloud = null, web = null, billing: billingOptions = null, trial: trialOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
-  requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, publicOrigin = null, authLimit = 30, log = console.error}) {
+  requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, choiceTimeoutMs = 15_000, publicOrigin = null, authLimit = 30, log = console.error}) {
   const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
   const billing = billingOptions && new Billing({db, ledger, log, ...billingOptions});
@@ -220,8 +221,12 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
       return send(res, 200, {conversations: await chats.search(user.id, query)});
     }
 
-    if (key === 'GET /api/skills') return send(res, 200, {
-      skills: skills.list(user.id).map(s => ({...s, tokens: estimateTokens(s.instructions)}))});
+    if (key === 'GET /api/skills') {
+      const list = skills.list(user.id), free = localChooser(await ai.models()), helper = cloud?.helper();
+      return send(res, 200, {skills: list.map(s => ({...s, tokens: estimateTokens(s.instructions)})),
+        // The most an automatic choice costs next to a cloud answer; null: there is none.
+        choiceMicroUsd: free ? 0 : helper ? cloud.maxCost(helper, longestChoice(list), CHOICE_TOKENS) : null});
+    }
     const skill = /^\/api\/skills\/([\w-]{1,64})(\.md)?$/.exec(pathname);
     if (key === 'POST /api/skills' || (skill && !skill[2] && req.method === 'PUT')) {
       const body = await readJson(req);
@@ -554,8 +559,8 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
     if (!goOn && wanted && wanted !== 'auto' && !skill) throw new HttpError(404, 'skill_not_found');
     if (skill && !skillFits(skill)) throw new HttpError(413, 'message_too_long');
 
-    // Choosing a skill must not cost money, so a local model does it even for a cloud answer.
-    const chooser = paid ? MEASURED_MODELS.find(id => localModels.includes(id)) : model;
+    // A local model chooses a skill for free, even for a cloud answer. Without one the operator's cheap cloud model does.
+    const chooser = paid ? localChooser(localModels) ?? cloud.helper() : model;
     const withSkill = s => s ? `${base}\n\nFollow these instructions for this task:\n${s.instructions}` : base;
     const said = [base.slice(about.length), ...conversation.messages.filter(m => m.role === 'user').map(m => m.content)];
     const notes = dateNotes(content, today), dateTokens = estimateTokens(withDates('', notes));
@@ -585,10 +590,13 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
     };
     // Providers differ in whether they accept an unfinished answer at the end, so a cloud model is asked for the rest.
     const toCloud = ({messages, rest}) => goOn ? restMessages(messages, rest) : messages;
-    const candidates = !goOn && wanted === 'auto' && chooser ? skills.list(user.id).filter(skillFits) : [];
+    let candidates = !goOn && wanted === 'auto' && chooser ? skills.list(user.id).filter(skillFits) : [];
     // Local answers cost nothing and only use the message quota. For a cloud answer the highest
     // possible cost is held first, whichever skill is chosen, so it can never exceed the balance.
-    let maxCostMicroUsd = paid ? Math.max(...[skill, ...candidates].map(s => cloud.maxCost(paid, toCloud(context(s))))) : 0;
+    const highest = list => Math.max(...list.map(s => cloud.maxCost(paid, toCloud(context(s)))));
+    let maxCostMicroUsd = paid ? highest([skill, ...candidates]) : 0;
+    // An answer without a skill is better than none.
+    if (paid && candidates.length && maxCostMicroUsd > ledger.balance(user.id).availableMicroUsd) { candidates = []; maxCostMicroUsd = highest([skill]); }
     if (useWeb) maxCostMicroUsd += Math.ceil(webTokens * BYTES_PER_TOKEN * paid.inputUsdPerMillion); // room for what is found
     // Totals over tables: by a free local model if there is one, otherwise by the customer's cloud model if the operator allows it.
     const calculator = goOn || !useFiles ? null : CALCULATORS.find(id => localModels.includes(id)) ?? (paid?.tables === true ? paid : null);
@@ -618,8 +626,11 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
       res.writeHead(200, {'content-type': 'application/x-ndjson; charset=utf-8', 'x-accel-buffering': 'no'});
       res.flushHeaders();
       if (candidates.length) {
-        try { skill = await chooseSkill({ai, model: chooser, signal, question: content, skills: candidates}); }
-        catch (error) { if (!signal.aborted) log(error); } // an answer without a skill is better than none
+        const costs = typeof chooser === 'object' ? paidCalls({cloud, ledger, accountId: user.id, id: `skill-${requestId}`, model: chooser, plan, limitMicroUsd: Infinity, pausesMs: []}) : null;
+        const soon = costs ? AbortSignal.timeout(choiceTimeoutMs) : null; // the answer waits no longer; named, so that it lives as long as the choice
+        try { skill = await chooseSkill({ai: costs ?? ai, model: chooser, signal: soon ? AbortSignal.any([signal, soon]) : signal, question: content, skills: candidates}); }
+        catch (error) { if (!signal.aborted && error.code !== 'insufficient_credit') log(error); } // an answer without a skill is better than none
+        extraMicroUsd += costs?.costMicroUsd ?? 0;
       }
       if (skill) res.write(JSON.stringify({type: 'skill', name: skill.name, builtIn: skill.builtIn}) + '\n');
       let {passages, messages, rest} = context(skill);
@@ -698,7 +709,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
       const keep = !declined && text.trim() && (end || (signal.aborted && !replaceLast && text !== unfinished?.content));
       if (!keep) {
         if (!later && (costMicroUsd || !ledger.cancel(user.id, requestId).ok)) settle(costMicroUsd, end);
-        return finish(res, {type: 'error', error: declined ? allMicroUsd ? 'cloud_declined_charged' : 'cloud_declined' : paid && end && allMicroUsd ? 'cloud_empty_charged' : paid ? allMicroUsd ? 'cloud_failed_charged' : 'cloud_failed'
+        return finish(res, {type: 'error', error: declined ? allMicroUsd ? 'cloud_declined_charged' : 'cloud_declined' : paid && end && allMicroUsd ? 'cloud_empty_charged' : paid && allMicroUsd && !costMicroUsd ? 'cloud_failed_prepared' : paid ? allMicroUsd ? 'cloud_failed_charged' : 'cloud_failed'
           : timedOut ? 'timeout' : failure ? 'model_failed' : 'empty_answer'});
       }
       const truncated = !end || end.finishReason === 'length';

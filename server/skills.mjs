@@ -92,18 +92,25 @@ export class Skills {
 const PROBES = ['Hello there!', 'What is the tallest mountain in the world?'];
 const namesOnly = new WeakMap(); // model client -> Map(model -> can it say "none"?)
 
+// The middle of a long message rarely changes what kind of task it is.
+const LONGEST = 1500;
+const shortened = question => question.length > LONGEST ? `${question.slice(0, LONGEST - 300)}\n…\n${question.slice(-300)}` : question;
+
+/** The longest request that a choice among these skills can send, to know its highest cost. */
+export const longestChoice = skills => [{role: 'user', content: choicePrompt('語'.repeat(LONGEST + 3), skills)}]; // no character has more bytes for its length
+
 /**
  * Lets the model choose from names and descriptions only. Returns a skill or null.
  * Models differ: some choose well on their own, and a second question only makes them worse;
  * others always name a skill and need that question. Each model is tried once to find out.
+ * A customer pays for every question to a cloud model, so that one is asked once and believed.
  */
 export async function chooseSkill({ai, model, signal, question, skills}) {
   if (!skills.length) return null;
   const caller = createCaller(ai, model, signal);
-  // The middle of a long message rarely changes what kind of task it is.
-  const message = question.length > 1500 ? `${question.slice(0, 1200)}\n…\n${question.slice(-300)}` : question;
+  const message = shortened(question);
   const chosen = await nameSkill(caller, message, skills);
-  if (!chosen) return null;
+  if (!chosen || ai.billed) return chosen;
   if (!namesOnly.has(ai)) namesOnly.set(ai, new Map());
   const known = namesOnly.get(ai);
   if (!known.has(model)) {
@@ -117,12 +124,15 @@ export async function chooseSkill({ai, model, signal, question, skills}) {
   return likely >= 0.4 ? chosen : null;
 }
 
-async function nameSkill(caller, message, skills) {
-  const {text} = await caller.call(`Message:\n<message>\n${message}\n</message>\n\n` +
+const choicePrompt = (message, skills) => `Message:\n<message>\n${message}\n</message>\n\n` +
     `Kinds of task:\n${skills.map(s => `- ${s.name}: ${s.description}`).join('\n')}\n` +
     '- None: anything else, such as questions, greetings or writing something new.\n\n' +
     // Without this, a message that is only the material, such as a recipe to convert, got no skill.
-    'The message can ask for the task, or be only the material for it. Which kind of task fits the message? Answer with the name only.', {maxTokens: 24});
+    'The message can ask for the task, or be only the material for it. Which kind of task fits the message? Answer with the name only.';
+
+export const CHOICE_TOKENS = 24;
+async function nameSkill(caller, message, skills) {
+  const {text} = await caller.call(choicePrompt(message, skills), {maxTokens: CHOICE_TOKENS});
   const answer = text.toLowerCase();
   return skills.filter(s => answer.includes(s.name.toLowerCase())).sort((a, b) => b.name.length - a.name.length)[0] ?? null;
 }

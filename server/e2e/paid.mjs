@@ -23,7 +23,8 @@ const fake = createServer(async (req, res) => {
   let body = '';
   for await (const part of req) body += part;
   const {model, messages, max_tokens: most} = JSON.parse(body), prompt = messages[0].content;
-  assert.ok(['m', 'local-model'].includes(model));
+  assert.ok(['m', 'small', 'local-model'].includes(model));
+  if (model === 'small') return res.end(events({choices: [{delta: {content: 'Explain simply'}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: 300, completion_tokens: 4}}, '[DONE]'));
   if (model === 'm') calls++;
   const asked = messages.at(-1).content;
   if (req.url === '/v1/messages') {
@@ -54,7 +55,7 @@ const EXAMPLE = {id: 'm', name: 'Example cloud model', inputUsdPerMillion: 1, ou
 const url = await listen(fake), db = openDatabase(), ledger = new Ledger(db);
 ledger.setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
 const options = {web: new WebSearch({url: `${await listen(search)}/search`, usdPerSearch: 0.008}, 'key'), plans: messagePlans({free: {weeklyMessages: 1, monthlyMessages: 60}, paid: [{id: 'light', weeklyMessages: 200, monthlyMessages: 800}, {id: 'standard', weeklyMessages: 500, monthlyMessages: 2000}, {id: 'pro', weeklyMessages: 1500, monthlyMessages: 6000}]}),
-  cloud: new CloudAI({url: `${url}/v1`, models: [EXAMPLE]}, 'key'),
+  cloud: new CloudAI({url: `${url}/v1`, models: [EXAMPLE, {...EXAMPLE, id: 'small', name: 'Small cloud model', inputUsdPerMillion: 0.1, outputUsdPerMillion: 0.5, tables: false, reports: false, helper: true}]}, 'key'),
   billing: {secret: SECRET, config: {testMode: true, portalLink: 'https://billing.example/p',
     plans: [{id: 'light', name: 'Light', priceCents: 1000, marginBps: 3000, paymentLink: 'https://buy.example/light'}, {id: 'standard', name: 'Standard', priceCents: 2000, marginBps: 2500, paymentLink: 'https://buy.example/standard'},
       {id: 'pro', name: 'Pro', priceCents: 5000, marginBps: 2000, paymentLink: 'https://buy.example/pro'}], topUp: {priceCents: 1000, marginBps: 3000, paymentLink: 'https://buy.example/more'},
@@ -101,7 +102,8 @@ try {
   assert.deepEqual(await cards.locator('h3').allTextContents(), ['Free (your plan)', 'Light', 'Standard', 'Pro']);
   assert.deepEqual(await cards.locator('.price').allTextContents(), ['$0.00 a month', '$10.00 a month', '$20.00 a month', '$50.00 a month']);
   assert.deepEqual((await cards.nth(2).innerText()).split(/\n+/).slice(2), ['$8.60 of credit for cloud models a month',
-    'Example cloud model: about 2,400 short messages, or about 210 messages in very long chats, or at least 32 reports', 'Models without credit: 500 messages a week, 2,000 a month', 'Subscribe to Standard']);
+    'Example cloud model: about 2,400 short messages, or about 210 messages in very long chats, or at least 32 reports',
+    'Small cloud model: about 24,000 short messages, or about 2,100 messages in very long chats', 'Models without credit: 500 messages a week, 2,000 a month', 'Subscribe to Standard']);
   assert.deepEqual(await dialog.locator('a.primary:visible').allTextContents(), ['Subscribe to Light', 'Subscribe to Standard', 'Subscribe to Pro']);
   await shot('21-free-plan-used-up');
   await close();
@@ -225,6 +227,24 @@ try {
 
   await page.getByRole('button', {name: 'New chat'}).click();
   await page.locator('#use-files').uncheck();
+  assert.equal(await page.locator('#skill-note').isVisible(), false);
+  await page.locator('#skill').selectOption('auto');
+  await page.getByText(/A small cloud model chooses the skill first\. That costs at most \$0\.000\d more\./).waitFor();
+  await page.getByLabel('Message', {exact: true}).fill('What is inflation? I am new to this.');
+  await page.keyboard.press('Enter');
+  await page.locator('.meta').getByText('Skill: Explain simply').waitFor();
+  await shot('45-skill-chosen');
+  await page.getByRole('button', {name: 'Plan', exact: true}).click();
+  await dialog.getByText('Where your credit went').click();
+  await rows.first().getByText('-$0.002932').waitFor(); // the choice 300 x $0.1/M + 4 x $0.5/M, the answer 900 x $1/M + 400 x $5/M
+  assert.match(await rows.first().innerText(), /Chat\s+Example cloud model/);
+  await close();
+  await page.locator('#skill').selectOption('');
+  await page.locator('#use-files').check();
+  console.log('ok - a small cloud model chooses the skill, and the message says before what that costs at most');
+
+  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.locator('#use-files').uncheck();
   assert.equal(await page.getByLabel('Search the web').isChecked(), false); // it costs more, so the person decides
   assert.equal(await page.locator('#web-note').isVisible(), false);
   await page.getByLabel('Search the web').check();
@@ -270,6 +290,8 @@ try {
   await page.setViewportSize({width: 375, height: 740});
   await page.locator('#cloud-note').waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.locator('#skill').selectOption('auto');
+  await page.getByText('先に小さなクラウドAIがスキルを選びます').waitFor();
   await shot('25-cloud-ja-mobile');
   await page.locator('#menu').click();
   await page.getByRole('button', {name: 'プラン', exact: true}).click();

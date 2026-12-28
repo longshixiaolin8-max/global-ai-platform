@@ -73,6 +73,7 @@ const ERRORS = {
   paid_usage_disabled: 'Cloud models are switched off at the moment. Try again later.',
   platform_limit: 'Cloud models have reached their limit for this month. Try again next month.',
   cloud_failed: 'The cloud model did not answer. No credit was used. Try again later.',
+  cloud_failed_prepared: 'The cloud model did not answer. Only what was needed before, such as choosing a skill or a calculation, was taken from your credit. Try again later.',
   cloud_failed_charged: 'The cloud model stopped before finishing. It may have been billed, so its highest possible cost was taken from your credit.',
   cloud_declined: 'The provider of the cloud model declined this message, so there is no answer. No credit was used. Try other words or another model.',
   cloud_declined_charged: 'The provider of the cloud model declined this message, so there is no answer. The provider charges for what was read and written until then, so this was taken from your credit. Try other words or another model.',
@@ -411,6 +412,13 @@ function renderEmpty() {
   $('use-web-label').hidden = !(isCloud() && state.webSearch);
   $('web-note').hidden = $('use-web-label').hidden || !$('use-web').checked;
   if (state.webSearch) $('web-note').textContent = t('For a web search, a short query also goes to a search service. Each search costs {0} more.', usd(state.webSearch.costMicroUsd / 1e6, 4));
+  // Without a model that can choose, "Automatic" would do nothing.
+  const automatic = [...$('skill').options].find(o => o.value === 'auto'), choosing = $('skill').value === 'auto' || (!$('skill').value && localStorage.getItem('skill') === 'auto');
+  if (automatic) automatic.hidden = automatic.disabled = isCloud() && state.choiceMicroUsd === null;
+  if (automatic?.disabled && choosing) $('skill').value = ''; // comes back with a model for which it works
+  else if (automatic && !automatic.disabled && !$('skill').value && localStorage.getItem('skill') === 'auto') $('skill').value = 'auto';
+  $('skill-note').hidden = !(isCloud() && state.choiceMicroUsd && choosing && !state.report);
+  $('skill-note').textContent = t('A small cloud model chooses the skill first. That costs at most {0} more.', usd(Math.ceil((state.choiceMicroUsd ?? 0) / 100) / 1e4, 4)); // rounded up
   $('empty').hidden = Boolean(state.report) || $('messages').children.length > 0;
   $('empty-title').textContent = t(ready ? 'What are you working on?' : 'Connect a local model');
   $('empty-text').textContent = t(isCloud() ? 'Answers come from a cloud model.' : ready
@@ -612,12 +620,13 @@ const placeOf = ({name, page, startLine, endLine, rows}) => page ? isSlides(name
 // ---- Skills ----
 const skillName = ({name, builtIn}) => builtIn ? t(name) : name;
 async function loadSkills() {
-  state.skills = (await api('GET', '/api/skills')).skills;
+  ({skills: state.skills, choiceMicroUsd: state.choiceMicroUsd} = await api('GET', '/api/skills'));
   const previous = $('skill').value || localStorage.getItem('skill') || 'none';
   $('skill').replaceChildren(new Option(t('No skill'), ''), new Option(t('Automatic'), 'auto'),
     ...state.skills.map(s => new Option(skillName(s), s.id)));
   $('skill').value = previous === 'none' ? '' : previous;
   if ($('skill').selectedIndex < 0) $('skill').value = '';
+  renderEmpty();
   const total = state.skills.reduce((n, s) => n + s.tokens, 0), largest = Math.max(...state.skills.map(s => s.tokens));
   $('skills-saving').textContent = t('All {0} skills together are about {1} tokens. A message carries at most {2} of them.', state.skills.length, total, largest);
   $('skill-list').replaceChildren(...state.skills.map(skill => {
@@ -659,7 +668,7 @@ function showSkillForm(shown) {
   $('skill-actions').hidden = $('skill-list').hidden = shown;
   $('skills-error').textContent = '';
 }
-$('skill').onchange = () => localStorage.setItem('skill', $('skill').value || 'none');
+$('skill').onchange = () => { localStorage.setItem('skill', $('skill').value || 'none'); renderEmpty(); };
 $('open-skills').onclick = () => { toggleMenu(false); showSkillForm(false); $('skills').showModal(); };
 $('new-skill').onclick = () => editSkill(null);
 $('cancel-skill').onclick = () => showSkillForm(false);

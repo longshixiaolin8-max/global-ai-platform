@@ -33,7 +33,7 @@ const checkout = (userId, extra = {}) => event('checkout.session.completed', {cl
 const charge = (extra = {}, type = 'charge.succeeded') => event(type,
   {id: 'ch_1', customer: 'cus_1', status: 'succeeded', currency: 'usd', amount: 2000, amount_captured: 2000, amount_refunded: 0, ...extra});
 
-async function start(t, {cloudReply, config = CONFIG, model = MODEL, api, localModels = ['tiny'], ...options} = {}) {
+async function start(t, {cloudReply, config = CONFIG, model = MODEL, moreModels = [], api, localModels = ['tiny'], ...options} = {}) {
   const calls = {cloud: [], local: 0}, logged = [];
   const behaviour = {cloud: cloudReply ?? (res => res.end(sse(delta('Hel'), delta('lo', 'stop'), usage(100, 20), '[DONE]')))};
   const cloudServer = createServer(async (req, res) => {
@@ -51,7 +51,7 @@ async function start(t, {cloudReply, config = CONFIG, model = MODEL, api, localM
   });
   const db = openDatabase(), ledger = new Ledger(db);
   const app = createApp({db, ai: new LocalAI({url: await listen(localServer), maxTokens: 100}), log: e => logged.push(e.message),
-    cloud: new CloudAI({url: `${await listen(cloudServer)}/v1`, models: [model], api}, KEY), billing: {config, secret: SECRET},
+    cloud: new CloudAI({url: `${await listen(cloudServer)}/v1`, models: [model, ...moreModels], api}, KEY), billing: {config, secret: SECRET},
     plans: {free: {weeklyUnits: 2, monthlyUnits: 5, maxConcurrent: 2}}, ...options});
   const base = await listen(app), cloudUrl = `http://127.0.0.1:${cloudServer.address().port}`;
   t.after(() => { for (const s of [app, cloudServer, localServer]) { s.closeAllConnections(); s.close(); } });
@@ -660,7 +660,7 @@ test('a calculation that fails never takes the answer with it, and its cost has 
   const {cloud} = s.behaviour;
   s.behaviour.cloud = (res, body) => { if (isChoice(body)) return s.choose(res); res.statusCode = 503; res.end(); };
   const lost = await s.ask();
-  assert.deepEqual([lost.last.error, lost.taken], ['cloud_failed_charged', 800]);
+  assert.deepEqual([lost.last.error, lost.taken], ['cloud_failed_prepared', 800]);
   s.behaviour.cloud = cloud;
   assert.equal((await s.ask()).result.value, '436.5 EUR');
 });
@@ -816,7 +816,7 @@ test('a search that fails or finds nothing ends before the answer, and only what
   s.found = res => res.end(JSON.stringify({results: FOUND}));
   s.behaviour.cloud = res => { res.statusCode = 503; res.end(); };
   const lost = await s.ask();
-  assert.deepEqual([lost.last.error, lost.taken], ['cloud_failed_charged', 8000]);
+  assert.deepEqual([lost.last.error, lost.taken], ['cloud_failed_prepared', 8000]);
 });
 
 test('credit for the search is held before anything starts, and the balance never falls below zero', async t => {
@@ -1267,4 +1267,124 @@ test('reports work with the Messages API, and say when a part was declined', asy
   s.behaviour.cloud = reply(true);
   const from = s.calls.cloud.length, before = s.balance(), failed = await s.finished((await s.report()).id);
   assert.deepEqual([failed.state, failed.error, before - s.balance()], ['failed', 'report_declined', 300 * (s.calls.cloud.length - from)]);
+});
+
+// A cheap cloud model chooses the skill where no local model can.
+const HELPER = {...MODEL, id: 'small', name: 'Small model', inputUsdPerMillion: 0.1, outputUsdPerMillion: 0.5, helper: true};
+const isSkillChoice = body => body.messages[0].content.includes('Which kind of task fits the message?');
+async function startSkills(t, {choose = res => res.end(sse(delta('Translate', 'stop'), usage(300, 4), '[DONE]')), ...options} = {}) { // 32
+  const s = await start(t, {moreModels: [HELPER], ...options});
+  s.choose = choose;
+  s.behaviour.cloud = (res, body) => isSkillChoice(body) ? s.choose(res, body) : res.end(sse(delta('Hallo', 'stop'), usage(100, 20), '[DONE]')); // 300
+  s.enable();
+  s.ask = async (extra = {}) => {
+    const before = s.balance(), from = s.calls.cloud.length, {status, last} = await s.chat({content: 'Say hello in German', skill: 'auto', ...extra});
+    assert.equal(s.ledger.balance(s.userId).heldMicroUsd, 0);
+    return {status, last, sent: s.calls.cloud.slice(from).map(c => c.body), taken: before - s.balance(), skill: (await newest(s))?.skill};
+  };
+  return s;
+}
+
+test('without a local model a cheap cloud model chooses the skill, at its real cost', async t => {
+  const s = await startSkills(t);
+  const {choiceMicroUsd: most} = await s.json('GET', '/api/skills');
+  assert.ok(most > 32 && most < 1000, String(most)); // $0.001
+  const refused = await s.ask();
+  assert.deepEqual([refused.status, refused.sent.length], [402, 0]); // no credit, no call at all
+  await s.pay();
+  const {last, sent, taken, skill} = await s.ask();
+  assert.deepEqual([last.type, last.costMicroUsd, taken, skill], ['done', 332, 332, 'Translate']);
+  assert.deepEqual(sent.map(b => [b.model, b.max_tokens]), [['small', 24], ['big', 1000]], 'asked once, without trying the model first');
+  assert.match(sent[1].messages[0].content, /output only the translation/);
+  assert.equal(s.calls.local, 0);
+  const {entries} = await s.json('GET', '/api/billing/history');
+  assert.deepEqual(entries.map(e => [e.kind, e.model, e.amountMicroUsd]), [['chat', 'Big model', -332], ['credit', null, 7_900_000]]);
+  // Not asked for: no skill, or one chosen by hand.
+  for (const [skill, name] of [[null, null], ['summarize', 'Summarize']]) { const r = await s.ask({skill}); assert.deepEqual([r.sent.length, r.taken, r.skill], [1, 300, name]); }
+  s.choose = res => res.end(sse(delta('None', 'stop'), usage(300, 4), '[DONE]'));
+  assert.deepEqual((({taken, skill}) => [taken, skill])(await s.ask()), [332, null]);
+  // The longest message costs no more than was said.
+  s.choose = (res, body) => { const bytes = Buffer.byteLength(body.messages[0].content); res.end(sse(delta('None', 'stop'), usage(bytes, 24), '[DONE]')); };
+  const long = await s.ask({content: '長'.repeat(4000)});
+  assert.ok(long.taken - 300 > 400 && long.taken - 300 <= most, `${long.taken - 300} of ${most}`);
+});
+
+test('a choice of a skill that fails never takes the answer with it', async t => {
+  const s = await startSkills(t);
+  await s.pay();
+  for (const [choose, extra] of [[res => { res.statusCode = 429; res.end(); }, 0], [res => res.end(sse(delta('Something', 'stop'), usage(300, 4), '[DONE]')), 32], [res => { res.write(sse(delta('Tr'))); setTimeout(() => res.destroy(), 20); }, null]]) {
+    s.choose = choose;
+    const r = await s.ask();
+    assert.deepEqual([r.last.type, r.skill, r.sent.length], ['done', null, 2]);
+    if (extra === null) assert.ok(r.taken > 300 && r.taken < 1300, String(r.taken)); else assert.equal(r.taken, 300 + extra);
+  }
+  // The answer itself is refused after the choice.
+  s.choose = res => res.end(sse(delta('Translate', 'stop'), usage(300, 4), '[DONE]'));
+  const cloud = s.behaviour.cloud;
+  s.behaviour.cloud = (res, body) => { if (isSkillChoice(body)) return s.choose(res); res.statusCode = 503; res.end(); };
+  const lost = await s.ask();
+  assert.deepEqual([lost.last.error, lost.taken], ['cloud_failed_prepared', 32]);
+  s.behaviour.cloud = cloud;
+});
+
+test('with little credit the answer comes first, then the skill', async t => {
+  const s = await startSkills(t);
+  await s.pay();
+  const leave = microUsd => s.ledger.clawback(s.userId, randomUUID(), s.balance() - microUsd);
+  // Enough for every answer, but not for a choice next to it.
+  const {maxCostMicroUsd: highest} = await (async () => { leave(100); return (await s.chat({content: 'Say hello in German', skill: 'auto'})).last; })();
+  assert.ok(highest > 10_000);
+  s.ledger.credit(s.userId, 'more', 1_000_000);
+  leave(highest);
+  const plain = await s.ask();
+  assert.deepEqual([plain.last.type, plain.sent.length, plain.skill], ['done', 1, null]);
+  // Not enough for the instructions of a long skill of their own: the answer comes without one.
+  await s.json('POST', '/api/skills', {name: 'Mine', description: 'My own way', instructions: 'Write short. '.repeat(200)});
+  s.ledger.credit(s.userId, 'again', 1_000_000);
+  leave(highest + 600); // the first message is sent again
+  const short = await s.ask();
+  assert.deepEqual([short.last.type, short.sent.length, short.skill], ['done', 1, null]);
+});
+
+test('a slow choice of a skill is not waited for', async t => {
+  const s = await startSkills(t, {choiceTimeoutMs: 200, choose: () => {}});
+  await s.pay();
+  const {last, skill, sent, taken} = await s.ask();
+  assert.deepEqual([last.type, skill, sent.length], ['done', null, 2]);
+  assert.ok(taken > 300 && taken < 1300, String(taken));
+});
+
+test('a stop while the skill is chosen ends there', async t => {
+  const s = await startSkills(t);
+  await s.pay();
+  s.choose = () => {}; // silent
+  const before = s.balance();
+  const stop = new AbortController(), asked = s.chat({content: 'Say hello in German', skill: 'auto'}, stop.signal).catch(() => {});
+  await until(() => s.calls.cloud.length === 1);
+  stop.abort(); await asked;
+  await until(() => !s.ledger.balance(s.userId).heldMicroUsd);
+  assert.equal(s.calls.cloud.length, 1);
+  assert.ok(before - s.balance() < 1000);
+});
+
+test('a free local model still chooses first, and without any helper there is no automatic choice', async t => {
+  const local = await startSkills(t, {localModels: ['llama3.2:3b']});
+  await local.pay();
+  assert.equal((await local.json('GET', '/api/skills')).choiceMicroUsd, 0);
+  assert.equal((await local.ask()).sent.length, 1);
+  assert.ok(local.calls.local > 0);
+  const none = await startSkills(t, {moreModels: []});
+  await none.pay();
+  assert.equal((await none.json('GET', '/api/skills')).choiceMicroUsd, null);
+  assert.deepEqual((({sent, taken}) => [sent.length, taken])(await none.ask()), [1, 300]);
+});
+
+test('only one model can be the helper, and it must answer without thinking', () => {
+  const make = (models, api) => new CloudAI({url: 'https://a.example/v1', models, api}, KEY);
+  assert.equal(make([MODEL, HELPER]).helper().id, 'small');
+  assert.equal(make([MODEL]).helper(), null);
+  assert.throws(() => make([HELPER, {...HELPER, id: 'other'}]), /Only one/);
+  assert.throws(() => make([{...HELPER, helper: 'yes'}]), /Only one/);
+  assert.throws(() => make([HELPER], 'anthropic'), /thinking/);
+  assert.ok(make([{...HELPER, thinking: false}], 'anthropic').helper());
 });

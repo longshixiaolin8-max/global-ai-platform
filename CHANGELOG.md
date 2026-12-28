@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.78.0-alpha — 2026-12-28
+- "Automatic" as the skill now works without a local model: one cheap cloud model, chosen by the operator with `helper`, names the skill for all chats, also when a more expensive model answers. The message box says before what that costs at most. Tried with a stand-in only.
+- Where no model can choose, "Automatic" can no longer be selected. Before, it did nothing without saying so.
+- If the cloud model does not answer after a skill was chosen or a total was prepared, the message no longer speaks of the highest possible cost: only the preparation was charged.
+
 ## 0.77.0-alpha — 2026-12-28
 - Who stops a cloud answer now pays what the model really used, not the highest possible cost. The app stops at once for the customer and reads the rest unseen, until the provider reports the use. The credit shown follows by itself.
 - An answer that breaks off costs its real input and at most the longest output, where the provider says the input first (Messages API). This also holds for the calls of reports, calculations and searches.

@@ -38,7 +38,7 @@ Estimated on 2026-12-28, not measured with customers.
 - **Enough messages: yes.** ChatGPT had about 700 million weekly users who sent 18 billion messages a week in July 2025 ([OpenAI](https://openai.com/index/how-people-are-using-chatgpt/)). That is about 26 a week or 110 a month for each user. Light pays for about three times that with the strong model alone. People who pay probably write more than the average.
 - **The prices are real ones, the choice is open.** $0.10 and $0.50 are the list prices of Claude Haiku 5.5 for prompts up to 100,000 tokens, $2 and $10 those of Claude Sonnet 5.6 ([Anthropic](https://platform.claude.com/docs/en/about-claude/pricing), read on 2026-12-28). Neither was measured on our tasks, and the terms for reselling were not read.
 - **The amount of AI is not a reason to pay.** Everyday text chat is unlimited in the free ChatGPT, and ChatGPT Go costs $8 ([Engadget](https://engadget.com/2234173/chatgpt-free-features-2026)). People will pay $10 only for something they do not get there: reports whose sentences are checked against their files, exact totals over tables, a choice of models with the real cost shown.
-- **What is missing for $10**, most important first: making pictures, choosing a skill by itself without a local model. Exact totals (0.74) and answers from the web (0.75) are built, but were tried only with stand-ins.
+- **What is missing for $10**, most important first: making pictures. Exact totals (0.74), answers from the web (0.75) and the automatic choice of a skill (0.78) are built, but were tried only with stand-ins.
 
 ## When does the operator earn, and when not
 Everything known that can take money is counted: tax, refunds, disputes, and monthly costs such as a domain. Worked out from the table above:
@@ -158,7 +158,7 @@ An example for `ai`, with [prices](https://platform.claude.com/docs/en/about-cla
   "models": [
     {"id": "claude-haiku-5-5", "name": "Claude Haiku 5.5", "inputUsdPerMillion": 0.1, "outputUsdPerMillion": 0.5,
       "longPrompt": {"overTokens": 100000, "inputUsdPerMillion": 0.5, "outputUsdPerMillion": 2.5},
-      "contextTokens": 64000, "maxAnswerTokens": 4000, "thinking": false, "effort": "low", "reports": true, "tables": true},
+      "contextTokens": 64000, "maxAnswerTokens": 4000, "thinking": false, "effort": "low", "reports": true, "tables": true, "helper": true},
     {"id": "claude-sonnet-5-6", "name": "Claude Sonnet 5.6", "inputUsdPerMillion": 2, "outputUsdPerMillion": 10,
       "contextTokens": 28000, "maxAnswerTokens": 4000, "effort": "low", "tables": true}
   ]
@@ -171,6 +171,15 @@ An example for `ai`, with [prices](https://platform.claude.com/docs/en/about-cla
 - **The provider's cache** for repeated text is not used, so there is no discount and no extra charge for it.
 
 Tried with a stand-in written after the documentation, never with the real service.
+
+## Choosing a skill with a cloud model
+With "Automatic" as the skill, a model reads the message with the names and descriptions of the skills and names one. A suitable local model does this for free. On a server without one, the model with `"helper": true` does it, whichever model answers. Without either, "Automatic" cannot be selected.
+
+- Give `"helper": true` to one cheap model that answers without thinking. **No cloud model has been measured with this.** Qwen 3.5 4B, a small local model, chose right for 15 of 15 messages with one question (`docs/EXPERIMENTS.md`). `node server/e2e/skills.mjs` measures it for local models.
+- It is one question; a customer does not pay for the two trial questions and the check that some local models need.
+- With the built-in skills it is about 150 tokens and the message, by our own estimate: about $0.00002 with the everyday model of the example, and never more than $0.0006. The most it can cost is shown before. It grows with the customer's own skills.
+- It is not the default, so nobody pays for it without choosing it. The answer comes first: with too little credit for both, or if the choice fails or takes longer than 15 seconds, there is an answer without a skill.
+- The choice and the answer are one line in the customer's list.
 
 ## What a stopped or broken answer costs
 Providers report the use at the end of an answer. In the documentation of Anthropic on [streaming](https://platform.claude.com/docs/en/build-with-claude/streaming), [errors](https://platform.claude.com/docs/en/api/errors) and [prices](https://platform.claude.com/docs/en/about-claude/pricing) nothing was found (2026-12-28, not every page was read in full) on what a connection costs that the app closes early, or whether the model then stops. So the app does not guess in anybody's favour:

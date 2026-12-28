@@ -74,6 +74,8 @@ export const ja = {
   'The provider of the cloud model declined this message, so there is no answer. The provider charges for what was read and written until then, so this was taken from your credit. Try other words or another model.': 'クラウドAIの提供会社がこのメッセージへの回答を断ったため、回答はありません。断られるまでに読み書きした分は提供会社から請求されるため、クレジットから引きました。言い方を変えるか、別のAIをお試しください。',
   'The provider of the cloud model declined a part of this report. Try another topic or another model.': 'クラウドAIの提供会社がこのレポートの一部を断りました。テーマを変えるか、別のAIをお試しください。',
   'The cloud model finished without writing an answer. What it used was taken from your credit. Try again, or use another model.': 'クラウドAIが回答を書かずに終わりました。使った分はクレジットから引きました。もう一度試すか、別のAIをお使いください。',
+  'The cloud model did not answer. Only what was needed before, such as choosing a skill or a calculation, was taken from your credit. Try again later.': 'クラウドAIが回答しませんでした。スキル選びや計算など、回答の前に必要だった分だけをクレジットから引きました。後でもう一度お試しください。',
+  'A small cloud model chooses the skill first. That costs at most {0} more.': '先に小さなクラウドAIがスキルを選びます。追加の費用は最大{0}です。',
   'The cloud model stopped before finishing. It may have been billed, so its highest possible cost was taken from your credit.': 'クラウドAIが途中で止まりました。費用が発生した可能性があるため、想定される最大の費用を残高から引きました。',
   Skill: 'スキル', Skills: 'スキル', Automatic: '自動', 'No skill': 'スキルなし', Name: '名前', 'When to use it': 'どんなときに使うか', Instructions: '手順',
   'Save skill': 'スキルを保存', Cancel: 'キャンセル', 'New skill': '新しいスキル', 'Import SKILL.md': 'SKILL.mdを取り込む', 'Choose a SKILL.md file': 'SKILL.mdファイルを選択',
