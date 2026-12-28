@@ -16,10 +16,13 @@ export function messageRequest(key, model, messages, maxTokens) {
   }};
 }
 
-/** Same events as readCompletion(). finishReason 'refusal': the provider's safety check stopped the answer; free: that is not billed. */
-export async function* readMessage(response, signal) {
+/** Same events as readCompletion(). onInput: gets the input tokens as soon as they are known, before the answer. finishReason 'refusal': the provider's safety check stopped the answer; free: that is not billed. */
+export async function* readMessage(response, signal, onInput = () => {}) {
   let begun = false, finishReason = null, category, length = 0;
   const usage = {};
+  // The app does not ask for a cache. Tokens from one would be reported apart; they count in full.
+  const inputTokens = () => count(usage.input_tokens) === null ? null
+    : usage.input_tokens + (count(usage.cache_creation_input_tokens) ?? 0) + (count(usage.cache_read_input_tokens) ?? 0);
   for await (const data of sseData(response.body, signal)) {
     const event = JSON.parse(data);
     // Too much traffic can also be reported here. Before the answer has begun, that is the same as a refused request.
@@ -27,6 +30,7 @@ export async function* readMessage(response, signal) {
     if (event.type === 'message_start') {
       begun = true;
       Object.assign(usage, event.message?.usage, {output_tokens: null}); // the output is only known at the end
+      onInput(inputTokens());
     } else if (event.type === 'content_block_delta' && event.delta?.type === 'text_delta' && event.delta.text) {
       length += event.delta.text.length;
       yield {text: event.delta.text};
@@ -38,9 +42,7 @@ export async function* readMessage(response, signal) {
     } else if (event.type === 'message_stop') break;
   }
   if (!finishReason) throw new Error('The model stream ended early');
-  const input = count(usage.input_tokens), outputTokens = count(usage.output_tokens);
-  yield {done: true, finishReason, firstToken: null, outputTokens,
-    // The app does not ask for a cache. Tokens from one would be reported apart; they count in full.
-    inputTokens: input === null ? null : input + (count(usage.cache_creation_input_tokens) ?? 0) + (count(usage.cache_read_input_tokens) ?? 0),
+  const outputTokens = count(usage.output_tokens);
+  yield {done: true, finishReason, firstToken: null, inputTokens: inputTokens(), outputTokens,
     ...(finishReason === 'refusal' && outputTokens === 0 && FREE_REFUSALS.has(category) && {free: true})};
 }

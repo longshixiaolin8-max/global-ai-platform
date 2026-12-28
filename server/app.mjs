@@ -17,6 +17,7 @@ import {isWord, readWord} from './word.mjs';
 import {isSlides, readSlides} from './slides.mjs';
 import {hasTables, isSheets, readSheets, rowsOf} from './sheets.mjs';
 import {chatWithResults} from './calculator.mjs';
+import {untilStopped} from './stopped.mjs';
 import {onlyRest, restMessages, restTokens, writeRest} from './rest.mjs';
 import {calculateFor, CALCULATORS, MAX_RESULT_TOKENS, resultText, withResult} from './tables.mjs';
 import {MAX_OFFICE_BYTES} from './office.mjs';
@@ -78,6 +79,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
     const highest = cloud.highestCost(cloud.model(id)), percent = Math.round(100 * highest / billing.plans[0].creditMicroUsd);
     if (percent > 10) log(`${name}: one message can hold up to $${(highest / 1e6).toFixed(2)} of credit, ${percent}% of what the smallest plan brings a month. Set a lower contextTokens for it.`);
   }
+  const unseenAnswers = new Set(); // stopped cloud answers whose real cost is not known yet: {stop, done}
   const busy = new Set(), suggesting = new Set(), assisting = new Set(), lastUsed = new Map();
   const embeddings = new Embeddings({db, ai, log, busy: () => busy.size > 0});
   embeddings.start(); // files added before the search model was installed
@@ -361,7 +363,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
     const free = ledger.room(); // do not sell credit that the monthly limit would not let the customer use
     const {topUp, plans: offers, portalLink} = billing.offer(userId), plan = billing.plan(userId), paidUntil = billing.paidUntil(userId), subscription = billing.subscription(userId);
     const messages = plan => plan && {weekly: plan.weeklyUnits, monthly: plan.monthlyUnits};
-    const balanceMicroUsd = ledger.balance(userId).availableMicroUsd, isCustomer = billing.isCustomer(userId);
+    const {availableMicroUsd: balanceMicroUsd, heldMicroUsd} = ledger.balance(userId), isCustomer = billing.isCustomer(userId);
     // Who already subscribes must not be able to start a second subscription by mistake.
     const mayBuy = !paidUntil && subscription !== 'running';
     const paidPlans = offers.map(({creditMicroUsd, paymentLink, ...offer}) => ({...offer, creditMicroUsd, messages: messages(plans[offer.id] ?? plans.free),
@@ -371,7 +373,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
         const settings = cloud.model(id);
         return {name, ...cloud.messagesFor(settings, creditMicroUsd), reports: settings.reports === true ? Math.floor(creditMicroUsd / reportLimit(settings)) : 0};
       })}));
-    return {available: true, portalLink, plan: plan && {id: plan.id, name: plan.name}, plans: paidPlans, canBuy: paidPlans.some(p => p.paymentLink), balanceMicroUsd, isCustomer, trial: isCustomer ? null : trialState(userId, balanceMicroUsd), creditLow: isCustomer && balanceMicroUsd < (plan ?? billing.plans[0]).creditMicroUsd / 10,
+    return {available: true, portalLink, plan: plan && {id: plan.id, name: plan.name}, plans: paidPlans, canBuy: paidPlans.some(p => p.paymentLink), balanceMicroUsd, heldMicroUsd, isCustomer, trial: isCustomer ? null : trialState(userId, balanceMicroUsd), creditLow: isCustomer && balanceMicroUsd < (plan ?? billing.plans[0]).creditMicroUsd / 10,
       subscription, paidUntil: paidUntil && new Date(paidUntil).toISOString(),
       freeMessages: messages(plans.free),
       topUp: paidUntil && topUp && free >= topUp.creditMicroUsd ? topUp : null};
@@ -604,10 +606,12 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
     busy.add(conversationId);
     // One plain controller: AbortSignal.any() and timeout() can be garbage collected before they fire.
     const stop = new AbortController(), {signal} = stop;
+    const provider = new AbortController(); // goes on after a stop, until the real cost is known
     let timedOut = false;
     const onClose = () => stop.abort();
     res.on('close', onClose);
-    const timer = setTimeout(() => { timedOut = true; stop.abort(); }, requestTimeoutMs);
+    const timer = setTimeout(() => { timedOut = true; stop.abort(); provider.abort(); }, requestTimeoutMs);
+    let unseen = null; // the rest of a stopped cloud answer
     let extraMicroUsd = 0, text = goOn ? unfinished.content : '', end = null, failure = null, sources = goOn ? unfinished.sources : null;
     try {
       if (!paid) ledger.markDispatched(user.id, requestId);
@@ -655,7 +659,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
           web ? {web, url, name, content} : ({documentId, name, position, startLine, endLine, page, ...(calculation ? {rows, calculation} : page && hasTables(name) && rowsOf(content))}));
         res.write(JSON.stringify({type: 'sources', sources}) + '\n');
       }
-      let costMicroUsd = 0;
+      let costMicroUsd = 0, inputTokens = null;
       try {
         signal.throwIfAborted();
         // Files can change while a skill is chosen; the held amount must still cover the request.
@@ -663,7 +667,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
         if (paid && !ledger.markDispatched(user.id, requestId)) throw new Error('The hold for this request is gone');
         // On an ordinary computer a reasoning model can spend the whole answer length on thinking.
         costMicroUsd = maxCostMicroUsd; // until the provider reports the real use
-        const fromCloud = () => cloud.chat({model: paid, messages: toCloud({messages, rest}), signal});
+        const fromCloud = () => untilStopped(cloud.chat({model: paid, messages: toCloud({messages, rest}), signal: provider.signal, onInput: n => { inputTokens = n; }}), signal, ended => { unseen = ended; });
         for await (const part of paid ? goOn ? onlyRest(fromCloud(), rest, {keepAll: true}) : fromCloud() // nothing the customer paid for is thrown away
           : (goOn ? writeRest : chatWithResults)(ai, {model, messages, signal, thinking: false}, `${last?.content ?? ''}\n${content}`, rest)) {
           if (part.done) end = part;
@@ -674,9 +678,18 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
         if (error.refused) costMicroUsd = 0;
         if (!signal.aborted) log(error);
       }
-      if (paid && end) costMicroUsd = cloud.cost(paid, end) ?? maxCostMicroUsd;
+      const most = () => cloud.mostCost(paid, inputTokens, maxCostMicroUsd);
+      if (paid && costMicroUsd) costMicroUsd = (end && cloud.cost(paid, end)) ?? most();
       const allMicroUsd = costMicroUsd + extraMicroUsd + (billed?.costMicroUsd ?? 0);
-      const usage = {actualCostMicroUsd: costMicroUsd, inputTokens: end?.inputTokens ?? null, outputTokens: end?.outputTokens ?? null};
+      const settle = (actualCostMicroUsd, end) => ledger.settle(user.id, requestId,
+        {actualCostMicroUsd, inputTokens: end?.inputTokens ?? inputTokens, outputTokens: end?.outputTokens ?? null});
+      const later = Boolean(unseen) && !timedOut;
+      if (later) {
+        const job = {stop: () => provider.abort()};
+        job.done = unseen.then(({end, error}) => settle(error?.refused ? 0 : (end && cloud.cost(paid, end)) ?? most(), end))
+          .catch(log).finally(() => { clearTimeout(timer); unseenAnswers.delete(job); });
+        unseenAnswers.add(job);
+      }
       // A partial answer is worth keeping when the user stopped it or time ran out,
       // but a model-server crash is a failure and must not use up quota.
       // Half an answer never replaces a whole one.
@@ -684,14 +697,13 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
       const declined = end?.finishReason === 'refusal';
       const keep = !declined && text.trim() && (end || (signal.aborted && !replaceLast && text !== unfinished?.content));
       if (!keep) {
-        if (costMicroUsd) ledger.settle(user.id, requestId, usage);
-        else if (!ledger.cancel(user.id, requestId).ok) ledger.settle(user.id, requestId, usage);
+        if (!later && (costMicroUsd || !ledger.cancel(user.id, requestId).ok)) settle(costMicroUsd, end);
         return finish(res, {type: 'error', error: declined ? allMicroUsd ? 'cloud_declined_charged' : 'cloud_declined' : paid && end && allMicroUsd ? 'cloud_empty_charged' : paid ? allMicroUsd ? 'cloud_failed_charged' : 'cloud_failed'
           : timedOut ? 'timeout' : failure ? 'model_failed' : 'empty_answer'});
       }
       const truncated = !end || end.finishReason === 'length';
       const saved = tx(db, () => {
-        ledger.settle(user.id, requestId, usage);
+        if (!later) settle(costMicroUsd, end);
         return chats.addTurn(user.id, conversationId, {question: content, answer: text, model: goOn ? writers(unfinished.model, paid?.name ?? model) : paid?.name ?? model, truncated, sources,
           skill: goOn ? unfinished.skill : skill?.name ?? null, replaceLast: replaceLast || goOn});
       });
@@ -702,7 +714,7 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
       if (useWeb) ledger.cancel(user.id, webId);
       throw error;
     } finally {
-      clearTimeout(timer);
+      if (!unseen) clearTimeout(timer); // otherwise it ends the unseen rest
       res.off('close', onClose);
       busy.delete(conversationId);
       if (!paid) lastUsed.set(model, Date.now());
@@ -729,7 +741,8 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
     return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
   }
 
-  server.stopJobs = () => Promise.all([reports.stopAll(), embeddings.stop(), scans.stop()]);
+  const stopUnseen = () => Promise.all([...unseenAnswers].map(job => { job.stop(); return job.done; }));
+  server.stopJobs = () => Promise.all([stopUnseen(), reports.stopAll(), embeddings.stop(), scans.stop()]);
   return server;
 }
 

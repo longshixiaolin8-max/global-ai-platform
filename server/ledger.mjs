@@ -204,12 +204,12 @@ export class Ledger {
    * Everything that changed the balance, newest first, with the calls of one report as one entry, and
    * an answer together with the calculation made for it or the search
    * ("table-", "query-" or "web-<request id>:1"). The amounts add up
-   * to the balance. `highest`: the provider did not report a cost, so the highest possible one was taken.
+   * to the balance. `highest`: the provider did not report the whole use, so the highest cost it can have had was taken.
    */
   history(accountId, limit = -1) {
     return this.#db.prepare(`SELECT max(e.created_at) AS at, sum(e.amount_micro_usd) AS amount, max(r.model) AS model,
         CASE e.kind WHEN 'credit' THEN iif(e.reference='${TRIAL}','trial','credit') WHEN 'clawback' THEN 'refund' ELSE iif(instr(e.reference,':') AND NOT ${OF_ANSWER},'report','chat') END AS what,
-        max(coalesce(r.actual_cost_micro_usd=r.max_cost_micro_usd AND (r.input_tokens IS NULL OR r.output_tokens IS NULL),0)) AS highest
+        max(coalesce(r.actual_cost_micro_usd>0 AND (r.input_tokens IS NULL OR r.output_tokens IS NULL),0)) AS highest
       FROM ledger_entries e LEFT JOIN reservations r ON e.kind='usage' AND r.account_id=e.account_id AND r.request_id=e.reference
       WHERE e.account_id=?
       GROUP BY e.kind, CASE WHEN e.kind<>'usage' THEN e.id WHEN ${OF_ANSWER} THEN substr(e.reference,instr(e.reference,'-')+1,instr(e.reference,':')-instr(e.reference,'-')-1)

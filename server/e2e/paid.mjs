@@ -31,6 +31,11 @@ const fake = createServer(async (req, res) => {
     return res.end(events({type: 'message_start', message: {usage: {input_tokens: 900, output_tokens: 1}}}, ...(declined ? [] : [{type: 'content_block_delta', index: 0, delta: {type: 'text_delta', text: 'An answer from the stand-in.'}}]),
       {type: 'message_delta', delta: declined ? {stop_reason: 'refusal', stop_details: {type: 'refusal', category: null}} : {stop_reason: 'end_turn'}, usage: {output_tokens: declined ? 0 : 400}}, {type: 'message_stop'}));
   }
+  if (/^Tell/.test(asked)) {
+    res.write(events({choices: [{delta: {content: 'Once upon a time there was'}, finish_reason: null}]}));
+    await new Promise(resolve => setTimeout(resolve, 2500)); // it goes on after the person has stopped it
+    return res.end(events({choices: [{delta: {content: ' a dragon.'}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: 100, completion_tokens: 200}}, '[DONE]'));
+  }
   if (/^List/.test(asked)) return res.end(events({choices: [{delta: {content: '1. Fill the **water tank**\n2. Press the st'}, finish_reason: 'length'}]}, {choices: [], usage: {prompt_tokens: 100, completion_tokens: 2000}}, '[DONE]'));
   if (/cut off in this line:\n2\. Press the st\n/.test(asked)) return res.end(events({choices: [{delta: {content: '2. Press the start button\n3. Wait'}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: 200, completion_tokens: 20}}, '[DONE]'));
   const answer = prompt.startsWith('A program can calculate') ? JSON.stringify({calculation: 'sum', column: 'Price', filters: [], forEach: '(none)'}) : prompt.startsWith('Plan a') ? JSON.stringify({title: 'Caring for the machine', sections: [{heading: 'Descaling', materials: [1], question: 'descale days'}]})
@@ -183,6 +188,23 @@ try {
   assert.equal(credit - ledger.balance(db.prepare('SELECT id FROM users').get().id).availableMicroUsd, 300); // 200 x $1/M + 20 x $5/M
   await shot('34-cloud-rest');
   console.log('ok - a cut off answer of the cloud model goes on at its real cost');
+
+  await page.getByRole('button', {name: 'New chat'}).click();
+  const shown = usd => page.locator('#plan').getByText(`credit $${usd.toFixed(4).replace(/0{1,2}$/, '')}`).waitFor();
+  const left = ledger.balance(db.prepare('SELECT id FROM users').get().id).availableMicroUsd / 1e6;
+  await shown(left);
+  await page.getByLabel('Message', {exact: true}).fill('Tell me a story');
+  await page.keyboard.press('Enter');
+  await page.getByText('Once upon a time there was').waitFor();
+  await page.getByRole('button', {name: 'Stop'}).click();
+  await page.getByRole('button', {name: 'Write the rest'}).waitFor();
+  await shown(left - 0.0011); // by itself, once the model has finished: 100 x $1/M + 200 x $5/M
+  assert.equal(await page.getByText('dragon').count(), 0);
+  await page.getByRole('button', {name: 'Plan', exact: true}).click();
+  await dialog.getByText('If you stop an answer, the model finishes it unseen').scrollIntoViewIfNeeded();
+  await shot('35-stopped');
+  await close();
+  console.log('ok - a stopped answer costs what the model really used, and the credit shown follows by itself');
 
   await page.getByRole('button', {name: 'Files', exact: true}).click();
   await page.locator('#files input[type=file]').setInputFiles({name: 'orders.csv', mimeType: 'text/csv', buffer: Buffer.from(`Order,Price\n${Array.from({length: 40}, (_, i) => `${i + 1},${i + 0.5}`).join('\n')}\n`)});

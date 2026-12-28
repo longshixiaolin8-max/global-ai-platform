@@ -1,5 +1,5 @@
 {
-  "version": "0.76.0-alpha",
+  "version": "0.77.0-alpha",
   "updated": "2026-12-28",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
@@ -103,7 +103,7 @@
   "KnownDebt": "STATE.md",
   "Evaluation": {
     "unit_and_integration": {
-      "passed": 356,
+      "passed": 363,
       "failed": 0
     },
     "browser_steps": {
@@ -128,7 +128,7 @@
     },
     "competitor_comparison": "not measured",
     "paid_browser_steps_with_stand_ins": {
-      "passed": 14,
+      "passed": 15,
       "failed": 0
     },
     "report_sentence_check_final_set": {
@@ -194,7 +194,7 @@
     }
   },
   "NextActions": [
-    "Fairer price for a cloud answer that the customer stops",
+    "Without a local model: choice of a skill, Ask me first, memory suggestions",
     "Choice of a skill, \"Ask me first\" and memory suggestions without a local model",
     "Stripe test mode run (needs owner account)",
     "First measurement with a real cloud model (costs money, needs owner approval)"

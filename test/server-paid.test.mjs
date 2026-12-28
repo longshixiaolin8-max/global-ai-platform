@@ -53,7 +53,7 @@ async function start(t, {cloudReply, config = CONFIG, model = MODEL, api, localM
   const app = createApp({db, ai: new LocalAI({url: await listen(localServer), maxTokens: 100}), log: e => logged.push(e.message),
     cloud: new CloudAI({url: `${await listen(cloudServer)}/v1`, models: [model], api}, KEY), billing: {config, secret: SECRET},
     plans: {free: {weeklyUnits: 2, monthlyUnits: 5, maxConcurrent: 2}}, ...options});
-  const base = await listen(app);
+  const base = await listen(app), cloudUrl = `http://127.0.0.1:${cloudServer.address().port}`;
   t.after(() => { for (const s of [app, cloudServer, localServer]) { s.closeAllConnections(); s.close(); } });
   let cookie = '';
   const call = async (method, path, body, signal) => {
@@ -73,7 +73,7 @@ async function start(t, {cloudReply, config = CONFIG, model = MODEL, api, localM
   };
   const enable = (dollars = 1000) => ledger.setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: dollars * 1e6});
   const pay = async () => { for (const body of [checkout(userId), charge()]) assert.equal(await hook(body), 200); };
-  return {db, ledger, calls, behaviour, logged, call, json, hook, chat, enable, pay, userId, conversation: id, base,
+  return {app, cloudUrl, db, ledger, calls, behaviour, logged, call, json, hook, chat, enable, pay, userId, conversation: id, base,
     cookie: () => cookie, balance: () => ledger.balance(userId).availableMicroUsd};
 }
 
@@ -266,16 +266,120 @@ test('failures: a refusal is free, an unknown cost is charged in full and report
   s.behaviour.cloud = res => res.end(sse(delta('no usage', 'stop'), '[DONE]'));
   assert.equal((await s.chat()).last.costMicroUsd > 10_000, true);
 
-  // Stopped by the customer: the partial answer is kept, and the hold is closed.
-  s.behaviour.cloud = res => res.write(sse(delta('partial')));
-  const stop = new AbortController();
-  const r = await s.call('POST', `/api/conversations/${s.conversation}/messages`, {requestId: randomUUID(), content: 'Hi', model: 'cloud:big'}, stop.signal);
-  await r.body.getReader().read();
-  stop.abort();
-  for (let i = 0; i < 100 && s.ledger.balance(s.userId).heldMicroUsd; i++) await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(s.ledger.balance(s.userId).heldMicroUsd, 0);
-  assert.equal((await s.json('GET', `/api/conversations/${s.conversation}`)).messages.at(-1).content, 'partial');
   assert.equal(s.ledger.spendControl().paidEnabled, true);
+});
+
+/** Sends a message to the cloud model and stops it, after the first words or while it is still silent. */
+async function stopped(s, {silent = false} = {}) {
+  const stop = new AbortController(), sent = s.calls.cloud.length;
+  const r = await s.call('POST', `/api/conversations/${s.conversation}/messages`, {requestId: randomUUID(), content: 'Hi', model: 'cloud:big'}, stop.signal);
+  if (!silent) await r.body.getReader().read();
+  await until(() => s.calls.cloud.length > sent);
+  stop.abort();
+  await new Promise(resolve => setTimeout(resolve, 100)); // until the server has noticed
+}
+const until = async done => { for (let i = 0; i < 250 && !await done(); i++) await new Promise(resolve => setTimeout(resolve, 20)); assert.ok(await done()); };
+const lastEntry = async s => (({amountMicroUsd, highest}) => [-amountMicroUsd, highest])((await s.json('GET', '/api/billing/history')).entries[0]);
+const newest = async s => (await s.json('GET', `/api/conversations/${s.conversation}`)).messages.at(-1);
+
+test('who stops an answer pays its real cost, which is read unseen, and can go on at once', async t => {
+  const s = await start(t), waiting = [];
+  s.enable(); await s.pay();
+  const before = s.balance(), held = () => s.ledger.balance(s.userId).heldMicroUsd;
+  s.behaviour.cloud = res => { res.write(sse(delta('partial'))); waiting.push(res); };
+  await stopped(s);
+  await until(async () => (await newest(s))?.content === 'partial'); // saved before the provider has finished
+  assert.ok(held() > 10_000);
+  assert.equal((await s.json('GET', '/api/billing')).heldMicroUsd, held());
+  s.behaviour.cloud = res => res.end(sse(delta('next', 'stop'), usage(100, 20), '[DONE]'));
+  assert.equal((await s.chat()).last.costMicroUsd, 300);
+  assert.equal(waiting[0].destroyed, false, 'the connection stays open');
+  waiting[0].end(sse(delta(' and more', 'stop'), usage(100, 200), '[DONE]'));
+  await until(() => !held());
+  assert.deepEqual([before - s.balance(), await lastEntry(s)], [300 + 2100, [2100, false]]);
+  const {messages} = await s.json('GET', `/api/conversations/${s.conversation}`);
+  assert.deepEqual([messages.length, messages[1].content, messages[1].truncated], [4, 'partial', true], 'what came after the stop is not added');
+});
+
+test('a stop before the first word costs what the model wrote, or nothing if the provider refused', async t => {
+  const s = await start(t), waiting = [];
+  s.enable(); await s.pay();
+  const before = s.balance();
+  s.behaviour.cloud = res => waiting.push(res);
+  await stopped(s, {silent: true});
+  waiting[0].end(sse(delta('late', 'stop'), usage(100, 50), '[DONE]'));
+  await until(() => !s.ledger.balance(s.userId).heldMicroUsd);
+  assert.deepEqual([before - s.balance(), await newest(s)], [600, undefined]);
+  await stopped(s, {silent: true});
+  waiting[1].writeHead(529); waiting[1].end();
+  await until(() => !s.ledger.balance(s.userId).heldMicroUsd);
+  assert.equal(before - s.balance(), 600);
+});
+
+test('a stopped answer that never ends is closed in time, at the most it can have cost', async t => {
+  const s = await start(t, {requestTimeoutMs: 400}), closed = [];
+  s.enable(); await s.pay();
+  const before = s.balance();
+  s.behaviour.cloud = res => { res.on('close', () => closed.push(1)); res.write(sse(delta('partial'))); };
+  await stopped(s);
+  await until(() => !s.ledger.balance(s.userId).heldMicroUsd);
+  assert.ok(before - s.balance() > 10_000);
+  assert.equal((await lastEntry(s))[1], true);
+  await until(() => closed.length === 1);
+});
+
+test('with the Messages API an interrupted answer costs its real input, and at most the longest answer', async t => {
+  const begin = {type: 'message_start', message: {usage: {input_tokens: 150, output_tokens: 1}}}, text = {type: 'content_block_delta', index: 0, delta: {type: 'text_delta', text: 'par'}};
+  const s = await start(t, {...CLAUDE, requestTimeoutMs: 700});
+  s.enable(); await s.pay();
+  const taken = async run => { const before = s.balance(); await run(); await until(() => !s.ledger.balance(s.userId).heldMicroUsd); return [before - s.balance(), ...await lastEntry(s)]; };
+  const most = 150 + 1000 * 10;
+  s.behaviour.cloud = res => { res.write(sse(begin, text)); setTimeout(() => res.destroy(), 20); };
+  assert.deepEqual(await taken(async () => assert.equal((await s.chat()).last.error, 'cloud_failed_charged')), [most, most, true]);
+  s.behaviour.cloud = res => res.end(sse(begin, text, {type: 'error', error: {type: 'overloaded_error'}}));
+  assert.deepEqual(await taken(async () => assert.equal((await s.chat()).last.error, 'cloud_failed_charged')), [most, most, true]);
+  s.behaviour.cloud = res => res.write(sse(begin, text)); // time runs out: the answer is kept
+  assert.deepEqual(await taken(async () => { const {last} = await s.chat(); assert.deepEqual([last.type, last.truncated, last.costMicroUsd], ['done', true, most]); }), [most, most, true]);
+  s.behaviour.cloud = res => { res.write(sse(begin, text)); setTimeout(() => res.end(sse({type: 'message_delta', delta: {stop_reason: 'end_turn'}, usage: {output_tokens: 30}}, {type: 'message_stop'})), 100); };
+  assert.deepEqual(await taken(() => stopped(s)), [450, 450, false]);
+  // More input than was held for can only be a mistake of the report, and it was not finished: the hold stays the limit.
+  s.behaviour.cloud = res => { res.write(sse({type: 'message_start', message: {usage: {input_tokens: 9_000_000}}}, text)); setTimeout(() => res.destroy(), 20); };
+  assert.ok((await taken(() => s.chat()))[0] < 20_000);
+  assert.equal(s.ledger.spendControl().paidEnabled, true);
+});
+
+test('a call of a report or a calculation that breaks off costs its real input, and at most its own length', async t => {
+  const s = await start(t, {...CLAUDE, cloudReply: res => { res.write(sse({type: 'message_start', message: {usage: {input_tokens: 150}}})); setTimeout(() => res.destroy(), 20); }});
+  s.enable(); await s.pay();
+  const cloud = new CloudAI({url: `${s.cloudUrl}/v1`, models: [CLAUDE.model], api: 'anthropic'}, KEY), before = s.balance();
+  const calls = paidCalls({cloud, ledger: s.ledger, accountId: s.userId, id: 'table-x', model: cloud.model('cloud:big'), plan: {weeklyUnits: 1, monthlyUnits: 1, maxConcurrent: 1}, limitMicroUsd: 1e6});
+  await assert.rejects(calls.chat({messages: [{role: 'user', content: 'x'.repeat(5000)}], signal: new AbortController().signal, maxTokens: 50}).next());
+  assert.deepEqual([calls.costMicroUsd, before - s.balance()], [150 + 50 * 10, 150 + 50 * 10]);
+});
+
+test('when the server stops, a stopped answer is settled before the database closes', async t => {
+  const s = await start(t);
+  s.enable(); await s.pay();
+  const before = s.balance();
+  s.behaviour.cloud = res => res.write(sse(delta('partial')));
+  await stopped(s);
+  await until(async () => (await newest(s))?.content === 'partial');
+  assert.ok(s.ledger.balance(s.userId).heldMicroUsd);
+  await s.app.stopJobs();
+  assert.equal(s.ledger.balance(s.userId).heldMicroUsd, 0);
+  assert.ok(before - s.balance() > 10_000);
+});
+
+test('a stopped answer still counts as one of the messages at the same time', async t => {
+  const s = await start(t), waiting = [];
+  s.enable(); await s.pay();
+  s.behaviour.cloud = res => { res.write(sse(delta('partial'))); waiting.push(res); };
+  for (let n = 1; n <= 2; n++) { await stopped(s); await until(async () => (await s.json('GET', `/api/conversations/${s.conversation}`)).messages.length === 2 * n); }
+  assert.equal((await s.call('POST', `/api/conversations/${s.conversation}/messages`, {requestId: randomUUID(), content: 'Hi', model: 'cloud:big'})).status, 429);
+  for (const res of waiting) res.end(sse(delta('', 'stop'), usage(100, 20), '[DONE]'));
+  await until(() => !s.ledger.balance(s.userId).heldMicroUsd);
+  assert.equal((await s.chat({model: 'tiny'})).status, 200);
 });
 
 test('a provider that cannot be reached costs nothing', async () => {

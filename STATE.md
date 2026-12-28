@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.76.0-alpha)
+# State — 2026-12-28 (0.77.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -40,6 +40,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - A list of what a customer's credit was used for, which adds up to the balance, also in the export. Costs from before 0.52 have no model name.
 - A cut off answer of a cloud model can be finished by that model at its real cost, or free by a local one. Tried with stand-ins and with local models in its place, not with a real cloud model.
 - Reports name a wrong weekday or calculation that stands in the file itself, below the sentence; the model's own ones are refused by a program.
+- A stopped cloud answer at its real cost, read unseen until the provider reports it (`server/stopped.mjs`).
 - Claude models through the Messages API of Anthropic (`server/anthropic.mjs`), tried with a stand-in only: declined requests, thinking, and higher prices for long inputs. The settings choose the interface.
 - Answers from the web with linked sources, at the real cost of the search and the answer. Request format and terms of the search service are not confirmed, answers not measured.
 - Exact totals over tables prepared by the customer's cloud model where no suitable local one runs. Whether a real cloud model chooses the right column and conditions is not measured.
@@ -85,7 +86,8 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 
 ## Known debt
 - **The client for Claude's Messages API was written after the documentation** and never met the real service. The first real call needs the owner's approval. Reports work only with models that can answer without thinking.
-- Who stops a cloud answer pays the highest possible cost, because the provider then does not report the real one. With the Messages API at least the input is known at the start.
+- Who stops a cloud answer pays for all that the model writes, also after the stop, because the documentation does not say what a closed connection costs. The first real calls can show whether closing it is cheaper (`docs/PAID_AI.md`).
+- A stop during a calculation, a search query or a report still takes the most that this one short call can have cost.
 - **Without a local model a paying customer does not get everything.** Missing then: automatic choice of a skill, "Ask me first", suggestions for the memory, name and description of a skill, and search by meaning. These use a local model only, so that they cost nothing.
 - The free trial can be used up by one person with many accounts, because email addresses are not verified. It never costs more than its share of the profit, but others then get no trial.
 - A customer cannot change to another plan while the subscription runs, only buy extra credit.
@@ -115,7 +117,6 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 - PDF: page headers and footers are kept as text, and vertical Japanese text is not specially handled.
 - Reports: a sentence is left out as a repetition only when every word, figure and "not" of it stands in an earlier one, so repetitions in other words stay.
 - Reports from a 3B model leave out about half of the true sentences and sometimes confirm wrong ones. Qwen 3.5 4B is much better but slower.
-- Stopping a cloud answer costs its highest possible price, because the provider does not report the real use.
 - The skill saving is a token estimate, not a measured count.
 - Japanese text was not reviewed by a second person. Other interface languages are not written yet.
 - Very long chats: once the user's own messages fill a quarter of the input, the oldest are only found when they match the question. A request such as "list everything I told you" can then miss some. Without EmbeddingGemma they are matched by words only.

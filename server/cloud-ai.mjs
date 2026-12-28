@@ -105,8 +105,13 @@ export class CloudAI {
     return Math.ceil(inputTokens * price.inputUsdPerMillion + outputTokens * price.outputUsdPerMillion);
   }
 
-  /** Same events as LocalAI.chat(). An error with `refused` means that no answer was started. */
-  async *chat({model, messages, signal, maxTokens}) {
+  /** The most a request can have cost whose real use was not fully reported. Never above what was held for it. */
+  mostCost(model, inputTokens, heldMicroUsd, maxTokens) {
+    return Math.min(heldMicroUsd, this.cost(model, {inputTokens, outputTokens: this.#limit(model, maxTokens)}) ?? heldMicroUsd);
+  }
+
+  /** Same events as LocalAI.chat(). onInput: may get the input tokens before the answer begins. An error with `refused` means that no answer was started. */
+  async *chat({model, messages, signal, maxTokens, onInput}) {
     const limit = this.#limit(model, maxTokens), request = this.#messagesApi ? messageRequest(this.#key, model, messages, limit) : {
       headers: {authorization: `Bearer ${this.#key}`},
       body: {model: model.id, messages, stream: true, [this.#maxTokensField]: limit, stream_options: {include_usage: true}},
@@ -120,6 +125,6 @@ export class CloudAI {
       await response.body?.cancel();
       throw Object.assign(new Error(`Cloud AI returned HTTP ${response.status}`), {refused: true});
     }
-    yield* (this.#messagesApi ? readMessage : readCompletion)(response, signal);
+    yield* (this.#messagesApi ? readMessage : readCompletion)(response, signal, onInput);
   }
 }

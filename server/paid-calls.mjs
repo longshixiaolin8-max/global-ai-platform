@@ -31,10 +31,12 @@ export function paidCalls({cloud, ledger, accountId, id, model, plan, limitMicro
     if (!hold.ok) throw stop(hold.reason);
     if (!ledger.markDispatched(accountId, requestId)) throw new Error('The hold for this call is gone');
     const timer = AbortSignal.timeout(CALL_MS); // named, so that it lives as long as the call
+    const most = inputTokens => cloud.mostCost(model, inputTokens, maxCostMicroUsd, request.maxTokens);
     let cost = maxCostMicroUsd, end = {}; // what is not known counts as the most it can be
+    const onInput = inputTokens => { end = {inputTokens}; cost = most(inputTokens); };
     try {
-      for await (const part of cloud.chat({...request, model, signal: AbortSignal.any([request.signal, timer])})) {
-        if (part.done) { end = part; cost = cloud.cost(model, part) ?? maxCostMicroUsd; }
+      for await (const part of cloud.chat({...request, model, onInput, signal: AbortSignal.any([request.signal, timer])})) {
+        if (part.done) { end = part; cost = cloud.cost(model, part) ?? most(part.inputTokens); }
         if (part.finishReason === 'refusal') throw stop('report_declined'); // half a sentence is no answer
         yield part;
       }

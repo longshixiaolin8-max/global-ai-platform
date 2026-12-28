@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.77.0-alpha — 2026-12-28
+- Who stops a cloud answer now pays what the model really used, not the highest possible cost. The app stops at once for the customer and reads the rest unseen, until the provider reports the use. The credit shown follows by itself.
+- An answer that breaks off costs its real input and at most the longest output, where the provider says the input first (Messages API). This also holds for the calls of reports, calculations and searches.
+- The list of credit use marks these amounts as the highest possible ones, too.
+
 ## 0.76.0-alpha — 2026-12-28
 - Claude models can be connected through Anthropic's own Messages API (`"api": "anthropic"`), because its OpenAI-compatible interface is not meant for production. The other interface stays. Tried with a stand-in only.
 - A message that the provider declines says so, keeps no half answer, and costs only what the provider bills.

@@ -1140,6 +1140,16 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
     const current = state.conversations.find(c => c.id === state.conversation?.id);
     if (current) $('title').textContent = state.conversation.title = current.title;
     if (result && !state.abort) suggestMemory(content, answered);
+    if (stopped) creditAfterStop();
+  }
+}
+
+/** The real cost of a stopped cloud answer is known when the model has finished it; until then its highest one is held. */
+async function creditAfterStop() {
+  for (let i = 0; i < 40 && state.billing.heldMicroUsd > 0 && !state.abort; i++) {
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    if ($('workspace').hidden) return;
+    await loadBilling().catch(() => {});
   }
 }
 
