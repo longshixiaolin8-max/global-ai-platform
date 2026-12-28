@@ -38,11 +38,11 @@
       <div id="chats-group" hidden><h2>Chats</h2><ul id="conversations"></ul></div>
     </nav>
     <section id="usage" aria-label="Usage">
-      <div><span>This week</span><span id="weekly-text"></span></div>
-      <progress id="weekly-bar" aria-label="Messages used this week"></progress>
-      <div><span>This month</span><span id="monthly-text"></span></div>
-      <progress id="monthly-bar" aria-label="Messages used this month"></progress>
-      <p id="resets" class="hint"></p>
+      <div class="free-models"><span>This week</span><span id="weekly-text"></span></div>
+      <progress class="free-models" id="weekly-bar" aria-label="Messages used this week"></progress>
+      <div class="free-models"><span>This month</span><span id="monthly-text"></span></div>
+      <progress class="free-models" id="monthly-bar" aria-label="Messages used this month"></progress>
+      <p id="resets" class="hint free-models"></p>
       <p id="plan" hidden><span id="plan-name"></span> <button id="plan-open" class="link">See the paid plan</button></p>
     </section>
     <footer>
@@ -73,6 +73,7 @@
         <h2 id="empty-title"></h2>
         <p id="empty-text"></p>
         <pre id="empty-command" hidden><code>ollama pull qwen3.5:4b</code></pre>
+        <button id="empty-plan" class="primary" hidden>See the paid plan</button>
         <div id="starts">
           <button data-opens="open-files">Ask about your files</button>
           <button data-opens="new-report">Write a report from your files</button>
@@ -198,8 +199,8 @@
     <thead><tr><td></td><th scope="col">Free</th><th scope="col">Paid</th></tr></thead>
     <tbody>
       <tr><th scope="row">Price a month</th><td id="free-price"></td><td id="paid-price"></td></tr>
-      <tr><th scope="row">Messages a week</th><td id="free-weekly"></td><td id="paid-weekly"></td></tr>
-      <tr><th scope="row">Messages a month</th><td id="free-monthly"></td><td id="paid-monthly"></td></tr>
+      <tr class="free-models"><th scope="row">Messages a week</th><td id="free-weekly"></td><td id="paid-weekly"></td></tr>
+      <tr class="free-models"><th scope="row">Messages a month</th><td id="free-monthly"></td><td id="paid-monthly"></td></tr>
       <tr><th scope="row">Credit for cloud models a month</th><td>–</td><td id="paid-credit"></td></tr>
     </tbody>
   </table></div>
@@ -209,7 +210,8 @@
     <p class="hint">Estimated from the prices of each model; one of these, not all together. Every message sends the chat so far, so a long chat costs more. Models that think before they answer cost more, too.</p>
   </section>
   <p>Your credit: <strong id="billing-balance"></strong></p>
-  <p class="hint">The messages a week and a month in the table are for models that use no credit. A report counts as 10 of them. Cloud models use credit instead: each message takes its actual AI cost from your credit, and stops when the credit is used up. If you stop an answer, its highest possible cost is taken, because the provider does not report the real one.</p>
+  <p class="hint free-models">The messages a week and a month in the table are for models that use no credit. A report counts as 10 of them.</p>
+  <p class="hint">Cloud models use credit: each message takes its actual AI cost from your credit, and stops when the credit is used up. If you stop an answer, its highest possible cost is taken, because the provider does not report the real one.</p>
   <details id="billing-history" class="hint">
     <summary>Where your credit went</summary>
     <p id="history-empty" hidden>Nothing yet.</p>

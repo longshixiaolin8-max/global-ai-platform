@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.68.0-alpha — 2026-12-28
+- Without a local model, as in production, the start page says at once that answers need the paid plan and leads there. Free messages that no model could answer are no longer promised, and errors no longer point to a free model that is not there.
+- Reports about short files: the plan is made from all lines instead of only the first, and each section is written from the lines planned for it. That leaves out invented headings and sentences that only fill space.
+- The language of a request is found by the program where possible, which saves one paid call for each report.
+
 ## 0.67.0-alpha — 2026-12-28
 - A report names the parts of your request that the AI found nothing about in your files ("parking; opening hours"). Only for requests that list things, only if the files fit into one reading of the model, and only if they are in the language of the request. It takes about 10 to 45 seconds more with a local model on 4 CPU cores.
 - This comes last: if the model fails at it, the money for a paid report is used up or the time is over, the finished report is kept.

@@ -13,6 +13,20 @@ More rounds are not automatically better. The sets are small: trying thousands o
 the one that suits those questions by luck. New questions, best from real users who agree, teach more than more rounds.
 Differences of one or two questions can be chance.
 
+## 0.68.0 (2026-12-28): what the planner and the writer of a report get to see
+Of a file without headings the planner saw only the first line. For a lease it planned "Maintenance", "Subletting" and "Termination", and the ban on dogs was missing.
+
+| Tuning files, 40 facts | Qwen: facts, empty headings, sentences, time | Llama |
+| --- | --- | --- |
+| First line only | 38, 3, 51, 100 s | 37, 5, 53, 100 s |
+| All lines for the plan, whole file for the writer | 39, 0, 72, 140 s | 32, 6, 28, 68 s |
+| **All lines for the plan, planned lines for the writer** | **38, 0, 32, 101 s** | **36, 2, 33, 53 s** |
+
+- With good headings but the whole file, the writer filled one-fact sections: "This information is based on the document." With narrow questions Llama left out the rest of the line.
+- Three local models put 87 of 93 lines under a fitting heading. So planning is not the weak part.
+- Own mistake: the patterns first did not know that Qwen writes "3 月 31 日" with spaces, and a gain of 21 to 23 facts was reported that did not exist. Try patterns on every model's way of writing.
+- Lines that may be half a sentence (text broken by lines, as from a PDF) are not used alone.
+
 ## 0.67.0 (2026-12-28): what was asked for but is not in the files
 The model takes the listed things out of the request, then answers for each of them: "Does the text contain any information about X, even if it only says that there is none?" Missing if the likelihood of yes is under 0.1. Saying "missing" about something that is there is the worst mistake, so each case where it happened was cut off:
 

@@ -33,10 +33,15 @@ const fake = createServer(async (req, res) => {
 });
 const url = await listen(fake), db = openDatabase(), ledger = new Ledger(db);
 ledger.setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
-const app = createApp({db, ai: new LocalAI({url, maxTokens: 100}), plans: paidPlans({free: {weeklyMessages: 1, monthlyMessages: 60}, paid: {weeklyMessages: 500, monthlyMessages: 2000}}),
+const options = {plans: paidPlans({free: {weeklyMessages: 1, monthlyMessages: 60}, paid: {weeklyMessages: 500, monthlyMessages: 2000}}),
   cloud: new CloudAI({url: `${url}/v1`, models: [{id: 'm', name: 'Example cloud model', inputUsdPerMillion: 1, outputUsdPerMillion: 5, contextTokens: 32000, maxAnswerTokens: 2000, reports: true}]}, 'key'),
   billing: {secret: SECRET, config: {testMode: true, priceCents: 2000, paymentLink: 'https://buy.example/abc', portalLink: 'https://billing.example/p', topUp: {priceCents: 1000, paymentLink: 'https://buy.example/more'},
-    feeBps: 400, feeFixedCents: 30, taxReserveBps: 1000, refundReserveBps: 500, fixedCostCents: 100, supportCents: 100, marginBps: 3000}}});
+    feeBps: 400, feeFixedCents: 30, taxReserveBps: 1000, refundReserveBps: 500, fixedCostCents: 100, supportCents: 100, marginBps: 3000}}};
+const app = createApp({...options, db, ai: new LocalAI({url, maxTokens: 100})});
+// As it is meant to be run for customers: no local model at all.
+const hostedDb = openDatabase();
+new Ledger(hostedDb).setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
+const hosted = createApp({...options, db: hostedDb, ai: new LocalAI({url: 'http://127.0.0.1:9', maxTokens: 100})});
 const base = await listen(app);
 const browser = await chromium.launch();
 try {
@@ -200,9 +205,35 @@ try {
   assert.equal(await page.locator('#cancel-first').getAttribute('hidden'), ''); // nothing to confirm any more
   assert.equal(await page.locator('#delete-account [name=cancelled]').evaluate(box => box.required), false);
   console.log('ok - a cancellation told by Stripe is shown, and no longer asked for');
+  const first = await (await browser.newContext({viewport: {width: 1280, height: 800}})).newPage();
+  first.setDefaultTimeout(5000);
+  first.on('pageerror', e => problems.push(e.message));
+  await first.goto(await listen(hosted));
+  await first.getByRole('button', {name: 'Create an account'}).click();
+  await first.getByLabel('Email').fill('hosted@example.com');
+  await first.locator('#auth-form').getByLabel('Password').fill('correct horse battery');
+  await first.getByRole('button', {name: 'Create account'}).click();
+  await first.getByText('Answers come from a cloud model, which is part of the paid plan.').waitFor();
+  assert.equal(await first.locator('#weekly-text').isVisible(), false); // no messages are promised that no model could answer
+  if (folder) await first.screenshot({path: `${folder}/35-hosted-free.png`});
+  await first.getByLabel('Message', {exact: true}).fill('Hello');
+  await first.keyboard.press('Enter');
+  await first.getByText('Cloud models are part of the paid plan.', {exact: true}).waitFor();
+  await first.locator('#empty-plan').click();
+  await first.locator('#billing').getByText('Credit for cloud models a month').waitFor();
+  assert.equal(await first.locator('#billing').getByText('Messages a week', {exact: true}).isVisible(), false);
+  if (folder) await first.screenshot({path: `${folder}/36-hosted-plan.png`});
+  await first.locator('#billing').getByRole('button', {name: 'Close'}).click();
+  await first.evaluate(() => localStorage.setItem('language', 'ja'));
+  await first.setViewportSize({width: 375, height: 740});
+  await first.reload();
+  await first.getByText('ご利用には有料プランが必要です').waitFor();
+  assert.equal(await first.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  if (folder) await first.screenshot({path: `${folder}/37-hosted-ja-mobile.png`});
+  console.log('ok - without a local model the app says that it needs the paid plan, and promises no free messages');
   assert.deepEqual(problems, []);
   console.log('ok - Japanese, 375px, no browser errors');
 } finally {
   await browser.close();
-  for (const s of [app, fake]) { s.closeAllConnections(); s.close(); }
+  for (const s of [app, hosted, fake]) { s.closeAllConnections(); s.close(); }
 }

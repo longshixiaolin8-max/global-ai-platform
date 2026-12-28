@@ -1,9 +1,11 @@
-# State — 2026-12-28 (0.67.0-alpha)
+# State — 2026-12-28 (0.68.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
 **`server/` is the main application** (owner's decision, 2026-12-22). The V14 import is no longer planned.
 **The audience is everyone, worldwide** (owner, 2026-12-22): English first, with no feature tied to one country.
+
+**Production runs on cloud models that customers pay for** (owner, 2026-12-28). Local models are for development, tests and people who run the app themselves.
 
 ## Works and was tested
 - Accounts: sign up, sign in, change password (signs out all other devices), one-time recovery code for a forgotten password, delete account.
@@ -76,6 +78,8 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 - **Failed answers do not use quota.** Stopped answers with text do.
 
 ## Known debt
+- **Without a local model a paying customer does not get everything.** Missing then: exact totals over tables, automatic choice of a skill, "Ask me first", suggestions for the memory, name and description of a skill, and search by meaning. These use a local model only, so that they cost nothing.
+- Without a local model a free account cannot send any message.
 - Plans: without verified email addresses, one person can open several free accounts.
 - Language: Llama 3.2 3B still fails about one in five requests to translate or to write in another language, most often a passage from a file; its translations themselves were not judged. The question's language is recognised for English, German, French, Spanish, Portuguese, Italian, Dutch, Swedish, Polish, Turkish, Indonesian and languages with their own script except Cyrillic and Arabic ones; for others nothing is added. Nor is anything added when a skill is used or a language was named earlier in the chat or in the notes.
 - Wrong weekdays: only a weekday directly beside a full date is checked, not a weekday in another cell of a table or a heading, and a date without a year only if it fits neither its last nor its next occurrence. In reports a date without a year is compared with the file only. Not in an answer that was stopped until the chat is opened again. A right weekday on the wrong day is not noticed.

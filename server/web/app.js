@@ -68,9 +68,9 @@ const ERRORS = {
   nothing_confirmed: 'Nothing the model wrote could be confirmed in your files. No messages were counted. Try a more specific request or a larger model.',
   interrupted: 'The server stopped while this report was being written. No messages were counted.',
   cancelled: 'You cancelled this report. No messages were counted.',
-  insufficient_credit: 'You do not have enough credit for this. Add credit, or choose a model that uses no credit.',
-  paid_usage_disabled: 'Cloud models are switched off at the moment. Choose a model that uses no credit.',
-  platform_limit: 'Cloud models have reached their limit for this month. Choose a model that uses no credit.',
+  insufficient_credit: 'You do not have enough credit for this. Add credit to go on.',
+  paid_usage_disabled: 'Cloud models are switched off at the moment. Try again later.',
+  platform_limit: 'Cloud models have reached their limit for this month. Try again next month.',
   cloud_failed: 'The cloud model did not answer. No credit was used. Try again later.',
   cloud_failed_charged: 'The cloud model stopped before finishing. It may have been billed, so its highest possible cost was taken from your credit.',
   cloud_stopped: 'The cloud model stopped before the report was finished. Try again later.',
@@ -83,13 +83,15 @@ const ERRORS = {
   sources_changed: 'A file this answer uses was deleted. Try again to get a new answer.',
   offline: 'Cannot reach the server. Check that it is running, then try again.',
 };
-const message = error => {
+const PAID_PROBLEMS = new Set(['insufficient_credit', 'paid_usage_disabled', 'platform_limit']);
+const message = error => [problem(error), ...(PAID_PROBLEMS.has(error.code) && state.models.length ? [t('You can also use a model that needs no credit.')] : [])].join(language === 'ja' ? '' : ' ');
+const problem = error => {
   if (/_quota_exceeded$/.test(error.code))
     return t(`You have used all your messages for this ${error.code.startsWith('weekly') ? 'week' : 'month'}. More are available {0}.`, formatDate(error.resetsAt));
   if (error.code === 'insufficient_credit' && !state.billing.paidUntil && !state.billing.balanceMicroUsd)
-    return t('Cloud models are part of the paid plan. You can go on with a model that uses no credit.');
+    return t('Cloud models are part of the paid plan.');
   if (error.code === 'insufficient_credit' && error.maxCostMicroUsd)
-    return t('This message can cost up to {0}, but your credit is {1}. Long chats and files cost more. Add credit, start a new chat, or choose a model that uses no credit.',
+    return t('This message can cost up to {0}, but your credit is {1}. Long chats and files cost more. Add credit or start a new chat.',
       usd(error.maxCostMicroUsd / 1e6, 4), usd(error.balanceMicroUsd / 1e6, 4));
   return t(ERRORS[error.code] ?? 'Something went wrong. Try again.');
 };
@@ -275,7 +277,7 @@ function offerPlan(code) {
   $('notice-plan').hidden = !label;
   if (label) $('notice-plan').firstElementChild.textContent = t(label);
 }
-$('open-billing').onclick = $('plan-open').onclick = $('credit-low').lastElementChild.onclick = $('notice-plan').firstElementChild.onclick = async () => {
+$('open-billing').onclick = $('plan-open').onclick = $('empty-plan').onclick = $('credit-low').lastElementChild.onclick = $('notice-plan').firstElementChild.onclick = async () => {
   toggleMenu(false);
   try { await loadBilling(); $('billing-history').open = false; $('billing').showModal(); } catch (error) { notice(message(error)); }
 };
@@ -390,6 +392,11 @@ function renderEmpty() {
     : 'No model server was found on this computer. Install Ollama, then download a model:');
   $('empty-command').hidden = ready || hosted;
   $('retry-models').hidden = ready;
+  document.body.classList.toggle('cloud-only', ready && !state.models.length);
+  // Without a free model, nothing can be sent before a payment. Say so before somebody has written a message.
+  const mustPay = ready && !state.models.length && Boolean(state.billing?.canBuy) && !state.billing.balanceMicroUsd;
+  if (mustPay) $('empty-text').textContent = t('Answers come from a cloud model, which is part of the paid plan.');
+  $('empty-plan').hidden = !mustPay;
   $('starts').hidden = !ready;
   $('model-label').hidden = !ready;
   $('send').disabled = !ready;

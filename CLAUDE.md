@@ -9,6 +9,7 @@ Read `STATE.md` (what works, known debt) and `ROADMAP.md` (what is next) before 
 - `npm run test:browser`: the full flow with a real local model (Ollama on 127.0.0.1:11434, `E2E_MODEL`), about 5 minutes.
 
 ## Decisions that are not visible in the code
+- The service sells AI over cloud APIs: customers pay, their credit pays for the tokens. In production there may be no local model at all (owner, 2026-12-28). So whatever a paying customer sees has to work without one; do not spend rounds on tuning for small local models. They are for development and tests.
 - Development costs nothing. Paid AI is called only for a customer who has paid credit, never by us, not even for a test.
 - Ask the owner before anything that costs money, publishes the app, merges to `main`, changes permissions or needs an account. Everything else may go ahead.
 - The owner reads Japanese and is not a programmer: report in short, plain Japanese. Code, documents and commits are in English.
