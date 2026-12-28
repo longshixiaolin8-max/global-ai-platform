@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.68.0-alpha)
+# State — 2026-12-28 (0.69.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -29,6 +29,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - `server/ledger.mjs`: durable, atomic quota and prepaid ledger. Quota is live in the app.
 
 ## Built and tested only with stand-ins
+- A free trial of the cloud models, paid by the operator (owner, 2026-12-28): once for each account, with a limit for all trials of a month. Off unless the operator sets both amounts.
 - A small free plan and a paid plan: a subscription payment brings the higher message limits and credit for cloud models, a refund or the end of the paid month takes them away. Limits and prices are in the operator's file. Extra credit can be bought once. On your own computer without that file nothing changes.
 - The operator's status command counts paying customers and lists payments and subscriptions that need a refund or a cancellation in Stripe.
 - Before paying, a customer sees about how many messages or reports a month's credit is enough for, worked out from the prices of each cloud model.
@@ -79,7 +80,7 @@ Deep research, GitHub and coding agents, images, audio, video, web automation, p
 
 ## Known debt
 - **Without a local model a paying customer does not get everything.** Missing then: exact totals over tables, automatic choice of a skill, "Ask me first", suggestions for the memory, name and description of a skill, and search by meaning. These use a local model only, so that they cost nothing.
-- Without a local model a free account cannot send any message.
+- The free trial can be used up by one person with many accounts, because email addresses are not verified. The loss is limited by the month's limit, but others then get no trial.
 - Plans: without verified email addresses, one person can open several free accounts.
 - Language: Llama 3.2 3B still fails about one in five requests to translate or to write in another language, most often a passage from a file; its translations themselves were not judged. The question's language is recognised for English, German, French, Spanish, Portuguese, Italian, Dutch, Swedish, Polish, Turkish, Indonesian and languages with their own script except Cyrillic and Arabic ones; for others nothing is added. Nor is anything added when a skill is used or a language was named earlier in the chat or in the notes.
 - Wrong weekdays: only a weekday directly beside a full date is checked, not a weekday in another cell of a table or a heading, and a date without a year only if it fits neither its last nor its next occurrence. In reports a date without a year is compared with the file only. Not in an answer that was stopped until the chat is opened again. A right weekday on the wrong day is not noticed.

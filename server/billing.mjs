@@ -24,6 +24,20 @@ export function paidPlans(config, maxConcurrent = 2) {
   return plans;
 }
 
+/**
+ * A trial of the cloud models that the operator pays: {creditCents, monthlyLimitCents}. Without it there is none.
+ * The first model is the one a new person starts with, so the credit must be enough for at least one message with it.
+ */
+export function freeTrial(config, cloud) {
+  if (config == null) return null;
+  const {creditCents, monthlyLimitCents} = config;
+  if (!whole(creditCents) || !creditCents || !whole(monthlyLimitCents) || monthlyLimitCents < creditCents)
+    throw new Error('trial needs creditCents and monthlyLimitCents, and the month cannot be smaller than one trial');
+  const trial = {creditMicroUsd: creditCents * MICRO_PER_CENT, monthlyLimitMicroUsd: monthlyLimitCents * MICRO_PER_CENT};
+  if (!cloud.shortMessages(cloud.model(cloud.models()[0].id), trial.creditMicroUsd)) throw new Error('trial.creditCents is not enough for one message with the first model');
+  return trial;
+}
+
 /** Stripe's documented scheme: HMAC-SHA256 of "<t>.<raw body>", sent as v1. */
 export function validSignature(header, body, secret, now = Date.now()) {
   const parts = String(header ?? '').split(',').map(p => p.trim().split('='));

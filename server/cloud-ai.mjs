@@ -61,6 +61,12 @@ export class CloudAI {
     return {short: round(Math.floor(microUsd / (SHORT.input * input + SHORT.output * output))), longest: round(longest)};
   }
 
+  /** How many short messages a small amount pays for: the highest possible cost of the last one must still be there when it is sent. */
+  shortMessages({inputUsdPerMillion: input, outputUsdPerMillion: output, maxAnswerTokens}, microUsd) {
+    const hold = SHORT.input * BYTES_PER_TOKEN * input + maxAnswerTokens * output;
+    return microUsd < hold ? 0 : Math.floor((microUsd - hold) / (SHORT.input * input + SHORT.output * output)) + 1;
+  }
+
   /** Null when the provider did not report usage. Cache discounts are ignored, so this is never too low. */
   cost(model, {inputTokens, outputTokens} = {}) {
     if (inputTokens == null || outputTokens == null) return null;

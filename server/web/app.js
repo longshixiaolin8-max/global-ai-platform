@@ -68,6 +68,7 @@ const ERRORS = {
   nothing_confirmed: 'Nothing the model wrote could be confirmed in your files. No messages were counted. Try a more specific request or a larger model.',
   interrupted: 'The server stopped while this report was being written. No messages were counted.',
   cancelled: 'You cancelled this report. No messages were counted.',
+  trial_unavailable: 'The free trial is not available right now. Cloud models are part of the paid plan.',
   insufficient_credit: 'You do not have enough credit for this. Add credit to go on.',
   paid_usage_disabled: 'Cloud models are switched off at the moment. Try again later.',
   platform_limit: 'Cloud models have reached their limit for this month. Try again next month.',
@@ -83,11 +84,13 @@ const ERRORS = {
   sources_changed: 'A file this answer uses was deleted. Try again to get a new answer.',
   offline: 'Cannot reach the server. Check that it is running, then try again.',
 };
-const PAID_PROBLEMS = new Set(['insufficient_credit', 'paid_usage_disabled', 'platform_limit']);
+const PAID_PROBLEMS = new Set(['insufficient_credit', 'trial_unavailable', 'paid_usage_disabled', 'platform_limit']);
 const message = error => [problem(error), ...(PAID_PROBLEMS.has(error.code) && state.models.length ? [t('You can also use a model that needs no credit.')] : [])].join(language === 'ja' ? '' : ' ');
 const problem = error => {
   if (/_quota_exceeded$/.test(error.code))
     return t(`You have used all your messages for this ${error.code.startsWith('weekly') ? 'week' : 'month'}. More are available {0}.`, formatDate(error.resetsAt));
+  if (error.code === 'insufficient_credit' && state.billing.trial?.started)
+    return t('What is left of your free trial is not enough for this. You can go on with the paid plan.');
   if (error.code === 'insufficient_credit' && !state.billing.paidUntil && !state.billing.balanceMicroUsd)
     return t('Cloud models are part of the paid plan.');
   if (error.code === 'insufficient_credit' && error.maxCostMicroUsd)
@@ -212,7 +215,7 @@ async function loadBilling() {
   $('delete-account').cancelled.required = running;
   $('credit-lost').hidden = !(billing.balanceMicroUsd > 0);
   if (!billing.available) return;
-  const {paidUntil, topUp, canBuy, messages} = billing, credit = usd(billing.balanceMicroUsd / 1e6, 4);
+  const {paidUntil, topUp, canBuy, messages, trial} = billing, credit = usd(billing.balanceMicroUsd / 1e6, 4);
   $('billing-balance').textContent = credit;
   $('billing-plan').textContent = paidUntil
     ? t(running ? 'You have the paid plan until {0}. Each monthly payment extends it.'
@@ -240,7 +243,10 @@ async function loadBilling() {
   $('billing-portal').href = billing.portalLink;
   $('billing-portal').hidden = !billing.isCustomer;
   $('plan').hidden = false;
-  $('plan-name').textContent = paidUntil ? t('Paid plan, credit {0}', credit) : t('Free plan');
+  $('plan-name').textContent = paidUntil ? t('Paid plan, credit {0}', credit) : trial?.started ? t('Free trial, credit {0}', credit) : t('Free plan');
+  $('billing-trial').hidden = !trial;
+  if (trial) $('billing-trial').textContent = trial.started ? t('This credit is your free trial. You get it once.')
+    : t('You can try the cloud models free, once, with {0} of credit. It starts with your first message to one.', usd(trial.creditMicroUsd / 1e6));
   $('plan-open').hidden = !canBuy;
   $('credit-low').hidden = !billing.creditLow;
   $('credit-low').firstElementChild.textContent = t('Your credit is low: {0}.', credit);
@@ -248,7 +254,7 @@ async function loadBilling() {
   $('credit-low').lastElementChild.hidden = !topUp && !canBuy;
   renderEmpty();
 }
-const CHANGES = {chat: 'Chat', report: 'Report', credit: 'Credit from a payment', refund: 'Refunded or disputed payment'};
+const CHANGES = {chat: 'Chat', report: 'Report', trial: 'Free trial', credit: 'Credit from a payment', refund: 'Refunded or disputed payment'};
 async function loadHistory() {
   const {entries, more} = await api('GET', '/api/billing/history'), box = $('billing-history');
   const amount = new Intl.NumberFormat(language, {style: 'currency', currency: 'USD', maximumFractionDigits: 6, signDisplay: 'exceptZero'});
@@ -272,7 +278,7 @@ $('billing-history').ontoggle = event => { if (event.target.open) loadHistory().
 
 /** An error that a paid plan or more credit would solve gets a button that leads there. */
 function offerPlan(code) {
-  const {available, canBuy, topUp} = state.billing, credit = code === 'insufficient_credit';
+  const {available, canBuy, topUp} = state.billing, credit = ['insufficient_credit', 'trial_unavailable'].includes(code);
   const label = !available ? null : canBuy && (credit || /_quota_exceeded$/.test(code)) ? 'See the paid plan' : topUp && credit ? 'Add credit' : null;
   $('notice-plan').hidden = !label;
   if (label) $('notice-plan').firstElementChild.textContent = t(label);
@@ -393,9 +399,13 @@ function renderEmpty() {
   $('empty-command').hidden = ready || hosted;
   $('retry-models').hidden = ready;
   document.body.classList.toggle('cloud-only', ready && !state.models.length);
-  // Without a free model, nothing can be sent before a payment. Say so before somebody has written a message.
-  const mustPay = ready && !state.models.length && Boolean(state.billing?.canBuy) && !state.billing.balanceMicroUsd;
-  if (mustPay) $('empty-text').textContent = t('Answers come from a cloud model, which is part of the paid plan.');
+  // Without a free model or a trial, nothing can be sent before a payment. Say so before somebody has written a message.
+  const trial = state.billing?.trial, many = new Intl.NumberFormat(language).format(trial?.messages ?? 0);
+  const mustPay = ready && !state.models.length && Boolean(state.billing?.canBuy) && !(trial ? trial.messages : state.billing.balanceMicroUsd);
+  if (isCloud() && trial?.messages) $('empty-text').textContent = trial.started
+    ? t('Answers come from a cloud model. Your free trial is enough for about {0} more short messages.', many)
+    : t('Answers come from a cloud model. You can try it free, with about {0} short messages.', many);
+  if (mustPay) $('empty-text').textContent = t(trial ? 'Your free trial is used up. Answers come from a cloud model, which is part of the paid plan.' : 'Answers come from a cloud model, which is part of the paid plan.');
   $('empty-plan').hidden = !mustPay;
   $('starts').hidden = !ready;
   $('model-label').hidden = !ready;

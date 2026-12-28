@@ -11,6 +11,7 @@ import {usagePeriod} from '../src/usage-periods.mjs';
 
 const whole = v => Number.isSafeInteger(v) && v >= 0;
 const id = v => typeof v === 'string' && v.length > 0 && v.length <= 200;
+const TRIAL = 'trial'; // the reference of its entry; payments have "stripe:..."
 const WINDOWS = {weekly: 'calendar_week', monthly: 'calendar_month'};
 
 export class Ledger {
@@ -122,6 +123,38 @@ export class Ledger {
     return this.#fund(accountId, 'credit', reference, amountMicroUsd, now);
   }
 
+  /**
+   * Gives credit that the operator pays, once for each account that never had any. Entries outlive their account,
+   * so deleting accounts makes no room for more trials in the same month.
+   */
+  startTrial(accountId, trial, now = Date.now()) {
+    return tx(this.#db, () => this.trialOpen(accountId, trial, now) && this.credit(accountId, TRIAL, trial.creditMicroUsd, now).ok);
+  }
+
+  trialOpen(accountId, {creditMicroUsd, monthlyLimitMicroUsd}, now = Date.now()) {
+    if (this.#db.prepare("SELECT 1 FROM ledger_entries WHERE account_id=? AND kind='credit'").get(accountId)) return false;
+    return creditMicroUsd <= monthlyLimitMicroUsd - this.trials(now).monthMicroUsd && creditMicroUsd <= this.room(now);
+  }
+
+  /** What this account got as a trial, 0 if it had none. */
+  trialOf(accountId) {
+    return this.#db.prepare("SELECT amount_micro_usd AS n FROM ledger_entries WHERE account_id=? AND kind='credit' AND reference=?").get(accountId, TRIAL)?.n ?? 0;
+  }
+
+  trials(now = Date.now()) {
+    const period = usagePeriod(now, 'calendar_month');
+    const row = this.#db.prepare(`SELECT COUNT(*) AS count, COALESCE(SUM(amount_micro_usd),0) AS total,
+        COALESCE(SUM(iif(created_at>=? AND created_at<?,amount_micro_usd,0)),0) AS month
+      FROM ledger_entries WHERE kind='credit' AND reference=?`).get(Date.parse(period.start), Date.parse(period.endExclusive), TRIAL);
+    return {count: row.count, totalMicroUsd: row.total, monthMicroUsd: row.month};
+  }
+
+  /** How much new credit the monthly limit still allows next to what is spent and owed. 0 while paid AI is off. */
+  room(now = Date.now()) {
+    const {paidEnabled, monthlyLimitMicroUsd} = this.spendControl();
+    return paidEnabled ? Math.max(0, monthlyLimitMicroUsd - this.platformCommitted(now) - this.unusedCredit()) : 0;
+  }
+
   /** Refund or chargeback. May make the balance negative, which blocks paid usage. */
   clawback(accountId, reference, amountMicroUsd, now = Date.now()) {
     return this.#fund(accountId, 'clawback', reference, amountMicroUsd, now);
@@ -147,7 +180,7 @@ export class Ledger {
    */
   history(accountId, limit = -1) {
     return this.#db.prepare(`SELECT max(e.created_at) AS at, sum(e.amount_micro_usd) AS amount, max(r.model) AS model,
-        CASE e.kind WHEN 'credit' THEN 'credit' WHEN 'clawback' THEN 'refund' ELSE iif(instr(e.reference,':'),'report','chat') END AS what,
+        CASE e.kind WHEN 'credit' THEN iif(e.reference='${TRIAL}','trial','credit') WHEN 'clawback' THEN 'refund' ELSE iif(instr(e.reference,':'),'report','chat') END AS what,
         max(coalesce(r.actual_cost_micro_usd=r.max_cost_micro_usd AND (r.input_tokens IS NULL OR r.output_tokens IS NULL),0)) AS highest
       FROM ledger_entries e LEFT JOIN reservations r ON e.kind='usage' AND r.account_id=e.account_id AND r.request_id=e.reference
       WHERE e.account_id=?
@@ -182,7 +215,7 @@ export class Ledger {
       .get(Date.parse(period.start), Date.parse(period.endExclusive)).n;
   }
 
-  /** Credit that customers have paid for and not used. */
+  /** Credit that customers have paid for or got as a trial, and not used. */
   unusedCredit() {
     return this.#db.prepare(`SELECT COALESCE(SUM(max(n,0)),0) AS n FROM
       (SELECT SUM(amount_micro_usd) AS n FROM ledger_entries GROUP BY account_id)`).get().n;

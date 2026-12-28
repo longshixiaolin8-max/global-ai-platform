@@ -42,6 +42,9 @@ const app = createApp({...options, db, ai: new LocalAI({url, maxTokens: 100})});
 const hostedDb = openDatabase();
 new Ledger(hostedDb).setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
 const hosted = createApp({...options, db: hostedDb, ai: new LocalAI({url: 'http://127.0.0.1:9', maxTokens: 100})});
+const trialDb = openDatabase();
+new Ledger(trialDb).setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
+const withTrial = createApp({...options, db: trialDb, ai: new LocalAI({url: 'http://127.0.0.1:9', maxTokens: 100}), trial: {creditCents: 2, monthlyLimitCents: 100}});
 const base = await listen(app);
 const browser = await chromium.launch();
 try {
@@ -231,9 +234,47 @@ try {
   assert.equal(await first.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   if (folder) await first.screenshot({path: `${folder}/37-hosted-ja-mobile.png`});
   console.log('ok - without a local model the app says that it needs the paid plan, and promises no free messages');
+  const visitor = await (await browser.newContext({viewport: {width: 1280, height: 800}})).newPage(), before = calls;
+  visitor.setDefaultTimeout(5000);
+  visitor.on('pageerror', e => problems.push(e.message));
+  const look = name => folder && visitor.screenshot({path: `${folder}/${name}.png`});
+  await visitor.goto(await listen(withTrial));
+  await visitor.getByRole('button', {name: 'Create an account'}).click();
+  await visitor.getByLabel('Email').fill('trial@example.com');
+  await visitor.locator('#auth-form').getByLabel('Password').fill('correct horse battery');
+  await visitor.getByRole('button', {name: 'Create account'}).click();
+  await visitor.getByText('You can try it free, with about 2 short messages.').waitFor();
+  assert.equal(await visitor.locator('#empty-plan').isVisible(), false);
+  await look('38-trial');
+  const plan = visitor.locator('#billing');
+  await visitor.locator('#plan-open').click();
+  await plan.getByText('You can try the cloud models free, once, with $0.02 of credit.').waitFor();
+  await look('39-trial-plan');
+  await plan.getByRole('button', {name: 'Close'}).click();
+  for (let sent = 1; sent <= 4; sent++) {
+    await visitor.getByLabel('Message', {exact: true}).fill('Hello');
+    await visitor.keyboard.press('Enter');
+    await visitor.getByText(`Free trial, credit $${(0.02 - sent * 0.0029).toFixed(4)}`).waitFor();
+  }
+  await visitor.getByLabel('Message', {exact: true}).fill('Hello');
+  await visitor.keyboard.press('Enter');
+  await visitor.getByText('What is left of your free trial is not enough for this.').waitFor();
+  assert.equal(calls - before, 4); // the fifth was not sent
+  await look('40-trial-used');
+  await visitor.locator('#notice-plan button').click();
+  await plan.getByText('Where your credit went').click();
+  await plan.getByRole('cell', {name: 'Free trial', exact: true}).waitFor();
+  await plan.getByRole('button', {name: 'Close'}).click();
+  await visitor.evaluate(() => localStorage.setItem('language', 'ja'));
+  await visitor.setViewportSize({width: 375, height: 740});
+  await visitor.reload();
+  await visitor.getByText('無料のお試しは終わりました').waitFor();
+  assert.equal(await visitor.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await look('41-trial-ja-mobile');
+  console.log('ok - a free trial says what it is enough for, starts by itself and ends at the paid plan');
   assert.deepEqual(problems, []);
   console.log('ok - Japanese, 375px, no browser errors');
 } finally {
   await browser.close();
-  for (const s of [app, hosted, fake]) { s.closeAllConnections(); s.close(); }
+  for (const s of [app, hosted, withTrial, fake]) { s.closeAllConnections(); s.close(); }
 }

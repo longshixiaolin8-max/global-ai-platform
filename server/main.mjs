@@ -25,7 +25,7 @@ const ai = new LocalAI({url: process.env.LOCAL_AI_URL ?? 'http://127.0.0.1:11434
 const paid = process.env.PAID_CONFIG ? JSON.parse(readFileSync(process.env.PAID_CONFIG, 'utf8')) : null;
 const server = createApp({
   db, ai, ...(paid && {cloud: new CloudAI(paid.ai, process.env.PAID_AI_KEY),
-    billing: {config: paid.billing, secret: process.env.STRIPE_WEBHOOK_SECRET}}), contextTokens, maxAnswerTokens, publicOrigin: process.env.PUBLIC_ORIGIN || null,
+    billing: {config: paid.billing, secret: process.env.STRIPE_WEBHOOK_SECRET}, trial: paid.trial}), contextTokens, maxAnswerTokens, publicOrigin: process.env.PUBLIC_ORIGIN || null,
   // For your own computer, or for customers: then the free plan is small and a subscription brings the paid one.
   plans: paid ? paidPlans(paid.plans) : {free: {weeklyUnits: number('WEEKLY_MESSAGES', 200), monthlyUnits: number('MONTHLY_MESSAGES', 600), maxConcurrent: 2}},
 });

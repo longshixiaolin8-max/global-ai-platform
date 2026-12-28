@@ -22,7 +22,7 @@ if (command === 'on') {
 else if (command !== 'status') fail('Use: status, on <dollars>, off or backup <file>');
 
 const usd = micro => `$${(micro / 1e6).toFixed(2)}`;
-const {paidEnabled, monthlyLimitMicroUsd} = ledger.spendControl(), m = ledger.money();
+const {paidEnabled, monthlyLimitMicroUsd} = ledger.spendControl(), m = ledger.money(), trials = ledger.trials();
 const {running, cancelled, attention} = paymentStatus(db);
 console.log(`Paid AI:                    ${paidEnabled ? `on, up to ${usd(monthlyLimitMicroUsd)} a month` : 'off'}
 AI cost this month:         ${usd(ledger.platformCommitted())} (including requests in progress)
@@ -33,6 +33,7 @@ Received from customers:    ${usd(m.receivedMicroUsd)}
 Refunded or disputed:       ${usd(m.refundedMicroUsd)}
 AI cost:                    ${usd(m.aiCostMicroUsd)}
 Unused credit of customers: ${usd(m.unusedCreditMicroUsd)}
+Free trials, paid by you:   ${trials.count}, up to ${usd(trials.totalMicroUsd)}, ${usd(trials.monthMicroUsd)} of it this month (part of the two lines above)
 Left if all credit is used: ${usd(m.receivedMicroUsd - m.refundedMicroUsd - m.aiCostMicroUsd - m.unusedCreditMicroUsd)}, before payment fees, tax, hosting and support
 `);
 console.log(attention.length ? [`Needs your attention (${attention.length})`, ...attention.map(line => `- ${line}`)].join('\n')

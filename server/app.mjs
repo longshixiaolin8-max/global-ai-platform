@@ -2,7 +2,7 @@ import {isIP, isIPv6} from 'node:net';
 import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {tx} from './db.mjs';
-import {Billing} from './billing.mjs';
+import {Billing, freeTrial} from './billing.mjs';
 import {reportLimit} from './paid-calls.mjs';
 import {Auth} from './auth.mjs';
 import {ChatStore, MAX_TITLE} from './chat-store.mjs';
@@ -38,6 +38,7 @@ const PASSAGE_PROMPT_TOKENS = 150; // wording and [n] labels added by questionWi
 const REFUSED = {duplicate_request: 409, insufficient_credit: 402, paid_usage_disabled: 503, platform_limit: 503}; // others: 429
 const COOKIE = 'gap_session';
 const HISTORY = 50; // entries of the list of credit in the app; the export has all
+const TRIALS_PER_ADDRESS = 5; // a day; a family or an office may share one address
 const MIN_PAID_INPUT = 3000; // tokens; about what the models on the server's computer get
 // Best first by our own measurements (docs/MODEL_SELECTION.md). Only decides which installed model is
 // selected until the user picks one.
@@ -61,13 +62,15 @@ class HttpError extends Error {
 
 /**
  * plans: {free: {weeklyUnits, monthlyUnits, maxConcurrent}, paid: {...}}; paid is for subscribers, when there is billing; ai: LocalAI-compatible client.
- * cloud: CloudAI, and billing: {config, secret}. Both or neither: paid AI is only for paying customers.
+ * cloud: CloudAI, and billing: {config, secret}. Both or neither: paid AI is only for paying customers,
+ * and with trial: {creditCents, monthlyLimitCents} for the first few messages of new accounts.
  */
-export function createApp({db, ai, cloud = null, billing: billingOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
+export function createApp({db, ai, cloud = null, billing: billingOptions = null, trial: trialOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
   requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, publicOrigin = null, authLimit = 30, log = console.error}) {
   const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
   const billing = billingOptions && new Billing({db, ledger, log, ...billingOptions});
+  const trial = billing && freeTrial(trialOptions, cloud);
   for (const {id, name} of billing ? cloud.models() : []) {
     const highest = cloud.highestCost(cloud.model(id)), percent = Math.round(100 * highest / billing.creditPerPayment);
     if (percent > 10) log(`${name}: one message can hold up to $${(highest / 1e6).toFixed(2)} of credit, ${percent}% of what a monthly payment brings. Set a lower contextTokens for it.`);
@@ -78,7 +81,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
   const scans = new OcrJobs({db, knowledge, log, onText: () => embeddings.start(), ...ocr});
   scans.start(); // pages that were waiting when the server stopped
   const memory = new ChatMemory({db, embeddings, log});
-  const limiter = createLimiter(15 * 60_000);
+  const limiter = createLimiter(15 * 60_000), trialLimiter = createLimiter(24 * 3_600_000);
   const inputTokens = contextTokens - maxAnswerTokens;
   if (inputTokens < 256) throw new Error('contextTokens must exceed maxAnswerTokens by at least 256');
   const reports = new ReportJobs({db, ai, cloud, ledger, knowledge, embeddings, timeoutMs: reportTimeoutMs, maxInputTokens: inputTokens, log});
@@ -293,6 +296,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       if (estimateTokens(topic) > 500) throw new HttpError(413, 'message_too_long');
       const paid = cloud?.model(model) ?? null;
       if (paid ? paid.reports !== true : !(await ai.models()).includes(model)) throw new HttpError(503, 'model_unavailable');
+      if (paid) startTrial(req, user.id);
       const started = reports.start(user, plan, {topic: topic.trim(), model, paid, today: todayIn(timeZone)});
       if (!started.ok) throw new HttpError(started.reason === 'no_files' ? 400 : started.reason === 'report_running' ? 409 : REFUSED[started.reason] ?? 429,
         started.reason, started.resetsAt ? {resetsAt: started.resetsAt} : {});
@@ -334,14 +338,28 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     throw new HttpError(404, 'not_found');
   }
 
+  /** Null when there is no trial for this account. messages: about how many short ones it is still enough for. */
+  function trialState(userId, balanceMicroUsd) {
+    const started = ledger.trialOf(userId) > 0;
+    if (!started && !(trial && ledger.trialOpen(userId, trial))) return null;
+    const creditMicroUsd = started ? Math.max(0, balanceMicroUsd) : trial.creditMicroUsd;
+    return {started, creditMicroUsd, messages: cloud.shortMessages(cloud.model(cloud.models()[0].id), creditMicroUsd)};
+  }
+
+  /** Called when somebody uses a cloud model, not when they sign up, so that accounts nobody uses take no trial from others. */
+  function startTrial(req, userId) {
+    if (!trial || !ledger.trialOpen(userId, trial)) return;
+    // Email addresses are not verified, so one person could open many accounts. The monthly limit holds in any case.
+    if (!trialLimiter(clientAddress(req), TRIALS_PER_ADDRESS)) throw new HttpError(402, 'trial_unavailable');
+    ledger.startTrial(userId, trial);
+  }
+
   function billingState(userId) {
-    const {paidEnabled, monthlyLimitMicroUsd} = ledger.spendControl();
-    // Do not sell credit that the monthly limit would not let the customer use.
-    const free = monthlyLimitMicroUsd - ledger.platformCommitted() - ledger.unusedCredit();
+    const free = ledger.room(); // do not sell credit that the monthly limit would not let the customer use
     const {topUp, ...offer} = billing.offer(userId), paidUntil = billing.paidUntil(userId), subscription = billing.subscription(userId);
     const messages = plan => plan && {weekly: plan.weeklyUnits, monthly: plan.monthlyUnits};
     const balanceMicroUsd = ledger.balance(userId).availableMicroUsd, isCustomer = billing.isCustomer(userId);
-    return {available: true, ...offer, balanceMicroUsd, isCustomer, creditLow: isCustomer && balanceMicroUsd < billing.creditPerPayment / 10,
+    return {available: true, ...offer, balanceMicroUsd, isCustomer, trial: isCustomer ? null : trialState(userId, balanceMicroUsd), creditLow: isCustomer && balanceMicroUsd < billing.creditPerPayment / 10,
       subscription, paidUntil: paidUntil && new Date(paidUntil).toISOString(),
       messages: {free: messages(plans.free), paid: messages(plans.paid ?? plans.free)},
       // What the credit of one month is enough for, one of these at a time.
@@ -350,8 +368,8 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
         return {name, ...cloud.messagesFor(settings, billing.creditPerPayment), reports: settings.reports === true ? Math.floor(billing.creditPerPayment / reportLimit(settings)) : 0};
       }),
       // Who already subscribes must not be able to start a second subscription by mistake.
-      canBuy: !paidUntil && subscription !== 'running' && paidEnabled && free >= billing.creditPerPayment,
-      topUp: paidUntil && topUp && paidEnabled && free >= topUp.creditMicroUsd ? topUp : null};
+      canBuy: !paidUntil && subscription !== 'running' && free >= billing.creditPerPayment,
+      topUp: paidUntil && topUp && free >= topUp.creditMicroUsd ? topUp : null};
   }
 
   function addWord(user, name, bytes) {
@@ -463,6 +481,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     if (wanted !== null && typeof wanted !== 'string') throw new HttpError(400, 'invalid_request');
     if (typeof timeZone !== 'string' || timeZone.length > 100) throw new HttpError(400, 'invalid_request');
     const paid = cloud?.model(model) ?? null;
+    if (paid) startTrial(req, user.id);
     const today = todayIn(timeZone), about = SYSTEM_PROMPT + todayLine(today);
     // With little credit left, a long chat is shortened to what the credit covers, but not so far that the answer suffers.
     const maxInput = paid ? Math.min(paid.contextTokens - paid.maxAnswerTokens, Math.max(MIN_PAID_INPUT, estimateTokens(about) + estimateTokens(content) + 1000,

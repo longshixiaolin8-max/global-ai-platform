@@ -18,6 +18,7 @@
     "free": {"weeklyMessages": 20, "monthlyMessages": 60},
     "paid": {"weeklyMessages": 500, "monthlyMessages": 2000}
   },
+  "trial": {"creditCents": 5, "monthlyLimitCents": 1000},
   "billing": {
     "testMode": true,
     "priceCents": 2000,

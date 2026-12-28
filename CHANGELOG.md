@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.69.0-alpha — 2026-12-28
+- Free trial of the cloud models: a new account can send its first few messages without paying. It starts with the first message, once for each account, and says what it is still enough for. The operator sets the amount and a limit for all trials of a month; without these settings there is no trial.
+
 ## 0.68.0-alpha — 2026-12-28
 - Without a local model, as in production, the start page says at once that answers need the paid plan and leads there. Free messages that no model could answer are no longer promised, and errors no longer point to a free model that is not there.
 - Reports about short files: the plan is made from all lines instead of only the first, and each section is written from the lines planned for it. That leaves out invented headings and sentences that only fill space.

@@ -6,7 +6,7 @@ import {once} from 'node:events';
 import {openDatabase} from '../server/db.mjs';
 import {Ledger} from '../server/ledger.mjs';
 import {CloudAI} from '../server/cloud-ai.mjs';
-import {Billing, paidPlans, validSignature} from '../server/billing.mjs';
+import {Billing, freeTrial, paidPlans, validSignature} from '../server/billing.mjs';
 import {paidCalls, reportLimit} from '../server/paid-calls.mjs';
 import {paymentStatus} from '../server/subscriptions.mjs';
 import {createApp} from '../server/app.mjs';
@@ -622,4 +622,94 @@ test('the operator sees who pays and which payments need a refund or a look', as
   const {running, cancelled, attention} = status();
   assert.deepEqual([running, cancelled, attention.length], [0, 0, 2]); // the payment from before the deletion is settled
   assert.match(attention[0], /^Payment ch_after of \S+, \$20\.00: charged for a deleted account/);
+});
+
+const TRIAL = {creditCents: 5, monthlyLimitCents: 10};
+/** Signs up another person and sends messages as them. */
+async function join(s, email) {
+  const {status} = await s.json('POST', '/api/register', {email, password: 'correct horse battery'});
+  assert.equal(status, 201);
+  const {id} = await s.json('POST', '/api/conversations');
+  return async (extra = {}) => {
+    const r = await s.call('POST', `/api/conversations/${id}/messages`, {requestId: randomUUID(), content: 'Hi', model: 'cloud:big', ...extra});
+    return {status: r.status, last: JSON.parse((await r.text()).trim().split('\n').at(-1))};
+  };
+}
+
+test('a free trial starts with the first message, once, and never costs more than its credit', async t => {
+  const s = await start(t, {trial: TRIAL}), trial = async () => (await s.json('GET', '/api/billing')).trial;
+  assert.equal((await s.chat()).last.error, 'paid_usage_disabled');
+  assert.equal(await trial(), null); // nothing is promised while paid AI is off
+  s.enable();
+  assert.deepEqual(await trial(), {started: false, creditMicroUsd: 50_000, messages: 7});
+  assert.equal(s.balance(), 0); // an account that is only opened uses nothing up
+  s.behaviour.cloud = res => res.end(sse(delta('Hello', 'stop'), usage(1000, 500), '[DONE]')); // what a short message is assumed to use
+  let sent = 0, answer;
+  while ((answer = await s.chat()).status === 200) { sent++; assert.equal((await trial()).started, true); }
+  assert.deepEqual([answer.status, answer.last.error], [402, 'insufficient_credit']);
+  assert.ok(sent >= 7, `${sent} messages`); // at least what was promised
+  assert.equal(s.calls.cloud.length, sent);
+  assert.equal(s.balance(), 50_000 - sent * 6000);
+  assert.deepEqual(await trial(), {started: true, creditMicroUsd: s.balance(), messages: 0});
+  const {entries} = await s.json('GET', '/api/billing/history');
+  assert.deepEqual([entries.at(-1).kind, entries.at(-1).amountMicroUsd], ['trial', 50_000]);
+  assert.equal(entries.reduce((n, e) => n + e.amountMicroUsd, 0), s.balance());
+
+  await s.pay(); // a customer has no trial any more, but keeps what is left of it
+  assert.equal(await trial(), null);
+  assert.equal(s.balance(), 7_900_000 + 50_000 - sent * 6000);
+  assert.equal((await s.chat()).status, 200);
+});
+
+test('all free trials of a month together stay below their limit, also when accounts are deleted', async t => {
+  const s = await start(t, {trial: TRIAL}); // enough for two
+  s.enable();
+  assert.equal((await s.chat()).status, 200);
+  assert.equal((await s.json('DELETE', '/api/me', {password: 'correct horse battery'})).status, 200);
+  const again = await join(s, 'a@example.com');
+  assert.equal((await again()).status, 200);
+  const third = await join(s, 'c@example.com');
+  assert.equal((await s.json('GET', '/api/billing')).trial, null);
+  assert.deepEqual((({status, last}) => [status, last.error])(await third()), [402, 'insufficient_credit']);
+  assert.equal(s.calls.cloud.length, 2);
+});
+
+test('two first messages at once start one trial, and its rules hold in the ledger', async t => {
+  const s = await start(t, {trial: {creditCents: 5, monthlyLimitCents: 5}}), offer = {creditMicroUsd: 50_000, monthlyLimitMicroUsd: 100_000};
+  s.enable();
+  const {id} = await s.json('POST', '/api/conversations');
+  const other = s.call('POST', `/api/conversations/${id}/messages`, {requestId: randomUUID(), content: 'Hi', model: 'cloud:big'});
+  assert.deepEqual([(await s.chat()).status, (await other).status], [200, 200]);
+  assert.equal(s.ledger.history(s.userId).filter(e => e.kind === 'trial').length, 1);
+
+  const at = Date.parse('2027-01-31T23:00:00Z'), next = at + 2 * 3_600_000, given = (who, now, more) => s.ledger.startTrial(who, {...offer, ...more}, now);
+  assert.deepEqual([given('p1', at), given('p2', at), given('p3', at), given('p1', at), given('p3', next), given('p1', next)], [true, true, false, false, true, false]);
+  s.ledger.credit('customer', 'stripe:ch_9', 1000);
+  assert.equal(given('customer', next), false); // who has paid needs none
+  // What customers have paid for comes first: trials get no room that is needed for it.
+  s.enable(7); s.ledger.credit('customer', 'stripe:ch_10', 6_900_000);
+  assert.equal(given('p4', next), false);
+  s.enable(1000);
+  s.ledger.setSpendControl({...s.ledger.spendControl(), paidEnabled: false});
+  assert.equal(given('p4', next), false);
+});
+
+test('one address can start only a few trials a day, and is told so', async t => {
+  const s = await start(t, {trial: {creditCents: 5, monthlyLimitCents: 10_000}});
+  s.enable();
+  for (let i = 0; i < 5; i++) assert.equal((await (await join(s, `p${i}@example.com`))()).status, 200);
+  const sixth = await join(s, 'p5@example.com');
+  assert.deepEqual((({status, last}) => [status, last.error])(await sixth()), [402, 'trial_unavailable']);
+  assert.equal(s.calls.cloud.length, 5);
+  await s.json('POST', '/api/login', {email: 'p0@example.com', password: 'correct horse battery'}); // a trial that has started goes on
+  const {id} = await s.json('POST', '/api/conversations');
+  assert.equal((await s.call('POST', `/api/conversations/${id}/messages`, {requestId: randomUUID(), content: 'Hi', model: 'cloud:big'})).status, 200);
+});
+
+test('settings of the free trial that make no sense stop the start', async () => {
+  const cloud = new CloudAI({url: 'https://ai.example/v1', models: [MODEL]}, KEY);
+  assert.deepEqual(freeTrial(TRIAL, cloud), {creditMicroUsd: 50_000, monthlyLimitMicroUsd: 100_000});
+  assert.equal(freeTrial(undefined, cloud), null);
+  for (const bad of [{creditCents: 5}, {creditCents: 0, monthlyLimitCents: 10}, {creditCents: 1.5, monthlyLimitCents: 10}, {creditCents: 5, monthlyLimitCents: 4},
+    {creditCents: 1, monthlyLimitCents: 10}]) assert.throws(() => freeTrial(bad, cloud), /trial/); // the last is not enough for one message
 });
