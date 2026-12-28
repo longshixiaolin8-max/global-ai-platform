@@ -33,7 +33,7 @@ const checkout = (userId, extra = {}) => event('checkout.session.completed', {cl
 const charge = (extra = {}, type = 'charge.succeeded') => event(type,
   {id: 'ch_1', customer: 'cus_1', status: 'succeeded', currency: 'usd', amount: 2000, amount_captured: 2000, amount_refunded: 0, ...extra});
 
-async function start(t, {cloudReply, config = CONFIG, model = MODEL, localModels = ['tiny'], ...options} = {}) {
+async function start(t, {cloudReply, config = CONFIG, model = MODEL, api, localModels = ['tiny'], ...options} = {}) {
   const calls = {cloud: [], local: 0}, logged = [];
   const behaviour = {cloud: cloudReply ?? (res => res.end(sse(delta('Hel'), delta('lo', 'stop'), usage(100, 20), '[DONE]')))};
   const cloudServer = createServer(async (req, res) => {
@@ -51,7 +51,7 @@ async function start(t, {cloudReply, config = CONFIG, model = MODEL, localModels
   });
   const db = openDatabase(), ledger = new Ledger(db);
   const app = createApp({db, ai: new LocalAI({url: await listen(localServer), maxTokens: 100}), log: e => logged.push(e.message),
-    cloud: new CloudAI({url: `${await listen(cloudServer)}/v1`, models: [model]}, KEY), billing: {config, secret: SECRET},
+    cloud: new CloudAI({url: `${await listen(cloudServer)}/v1`, models: [model], api}, KEY), billing: {config, secret: SECRET},
     plans: {free: {weeklyUnits: 2, monthlyUnits: 5, maxConcurrent: 2}}, ...options});
   const base = await listen(app);
   t.after(() => { for (const s of [app, cloudServer, localServer]) { s.closeAllConnections(); s.close(); } });
@@ -1104,4 +1104,63 @@ test('settings of the free trial that make no sense stop the start', async () =>
   assert.equal(freeTrial(undefined, cloud), null);
   for (const bad of [{creditCents: 5}, {creditCents: 0, profitShareBps: 1000}, {creditCents: 1.5, profitShareBps: 1000}, {creditCents: 5, profitShareBps: 10_001},
     {creditCents: 5, profitShareBps: 0}, {creditCents: 1, profitShareBps: 1000}]) assert.throws(() => freeTrial(bad, cloud, CONFIG), /trial/); // the last is not enough for one message
+});
+
+// The same service over the Messages API of Anthropic; its format is tested in anthropic.test.mjs.
+const CLAUDE = {api: 'anthropic', model: {...MODEL, thinking: false, effort: 'low'}};
+const claude = (text, reason = 'end_turn', {input = 100, output = 20, category} = {}) => sse({type: 'message_start', message: {usage: {input_tokens: input, output_tokens: 1}}},
+  ...(text ? [{type: 'content_block_delta', index: 0, delta: {type: 'text_delta', text}}] : []),
+  {type: 'message_delta', delta: {stop_reason: reason, stop_details: category && {type: 'refusal', category}}, usage: {output_tokens: output}}, {type: 'message_stop'});
+
+test('with the Messages API a customer pays the real cost, and can have the rest of a cut off answer written', async t => {
+  const s = await start(t, {...CLAUDE, cloudReply: res => res.end(claude('1. Soil\n2. **Water** every sec', 'max_tokens'))});
+  s.enable(); await s.pay();
+  const before = s.balance(), {last} = await s.chat();
+  assert.deepEqual([last.type, last.truncated, last.costMicroUsd, before - s.balance(), s.calls.cloud[0].url], ['done', true, 300, 300, '/v1/messages']);
+  s.behaviour.cloud = res => res.end(claude('2. **Water** every second day'));
+  assert.equal((await s.chat({goOn: true})).last.truncated, false);
+  const {messages, system} = s.calls.cloud[1].body;
+  assert.deepEqual([messages.map(m => m.role), typeof system], [['user', 'assistant', 'user'], 'string'], 'no unfinished answer at the end: the provider refuses that');
+  assert.equal((await s.json('GET', `/api/conversations/${s.conversation}`)).messages.at(-1).content, '1. Soil\n2. **Water** every second day');
+});
+
+test('a declined message is not saved, says so, and costs only what is billed', async t => {
+  const s = await start(t, {...CLAUDE, cloudReply: res => res.end(claude('', 'refusal', {output: 0, category: 'cyber'}))});
+  s.enable(); await s.pay();
+  const before = s.balance(), saved = async () => (await s.json('GET', `/api/conversations/${s.conversation}`)).messages.length;
+  assert.deepEqual([(await s.chat()).last.error, before - s.balance(), await saved()], ['cloud_declined', 0, 0]);
+  s.behaviour.cloud = res => res.end(claude('First you', 'refusal', {output: 5, category: 'cyber'}));
+  assert.deepEqual([(await s.chat()).last.error, before - s.balance(), await saved()], ['cloud_declined_charged', 150, 0], 'the beginning of a declined answer is not kept');
+  assert.equal(s.ledger.balance(s.userId).heldMicroUsd, 0);
+  // Declined while writing the rest: the answer from before stays as it was.
+  s.behaviour.cloud = res => res.end(claude('Half', 'max_tokens'));
+  await s.chat();
+  s.behaviour.cloud = res => res.end(claude('Half and more', 'refusal', {category: 'bio'}));
+  assert.equal((await s.chat({goOn: true})).last.error, 'cloud_declined_charged');
+  const {content, truncated} = (await s.json('GET', `/api/conversations/${s.conversation}`)).messages.at(-1);
+  assert.deepEqual([content, truncated], ['Half', true]);
+});
+
+test('a model that only thought until its limit is charged at its real cost, and the customer is told', async t => {
+  const s = await start(t, {...CLAUDE, model: MODEL, cloudReply: res => res.end(claude('', 'max_tokens', {output: 1000}))});
+  s.enable(); await s.pay();
+  const before = s.balance();
+  assert.deepEqual([(await s.chat()).last.error, before - s.balance()], ['cloud_empty_charged', 10_100]);
+});
+
+test('reports work with the Messages API, and say when a part was declined', async t => {
+  const written = [];
+  const reply = decline => (res, body) => writer({end: out => {
+    const {content} = JSON.parse(out.split('\n')[0].slice(6)).choices[0].delta;
+    written.push(body.max_tokens);
+    res.end(decline && content.startsWith('Descale') ? claude('Desc', 'refusal', {category: 'bio'}) : claude(content));
+  }}, body);
+  const s = await startReports(t, {api: 'anthropic', model: {...REPORTS, thinking: false}, cloudReply: reply(false)});
+  await s.pay();
+  const done = await s.finished((await s.report()).id);
+  assert.deepEqual([done.state, done.costMicroUsd], ['done', 300 * s.calls.cloud.length]);
+  assert.equal(Math.min(...written), 16);
+  s.behaviour.cloud = reply(true);
+  const from = s.calls.cloud.length, before = s.balance(), failed = await s.finished((await s.report()).id);
+  assert.deepEqual([failed.state, failed.error, before - s.balance()], ['failed', 'report_declined', 300 * (s.calls.cloud.length - from)]);
 });

@@ -11,6 +11,11 @@ import {WebSearch} from '../server/web-search.mjs';
 
 const read = file => readFileSync(new URL(`../docs/${file}`, import.meta.url), 'utf8');
 
+test('the example for Claude models starts, and the documented hold follows from it', () => {
+  const text = read('PAID_AI.md'), ai = JSON.parse(/```json\n(\{\n  "api": "anthropic"[^]*?)```/.exec(text)[1]), cloud = new CloudAI(ai, 'key');
+  assert.ok(text.includes(`up to $${(cloud.highestCost(ai.models[0]) / 1e6).toFixed(2)} for a message in the longest chat`));
+});
+
 test('the example settings start, and the documented credit, profit and messages follow from them', () => {
   const config = JSON.parse(read('paid-config.example.json')), db = openDatabase(':memory:');
   const cloud = new CloudAI(config.ai, 'key'), models = cloud.models().map(({id}) => cloud.model(id));

@@ -8,7 +8,7 @@ const REMOTE_MODEL = /[:-]cloud$/i;
 const EMBEDDING_MODEL = /embed|minilm|(?:^|[/-])bge-/i;
 // The one model whose match limit has been measured (embeddings.mjs).
 const SEARCH_MODEL = /^embeddinggemma(?::|$)/;
-const MAX_ANSWER_CHARS = 100_000;
+export const MAX_ANSWER_CHARS = 100_000;
 
 export class LocalAI {
   #base;
@@ -122,7 +122,8 @@ export async function* readCompletion(response, signal) {
   yield {done: true, finishReason, firstToken, inputTokens: count(usage?.prompt_tokens), outputTokens: count(usage?.completion_tokens)};
 }
 
-async function* sseData(body, signal) {
+/** The data of every server-sent event. */
+export async function* sseData(body, signal) {
   const decoder = new TextDecoder(), reader = body.getReader();
   // fetch() only holds its own link to the signal weakly: after a garbage collection
   // an abort can be lost and the model keeps generating. Cancelling here closes the connection.

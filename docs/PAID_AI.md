@@ -143,12 +143,34 @@ Looked up on 2026-12-28. The websites of the services could not be opened from t
 | --- | --- | --- |
 | [Tavily](https://help.tavily.com/articles/5880393096-permitted-use-customer-applications) | $0.008, 1,000 a month free ([prices](https://docs.tavily.com/documentation/api-credits)) | Chosen. Its help pages allow use in commercial apps, showing results to customers and [storing them](https://help.tavily.com/articles/1612400809-storing-caching-retaining-output). Not allowed: reselling the access itself, sharing cached results between customers without asking |
 | [Brave](https://api-dashboard.search.brave.com/documentation/resources/terms-of-service) | $0.005 | Not suitable: results must not be stored, and this app keeps chats with their sources |
-| [Claude's own web search](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool) | $0.01 plus tokens | Not described for the OpenAI-compatible interface this app uses |
+| [Claude's own web search](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool) | $0.01 plus tokens | Dearer, and only for Claude models. Not built |
 
 Whether the free searches may be used for paying customers was not found; the settings count every search at its full price. The format of request and answer was written from general knowledge and has not been tried with the real service.
 
 ## The interface of the cloud provider
-The app speaks the OpenAI-compatible format. Anthropic says of its own such interface that it is meant "to test and compare model capabilities, and is not considered a long-term or production-ready solution for most use cases" ([documentation](https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk), read on 2026-12-28). Before launching with Claude models, the app needs a client for their own Messages API.
+`"api"` in the settings says which one the provider speaks. Without it, it is the OpenAI-compatible format, which many providers offer. For Claude models use `"anthropic"`, their own Messages API: Anthropic says of its OpenAI-compatible interface that it is meant "to test and compare model capabilities, and is not considered a long-term or production-ready solution for most use cases" ([documentation](https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk)).
+
+An example for `ai`, with [prices](https://platform.claude.com/docs/en/about-claude/pricing) read on 2026-12-28. It is not a recommendation: no cloud model has been measured with this app ([MODEL_SELECTION.md](MODEL_SELECTION.md)).
+```json
+{
+  "api": "anthropic",
+  "url": "https://api.anthropic.com/v1",
+  "models": [
+    {"id": "claude-haiku-5-5", "name": "Claude Haiku 5.5", "inputUsdPerMillion": 0.1, "outputUsdPerMillion": 0.5,
+      "longPrompt": {"overTokens": 100000, "inputUsdPerMillion": 0.5, "outputUsdPerMillion": 2.5},
+      "contextTokens": 64000, "maxAnswerTokens": 4000, "thinking": false, "effort": "low", "reports": true, "tables": true},
+    {"id": "claude-sonnet-5-6", "name": "Claude Sonnet 5.6", "inputUsdPerMillion": 2, "outputUsdPerMillion": 10,
+      "contextTokens": 28000, "maxAnswerTokens": 4000, "effort": "low", "tables": true}
+  ]
+}
+```
+- **Thinking.** These models think before they answer unless `"thinking": false` is set, and their thoughts are paid like an answer and count towards `maxAnswerTokens`. Haiku 5.5 allows switching it off; Sonnet 5.6 and Opus 5.6 do not. The customer sees "Thinking…" meanwhile. If the whole length goes into thoughts, there is no answer, and the customer pays for it and is told so. `effort` (`low` to `max`) says how much a model thinks; without it the provider decides.
+- **Reports** need `"thinking": false`, because they ask many questions with one word as the answer. The server does not start otherwise. For the short calls that prepare a total or a web search, 1,000 tokens are added for thoughts (an assumption, not measured) and held first.
+- **Long prompts.** Haiku 5.5 costs five times as much, for the whole request, once its input is over 100,000 tokens. `longPrompt` holds and charges that price. Because the app holds as if every byte were a token, it already holds the higher price from about 100 kB of text: up to $0.13 for a message in the longest chat.
+- **Declined requests.** The provider's safety checks can decline a request, even a harmless one, before or in the middle of an answer. As Anthropic asks, the beginning of such an answer is not kept. The customer is told and pays only what [is billed](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/pricing): nothing if it was declined before any output, except for some categories. The app does not send it to another model by itself, because only the cost of the chosen one was held.
+- **The provider's cache** for repeated text is not used, so there is no discount and no extra charge for it.
+
+Tried with a stand-in written after the documentation, never with the real service.
 
 ## What this protects against, and what it does not
 Someone who has not paid cannot cause a cloud AI cost beyond the free trial, and that includes the operator. Without `trial` they

@@ -1,5 +1,6 @@
-// Client for one billable, OpenAI-compatible cloud API. It is only created when the operator
+// Client for one billable cloud API: an OpenAI-compatible one, or the Messages API of Anthropic. It is only created when the operator
 // configures it, and app.mjs calls it only while money is held in the ledger for that request.
+import {readMessage, messageRequest} from './anthropic.mjs';
 import {readCompletion} from './local-ai.mjs';
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
@@ -8,15 +9,22 @@ const NOT_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CON
 export const BYTES_PER_TOKEN = 4; // what estimateTokens() counts as one token has at most this many bytes, apart from very short messages
 // A short message with its instructions, and an answer of a few hundred words. An assumption, not a measurement of customers.
 const SHORT = {input: 1000, output: 500};
+/** Added to a short limit for a model that thinks before it answers, because its thoughts count as part of the answer. An assumption, not a measurement. */
+const THINKING_TOKENS = 1000;
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const positive = v => Number.isSafeInteger(v) && v > 0;
 /** Dollars per million tokens is the same number as micro-dollars per token. */
 const price = v => typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 10_000;
 
-export class CloudAI {
-  #url; #key; #maxTokensField; #models;
+/** Some models cost more for the whole request when its input is long. */
+const prices = (model, inputTokens) => model.longPrompt && inputTokens > model.longPrompt.overTokens ? model.longPrompt : model;
 
-  /** config.models: [{id, name, inputUsdPerMillion, outputUsdPerMillion, contextTokens, maxAnswerTokens, reports, tables}] */
-  constructor({url, models, maxTokensField = 'max_tokens'}, key) {
+export class CloudAI {
+  #url; #key; #maxTokensField; #models; #messagesApi;
+
+  /** config.models: [{id, name, inputUsdPerMillion, outputUsdPerMillion, contextTokens, maxAnswerTokens, reports, tables, longPrompt: {overTokens, inputUsdPerMillion, outputUsdPerMillion}}]
+   *  config.api: 'openai' (compatible) or 'anthropic'; only there a model can have thinking: false and effort. */
+  constructor({url, models, api = 'openai', maxTokensField = 'max_tokens'}, key) {
     const base = new URL(url);
     if (base.username || base.password || (base.protocol !== 'https:' && !(base.protocol === 'http:' && LOOPBACK.has(base.hostname))))
       throw new Error('The cloud AI url must use https');
@@ -27,7 +35,19 @@ export class CloudAI {
         price(m.inputUsdPerMillion) && price(m.outputUsdPerMillion) && positive(m.maxAnswerTokens) &&
         positive(m.contextTokens) && m.contextTokens - m.maxAnswerTokens >= 256))
       throw new Error('Every cloud model needs id, name, both prices, contextTokens and maxAnswerTokens');
-    this.#url = `${base.href.replace(/\/$/, '')}/chat/completions`;
+    if (!['openai', 'anthropic'].includes(api)) throw new Error('Unknown api: use "openai" or "anthropic"');
+    this.#messagesApi = api === 'anthropic';
+    for (const m of models) {
+      const long = m.longPrompt;
+      if (long !== undefined && !(positive(long?.overTokens) && price(long.inputUsdPerMillion) && price(long.outputUsdPerMillion) &&
+          long.inputUsdPerMillion >= m.inputUsdPerMillion && long.outputUsdPerMillion >= m.outputUsdPerMillion))
+        throw new Error(`${m.id}: longPrompt needs overTokens and both prices, which are not lower than the normal ones`);
+      if (!this.#messagesApi && (m.thinking !== undefined || m.effort !== undefined)) throw new Error(`${m.id}: thinking and effort need "api": "anthropic"`);
+      if (![undefined, false].includes(m.thinking)) throw new Error(`${m.id}: thinking can only be false, or left out`);
+      if (m.effort !== undefined && !(m.thinking === false ? EFFORTS.slice(0, 3) : EFFORTS).includes(m.effort)) throw new Error(`${m.id}: this effort is not possible`);
+      if (this.#messagesApi && m.reports === true && m.thinking !== false) throw new Error(`${m.id}: reports need "thinking": false, because they ask for answers of one word`);
+    }
+    this.#url = `${base.href.replace(/\/$/, '')}/${this.#messagesApi ? 'messages' : 'chat/completions'}`;
     this.#key = key.trim();
     this.#maxTokensField = maxTokensField;
     this.#models = new Map(models.map(m => [`cloud:${m.id}`, {...m}]));
@@ -36,20 +56,29 @@ export class CloudAI {
   models() { return [...this.#models].map(([id, {name}]) => ({id, name})); }
   model(id) { return this.#models.get(id) ?? null; }
 
+  #limit(model, maxTokens = model.maxAnswerTokens) {
+    return this.#messagesApi && model.thinking !== false ? Math.min(maxTokens + THINKING_TOKENS, model.maxAnswerTokens) : maxTokens;
+  }
+
   /** The most this request can cost. Text never has more tokens than UTF-8 bytes. */
-  maxCost(model, messages, maxTokens = model.maxAnswerTokens) {
+  maxCost(model, messages, maxTokens) {
     const input = messages.reduce((n, m) => n + Buffer.byteLength(m.content) + 32, 64);
-    return Math.ceil(input * model.inputUsdPerMillion + maxTokens * model.outputUsdPerMillion);
+    const price = prices(model, input);
+    return Math.ceil(input * price.inputUsdPerMillion + this.#limit(model, maxTokens) * price.outputUsdPerMillion);
   }
 
   /** The most tokens, as estimateTokens() counts them, that a request may send so that it costs no more than this. */
   affordableInput(model, microUsd) {
-    return Math.floor((microUsd - model.maxAnswerTokens * model.outputUsdPerMillion) / model.inputUsdPerMillion / BYTES_PER_TOKEN);
+    const at = price => Math.floor((microUsd - model.maxAnswerTokens * price.outputUsdPerMillion) / price.inputUsdPerMillion / BYTES_PER_TOKEN);
+    if (!model.longPrompt) return at(model);
+    const short = Math.floor(model.longPrompt.overTokens * 0.9 / BYTES_PER_TOKEN); // the rest is for what maxCost() adds for each message
+    return at(model) <= short ? at(model) : Math.max(short, at(model.longPrompt));
   }
 
   /** The most that a message in the longest chat can cost. */
   highestCost(model) {
-    return Math.ceil((model.contextTokens - model.maxAnswerTokens) * BYTES_PER_TOKEN * model.inputUsdPerMillion + model.maxAnswerTokens * model.outputUsdPerMillion);
+    const input = (model.contextTokens - model.maxAnswerTokens) * BYTES_PER_TOKEN, price = prices(model, input);
+    return Math.ceil(input * price.inputUsdPerMillion + model.maxAnswerTokens * price.outputUsdPerMillion);
   }
 
   /** About how many messages an amount pays for: short ones at the start of a chat, and ones in the longest chat a model takes. Rounded down to two digits. */
@@ -57,7 +86,8 @@ export class CloudAI {
     const {inputUsdPerMillion: input, outputUsdPerMillion: output, contextTokens, maxAnswerTokens} = model;
     const round = n => { const step = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, n))) - 1); return Math.max(0, Math.floor(n / step) * step); };
     // The highest possible cost of a message must still be there when it is sent, so the last credit cannot be used in a long chat.
-    const longest = Math.floor((microUsd - this.highestCost(model)) / ((contextTokens - maxAnswerTokens) * input + maxAnswerTokens * output)) + 1;
+    const most = this.cost(model, {inputTokens: contextTokens - maxAnswerTokens, outputTokens: maxAnswerTokens});
+    const longest = Math.floor((microUsd - this.highestCost(model)) / most) + 1;
     return {short: round(Math.floor(microUsd / (SHORT.input * input + SHORT.output * output))), longest: round(longest)};
   }
 
@@ -68,23 +98,28 @@ export class CloudAI {
   }
 
   /** Null when the provider did not report usage. Cache discounts are ignored, so this is never too low. */
-  cost(model, {inputTokens, outputTokens} = {}) {
+  cost(model, {inputTokens, outputTokens, free} = {}) {
+    if (free) return 0;
     if (inputTokens == null || outputTokens == null) return null;
-    return Math.ceil(inputTokens * model.inputUsdPerMillion + outputTokens * model.outputUsdPerMillion);
+    const price = prices(model, inputTokens);
+    return Math.ceil(inputTokens * price.inputUsdPerMillion + outputTokens * price.outputUsdPerMillion);
   }
 
   /** Same events as LocalAI.chat(). An error with `refused` means that no answer was started. */
-  async *chat({model, messages, signal, maxTokens = model.maxAnswerTokens}) {
+  async *chat({model, messages, signal, maxTokens}) {
+    const limit = this.#limit(model, maxTokens), request = this.#messagesApi ? messageRequest(this.#key, model, messages, limit) : {
+      headers: {authorization: `Bearer ${this.#key}`},
+      body: {model: model.id, messages, stream: true, [this.#maxTokensField]: limit, stream_options: {include_usage: true}},
+    };
     const response = await fetch(this.#url, {
       method: 'POST', redirect: 'error', signal,
-      headers: {'content-type': 'application/json', authorization: `Bearer ${this.#key}`},
-      body: JSON.stringify({model: model.id, messages, stream: true, [this.#maxTokensField]: maxTokens,
-        stream_options: {include_usage: true}}),
+      headers: {'content-type': 'application/json', ...request.headers},
+      body: JSON.stringify(request.body),
     }).catch(error => { throw NOT_SENT.has(error.cause?.code) ? Object.assign(error, {refused: true}) : error; });
     if (!response.ok) {
       await response.body?.cancel();
       throw Object.assign(new Error(`Cloud AI returned HTTP ${response.status}`), {refused: true});
     }
-    yield* readCompletion(response, signal);
+    yield* (this.#messagesApi ? readMessage : readCompletion)(response, signal);
   }
 }

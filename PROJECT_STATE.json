@@ -1,5 +1,5 @@
 {
-  "version": "0.75.0-alpha",
+  "version": "0.76.0-alpha",
   "updated": "2026-12-28",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
@@ -45,6 +45,7 @@
     "production_ready": false,
     "tested_with_stand_ins_only": [
       "cloud models for paying customers",
+      "Messages API of Anthropic",
       "free and paid plan, extra credit",
       "reports by a cloud model",
       "list of credit use",
@@ -102,7 +103,7 @@
   "KnownDebt": "STATE.md",
   "Evaluation": {
     "unit_and_integration": {
-      "passed": 341,
+      "passed": 356,
       "failed": 0
     },
     "browser_steps": {
@@ -127,7 +128,7 @@
     },
     "competitor_comparison": "not measured",
     "paid_browser_steps_with_stand_ins": {
-      "passed": 13,
+      "passed": 14,
       "failed": 0
     },
     "report_sentence_check_final_set": {
@@ -193,7 +194,7 @@
     }
   },
   "NextActions": [
-    "Client for the Messages API of Claude",
+    "Fairer price for a cloud answer that the customer stops",
     "Choice of a skill, \"Ask me first\" and memory suggestions without a local model",
     "Stripe test mode run (needs owner account)",
     "First measurement with a real cloud model (costs money, needs owner approval)"

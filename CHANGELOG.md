@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.76.0-alpha — 2026-12-28
+- Claude models can be connected through Anthropic's own Messages API (`"api": "anthropic"`), because its OpenAI-compatible interface is not meant for production. The other interface stays. Tried with a stand-in only.
+- A message that the provider declines says so, keeps no half answer, and costs only what the provider bills.
+- A cloud model that ends without an answer is charged at its real cost and says so. Before, the message spoke of the highest possible cost.
+- A second, higher price for long inputs (`longPrompt`) is held and charged. Without it, long chats with Claude Haiku 5.5 could have cost more than was taken from the credit.
+
 ## 0.75.0-alpha — 2026-12-28
 - Answers from the web with links to their sources, for customers with credit who tick "Search the web". The price of the search is shown before; search and answer are one line in the list of what the credit was used for. Off unless the operator sets a search service. Tried with stand-ins only.
 - The search service gets a short query, never the chat. The app opens no pages itself.

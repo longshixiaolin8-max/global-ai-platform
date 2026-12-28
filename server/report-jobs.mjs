@@ -7,7 +7,7 @@ import {paidCalls, reportInputTokens, reportLimit} from './paid-calls.mjs';
 import {createCaller, reportMarkdown, writeReport} from './report.mjs';
 
 export const REPORT_UNITS = 10;
-const PAID_STOPS = new Set(['report_cost_limit', 'insufficient_credit', 'paid_usage_disabled', 'platform_limit']);
+const PAID_STOPS = new Set(['report_declined', 'report_cost_limit', 'insufficient_credit', 'paid_usage_disabled', 'platform_limit']);
 
 export class ReportJobs {
   #db; #ai; #cloud; #ledger; #knowledge; #timeoutMs; #maxInputTokens; #log; #embeddings;

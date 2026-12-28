@@ -26,6 +26,11 @@ const fake = createServer(async (req, res) => {
   assert.ok(['m', 'local-model'].includes(model));
   if (model === 'm') calls++;
   const asked = messages.at(-1).content;
+  if (req.url === '/v1/messages') {
+    const declined = asked.includes('declined');
+    return res.end(events({type: 'message_start', message: {usage: {input_tokens: 900, output_tokens: 1}}}, ...(declined ? [] : [{type: 'content_block_delta', index: 0, delta: {type: 'text_delta', text: 'An answer from the stand-in.'}}]),
+      {type: 'message_delta', delta: declined ? {stop_reason: 'refusal', stop_details: {type: 'refusal', category: null}} : {stop_reason: 'end_turn'}, usage: {output_tokens: declined ? 0 : 400}}, {type: 'message_stop'}));
+  }
   if (/^List/.test(asked)) return res.end(events({choices: [{delta: {content: '1. Fill the **water tank**\n2. Press the st'}, finish_reason: 'length'}]}, {choices: [], usage: {prompt_tokens: 100, completion_tokens: 2000}}, '[DONE]'));
   if (/cut off in this line:\n2\. Press the st\n/.test(asked)) return res.end(events({choices: [{delta: {content: '2. Press the start button\n3. Wait'}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: 200, completion_tokens: 20}}, '[DONE]'));
   const answer = prompt.startsWith('A program can calculate') ? JSON.stringify({calculation: 'sum', column: 'Price', filters: [], forEach: '(none)'}) : prompt.startsWith('Plan a') ? JSON.stringify({title: 'Caring for the machine', sections: [{heading: 'Descaling', materials: [1], question: 'descale days'}]})
@@ -40,10 +45,11 @@ const search = createServer(async (req, res) => {
   await new Promise(resolve => setTimeout(resolve, 600)); // so that the search can be seen
   res.end(JSON.stringify({results: [{title: 'Opening hours of the museum', url: 'https://www.museum.example/visit/opening_hours', content: 'The museum opens at 10:00 on Sundays.'}, {title: 'City news', url: 'https://news.example/a', content: 'A new exhibition starts in January.'}]}));
 });
+const EXAMPLE = {id: 'm', name: 'Example cloud model', inputUsdPerMillion: 1, outputUsdPerMillion: 5, contextTokens: 32000, maxAnswerTokens: 2000, reports: true, tables: true};
 const url = await listen(fake), db = openDatabase(), ledger = new Ledger(db);
 ledger.setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
 const options = {web: new WebSearch({url: `${await listen(search)}/search`, usdPerSearch: 0.008}, 'key'), plans: messagePlans({free: {weeklyMessages: 1, monthlyMessages: 60}, paid: [{id: 'light', weeklyMessages: 200, monthlyMessages: 800}, {id: 'standard', weeklyMessages: 500, monthlyMessages: 2000}, {id: 'pro', weeklyMessages: 1500, monthlyMessages: 6000}]}),
-  cloud: new CloudAI({url: `${url}/v1`, models: [{id: 'm', name: 'Example cloud model', inputUsdPerMillion: 1, outputUsdPerMillion: 5, contextTokens: 32000, maxAnswerTokens: 2000, reports: true, tables: true}]}, 'key'),
+  cloud: new CloudAI({url: `${url}/v1`, models: [EXAMPLE]}, 'key'),
   billing: {secret: SECRET, config: {testMode: true, portalLink: 'https://billing.example/p',
     plans: [{id: 'light', name: 'Light', priceCents: 1000, marginBps: 3000, paymentLink: 'https://buy.example/light'}, {id: 'standard', name: 'Standard', priceCents: 2000, marginBps: 2500, paymentLink: 'https://buy.example/standard'},
       {id: 'pro', name: 'Pro', priceCents: 5000, marginBps: 2000, paymentLink: 'https://buy.example/pro'}], topUp: {priceCents: 1000, marginBps: 3000, paymentLink: 'https://buy.example/more'},
@@ -55,7 +61,8 @@ new Ledger(hostedDb).setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 1
 const hosted = createApp({...options, db: hostedDb, ai: new LocalAI({url: 'http://127.0.0.1:9', maxTokens: 100})});
 const trialDb = openDatabase();
 new Ledger(trialDb).setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
-const withTrial = createApp({...options, db: trialDb, ai: new LocalAI({url: 'http://127.0.0.1:9', maxTokens: 100}), trial: {creditCents: 2, profitShareBps: 1000}});
+// This one uses the Messages API of Anthropic.
+const withTrial = createApp({...options, cloud: new CloudAI({api: 'anthropic', url: `${url}/v1`, models: [{...EXAMPLE, thinking: false}]}, 'key'), db: trialDb, ai: new LocalAI({url: 'http://127.0.0.1:9', maxTokens: 100}), trial: {creditCents: 2, profitShareBps: 1000}});
 // Trials are paid from the profit that somebody else's payment brought, once Stripe has paid it out.
 trialDb.prepare("INSERT INTO payments (charge_id,customer_id,amount_cents,refunded_cents,credit_micro_usd,created_at,profit_micro_usd) VALUES ('ch_0','cus_0',1000,0,1,?,3000000)").run(Date.now() - 15 * 86_400_000);
 const base = await listen(app);
@@ -307,6 +314,21 @@ try {
   await plan.getByText('You can try the cloud models free, once, with $0.02 of credit.').waitFor();
   await look('39-trial-plan');
   await plan.getByRole('button', {name: 'Close'}).click();
+  await visitor.getByLabel('Message', {exact: true}).fill('Please have this declined');
+  await visitor.keyboard.press('Enter');
+  await visitor.getByText('declined this message, so there is no answer. No credit was used.').waitFor();
+  assert.equal(await visitor.getByLabel('Message', {exact: true}).inputValue(), 'Please have this declined'); // to be changed and sent again
+  await visitor.getByText('Free trial, credit $0.02').waitFor();
+  await look('39b-declined');
+  await visitor.evaluate(() => localStorage.setItem('language', 'ja'));
+  await visitor.reload();
+  await visitor.getByLabel('メッセージ', {exact: true}).fill('Please have this declined');
+  await visitor.keyboard.press('Enter');
+  await visitor.getByText('クレジットは使っていません').waitFor();
+  await look('39c-declined-ja');
+  await visitor.evaluate(() => localStorage.setItem('language', 'en'));
+  await visitor.reload();
+  console.log('ok - a message that the provider declines costs nothing, says so and can be changed');
   for (let sent = 1; sent <= 4; sent++) {
     await visitor.getByLabel('Message', {exact: true}).fill('Hello');
     await visitor.keyboard.press('Enter');
@@ -315,7 +337,7 @@ try {
   await visitor.getByLabel('Message', {exact: true}).fill('Hello');
   await visitor.keyboard.press('Enter');
   await visitor.getByText('What is left of your free trial is not enough for this.').waitFor();
-  assert.equal(calls - before, 4); // the fifth was not sent
+  assert.equal(calls - before, 6); // two were declined, and the last was not sent
   await look('40-trial-used');
   await visitor.locator('#notice-plan button').click();
   await plan.getByText('Where your credit went').click();

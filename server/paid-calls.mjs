@@ -35,6 +35,7 @@ export function paidCalls({cloud, ledger, accountId, id, model, plan, limitMicro
     try {
       for await (const part of cloud.chat({...request, model, signal: AbortSignal.any([request.signal, timer])})) {
         if (part.done) { end = part; cost = cloud.cost(model, part) ?? maxCostMicroUsd; }
+        if (part.finishReason === 'refusal') throw stop('report_declined'); // half a sentence is no answer
         yield part;
       }
     } catch (error) {

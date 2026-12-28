@@ -680,11 +680,13 @@ export function createApp({db, ai, cloud = null, web = null, billing: billingOpt
       // A partial answer is worth keeping when the user stopped it or time ran out,
       // but a model-server crash is a failure and must not use up quota.
       // Half an answer never replaces a whole one.
-      const keep = text.trim() && (end || (signal.aborted && !replaceLast && text !== unfinished?.content));
+      // The provider asks that the beginning of an answer it then declined is not used.
+      const declined = end?.finishReason === 'refusal';
+      const keep = !declined && text.trim() && (end || (signal.aborted && !replaceLast && text !== unfinished?.content));
       if (!keep) {
         if (costMicroUsd) ledger.settle(user.id, requestId, usage);
         else if (!ledger.cancel(user.id, requestId).ok) ledger.settle(user.id, requestId, usage);
-        return finish(res, {type: 'error', error: paid ? allMicroUsd ? 'cloud_failed_charged' : 'cloud_failed'
+        return finish(res, {type: 'error', error: declined ? allMicroUsd ? 'cloud_declined_charged' : 'cloud_declined' : paid && end && allMicroUsd ? 'cloud_empty_charged' : paid ? allMicroUsd ? 'cloud_failed_charged' : 'cloud_failed'
           : timedOut ? 'timeout' : failure ? 'model_failed' : 'empty_answer'});
       }
       const truncated = !end || end.finishReason === 'length';
