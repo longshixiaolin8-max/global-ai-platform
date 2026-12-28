@@ -13,6 +13,18 @@ More rounds are not automatically better. The sets are small: trying thousands o
 the one that suits those questions by luck. New questions, best from real users who agree, teach more than more rounds.
 Differences of one or two questions can be chance.
 
+## 0.59.0 (2026-12-28): asking a cloud model for the rest
+Not every provider accepts an unfinished answer as the last message, so a cloud model is asked to write the unfinished line once more (the way of 0.58). No cloud model was called. Local models stood in its place, 12 questions, one run each, joins read by hand:
+
+| Model | Goes on at the right place |
+| --- | --- |
+| Qwen 3.5 4B | 12 of 12 |
+| Llama 3.2 3B | 8 of 12 |
+
+- The program that joins the parts was improved with these same answers, and the 7 that had not joined well were run again with 600 instead of 130 tokens, so the numbers are flattering. With 130 tokens Qwen had 9 of 12: it writes a table again from its head, and only a longer reply reaches the unfinished row.
+- Llama's failures: it reworded the line or began the whole document again. In two that joined, it later started over. In the app Llama is not asked this way; it goes on from its own text.
+- A real cloud model has to be measured before launch.
+
 ## 0.58.0 (2026-12-27): the rest of an answer with Gemma 3
 Gemma 3 4B in Ollama closes its unfinished message and opens a new one. The four cut answers of 0.44.0, joins read by hand (`server/e2e/continue.mjs`):
 

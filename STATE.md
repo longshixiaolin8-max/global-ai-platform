@@ -1,4 +1,4 @@
-# State — 2026-12-27 (0.58.0-alpha)
+# State — 2026-12-28 (0.59.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -32,6 +32,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - With little credit a long chat is shortened instead of refused (at least 3,000 tokens are sent); the server warns of cloud models that are too expensive for the plan.
 - Low credit is said before it is used up; an account with a running subscription is deleted only after the customer confirms the cancellation or Stripe has reported it.
 - A list of what a customer's credit was used for, which adds up to the balance, also in the export. Costs from before 0.52 have no model name.
+- A cut off answer of a cloud model can be finished by that model at its real cost, or free by a local one. Tried with stand-ins and with local models in its place, not with a real cloud model.
 - Reports by a cloud model, paid from the customer's credit call by call, with a limit shown before and the cost after.
 - Cloud models for paying customers: signed Stripe events → credit after costs and profit → held maximum cost → real cost. Off by default. No real payment or cloud call has been made. See `docs/PAID_AI.md`.
 

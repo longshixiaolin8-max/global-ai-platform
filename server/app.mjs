@@ -14,7 +14,7 @@ import {isWord, readWord} from './word.mjs';
 import {isSlides, readSlides} from './slides.mjs';
 import {hasTables, isSheets, readSheets, rowsOf} from './sheets.mjs';
 import {chatWithResults} from './calculator.mjs';
-import {restTokens, writeRest} from './rest.mjs';
+import {onlyRest, restMessages, restTokens, writeRest} from './rest.mjs';
 import {calculateFor, CALCULATORS, resultText, withResult} from './tables.mjs';
 import {MAX_OFFICE_BYTES} from './office.mjs';
 import {isPicture} from './ocr.mjs';
@@ -458,7 +458,6 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
     if (wanted !== null && typeof wanted !== 'string') throw new HttpError(400, 'invalid_request');
     if (typeof timeZone !== 'string' || timeZone.length > 100) throw new HttpError(400, 'invalid_request');
     const paid = cloud?.model(model) ?? null;
-    if (goOn && paid) throw new HttpError(400, 'local_only'); // providers differ in whether they accept an unfinished answer
     const today = todayIn(timeZone), about = SYSTEM_PROMPT + todayLine(today);
     // With little credit left, a long chat is shortened to what the credit covers, but not so far that the answer suffers.
     const maxInput = paid ? Math.min(paid.contextTokens - paid.maxAnswerTokens, Math.max(MIN_PAID_INPUT, estimateTokens(about) + estimateTokens(content) + 1000,
@@ -515,10 +514,12 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       const more = goOn ? restTokens(unfinished.content) : 0, rest = goOn ? endOf(unfinished.content, maxInput - more - estimateTokens(system) - estimateTokens(question)) : '';
       return {passages, rest, messages: buildContext({system, recall, history: conversation.messages, question, maxTokens: maxInput - more - (rest && estimateTokens(rest))})};
     };
+    // Providers differ in whether they accept an unfinished answer at the end, so a cloud model is asked for the rest.
+    const toCloud = ({messages, rest}) => goOn ? restMessages(messages, rest) : messages;
     const candidates = !goOn && wanted === 'auto' && chooser ? skills.list(user.id).filter(skillFits) : [];
     // Local answers cost nothing and only use the message quota. For a cloud answer the highest
     // possible cost is held first, whichever skill is chosen, so it can never exceed the balance.
-    const maxCostMicroUsd = paid ? Math.max(...[skill, ...candidates].map(s => cloud.maxCost(paid, context(s).messages))) : 0;
+    const maxCostMicroUsd = paid ? Math.max(...[skill, ...candidates].map(s => cloud.maxCost(paid, toCloud(context(s))))) : 0;
     const hold = ledger.reserve({accountId: user.id, requestId, maxCostMicroUsd, model: paid?.name, plan, ttlMs: requestTimeoutMs + 30_000});
     if (!hold.ok) throw new HttpError(REFUSED[hold.reason] ?? 429, hold.reason,
       hold.resetsAt ? {resetsAt: hold.resetsAt} : hold.reason === 'insufficient_credit' ? {maxCostMicroUsd, balanceMicroUsd: ledger.balance(user.id).availableMicroUsd} : {});
@@ -561,11 +562,12 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       try {
         signal.throwIfAborted();
         // Files can change while a skill is chosen; the held amount must still cover the request.
-        if (paid && cloud.maxCost(paid, messages) > maxCostMicroUsd) throw new Error('The request grew after its cost was held');
+        if (paid && cloud.maxCost(paid, toCloud({messages, rest})) > maxCostMicroUsd) throw new Error('The request grew after its cost was held');
         if (paid && !ledger.markDispatched(user.id, requestId)) throw new Error('The hold for this request is gone');
         // On an ordinary computer a reasoning model can spend the whole answer length on thinking.
         costMicroUsd = maxCostMicroUsd; // until the provider reports the real use
-        for await (const part of paid ? cloud.chat({model: paid, messages, signal})
+        const fromCloud = () => cloud.chat({model: paid, messages: toCloud({messages, rest}), signal});
+        for await (const part of paid ? goOn ? onlyRest(fromCloud(), rest, {keepAll: true}) : fromCloud() // nothing the customer paid for is thrown away
           : (goOn ? writeRest : chatWithResults)(ai, {model, messages, signal, thinking: false}, `${last?.content ?? ''}\n${content}`, rest)) {
           if (part.done) end = part;
           else { text += part.text; res.write(JSON.stringify({type: 'delta', text: part.text}) + '\n'); }
@@ -590,7 +592,7 @@ export function createApp({db, ai, cloud = null, billing: billingOptions = null,
       const truncated = !end || end.finishReason === 'length';
       const saved = tx(db, () => {
         ledger.settle(user.id, requestId, usage);
-        return chats.addTurn(user.id, conversationId, {question: content, answer: text, model: goOn ? writers(unfinished.model, model) : paid?.name ?? model, truncated, sources,
+        return chats.addTurn(user.id, conversationId, {question: content, answer: text, model: goOn ? writers(unfinished.model, paid?.name ?? model) : paid?.name ?? model, truncated, sources,
           skill: goOn ? unfinished.skill : skill?.name ?? null, replaceLast: replaceLast || goOn});
       });
       const weekdays = wrongWeekdays(text, today);

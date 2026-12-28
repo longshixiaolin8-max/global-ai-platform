@@ -1006,8 +1006,7 @@ function showLastActions() {
   if (state.abort || !meta || !question.classList.contains('user')) return;
   const box = element('span', 'last-actions'), content = question.textContent;
   const action = (label, run) => { const button = element('button', 'link', t(label)); button.onclick = run; box.append(button); };
-  // Only for models on this computer: not every cloud provider accepts an unfinished answer.
-  if (answer.saved.truncated && !isCloud()) action('Write the rest', () => { setEditing(null); sendMessage(content, true, answer.saved); });
+  if (answer.saved.truncated) action('Write the rest', () => { setEditing(null); sendMessage(content, true, answer.saved); });
   action('Try again', () => { setEditing(null); sendMessage(content, true); });
   action('Edit question', () => { setEditing(content); input.focus(); });
   meta.append(box);

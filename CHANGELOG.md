@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.59.0-alpha — 2026-12-28
+- "Write the rest" also works with a cloud model. It is asked for the unfinished line once more, as in 0.58; everything that is sent is held from the credit first, and the real cost is taken. A reply that does not repeat the line is kept as a new paragraph, because the customer pays for it.
+- The parts also fit together when a model begins with an earlier line (the head of a table), leaves out the beginning of the line, or writes it in capitals.
+
 ## 0.58.0-alpha — 2026-12-27
 - "Write the rest" now works with models that start a new message instead of going on with their own text, such as Gemma 3 in Ollama. They write the unfinished line once more, and the program cuts off what is there already. If the model writes something else, the answer stays as it was and nothing is counted. Before, "I cannot provide a translation" could stand behind half an answer.
 

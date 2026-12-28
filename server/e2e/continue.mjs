@@ -3,7 +3,7 @@
 import {appendFileSync, existsSync, readFileSync} from 'node:fs';
 import {LocalAI} from '../local-ai.mjs';
 import {SYSTEM_PROMPT} from '../prompt.mjs';
-import {writeRest} from '../rest.mjs';
+import {onlyRest, restMessages, writeRest} from '../rest.mjs';
 
 const [model, file, ...ways] = process.argv.slice(2);
 if (!file) throw new Error('Give a model and a results file');
@@ -40,9 +40,10 @@ for (const [question, cut] of QUESTIONS) {
   const half = await answer(JSON.stringify([model, question, cut]), start, cut);
   console.log(`\n===== ${model}: ${question} (${half.finish})`);
   if (half.finish !== 'length') continue;
-  for (const way of ways.length ? ways : [...Object.keys(WAYS), 'app']) {
-    const key = JSON.stringify([model, question, cut, way]); // app: as the app does it, with the parts already put together
-    const more = way === 'app' ? await answer(key, null, 0, writeRest(ai, {model, thinking: false, maxTokens: 130, messages: start}, question, half.text))
+  for (const way of ways.length ? ways : [...Object.keys(WAYS), 'app', 'cloud']) {
+    const key = JSON.stringify([model, question, cut, way]); // app: as the app does it, with the parts already put together; cloud: as it asks a cloud model, here with a local one in its place
+    const more = way === 'cloud' ? await answer(key, null, 0, onlyRest(ai.chat({model, thinking: false, maxTokens: 600, messages: restMessages(start, half.text)}), half.text, {keepAll: true}))
+      : way === 'app' ? await answer(key, null, 0, writeRest(ai, {model, thinking: false, maxTokens: 130, messages: start}, question, half.text))
       : await answer(key, [...start, ...WAYS[way](half.text)], 90);
     console.log(`--- ${way}: ${half.text.slice(-90).replace(/\n/g, '⏎')}█${more.text.slice(0, 260).replace(/\n/g, '⏎')} (${more.finish})`);
   }

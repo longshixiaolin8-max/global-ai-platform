@@ -24,6 +24,9 @@ const fake = createServer(async (req, res) => {
   const {model, messages, max_tokens: most} = JSON.parse(body), prompt = messages[0].content;
   assert.ok(['m', 'local-model'].includes(model));
   if (model === 'm') calls++;
+  const asked = messages.at(-1).content;
+  if (/^List/.test(asked)) return res.end(events({choices: [{delta: {content: '1. Fill the **water tank**\n2. Press the st'}, finish_reason: 'length'}]}, {choices: [], usage: {prompt_tokens: 100, completion_tokens: 2000}}, '[DONE]'));
+  if (/cut off in this line:\n2\. Press the st\n/.test(asked)) return res.end(events({choices: [{delta: {content: '2. Press the start button\n3. Wait'}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: 200, completion_tokens: 20}}, '[DONE]'));
   const answer = prompt.startsWith('Plan a') ? JSON.stringify({title: 'Caring for the machine', sections: [{heading: 'Descaling', materials: [1], question: 'descale days'}]})
     : /yes or no\.$/.test(prompt) ? 'Yes' : prompt.includes('Which language is') ? 'English' : prompt.includes('Report request:') ? 'Descale every 60 days. [1]' : 'An answer from the stand-in.';
   res.end(events({choices: [{delta: {content: answer}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: most < 2000 ? 100 : 900, completion_tokens: Math.min(400, most)}}, '[DONE]'));
@@ -135,6 +138,19 @@ try {
   console.log('ok - the plan lists what the credit was used for');
 
   await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByLabel('Message', {exact: true}).fill('List the steps');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', {name: 'Write the rest'}).waitFor();
+  const credit = ledger.balance(db.prepare('SELECT id FROM users').get().id).availableMicroUsd;
+  await page.getByRole('button', {name: 'Write the rest'}).click();
+  await page.locator('.assistant li').getByText('Wait', {exact: true}).waitFor();
+  assert.deepEqual(await page.locator('.assistant li').allTextContents(), ['Fill the water tank', 'Press the start button', 'Wait']);
+  await page.locator('.meta').getByText('Example cloud model', {exact: false}).waitFor();
+  assert.equal(await page.getByRole('button', {name: 'Write the rest'}).count(), 0);
+  assert.equal(credit - ledger.balance(db.prepare('SELECT id FROM users').get().id).availableMicroUsd, 300); // 200 x $1/M + 20 x $5/M
+  await shot('34-cloud-rest');
+  console.log('ok - a cut off answer of the cloud model goes on at its real cost');
+
   assert.equal(await page.locator('#credit-low').isVisible(), false);
   const {id: user} = db.prepare('SELECT id FROM users').get();
   ledger.clawback(user, 'test:low', ledger.balance(user).availableMicroUsd - 500_000);

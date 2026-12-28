@@ -289,16 +289,44 @@ test('without the paid setup there is no webhook, no cloud model and nothing to 
   assert.equal((await s.chat()).last.error, 'model_unavailable');
 });
 
-test('a cut off answer of a cloud model can be finished on this computer, never at a cost', async t => {
-  const s = await start(t, {cloudReply: res => res.end(sse(delta('Hal', 'length'), usage(100, 20), '[DONE]'))});
+test('the rest of a cut off answer: by the cloud model at its real cost, or free on this computer', async t => {
+  const s = await start(t, {cloudReply: res => res.end(sse(delta('1. Soil\n2. **Water** every sec', 'length'), usage(100, 20), '[DONE]'))});
   s.enable();
   await s.pay();
+  const last = async () => (await s.json('GET', `/api/conversations/${s.conversation}`)).messages.at(-1);
   assert.equal((await s.chat()).last.truncated, true);
-  const before = s.balance();
-  assert.deepEqual([(await s.chat({goOn: true})).last.error, s.calls.cloud.length, s.balance()], ['local_only', 1, before]);
+  let before = s.balance(), held;
+  s.behaviour.cloud = res => { held = before - s.balance(); res.end(sse(delta('2. **Water** ev'), delta('ery second day\n3. S', 'length'), usage(200, 30), '[DONE]')); };
+  const {last: done} = await s.chat({goOn: true});
+  assert.deepEqual([done.type, done.truncated, done.costMicroUsd, before - s.balance(), done.shortened], ['done', true, 500, 500, undefined]);
+  assert.deepEqual([(await last()).content, (await last()).model], ['1. Soil\n2. **Water** every second day\n3. S', 'Big model']);
+  const {messages} = s.calls.cloud[1].body;
+  assert.deepEqual(messages.slice(1).map(m => m.role), ['user', 'assistant', 'user']);
+  assert.match(messages.at(-1).content, /in this line:\n2\. \*\*Water\*\* every sec\n/);
+  assert.equal(held, new CloudAI({url: 'https://x.example', models: [MODEL]}, 'k').maxCost(MODEL, messages), 'everything that is sent was held before');
+
+  // The customer pays for every reply of the cloud model, so one that does not repeat the line is kept too.
+  s.behaviour.cloud = res => res.end(sse(delta('Use much sun.', 'stop'), usage(200, 10), '[DONE]'));
+  assert.equal((await s.chat({goOn: true})).last.truncated, false);
+  assert.equal((await last()).content, '1. Soil\n2. **Water** every second day\n3. S\n\nUse much sun.');
+
+  s.behaviour.cloud = res => res.end(sse(delta('Hal', 'length'), usage(100, 20), '[DONE]'));
+  await s.chat();
+  before = s.balance();
+  s.behaviour.cloud = res => { res.statusCode = 503; res.end(); };
+  assert.deepEqual([(await s.chat({goOn: true})).last.error, s.balance(), (await last()).truncated], ['cloud_failed', before, true]);
+  const calls = s.calls.cloud.length;
   assert.equal((await s.chat({goOn: true, model: 'tiny'})).last.type, 'done');
-  const {messages} = await s.json('GET', `/api/conversations/${s.conversation}`);
-  assert.deepEqual([messages.at(-1).content, messages.at(-1).model, s.calls.cloud.length, s.balance()], ['Hallocal', 'Big model + tiny', 1, before]);
+  assert.deepEqual([(await last()).content, (await last()).model, s.calls.cloud.length, s.balance()], ['Hallocal', 'Big model + tiny', calls, before]);
+});
+
+test('without credit the rest is not asked for', async t => {
+  const s = await start(t, {cloudReply: res => res.end(sse(delta('Half of', 'length'), usage(100, 20), '[DONE]'))});
+  s.enable();
+  await s.pay();
+  await s.chat();
+  s.ledger.clawback(s.userId, 'test:gone', s.balance());
+  assert.deepEqual([(await s.chat({goOn: true})).last.error, s.calls.cloud.length], ['insufficient_credit', 1]);
 });
 
 const REPORTS = {...MODEL, reports: true};

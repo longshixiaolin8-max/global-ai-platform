@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {afterLine, unfinishedLine, writeRest} from '../server/rest.mjs';
+import {afterLine, onlyRest, unfinishedLine, writeRest} from '../server/rest.mjs';
 
 const write = async (answer, pieces) => {
   const ai = {continues: async () => false, async *chat() { for (const text of pieces) yield {text}; yield {done: true, finishReason: 'stop'}; }};
@@ -18,8 +18,13 @@ test('the rest is joined to the unfinished line, however the model repeats it', 
     ['Water them **every day**', 'Water them **every day** in summer.', 'Water them **every day** in summer.'],
     ['The keeper opened the letter ', 'The keeper opened the letter slowly.', 'The keeper opened the letter slowly.'],
     ['3. Let the air out.\n4. **', '4. **Remove the wheel**\n5. Clean it.', '3. Let the air out.\n4. **Remove the wheel**\n5. Clean it.'],
+    ['1. Look\n4.  **Prepare the house**: check the wat', '**Prepare the house**: check the water and the power.', '1. Look\n4.  **Prepare the house**: check the water and the power.'],
+    ['We thank you. The reason is that we could hold our plans for training and services in', 'Our plans for training and services in the gym.', 'We thank you. The reason is that we could hold our plans for training and services in the gym.'],
+    ['| Way | Cost |\n|---|---|\n| Train | 150 |\n| Car | 300 |\n| Plane | about 1', '| **Way** | **Cost** |\n|---|---|\n| Train | 150 |\n| Car | 300 |\n| Plane | about 100 |\n| Bus | 60 |',
+      '| Way | Cost |\n|---|---|\n| Train | 150 |\n| Car | 300 |\n| Plane | about 100 |\n| Bus | 60 |'],
     ['All steps are done now.', 'All steps are done now.', 'All steps are done now.'],
-    ['It costs about twenty eur', 'It costs about twenty Euros in total.', 'It costs about twenty eurEuros in total.'], // rare, and still readable
+    ['It costs about twenty eur', 'It costs about twenty Euros in total.', 'It costs about twenty euros in total.'],
+    ['It costs about twenty dol', 'It costs about twenty euros in total.', 'It costs about twenty doleuros in total.'], // rare, and still readable
   ]) for (const size of [1, 7, 1000]) assert.equal(await write(answer, repeated.match(new RegExp(`[^]{1,${size}}`, 'g'))), whole, `${size}: ${answer}`);
 });
 
@@ -35,4 +40,11 @@ test('the unfinished line: the last sentence of a long paragraph, more lines if 
   assert.equal(unfinishedLine('- Take the bus\n- a\n\n'), '- Take the bus\n- a');
   assert.equal(unfinishedLine('He'), 'He');
   assert.equal(afterLine('one two three', 'one tw'), undefined);
+});
+
+test('a paid reply without the line is added as a new paragraph, not thrown away', async () => {
+  const reply = async function* () { yield {text: 'Use much sun'}; yield {text: '.'}; yield {done: true, finishReason: 'stop'}; };
+  const parts = [];
+  for await (const part of onlyRest(reply(), 'Intro\n5. Utilize trell', {keepAll: true})) parts.push(part.text ?? part.finishReason);
+  assert.deepEqual(parts, ['\n\nUse much sun.', 'stop']);
 });
