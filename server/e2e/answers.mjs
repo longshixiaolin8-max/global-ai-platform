@@ -413,6 +413,9 @@ try {
   assert.deepEqual(await page.locator('#report .warning').allInnerTexts(), [
     'There seems to be a mistake in your file here. It says “Sunday, 14 June 2027”, but in the calendar that day is Monday, June 14, 2027.',
     'There seems to be a mistake in your file here. Checked by the app: 20 + 30 = 50, not 60 euros.']);
+  await page.locator('#report .meta', {hasText: '2 sentences confirmed, 1 quoted from your files, 0 left out'}).waitFor();
+  await page.locator('#report details', {hasText: 'Replaced by sentences from your files (1)'}).locator('summary').click();
+  await page.locator('#report details li', {hasText: 'Monday, 1 July 2027'}).waitFor();
   await page.setViewportSize({width: 375, height: 740});
   assert.ok(await fits());
   await shot('report-file-mistakes-phone');

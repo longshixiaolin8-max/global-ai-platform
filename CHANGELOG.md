@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.61.0-alpha — 2026-12-28
+- A report says apart which sentences of the AI were left out and which were replaced by a sentence of the file. Both were counted as "left out" before, so a report seemed to miss more than it did. Older reports stay as they are.
+
 ## 0.60.0-alpha — 2026-12-28
 - Reports point out mistakes in the user's own file: a weekday that does not fit its date (only if the year is given), or a calculation with a wrong result. Reports written before this version have no such notes.
 - A sentence of the model with another weekday or another result than the file is no longer left to the model's own check: the app refuses it and quotes the file instead.

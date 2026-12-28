@@ -13,6 +13,23 @@ More rounds are not automatically better. The sets are small: trying thousands o
 the one that suits those questions by luck. New questions, best from real users who agree, teach more than more rounds.
 Differences of one or two questions can be chance.
 
+## 0.61.0 (2026-12-28): Llama refuses right sentences of a report (not solved)
+Tuning claims (`server/e2e/claims.mjs`), 36 right ones and the 33 wrong ones whose figures are in the source, one run. The final claims were run too, but not looked at, because nothing was changed.
+
+| Llama 3.2 3B | Right ones kept | Wrong ones accepted |
+| --- | --- | --- |
+| "Does the text support the statement?", yes from 0.5 (now) | 24 | 2 |
+| The same, yes from 0.2 | 31 | 5 |
+| "Does the statement say anything that the text does not say?" | 6 | 23 |
+| "Is there a mistake in the statement?" | 5 | 12 |
+| "According to the text, is the statement true?" | 25 | 3 |
+| The statement before the text | 9 | 0 |
+
+- Llama puts right above wrong sentences well enough (it ranks 94% of the pairs correctly), but is careful in general. A lower limit trades quotes for mistakes, and a mistake is worse. Kept as it was.
+- Small models do not understand the question the other way round. Averages of two or three questions were not better either, for Llama and for Gemma.
+- Gemma is certain (1.0) of its 8 wrong yeses, so no limit helps there. Qwen 3.5 4B accepts 2 and keeps all 36; it stays the recommended model.
+- Saved answers to the hard questions of 0.41, counted: 4 of 33 of Qwen reached 1,024 tokens. The app calls them incomplete and offers "Write the rest" since 0.44, so nothing was missing.
+
 ## 0.60.0 (2026-12-28): wrong weekdays and results in reports
 Does the model that checks a report notice them? 10 wrong and 10 right sentences in five languages, one run each (`server/e2e/report-mistakes.mjs`). "Alone" is the source only, "in a text" the same between other paragraphs of a short file (LONG=1):
 

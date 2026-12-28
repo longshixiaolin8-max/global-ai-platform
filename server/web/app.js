@@ -881,11 +881,12 @@ function drawReport() {
     for (const section of aside) write(section, details, 'h4');
     box.append(details);
   }
-  if (rejected.length) {
+  for (const [name, why, texts] of [['Left out', 'These sentences were written but could not be confirmed in your files.', rejected],
+    ['Replaced by sentences from your files', 'The wording of the AI could not be confirmed, so the report has the sentence of your file instead.', result.sections.flatMap(s => s.replaced ?? [])]]) {
+    if (!texts.length) continue;
     const details = element('details'), list = element('ul');
-    list.append(...rejected.map(text => element('li', '', text)));
-    details.append(element('summary', '', `${t('Left out')} (${rejected.length})`),
-      element('p', 'hint', t('These sentences were written but could not be confirmed in your files.')), list);
+    list.append(...texts.map(text => element('li', '', text)));
+    details.append(element('summary', '', `${t(name)} (${texts.length})`), element('p', 'hint', t(why)), list);
     box.append(details);
   }
   box.append(element('h3', '', t('Sources')));

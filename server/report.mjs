@@ -152,9 +152,10 @@ export async function likelyYes(caller, prompt) {
 // One plain question: JSON, longer instructions, quoted evidence, worked examples and asking a
 // second time about only the closest sentences were not better on fresh examples (TEST_REPORT.md).
 export async function isSupported(caller, claim, source) {
-  return numbersSupported(claim, source) && countedRight(claim, source) && await likelyYes(caller, `Text:\n${source}\n\nStatement: ${claim}\n\n` +
-    'Does the text support the statement? Answer with one word: yes or no.') >= 0.5;
+  return numbersSupported(claim, source) && countedRight(claim, source) && await supportLikelihood(caller, claim, source) >= 0.5;
 }
+export const supportLikelihood = (caller, claim, source) => likelyYes(caller, `Text:\n${source}\n\nStatement: ${claim}\n\n` +
+  'Does the text support the statement? Answer with one word: yes or no.');
 
 // Checking sentences cannot catch a true but irrelevant report. This leads to a warning, not a refusal, because
 // small models still doubt some reports that fit. The finished report is judged once: asking about every section
@@ -313,7 +314,7 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
     const {heading, question} = planned;
     const at = {done: index, total: plan.sections.length, heading};
     onProgress({step: 'writing', ...at});
-    const section = {heading, question, claims: [], rejected: []};
+    const section = {heading, question, claims: [], rejected: [], replaced: []};
     sections.push(section);
     const write = passages => caller.call(
       `${DATA_NOTE}\n<passages>\n${passages.map((p, i) => `[${i + 1}] ${p.name}\n${p.content.trim()}`).join('\n\n')}\n</passages>\n\n` +
@@ -355,12 +356,15 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
     // Where the model's wording could not be confirmed, the file's own sentence takes its place.
     // It is copied, not rewritten, so it needs no check.
     const covered = new Set(checked.filter(c => c.supported).map(c => c.original));
+    /** False when there is no such sentence. */
     const quote = sentence => {
-      if (!sentence || covered.has(sentence) || quoted.has(sentence.text) || said(sentence.text)) return;
+      if (!sentence) return false;
+      if (covered.has(sentence) || quoted.has(sentence.text) || said(sentence.text)) return true; // the report says it already
       covered.add(sentence);
       quoted.add(sentence.text);
       written.push(sentence.text);
       section.claims.push({text: sentence.text, quote: true, sources: [sourceNumber(passages[sentence.passage])], ...mistakesIn(sentence.text)});
+      return true;
     };
     for (const {text: wording, supported, cited, original} of checked) {
       if (supported) {
@@ -368,7 +372,7 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
         written.push(wording);
         section.claims.push({text: wording, sources: cited.map(n => sourceNumber(passages[n - 1])), ...mistakesIn(wording)});
       }
-      else { section.rejected.push(wording); quote(original); }
+      else section[quote(original) ? 'replaced' : 'rejected'].push(wording);
     }
     // No shared words, for example because the file is in another language: let the model point.
     if (!section.claims.length && !section.repeated && sentences.length) for (const sentence of await pickSentences(caller, planned, sentences)) quote(sentence);
@@ -416,6 +420,9 @@ export function reportMarkdown({title, offTopic, sections, sources, stats, perio
   const rejected = sections.flatMap(s => s.rejected);
   if (rejected.length) out.push('## Left out', '', 'These sentences were written but could not be confirmed in the files.', '',
     ...rejected.map(r => `- ${r}`), '');
+  const replaced = sections.flatMap(s => s.replaced ?? []); // older reports have none
+  if (replaced.length) out.push('## Replaced by sentences from the files', '', 'The wording of the AI could not be confirmed, so the report has the sentence of the file instead.', '',
+    ...replaced.map(r => `- ${r}`), '');
   if (sources.length) out.push('## Sources', '', ...sources.map((s, i) => `${i + 1}. ${s.name}, ${s.page ? [/\.[ct]sv$/i.test(s.name) ? '' : `${/\.p[po][ts][xm]?$/i.test(s.name) ? 'slide' : hasTables(s.name) ? 'sheet' : 'page'} ${s.page}`, s.rows && `rows ${s.rows.join('–')}`].filter(Boolean).join(', ') : `lines ${s.startLine}–${s.endLine}`}`), '');
   if (sawPartOfTable(sources)) out.push('This report saw only some rows of a longer table. Do not rely on its sums, counts or comparisons.', '');
   out.push(`*Written and checked by ${model}${cloud ? ', a cloud model' : ''}. ${stats.modelCalls} model calls. AI checks can be wrong: verify important facts in the sources.*`, '');

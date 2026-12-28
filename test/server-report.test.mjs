@@ -44,14 +44,16 @@ test('only confirmed sentences reach the report; the rest and any gaps are shown
   assert.equal(report.state, 'done');
   const [care, rent] = report.result.sections;
   assert.deepEqual(care.claims, [{text: 'Descale every 60 days.', sources: [1]}]);
-  assert.deepEqual(care.rejected, ['Descale every 90 days.', 'It extends machine life.']);
+  assert.deepEqual([care.replaced, care.rejected], [['Descale every 90 days.'], ['It extends machine life.']]); // the file has a sentence about the first
   assert.deepEqual([rent.claims, rent.rejected], [[], []]);
   // The wrong figure was refused without asking the model, and the empty section was never written.
   assert.deepEqual(ai.prompts.map(p => p[0]), ['language', 'plan', 'write', 'check', 'check', 'relevant', 'relevant']);
   assert.equal(s.used(), REPORT_UNITS);
   const markdown = s.jobs.markdown('u', report.id);
   assert.match(markdown, /Descale every 60 days\. \[1\]/);
-  assert.ok(markdown.indexOf('90 days') > markdown.indexOf('## Left out'));
+  assert.ok(markdown.indexOf('machine life') > markdown.indexOf('## Left out'));
+  assert.ok(markdown.indexOf('90 days') > markdown.indexOf('## Replaced by sentences from the files'));
+  assert.doesNotMatch(reportMarkdown({...report.result, sections: report.result.sections.map(({replaced, ...old}) => old)}, report), /Replaced/, 'a report from before 0.61');
   assert.doesNotMatch(markdown, /## Rent/); // no heading without a sentence below it
   assert.match(markdown, /Planned, but nothing could be confirmed in the files: Rent\./);
   assert.match(markdown, /1\. coffee\.md, lines 1–5/);
@@ -60,8 +62,8 @@ test('only confirmed sentences reach the report; the rest and any gaps are shown
 test('a weekday or result that the file does not give is refused, and a mistake of the file itself is named', async () => {
   const ai = scripted({write: () => 'The meeting is on Tuesday, 11 January 2027 [1]. The rent is 900 + 120 = 1800 euros [1]. The party is on Friday, 5 March [1]. The tour is on Monday, 7 June 2027 [1]. The food is 20 + 30 = 60 euros [1].'}), s = setup(ai);
   s.knowledge.add('u', 'plan.md', Buffer.from('# Plan\nThe meeting is on Monday, 11 January 2027. The rent is 900 + 120 = 1020 euros. The deposit is 1800 euros. The party is on Friday, 5 March. The tour is on Tuesday, 8 June 2027, or on 7 June 2027. The food is 20 + 30 = 60 euros. The trip is on Sunday, 14 June 2027.\n'));
-  const report = await s.finish(s.jobs.start(user, plan, request).id), {claims, rejected} = report.result.sections[0];
-  assert.deepEqual(rejected, ['The meeting is on Tuesday, 11 January 2027.', 'The rent is 900 + 120 = 1800 euros.']);
+  const report = await s.finish(s.jobs.start(user, plan, request).id), {claims, replaced} = report.result.sections[0];
+  assert.deepEqual(replaced, ['The meeting is on Tuesday, 11 January 2027.', 'The rent is 900 + 120 = 1800 euros.']);
   assert.deepEqual(claims, [
     {text: 'The meeting is on Monday, 11 January 2027.', quote: true, sources: [1]},
     {text: 'The rent is 900 + 120 = 1020 euros.', quote: true, sources: [1]},
@@ -163,7 +165,7 @@ test('an unconfirmed sentence is replaced by the sentence in the file, once', as
   s.knowledge.add('u', 'coffee.md', Buffer.from(FILE));
   const {id, result} = await s.finish(s.jobs.start(user, plan, request).id);
   assert.deepEqual(result.sections[0].claims, [{text: 'Descale every 60 days.', quote: true, sources: [1]}, {text: 'The budget is 80 euros.', quote: true, sources: [1]}]);
-  assert.equal(result.sections[0].rejected.length, 3);
+  assert.equal(result.sections[0].replaced.length, 3);
   assert.match(s.jobs.markdown('u', id), /^> “Descale every 60 days\.” \[1\]$/m);
 });
 
