@@ -205,6 +205,10 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       return send(res, 200, {ok: true});
     }
     if (key === 'GET /api/me') return send(res, 200, {email: user.email, plan: user.plan, hasRecoveryCode: auth.hasRecoveryCode(user.id)});
+    if (pathname === '/api/me/sessions' && ['GET', 'DELETE'].includes(req.method)) {
+      if (req.method === 'DELETE') auth.logoutOthers(user.id, token);
+      return send(res, 200, {others: auth.otherSessions(user.id, token)});
+    }
     if (key === 'POST /api/me/recovery') {
       if (!limiter(`email:${user.email}`, 10)) throw new HttpError(429, 'too_many_attempts');
       const code = await auth.createRecoveryCode(user.id, (await readJson(req)).password);

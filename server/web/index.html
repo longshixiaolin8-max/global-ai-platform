@@ -311,6 +311,15 @@
   <label>Language <select id="language"><option value="en">English</option><option value="ja">日本語</option></select></label>
   <p><a href="/api/export" download>Export chats, files, reports, skills and use of credit</a></p>
   <p id="account-pictures" hidden><a href="/api/pictures.zip" download>Download all pictures (.zip)</a></p>
+  <section id="elsewhere">
+    <h3>Other devices</h3>
+    <p id="elsewhere-state" class="hint" role="status"></p>
+    <div id="sign-out-others" hidden>
+      <p class="hint">Use this after losing a device or forgetting to sign out. If somebody else may know your password, change it instead.</p>
+      <div class="actions"><button>Sign out on all other devices</button></div>
+    </div>
+    <p id="elsewhere-error" class="error" role="alert"></p>
+  </section>
   <form id="change-password">
     <h3>Change password</h3>
     <p class="hint">Signs you out on all other devices.</p>

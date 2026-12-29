@@ -640,6 +640,25 @@ test('changing the password signs out all other sessions', async t => {
   assert.equal((await other.json('POST', '/api/login', {email: 'change@example.com', password: next})).status, 200);
 });
 
+test('all other devices can be signed out, and nobody else', async t => {
+  const {client, db} = await start(t);
+  const c = client(), phone = client(), old = client(), stranger = client(), others = who => who.json('GET', '/api/me/sessions');
+  await c.signUp('many@example.com'); await stranger.signUp('stranger@example.com');
+  assert.equal((await others(c)).others, 0);
+  for (const device of [old, phone]) await device.json('POST', '/api/login', {email: 'many@example.com', password: PASSWORD});
+  assert.equal((await others(c)).others, 2);
+  db.prepare('UPDATE sessions SET expires_at=1 WHERE rowid=(SELECT rowid FROM sessions WHERE user_id=(SELECT id FROM users WHERE email=?) ORDER BY signed_in_at, rowid LIMIT 1 OFFSET 1)').run('many@example.com');
+  assert.equal((await others(c)).others, 1, 'what has ended does not count');
+  assert.equal((await client().json('DELETE', '/api/me/sessions')).status, 401);
+  // Both at the same moment: one of them stays signed in.
+  const both = await Promise.all([c, phone].map(device => device.json('DELETE', '/api/me/sessions')));
+  assert.deepEqual(both.map(r => r.status).sort(), [200, 401]);
+  assert.equal(both.find(r => r.status === 200).others, 0);
+  const [stays, left] = both[0].status === 200 ? [c, phone] : [phone, c];
+  assert.deepEqual([(await stays.json('GET', '/api/me')).status, (await left.json('GET', '/api/me')).status, (await stranger.json('GET', '/api/me')).status], [200, 401, 200]);
+  assert.equal((await left.json('POST', '/api/login', {email: 'many@example.com', password: PASSWORD})).status, 200, 'with the password there is a way back');
+});
+
 test('a sign-in that is still being checked fails when the password changes meanwhile', async () => {
   const db = openDatabase(), auth = new Auth(db);
   const {userId} = await auth.register('race@example.com', PASSWORD);

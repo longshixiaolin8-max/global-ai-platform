@@ -199,7 +199,7 @@ function showAuth() {
   if (!$('auth').hidden) return; // several requests can be refused at once
   // Who is signed out in the middle of something comes back to it.
   const back = state.email ? {conversation: state.conversation?.id, report: state.report?.id,
-    dialog: ['report-dialog', 'pictures', 'memory', 'skills'].find(id => $(id).open)} : null;
+    dialog: ['report-dialog', 'pictures', 'memory', 'skills', 'tasks'].find(id => $(id).open)} : null;
   state.abort?.abort();
   state.suggest?.abort();
   state.searching?.abort();
@@ -223,7 +223,7 @@ function showAuth() {
     $('auth-form').email.value = state.email;
     $('auth-form').password.focus();
   }
-  const note = back ? 'You have been signed out. This happens after 30 days, after two weeks without use, and when your password is changed. Sign in again to go on. What you wrote is still here.' : sessionStorage.getItem('auth-note');
+  const note = back ? 'You have been signed out. This happens after 30 days, after two weeks without use, and when you change your password or sign out all other devices. Sign in again to go on. What you wrote is still here.' : sessionStorage.getItem('auth-note');
   sessionStorage.removeItem('auth-note');
   if (note) $('auth-note').textContent = t(note);
 }
@@ -914,7 +914,7 @@ async function loadFiles() {
   }) : [element('li', 'hint', t(state.project ? 'No files in this project yet. To bring in files that you already have, choose “No project” in the menu, open Files and choose this project there.' : 'No files yet. Add some, then ask questions about them.'))]));
 }
 $('open-files').onclick = () => { toggleMenu(false); $('files-status').textContent = $('files-error').textContent = ''; $('files').showModal(); loadFiles().catch(() => {}); };
-$('open-account').onclick = () => { toggleMenu(false); $('change-password').reset(); $('account-error').textContent = $('password-error').textContent = $('password-status').textContent = $('recovery-error').textContent = ''; $('recovery').reset(); $('recovery-new').replaceChildren(); $('account').showModal(); };
+$('open-account').onclick = () => { toggleMenu(false); $('elsewhere-state').textContent = $('elsewhere-error').textContent = ''; $('sign-out-others').hidden = true; showElsewhere().catch(error => { $('elsewhere-error').textContent = message(error); }); $('change-password').reset(); $('account-error').textContent = $('password-error').textContent = $('password-status').textContent = $('recovery-error').textContent = ''; $('recovery').reset(); $('recovery-new').replaceChildren(); $('account').showModal(); };
 for (const button of document.querySelectorAll('[data-opens]')) button.onclick = () => $(button.dataset.opens).click();
 for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close();
 $('add-files').onclick = () => $('file-input').click();
@@ -959,6 +959,18 @@ $('recovery').onsubmit = async event => {
   } catch (error) { $('recovery-error').textContent = message(error); }
   button.disabled = false;
 };
+async function showElsewhere(method = 'GET') {
+  const {others} = await api(method, '/api/me/sessions');
+  $('sign-out-others').hidden = !others;
+  $('elsewhere-state').textContent = others ? t('Other devices or browsers where you are signed in: {0}', others)
+    : t(method === 'DELETE' ? 'Done. You are now signed in only here.' : 'You are signed in only here.');
+}
+$('sign-out-others').querySelector('button').onclick = async event => {
+  event.target.disabled = true;
+  $('elsewhere-error').textContent = '';
+  try { await showElsewhere('DELETE'); } catch (error) { $('elsewhere-error').textContent = message(error); }
+  event.target.disabled = false;
+};
 $('change-password').onsubmit = async event => {
   event.preventDefault();
   const form = event.target, button = form.querySelector('button');
@@ -968,6 +980,7 @@ $('change-password').onsubmit = async event => {
     await api('POST', '/api/me/password', {password: form.password.value, newPassword: form.newPassword.value});
     form.reset();
     $('password-status').textContent = t('Password changed.');
+    showElsewhere().catch(() => {});
   } catch (error) { $('password-error').textContent = message(error); }
   button.disabled = false;
 };

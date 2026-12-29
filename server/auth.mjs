@@ -128,6 +128,13 @@ export class Auth {
       WHERE s.token_hash=? AND s.expires_at>?`).get(hashToken(token), now) ?? null;
   }
 
+  /** Sign-ins, not devices: nothing is stored that could tell devices apart. */
+  otherSessions(userId, token, now = Date.now()) {
+    return this.#db.prepare('SELECT count(*) AS n FROM sessions WHERE user_id=? AND token_hash<>? AND expires_at>?').get(userId, hashToken(token), now).n;
+  }
+
+  logoutOthers(userId, token) { this.#db.prepare('DELETE FROM sessions WHERE user_id=? AND token_hash<>?').run(userId, hashToken(token)); }
+
   logout(token) {
     if (token) this.#db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hashToken(token));
   }

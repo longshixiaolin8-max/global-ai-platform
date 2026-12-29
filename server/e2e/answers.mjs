@@ -385,6 +385,49 @@ try {
   await page.locator('#memory [data-close]').click();
   ok('who is signed out while writing is told why and finds everything again');
 
+  await page.locator('#open-tasks').click();
+  await page.locator('#task-form [name=content]').fill('What is new about kites?');
+  signOutAll();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.getByText('You have been signed out').waitFor();
+  await signIn('correct horse battery');
+  await page.locator('#tasks[open]').waitFor();
+  assert.equal(await page.locator('#task-form [name=content]').inputValue(), 'What is new about kites?');
+  await page.locator('#tasks [data-close]').first().click();
+
+  // A device that was lost is signed out from here; whoever writes there is asked to sign in, and this one goes on.
+  const [home, tablet] = await Promise.all([1280, 375].map(async width => (await browser.newContext({viewport: {width, height: 740}})).newPage()));
+  const enter = async (at, change) => {
+    if (await at.locator('#auth-title').innerText() !== change) await at.locator('#auth-switch').click();
+    await at.locator('[name=email]').fill('devices@example.com');
+    await at.locator('#auth-form [name=password]').fill('correct horse battery');
+    await at.locator('#auth-submit').click();
+    await at.locator('#workspace').waitFor();
+  };
+  for (const at of [home, tablet]) { await at.goto(page.url()); await enter(at, at === home ? 'Create account' : 'Sign in'); }
+  await tablet.locator('#input').fill('Half a sentence');
+  await home.locator('#open-account').click();
+  await home.getByText('Other devices or browsers where you are signed in: 1').waitFor();
+  if (shots) await home.screenshot({path: `${shots}/other-devices.png`});
+  await home.getByRole('button', {name: 'Sign out on all other devices'}).click();
+  await home.getByText('Done. You are now signed in only here.').waitFor();
+  assert.equal(await home.locator('#sign-out-others').isVisible(), false);
+  await tablet.locator('#send').click();
+  await tablet.getByText('sign out all other devices').waitFor();
+  await enter(tablet, 'Sign in');
+  await tablet.waitForFunction(() => document.querySelector('#input').value === 'Half a sentence');
+  await tablet.locator('#menu').click();
+  await tablet.locator('#open-account').click();
+  await tablet.locator('#language').selectOption('ja');
+  await tablet.locator('#workspace').waitFor();
+  await tablet.locator('#menu').click();
+  await tablet.locator('#open-account').click();
+  await tablet.getByText('ほかにログイン中の端末やブラウザ：1').waitFor();
+  if (shots) await tablet.screenshot({path: `${shots}/other-devices-ja.png`});
+  await tablet.context().close();
+  await home.context().close();
+  ok('all other devices can be signed out, and this one goes on');
+
   // Another person at the same computer sees nothing of it, whether the first one was signed out or signed out by hand.
   const leftovers = () => page.evaluate(() => document.body.textContent + [...document.querySelectorAll('input, textarea')].map(e => e.value).join());
   await page.locator('#open-pictures').evaluate(() => { document.querySelector('#picture-form').prompt.value = 'five minutes of kite'; });

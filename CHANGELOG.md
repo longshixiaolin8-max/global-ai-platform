@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.107.0-alpha — 2026-12-29
+- **Sign out on all other devices.** The account window says on how many other devices or browsers you are signed in, and signs them out with one button, without a new password.
+- A task that was being written is still there after signing in again, as with notes, skills, reports and pictures.
+
 ## 0.106.0-alpha — 2026-12-29
 - Deleted chats, files, notes and accounts are gone from the server's own files within about a minute. Before, their text stayed in the database's write-ahead file until that was written over, which could take long on a quiet server.
 
