@@ -28,6 +28,7 @@ Write down in one sentence what will be true when it is done and how that will b
 
 ## 4. Check
 - `npm run check` must pass. Never weaken or skip a test to get there.
+- Run a new browser check three times by itself: one pass can be luck of timing. When you break the code on purpose to test a check, run it unbroken first, or every failure looks like a success.
 - For anything visible, take a screenshot and look at it: English and Japanese, wide and narrow.
 - Read your own diff once as a stranger who wants to break it: wrong input, another user's data, a lost connection, a restart.
 - For sign-in, payment, deletion or other users' data, also use `/security-review`.

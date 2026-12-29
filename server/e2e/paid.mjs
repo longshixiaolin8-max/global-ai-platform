@@ -151,6 +151,7 @@ try {
   await close();
   await cards.nth(2).locator('details').evaluate(d => { d.open = false; });
   await offer.click();
+  await dialog.locator('#billing-title').waitFor();
   assert.deepEqual(await dialog.locator('a.primary:visible').allTextContents(), ['Subscribe to Light', 'Subscribe to Standard', 'Subscribe to Pro']);
   await shot('21-free-plan-used-up');
   await close();
