@@ -1,11 +1,11 @@
-# Test report — 2026-12-28 (0.93.0-alpha)
+# Test report — 2026-12-28 (0.94.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 419 passed, 0 failed |
+| `npm test` | 420 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.68.0-alpha. A run before it was stopped by its time limit of 280 s after 15 steps, while `npm run check` ran at the same time. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 24 of 24 steps: back from Stripe's page before and after the payment is reported, a picture and a report asked for while the connection breaks, a lost connection and a closed page, three plans to choose from, pictures, a change to a larger plan, a passage found by a small cloud model, memory suggestions only after switching them on, questions first by a small cloud model, a skill chosen by a small cloud model, a stopped answer at its real cost, an answer from the web, a declined message, an exact total prepared by the cloud model, the free trial from its offer to its end, a server without a local model, the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
@@ -26,6 +26,11 @@ On 2026-12-29, on a server without a local model and with stand-ins for Stripe, 
 
 ## Reports about long files
 With stand-ins: the search is made once, only for long files, only with a cloud model and a helper; its cost is part of the report and of its limit; nothing found, a refused search, a broken connection and a search that is too dear all still give a report. With a local model in place of the cloud models: 9 instead of 1 of 34 facts for the writer on new requests (`docs/EXPERIMENTS.md`). Not measured: any cloud model.
+
+## The first page
+Seen in Chromium in English and Japanese, 375 and 1280 pixels wide: everything up to "I already have an account" fits on a phone of 375 x 740. Whether more visitors sign up because of it is not measured.
+
+The check of the paid flow failed once in this round and passed the next five times. The reason was a mistake of the app: a payment reported after a cancellation made the subscription count as running. There is a test for it now, which failed before the repair.
 
 ## "Ask me first" when the connection breaks
 With stand-ins in Chromium, in millionths of a dollar: a connection closed while the questions were written cost 69 before, because the browser sent the request again by itself, and costs 39 now, the price of one request. Ten protections were removed one at a time and all were noticed, three of them by a check that never ended.

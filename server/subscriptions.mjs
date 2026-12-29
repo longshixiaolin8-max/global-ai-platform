@@ -27,7 +27,7 @@ export function subscriptionState(db, userId, now = Date.now()) {
   if (!paidUntil(db, userId, now)) return null;
   return db.prepare(`SELECT 1 FROM payment_customers c JOIN payments p USING (customer_id)
     WHERE c.user_id=? AND c.subscription=1 AND p.refunded_cents<p.amount_cents AND p.created_at>?
-      AND p.created_at>coalesce((SELECT max(told_at) FROM subscriptions s WHERE s.customer_id=c.customer_id),0)`)
+      AND coalesce(p.charged_at,p.created_at)>coalesce((SELECT max(told_at) FROM subscriptions s WHERE s.customer_id=c.customer_id),0)`)
     .get(userId, now - PAID_FOR_MS) ? 'running' : 'cancelled';
 }
 

@@ -40,7 +40,6 @@ try {
   const step = name => console.log(`ok - ${name}`);
 
   await page.goto(base);
-  await page.getByRole('button', {name: 'Create an account'}).click();
   await page.getByLabel('Email').fill('e2e@example.com');
   await page.locator('#auth-form').getByLabel('Password').fill('correct horse battery');
   await shot('1-sign-up');

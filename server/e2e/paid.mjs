@@ -96,7 +96,6 @@ try {
   page.on('console', m => m.type() === 'error' && !/40[12]|429/.test(m.text()) && problems.push(m.text()));
   const shot = name => folder && page.screenshot({path: `${folder}/${name}.png`});
   await page.goto(base);
-  await page.getByRole('button', {name: 'Create an account'}).click();
   await page.getByLabel('Email').fill('paid@example.com');
   await page.locator('#auth-form').getByLabel('Password').fill('correct horse battery');
   await page.getByRole('button', {name: 'Create account'}).click();
@@ -182,7 +181,7 @@ try {
   await shared.context().route('https://buy.example/**', route => route.fulfill({contentType: 'text/html', body: 'A stand-in for the page of Stripe'}));
   for (const email of ['one@example.com', 'two@example.com']) {
     if (email.startsWith('one')) await shared.goto(base);
-    await shared.locator('#auth-switch').click();
+    else await shared.locator('#auth-switch').click(); // somebody was here before
     await shared.getByLabel('Email').fill(email);
     await shared.locator('#auth-form [name=password]').fill('correct horse battery');
     await shared.locator('#auth-submit').click();
@@ -569,7 +568,6 @@ try {
   first.setDefaultTimeout(5000);
   first.on('pageerror', e => problems.push(e.message));
   await first.goto(await listen(hosted));
-  await first.getByRole('button', {name: 'Create an account'}).click();
   await first.getByLabel('Email').fill('hosted@example.com');
   await first.locator('#auth-form').getByLabel('Password').fill('correct horse battery');
   await first.getByRole('button', {name: 'Create account'}).click();
@@ -721,7 +719,14 @@ try {
   visitor.on('pageerror', e => problems.push(e.message));
   const look = name => folder && visitor.screenshot({path: `${folder}/${name}.png`});
   await visitor.goto(await listen(withTrial));
+  // A visitor reads what can be tried and what it costs before giving an address; who comes back only signs in.
+  await visitor.locator('#offer').getByText('Try it free: about 2 short messages, no card needed.').waitFor();
+  await visitor.locator('#offer').getByText('Plans from $10 a month.').waitFor();
+  await look('71-visitor');
+  await visitor.getByRole('button', {name: 'I already have an account'}).click();
+  assert.equal(await visitor.locator('#offer').isVisible(), false);
   await visitor.getByRole('button', {name: 'Create an account'}).click();
+  assert.equal(await visitor.locator('#offer').isVisible(), true);
   await visitor.getByLabel('Email').fill('trial@example.com');
   await visitor.locator('#auth-form').getByLabel('Password').fill('correct horse battery');
   await visitor.getByRole('button', {name: 'Create account'}).click();

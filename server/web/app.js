@@ -204,7 +204,9 @@ function showAuth() {
   $('workspace').hidden = true;
   $('auth').hidden = false;
   $('recovery-new').replaceChildren();
-  setAuthMode('login');
+  // Who was never here wants an account, not a form to sign in.
+  setAuthMode(localStorage.getItem('known') ? 'login' : 'register');
+  showOffer();
   if (back) {
     $('auth-form').email.value = state.email;
     $('auth-form').password.focus();
@@ -214,10 +216,21 @@ function showAuth() {
   if (note) $('auth-note').textContent = t(note);
 }
 
+/** What a visitor should know before giving an address: what can be tried, and what it costs afterwards. */
+async function showOffer() {
+  const {trialMessages, fromCents} = await api('GET', '/api/welcome').catch(() => ({}));
+  $('offer').replaceChildren(...[
+    trialMessages && t('Try it free: about {0} short messages, no card needed.', new Intl.NumberFormat(language).format(trialMessages)),
+    fromCents && t('Plans from {0} a month. When the credit is used up, the AI stops: it never costs more than you chose.', usd(fromCents / 100).replace('.00', '')),
+  ].filter(Boolean).map(text => element('li', '', text)));
+  $('offer').hidden = state.authMode !== 'register' || !$('offer').children.length;
+}
+
 function setAuthMode(mode) {
   state.authMode = mode;
   const label = {login: 'Sign in', register: 'Create account', recover: 'Set a new password'}[mode], form = $('auth-form');
   $('auth-note').textContent = '';
+  $('offer').hidden = mode !== 'register' || !$('offer').children.length;
   $('auth-title').textContent = $('auth-submit').textContent = t(label);
   $('auth-switch').textContent = t({login: 'Create an account', register: 'I already have an account', recover: 'Back to sign in'}[mode]);
   $('auth-forgot').hidden = mode !== 'login';
@@ -262,6 +275,7 @@ async function start() {
   const me = await api('GET', '/api/me'), {back} = state;
   if (state.email && state.email !== me.email) return leave();
   Object.assign(state, {email: me.email, back: null});
+  localStorage.setItem('known', '1');
   const draft = state.editing ? input.value : '';
   $('email').textContent = me.email;
   showRecoveryState(me.hasRecoveryCode);

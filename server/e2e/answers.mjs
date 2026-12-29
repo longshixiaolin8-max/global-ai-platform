@@ -55,7 +55,9 @@ const ask = async text => {
 const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#scroll').scrollWidth <= document.querySelector('#scroll').clientWidth);
 try {
   await page.goto(`http://127.0.0.1:${app.address().port}`);
-  await page.locator('#auth-switch').click();
+  // Who was never here is asked to create an account. On a computer of one's own nothing is offered or sold.
+  await page.getByRole('heading', {name: 'Create account'}).waitFor();
+  assert.equal(await page.locator('#offer').isVisible(), false);
   await page.locator('[name=email]').fill('a@example.com');
   await page.locator('#auth-form [name=password]').fill('correct horse battery');
   assert.match(await page.locator('#auth-form').innerText(), /Global AI Platform[^]+files/, 'says what this is before asking for an account');
@@ -323,6 +325,7 @@ try {
   ok('signing out clears the search, the list and the messages');
 
   const signIn = async (password, page = first) => {
+    if (await page.locator('#auth-title').innerText() === 'Create account') await page.locator('#auth-switch').click(); // a browser that was never here
     await page.locator('[name=email]').fill('a@example.com');
     await page.locator('#auth-form [name=password]').fill(password);
     await page.locator('#auth-submit').click();

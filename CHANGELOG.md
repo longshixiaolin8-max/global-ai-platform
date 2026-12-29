@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.94.0-alpha — 2026-12-29
+- **A visitor learns what can be tried and what it costs before giving an address.** Before, the first page was a form to sign in, without a word about the free trial or a price. Now a browser that was never here is asked to create an account, and reads how many messages are free and where the plans start. A trial or a plan is named only while it can really be had.
+- **A subscription that was cancelled stays cancelled** when Stripe reports an earlier payment late. The time of the payment counts now, not the time at which the report arrived.
+
 ## 0.93.0-alpha — 2026-12-29
 - **"Ask me first" and the name for a skill survive a lost connection and are paid for once.** Before, the browser could send the request a second time by itself, and both were paid for. Now the page chooses an id, waits until it is connected again and gets the questions that were written meanwhile. Closing the window still stops the work.
 

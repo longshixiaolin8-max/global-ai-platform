@@ -1167,6 +1167,18 @@ test('a payment counts for its customer once it has brought credit', async t => 
   assert.equal(await payments(), 1);
 });
 
+test('a payment that is reported after the cancellation does not make the subscription run again', async t => {
+  const s = await start(t), now = Math.floor(Date.now() / 1000), state = async () => (await s.json('GET', '/api/billing')).subscription;
+  s.enable();
+  await s.hook(checkout(s.userId));
+  await s.hook(JSON.stringify({type: 'customer.subscription.updated', livemode: false, created: now - 30,
+    data: {object: {id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: true}}}));
+  await s.hook(charge({created: now - 60}));
+  assert.equal(await state(), 'cancelled');
+  await s.hook(charge({id: 'ch_new', created: now - 10})); // paid afterwards: there is another subscription
+  assert.equal(await state(), 'running');
+});
+
 test('a cancelled subscription is shown as such, and running ones cannot be forgotten', async t => {
   const s = await start(t), now = Math.floor(Date.now() / 1000), day = 86_400;
   const told = async (type, fields, created = now) => s.hook(JSON.stringify({type: `customer.subscription.${type}`, livemode: false, created,
@@ -1270,10 +1282,14 @@ async function join(s, email) {
 
 test('a free trial starts with the first message, once, and never costs more than its credit', async t => {
   const s = await start(t, {trial: TRIAL}), trial = async () => (await s.json('GET', '/api/billing')).trial;
+  // What a visitor without an account is told.
+  const welcome = async () => (await fetch(`${s.base}/api/welcome`)).json();
   assert.equal((await s.chat()).last.error, 'paid_usage_disabled');
   earn(s, 100);
   assert.equal(await trial(), null); // nothing is promised while paid AI is off
+  assert.deepEqual(await welcome(), {trialMessages: 0, fromCents: null});
   s.enable();
+  assert.deepEqual(await welcome(), {trialMessages: 7, fromCents: 1000});
   assert.deepEqual(await trial(), {started: false, creditMicroUsd: 50_000, messages: 7});
   assert.equal(s.balance(), 0); // an account that is only opened uses nothing up
   s.behaviour.cloud = res => res.end(sse(delta('Hello', 'stop'), usage(1000, 500), '[DONE]')); // what a short message is assumed to use
@@ -1298,6 +1314,7 @@ test('free trials are paid only from profit that customers have brought', async 
   const s = await start(t, {trial: TRIAL}), offered = async () => Boolean((await s.json('GET', '/api/billing')).trial);
   s.enable();
   assert.equal(await offered(), false); // no customer, no trial
+  assert.deepEqual(await (await fetch(`${s.base}/api/welcome`)).json(), {trialMessages: 0, fromCents: 1000});
   assert.deepEqual((({status, last}) => [status, last.error])(await s.chat()), [402, 'insufficient_credit']);
   earn(s, 1, 13);
   assert.equal(await offered(), false); // Stripe has not paid it out yet

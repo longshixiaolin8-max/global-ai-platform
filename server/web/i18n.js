@@ -141,6 +141,8 @@ export const ja = {
   'This skill has been deleted. Choose another one.': 'このスキルは削除されています。別のものを選んでください。',
   Conversations: 'チャット一覧', Usage: '利用状況', 'Messages used this week': '今週使ったメッセージ数', 'Messages used this month': '今月使ったメッセージ数',
   'Sign in': 'ログイン', 'Create account': 'アカウントを作成', 'Create an account': 'アカウントを作成',
+  'Try it free: about {0} short messages, no card needed.': '短いメッセージ約{0}通分を無料で試せます。カードの登録はいりません。',
+  'Plans from {0} a month. When the credit is used up, the AI stops: it never costs more than you chose.': '有料は月額{0}から。クレジットを使い切るとAIが止まるので、選んだ金額より高くなりません。',
   'I already have an account': 'アカウントをお持ちの方', Email: 'メールアドレス', Password: 'パスワード',
   'At least 12 characters.': '12文字以上で入力してください。',
   'New chat': '新しいチャット', 'New report': '新しいレポート', Reports: 'レポート', Chats: 'チャット',

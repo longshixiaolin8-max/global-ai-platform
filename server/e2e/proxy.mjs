@@ -41,7 +41,6 @@ try {
     if (i > 40) throw new Error(`Caddy did not start: ${output}`);
     await new Promise(r => setTimeout(r, 250));
   }
-  await page.locator('#auth-switch').click();
   await page.locator('[name=email]').fill('a@example.com');
   await page.locator('#auth-form [name=password]').fill('correct horse battery');
   await page.locator('#auth-submit').click();

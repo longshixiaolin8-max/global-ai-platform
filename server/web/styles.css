@@ -32,6 +32,9 @@ a { color: var(--accent); }
 #auth-form h1 { margin: 0; font-size: 1.6rem; }
 #about { margin: 0 0 10px; color: var(--muted); }
 #about strong { display: block; color: var(--text); font-size: 1.1rem; }
+#offer { margin: 0 0 10px; padding: 0 0 0 20px; }
+#offer li + li { margin-top: 6px; }
+#auth-note { margin: 0; }
 #auth-form label { display: grid; gap: 4px; }
 #auth-form input { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 

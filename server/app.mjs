@@ -168,6 +168,12 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       return startSession(req, res, result.userId, 200);
     }
 
+    // What a visitor is told before there is an account. Nothing is named that could not be had right now.
+    if (key === 'GET /api/welcome') {
+      const plans = billing ? billing.plans.filter(p => p.creditMicroUsd <= ledger.room()) : [];
+      return send(res, 200, {trialMessages: trialState('', 0)?.messages ?? 0, fromCents: plans.length ? Math.min(...plans.map(p => p.priceCents)) : null});
+    }
+
     const token = readCookie(req);
     const user = auth.user(token);
     if (!user) throw new HttpError(pathname.startsWith('/api/') ? 401 : 404,
