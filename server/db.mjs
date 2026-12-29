@@ -185,6 +185,12 @@ export const MIGRATIONS = [`
   -- When Stripe takes the next payment of a subscription, and how much if that is certain. NULL: not known.
   ALTER TABLE subscriptions ADD COLUMN renews_at INTEGER;
   ALTER TABLE subscriptions ADD COLUMN renews_cents INTEGER;
+`, `
+  -- The prices in US dollars per million tokens at which a customer knows a cloud model (model-prices.mjs).
+  CREATE TABLE model_prices (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, model TEXT NOT NULL,
+    input REAL NOT NULL, output REAL NOT NULL, long_input REAL NOT NULL, long_output REAL NOT NULL, PRIMARY KEY (user_id, model)
+  ) STRICT;
 `];
 
 /** For work that costs money: the browser chooses the id, so that asking twice, after a lost connection, does not start it twice.

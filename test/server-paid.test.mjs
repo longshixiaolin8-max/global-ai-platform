@@ -1989,6 +1989,42 @@ test('what a cloud model reads follows the files, and its cache is used when que
   assert.deepEqual(s.logged, []);
 });
 
+test('a model that has become dearer is named until the customer has read it', async t => {
+  const long = (inputUsdPerMillion, outputUsdPerMillion) => ({overTokens: 4000, inputUsdPerMillion, outputUsdPerMillion});
+  const s = await start(t, {model: {...MODEL, longPrompt: long(2, 20)}, moreModels: [{...MODEL, id: 'other', name: 'Other'}]});
+  s.enable();
+  await s.pay();
+  const dearer = async () => (await s.json('GET', '/api/billing')).dearer, read = model => s.json('POST', '/api/models/price-read', {model});
+  // The prices of this server stay; what the customer knows is changed instead.
+  const knew = (...prices) => s.db.prepare('UPDATE model_prices SET input=?, output=?, long_input=?, long_output=?').run(...prices);
+  assert.equal((await read('cloud:big')).status, 200);
+  assert.equal((await read('cloud:nothing')).status, 503);
+  assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM model_prices').get().n, 0); // reading is not using
+  assert.deepEqual(await dearer(), {}); // never used, so there is nothing to compare
+  await s.chat();
+  assert.deepEqual(await dearer(), {});
+  for (const [prices, percent] of [[[0.8, 10, 2, 20], 25], [[1, 9.95, 2, 20], 1], [[1, 10, 2, 5], 300], [[1, 10, 1, 10], 100], [[2, 8, 4, 16], 25]]) {
+    knew(...prices);
+    assert.deepEqual(await dearer(), {'cloud:big': percent}, prices.join());
+  }
+  // Another message does not make it known, but the price that fell counts from now on.
+  await s.chat();
+  assert.deepEqual(await dearer(), {'cloud:big': 25});
+  assert.deepEqual({...s.db.prepare('SELECT input, output, long_input, long_output FROM model_prices').get()}, {input: 1, output: 8, long_input: 2, long_output: 16});
+  await read('cloud:big');
+  assert.deepEqual(await dearer(), {});
+  knew(3, 30, 6, 60); // cheaper is no news
+  assert.deepEqual(await dearer(), {});
+  // Nobody is told what another customer knows, and it goes with the account.
+  knew(0.5, 5, 1, 10);
+  await s.json('POST', '/api/register', {email: 'b@example.com', password: 'correct horse battery'});
+  assert.deepEqual(await dearer(), {});
+  await read('cloud:big');
+  assert.equal(s.db.prepare('SELECT input FROM model_prices').get().input, 0.5);
+  s.db.prepare('DELETE FROM users WHERE id=?').run(s.userId);
+  assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM model_prices').get().n, 0);
+});
+
 test('the next payment is told with its day, and with its amount only when that is certain', async t => {
   const s = await start(t), now = Math.floor(Date.now() / 1000), end = now + 5 * 86_400, at = new Date(end * 1000).toISOString();
   s.enable();

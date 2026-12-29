@@ -798,6 +798,32 @@ try {
     await told(true, 'Small cloud model');
   }
   console.log('ok - on a phone the choices around a message take one line that names them');
+  {
+    // The price rises while the page is open in the background.
+    const dearer = first.locator('#dearer'), back = () => first.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    assert.equal(await dearer.isVisible(), false);
+    hostedDb.prepare('UPDATE model_prices SET output=output/1.5, long_output=long_output/1.5').run();
+    await back();
+    await dearer.getByText('Small cloud modelは、前にお使いのときより値上がりしました。1回の費用が最大50%高くなります。').waitFor();
+    assert.equal(await first.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    if (folder) await first.waitForTimeout(400); // the menu closes
+    if (folder) await first.screenshot({path: `${folder}/76-dearer-ja-mobile.png`});
+    await first.evaluate(() => localStorage.setItem('language', 'en'));
+    await first.setViewportSize({width: 1280, height: 800});
+    await first.reload();
+    await dearer.getByText('Small cloud model has become dearer since you last used it: a message can cost up to 50% more.').waitFor();
+    if (folder) await first.screenshot({path: `${folder}/77-dearer.png`});
+    await dearer.getByRole('button', {name: 'OK'}).click();
+    await dearer.waitFor({state: 'hidden'});
+    await first.locator('#model').selectOption({label: 'Example cloud model'}); // used before, and not read of yet
+    await dearer.getByText('Example cloud model has become dearer').waitFor();
+    await first.locator('#model').selectOption({label: 'Small cloud model'});
+    await dearer.waitFor({state: 'hidden'});
+    await first.reload();
+    await first.locator('#model').waitFor();
+    assert.equal(await dearer.isVisible(), false);
+  }
+  console.log('ok - a model that has become dearer says so before the next message, until it was read');
   console.log('ok - without a local model a small cloud model finds a passage that shares no word with the question');
   const visitor = await (await browser.newContext({viewport: {width: 1280, height: 800}})).newPage(), before = calls;
   visitor.setDefaultTimeout(5000);

@@ -469,7 +469,7 @@ async function followPayment() {
 }
 document.addEventListener('visibilitychange', followPayment);
 // Back from Stripe's page: show the new balance without a reload.
-document.addEventListener('visibilitychange', () => { if (!document.hidden && ['billing', 'report-dialog', 'pictures'].some(id => $(id).open)) Promise.all([loadBilling(), loadUsage(), $('billing-history').open && loadHistory()]).catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('workspace').hidden && (state.billing.available || ['billing', 'report-dialog', 'pictures'].some(id => $(id).open))) Promise.all([loadBilling(), loadUsage(), $('billing-history').open && loadHistory()]).catch(() => {}); });
 $('retry-models').onclick = () => loadModels().catch(error => notice(message(error)));
 
 async function loadConversations() {
@@ -578,6 +578,10 @@ function renderEmpty() {
   const next = state.billing?.nextPayment;
   $('renewal').hidden = !next || Boolean(state.report) || new Date(next.at) - Date.now() > 7 * 86_400_000 || localStorage.getItem('renewal') === next.at;
   if (next) $('renewal').firstElementChild.textContent = nextPaymentText();
+  // Nor by a model that has become dearer. Said until it was read, because the next message is the first at the new price.
+  const percent = !state.report && state.billing?.dearer?.[$('model').value];
+  $('dearer').hidden = !percent;
+  if (percent) $('dearer').firstElementChild.textContent = t('{0} has become dearer since you last used it: a message can cost up to {1}% more.', $('model').selectedOptions[0].text, percent);
   $('use-web-label').hidden = !(isCloud() && state.webSearch);
   $('web-note').hidden = $('use-web-label').hidden || !$('use-web').checked;
   if (state.webSearch) $('web-note').textContent = t('For a web search, a short query also goes to a search service. Each search costs {0} more.', usd(state.webSearch.costMicroUsd / 1e6, 4));
@@ -863,6 +867,13 @@ function showSkillForm(shown) {
   $('skill-actions').hidden = $('skill-list').hidden = shown;
   $('skills-error').textContent = '';
 }
+$('dearer').lastElementChild.onclick = async () => {
+  try {
+    await api('POST', '/api/models/price-read', {model: $('model').value});
+    await loadBilling();
+    input.focus();
+  } catch (error) { notice(message(error)); }
+};
 $('renewal').lastElementChild.onclick = () => { localStorage.setItem('renewal', state.billing.nextPayment.at); renderEmpty(); input.focus(); };
 $('skill').onchange = () => { localStorage.setItem('skill', $('skill').value || 'none'); renderEmpty(); };
 $('open-skills').onclick = () => { toggleMenu(false); showSkillForm(false); $('skills').showModal(); };
@@ -1188,7 +1199,7 @@ const costOf = ({costMicroUsd}) => costMicroUsd === undefined ? [] : [element('p
 
 function drawReport() {
   const {report} = state, {result} = report, box = $('report');
-  $('messages').hidden = $('composer').hidden = $('empty').hidden = $('cloud-note').hidden = $('credit-low').hidden = $('renewal').hidden = true;
+  $('messages').hidden = $('composer').hidden = $('empty').hidden = $('cloud-note').hidden = $('credit-low').hidden = $('renewal').hidden = $('dearer').hidden = true;
   box.hidden = false;
   $('title').textContent = reportTitle(report);
   $('rename-chat').hidden = $('save-chat').hidden = true;

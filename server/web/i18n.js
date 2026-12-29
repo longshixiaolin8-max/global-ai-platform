@@ -60,6 +60,7 @@ export const ja = {
   'Only the text is kept, on the server of this service. Scans and photos of pages are read in the background, then deleted.': '文字だけを、このサービスのサーバーに保存します。スキャンや写真のページは裏で読み取り、終わると画像を削除します。',
   'Ask for totals, counts and averages of Excel and .csv tables. Check important ones in the file itself.': 'Excelと.csvの表の合計、件数、平均を質問できます。大事な数字は、元のファイルで確かめてください。',
   Plan: 'プラン', 'Your plan': 'ご利用のプラン', 'You have the free plan.': '現在は無料プランです。', 'Free plan': '無料プラン', '{0} plan, credit {1}': '{0}プラン・残高{1}',
+  '{0} has become dearer since you last used it: a message can cost up to {1}% more.': '{0}は、前にお使いのときより値上がりしました。1回の費用が最大{1}%高くなります。',
   'You have the {0} plan.': '現在は{0}プランです。', 'See your plan': 'プランを見る', OK: 'OK',
   'Your next payment of {0} is on {1}.': '次のお支払いは{1}、{0}です。',
   'Your next payment is on {0}. Its amount is shown under “Manage or cancel”.': '次のお支払いは{0}です。金額は「契約の確認・解約」で確認できます。',

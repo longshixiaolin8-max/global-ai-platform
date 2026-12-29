@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.98.0-alpha — 2026-12-29
+- **A model that has become dearer says so before the next message.** The chat names the model and by how many percent a message can cost more than when the customer last used it, until they have read it. Lower prices are no news.
+- Credit, the next payment and prices are looked up again when somebody comes back to an open page.
+
 ## 0.97.0-alpha — 2026-12-29
 - **Nobody is surprised by a payment.** The plan shows the day and the amount of the next payment and how to avoid it. From a week before, the chat says it too, until the customer has read it. Before, the plan named only its last day, three days after the payment.
 - The amount is left out when a discount, a tax on top or a planned change could alter it.

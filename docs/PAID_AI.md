@@ -112,6 +112,11 @@ The plan names the day and the amount of the next payment, and from a week befor
 
 **Switch on Stripe's reminder by email too**, because nobody sees a line in an app they do not open: in the Dashboard's settings for subscriptions and emails, "Send emails about upcoming renewals" ([Stripe](https://docs.stripe.com/billing/revenue-recovery/customer-emails)). Read from search results, not tried.
 
+## When a model becomes dearer
+Change its price in the settings and start the app again. Everybody who has used the model reads above their next message by how many percent it can cost more, until they press OK: the largest rise among the prices for input and output, also those for long prompts. A price that fell counts from the next message on.
+
+Not said: a change of the cache prices or of the length from which a prompt counts as long, a model that is replaced by another id, and the web search, pictures, reports and small helper model, which name their highest cost each time. A page that was open and in view all the time when the price changed learns of it with its next answer.
+
 ## Changing the plan
 Customers change their plan on Stripe's customer portal, behind "Manage or cancel". The app offers it only with `"planChanges": true` under `billing`, because it cannot see how the portal is set up. **Built with a stand-in; no change was made at Stripe.**
 

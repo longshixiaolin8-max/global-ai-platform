@@ -39,6 +39,7 @@ import {storedZip, zipSize} from './stored-zip.mjs';
 import {chooseSkill, formatSkill, parseSkill, Skills, CHOICE_TOKENS, longestChoice} from './skills.mjs';
 import {buildContext, ChatMemory} from './chat-memory.mjs';
 import {askBack, assistLimit, describeSkill} from './assist.mjs';
+import {ModelPrices} from './model-prices.mjs';
 import {MAX_MEMORY_TOKENS, Memories, suggestMemory, longestSuggestion} from './memories.mjs';
 import {estimateTokens} from './local-ai.mjs';
 import {citedSources} from './web/markdown.js';
@@ -82,7 +83,7 @@ class HttpError extends Error {
  */
 export function createApp({db, ai, cloud = null, web = null, images = null, billing: billingOptions = null, trial: trialOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
   requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, reportFindMs, choiceTimeoutMs = 15_000, cacheMs = 300_000, publicOrigin = null, authLimit = 30, log = console.error}) {
-  const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db);
+  const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db), modelPrices = new ModelPrices(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
   if (images && !billingOptions) throw new Error('Pictures need billing');
   const billing = billingOptions && new Billing({db, ledger, log, ...billingOptions});
@@ -333,6 +334,12 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       getReady(model);
       return send(res, 202, {ok: true});
     }
+    if (key === 'POST /api/models/price-read') {
+      const {model} = await readJson(req), settings = cloud?.model(model);
+      if (!settings) throw new HttpError(503, 'model_unavailable');
+      modelPrices.read(user.id, model, settings);
+      return send(res, 200, {ok: true});
+    }
     if (key === 'GET /api/reports') return send(res, 200, {reports: reports.list(user.id)});
     if (key === 'POST /api/reports') {
       const {topic, model, timeZone = 'UTC', id} = await readJson(req);
@@ -466,6 +473,8 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     return {available: true, portalLink, planChanges, plan: plan && {id: plan.id, name: plan.name}, plans: paidPlans, canBuy: paidPlans.some(p => p.paymentLink), balanceMicroUsd, heldMicroUsd, isCustomer, payments: billing.payments(userId), trial: isCustomer ? null : trialState(userId, balanceMicroUsd), creditLow: isCustomer && balanceMicroUsd < (plan ?? billing.plans[0]).creditMicroUsd / 10,
       subscription, paidUntil: paidUntil && new Date(paidUntil).toISOString(), nextPayment: next && {at: new Date(next.at).toISOString(), cents: next.cents},
       freeMessages: messages(plans.free),
+      // Models that have become dearer since this customer last used them: percent by id.
+      dearer: Object.fromEntries(cloud.models().map(({id}) => [id, modelPrices.dearer(userId, id, cloud.model(id))]).filter(([, percent]) => percent)),
       topUp: paidUntil && topUp && free >= topUp.creditMicroUsd ? topUp : null};
   }
 
@@ -753,6 +762,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     if (!refusal.ok) throw new HttpError(REFUSED[refusal.reason] ?? 429, refusal.reason,
       refusal.resetsAt ? {resetsAt: refusal.resetsAt} : refusal.reason === 'insufficient_credit' ? {maxCostMicroUsd: maxCostMicroUsd + webCost, balanceMicroUsd: ledger.balance(user.id).availableMicroUsd} : {});
 
+    if (paid) modelPrices.used(user.id, model, paid);
     busy.add(conversationId);
     running.question = replaceLast || goOn ? null : content;
     running.asked = true;
