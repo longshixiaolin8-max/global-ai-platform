@@ -536,6 +536,7 @@ try {
     assert.equal(await place.isVisible(), false);
     const before = await list.locator('li').count(), make = async name => {
       await page.locator('#open-projects').click();
+      if (await dialog.locator('#new-project').isVisible()) await dialog.locator('#new-project').click();
       await dialog.locator('[name=name]').fill(name);
       await dialog.locator('#save-project').click();
     };
@@ -622,7 +623,7 @@ try {
     await page.locator('#open-projects').click();
     await page.waitForTimeout(400);
     await shot('projects-ja-phone');
-    await dialog.locator('[data-close]').click();
+    await dialog.locator('[data-close]:visible').click();
     await page.waitForTimeout(400);
     await shot('project-empty-ja-phone');
     await page.locator('#menu').click();
@@ -633,7 +634,7 @@ try {
     await dialog.locator('li', {hasText: 'Garden'}).getByRole('button', {name: '削除'}).click();
     assert.match(await asked, /消えません/);
     await dialog.getByText('プロジェクトはまだありません。').waitFor();
-    await dialog.locator('[data-close]').click();
+    await dialog.locator('[data-close]:visible').click();
     await page.evaluate(() => localStorage.setItem('language', 'en'));
     await page.setViewportSize({width: 1100, height: 800});
     await page.reload();

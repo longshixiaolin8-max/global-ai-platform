@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.119.0-alpha — 2026-12-29
+- **Projects, pictures and tasks after long use**: the reason why something failed and the button to close are always in sight. Projects and pictures can be searched when there are more than ten.
+- "New project" and "New task" are at hand below the list, and the form takes the place of the list. Before, the form was below all entries. Without any entry it is there at once, as before.
+- With 50 projects, 10 tasks or a full space for pictures this is said before the work.
+- "See your tasks" leads to the task that has stopped. After "Save" and "Cancel" the entry is in sight again.
+
 ## 0.118.0-alpha — 2026-12-29
 - **Memory and skills can be searched** when there are more than ten. The buttons for adding, the field for a note and the reason why something failed stay in sight, also with a long list.
 - Deleting a note of the memory asks first, like all other deletions. Before, one tap removed it for good.

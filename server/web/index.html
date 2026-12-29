@@ -188,16 +188,23 @@
 </dialog>
 
 <dialog id="projects" aria-labelledby="projects-title">
-  <h2 id="projects-title">Projects</h2>
+  <h2 id="projects-title" tabindex="-1" autofocus>Projects</h2>
   <p class="hint">A project keeps the chats, files and reports of one piece of work together. Chats and reports in it use only its files. Its instructions apply to every answer, but not to reports. Memory and skills are the same in every project.</p>
+  <div id="project-all">
+  <input type="search" id="project-search" class="search" placeholder="Search by name" aria-label="Search by name" maxlength="200" autocomplete="off" hidden>
+  <p id="project-search-status" class="search-status hint" role="status"></p>
   <ul id="project-list"></ul>
-  <p id="projects-error" class="error" role="alert"></p>
+  </div>
   <form id="project-form">
     <label><span id="project-form-label">Name of a new project</span> <input name="name" dir="auto" required maxlength="60" autocomplete="off"></label>
     <label>Instructions for every answer (optional) <textarea name="instructions" dir="auto" rows="3" maxlength="500" placeholder="For example: Be polite and begin with the result."></textarea></label>
     <p id="project-cost" class="hint" role="status"></p>
     <div class="actions"><button class="primary" id="save-project">Create project</button><button type="button" id="cancel-project" hidden>Cancel</button><button type="button" data-close>Close</button></div>
   </form>
+  <div class="foot">
+  <p id="projects-error" class="error" role="alert"></p>
+  <div class="actions" id="project-actions"><button id="new-project" class="primary">New project</button><button data-close>Close</button></div>
+  </div>
 </dialog>
 
 <dialog id="memory" aria-labelledby="memory-title">
@@ -227,13 +234,18 @@
     <label>Shape <select name="shape"><option value="square">Square</option><option value="wide">Wide</option><option value="tall">Tall</option></select></label>
     <p id="picture-cost" class="hint" role="status"></p>
     <div id="picture-short" class="short" role="status" hidden><span></span> <button type="button" class="link"></button></div>
-    <p id="picture-error" class="error" role="alert"></p>
     <div class="actions"><button id="make-picture" class="primary">Make the picture</button><button type="button" data-close>Close</button></div>
   </form>
   <div id="pictures-plan" class="actions" hidden><button class="primary" id="pictures-see-plans">See the paid plans</button><button data-close>Close</button></div>
-  <ul id="picture-list"></ul>
   <p id="pictures-space" class="hint" hidden></p>
   <p id="pictures-save" hidden><a href="/api/pictures.zip" download>Download all pictures (.zip)</a></p>
+  <input type="search" id="picture-search" class="search" placeholder="Search pictures" aria-label="Search pictures" maxlength="200" autocomplete="off" hidden>
+  <p id="picture-search-status" class="search-status hint" role="status"></p>
+  <ul id="picture-list"></ul>
+  <div class="foot">
+  <p id="picture-error" class="error" role="alert"></p>
+  <div class="actions" id="pictures-actions" hidden><button data-close>Close</button></div>
+  </div>
 </dialog>
 
 <dialog id="tasks" aria-labelledby="tasks-title">
@@ -244,8 +256,9 @@
     <p>A task uses your memory and the instructions of its project, but not your files or earlier answers. With a cloud model these are sent to its provider each time.</p>
     <p>It pauses by itself when your credit is not enough, when a run would cost more than the limit shown here, after three failures in a row, and when seven answers were not read. You can pause or delete it at any time.</p>
   </details>
+  <div id="task-all">
   <ul id="task-list"></ul>
-  <p id="task-saved" class="hint" role="status"></p>
+  </div>
   <form id="task-form">
     <h3 id="task-form-title">New task</h3>
     <p id="task-project" class="hint" hidden></p>
@@ -260,19 +273,25 @@
     <p id="task-zone" class="hint"></p>
     <p id="task-cost" class="hint" role="status"></p>
     <div id="task-short" class="short" role="status" hidden><span></span> <button type="button" class="link"></button></div>
-    <p id="task-error" class="error" role="alert"></p>
     <div class="actions"><button class="primary" id="save-task">Save task</button><button type="button" id="cancel-task" hidden>Cancel</button><button type="button" data-close>Close</button></div>
   </form>
   <div id="tasks-plan" hidden><p class="hint">Tasks at a set time are part of the paid plans.</p><div class="actions"><button class="primary" id="tasks-see-plans">See the paid plans</button><button data-close>Close</button></div></div>
+  <div class="foot">
+  <p id="task-saved" class="hint" role="status"></p>
+  <p id="task-error" class="error" role="alert"></p>
+  <div class="actions" id="task-actions"><button id="new-task" class="primary">New task</button><button data-close>Close</button></div>
+  </div>
 </dialog>
 
 <dialog id="skills" aria-labelledby="skills-title">
   <h2 id="skills-title" tabindex="-1" autofocus>Skills</h2>
   <p class="hint">A skill tells the AI how to do one kind of task. Only the skill in use is sent, so the others take no space. Automatic choice adds a moment per message and works best with models of 4B or more.</p>
   <p id="skills-saving" class="hint"></p>
+  <div id="skill-all">
   <input type="search" id="skill-search" class="search" placeholder="Search skills" aria-label="Search skills" maxlength="200" autocomplete="off" hidden>
   <p id="skill-search-status" class="search-status hint" role="status"></p>
   <ul id="skill-list"></ul>
+  </div>
   <input type="file" id="skill-file" accept=".md,.txt" hidden aria-label="Choose a SKILL.md file">
   <form id="skill-form" hidden>
     <label>Instructions, in your own words <textarea name="instructions" dir="auto" rows="7" required aria-describedby="describe-status"></textarea></label>

@@ -49,6 +49,9 @@ export class Schedules {
       .map(({useWeb, nextAt, lastAt, ...s}) => ({...s, useWeb: useWeb === 1, nextAt: iso(nextAt), lastAt: iso(lastAt)}));
   }
 
+  /** Whether no more can be added. */
+  full(userId) { return this.#db.prepare('SELECT COUNT(*) AS n FROM schedules WHERE user_id=?').get(userId).n >= MAX_TASKS; }
+
   /** What is wrong with it, or null. */
   problem({content, model, useWeb, days, minutes, timeZone}) {
     if (typeof content !== 'string' || !content.trim()) return 'empty_message';

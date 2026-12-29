@@ -522,7 +522,7 @@ const loadContents = () => Promise.all([loadConversations(), loadReports(), load
 
 /** wanted: the project to open; if it is gone, none. */
 async function loadProjects(wanted = state.project) {
-  state.projects = (await api('GET', '/api/projects')).projects;
+  ({projects: state.projects, full: state.projectsFull} = await api('GET', '/api/projects'));
   const before = state.project;
   state.project = state.projects.some(p => p.id === wanted) ? wanted : null;
   $('project').replaceChildren(...projectOptions());
@@ -576,14 +576,25 @@ function editProject({name = '', instructions = '', id = null} = {}) {
   showProjectCost();
   $('project-form-label').textContent = t(id ? 'Name of the project' : 'Name of a new project');
   $('save-project').textContent = t(id ? 'Save' : 'Create project');
-  $('cancel-project').hidden = !id;
   $('projects-error').textContent = '';
-  if (id) $('project-form').elements.name.select();
+}
+function openProjectForm(project) {
+  editProject(project);
+  showForm('project', true, state.projects.length > 0);
+  $('project-form').elements.name.select();
+}
+/** The list, or the form when there is none. */
+function showProjects() {
+  const some = state.projects.length > 0;
+  editProject();
+  showForm('project', !some, some);
 }
 function drawProjects() {
   $('project-list').replaceChildren(...(state.projects.length ? state.projects.map(project => {
     const {id, name, instructions} = project, item = element('li'), text = element('span', '', name);
     text.dir = 'auto';
+    item.dataset.id = id;
+    item.dataset.words = `${name} ${instructions}`;
     if (instructions) text.append(element('small', 'hint', instructions.length > 100 ? `${instructions.slice(0, 99).toWellFormed()}…` : instructions));
     const action = (label, run) => {
       const button = element('button', 'link', t(label));
@@ -591,33 +602,38 @@ function drawProjects() {
       button.onclick = run;
       return button;
     };
-    item.append(text, action('Edit', () => editProject(project)), action('Delete', async () => {
+    item.append(text, action('Edit', () => openProjectForm(project)), action('Delete', async () => {
       if (!confirm(t('Delete the project “{0}”? Its chats, files and reports are kept. You find them under “No project”.', name))) return;
+      $('projects-error').textContent = '';
       try {
         await api('DELETE', `/api/projects/${id}`);
-        editProject();
         await loadProjects();
+        if (!state.projects.length) showProjects();
         if (!state.project) await loadContents(); // what was in it is here now
       } catch (error) { $('projects-error').textContent = message(error); }
     }));
     return item;
   }) : [element('li', 'hint', t('No projects yet.'))]));
+  filterList('project');
 }
 $('open-projects').onclick = () => {
   toggleMenu(false);
-  editProject();
+  $('project-search').value = '';
+  showProjects();
   $('projects').showModal();
-  loadProjects().catch(error => { $('projects-error').textContent = message(error); });
+  loadProjects().then(() => { if ($('project-form').hidden !== state.projects.length > 0) showProjects(); }).catch(error => { $('projects-error').textContent = message(error); });
 };
-$('cancel-project').onclick = () => editProject();
+$('new-project').onclick = () => { if (hasRoom(state.projectsFull, 'too_many_projects', $('projects-error'))) openProjectForm(); };
+$('cancel-project').onclick = () => { const id = editingProject; showProjects(); showLine('project', id); };
 $('project-form').onsubmit = async event => {
   event.preventDefault();
   const renamed = editingProject;
   $('save-project').disabled = true;
   try {
     const {id, name} = await api(renamed ? 'PUT' : 'POST', renamed ? `/api/projects/${renamed}` : '/api/projects', {name: event.target.elements.name.value, instructions: event.target.elements.instructions.value});
-    editProject();
     await loadProjects();
+    showProjects();
+    showLine('project', id);
     renderEmpty();
     if (!renamed && !state.abort) {
       open(null);
@@ -962,7 +978,7 @@ async function loadFiles() {
   }) : [element('li', 'hint', t(state.project ? 'No files in this project yet. To bring in files that you already have, choose “No project” in the menu, open Files and choose this project there.' : 'No files yet. Add some, then ask questions about them.'))]));
   filterList('file');
 }
-/** With more than ten lines a list can be cut down to those that have all the words. name: 'file', 'skill' or 'memory' */
+/** With more than ten lines a list can be cut down to those that have all the words. name: 'file', 'skill', … */
 function filterList(name) {
   const input = $(`${name}-search`), status = $(`${name}-search-status`), lines = [...$(`${name}-list`).children], plain = text => text.normalize('NFKC').toLowerCase();
   input.hidden = lines.length <= 10;
@@ -972,12 +988,29 @@ function filterList(name) {
   const text = words.length ? t(name === 'file' ? '{0} of {1} files shown' : '{0} of {1} shown', lines.filter(line => !line.hidden).length, lines.length) : '';
   if (status.textContent !== text) status.textContent = text; // read out once, not at every look for new files
 }
-for (const name of ['file', 'skill', 'memory']) $(`${name}-search`).oninput = () => filterList(name);
+for (const name of ['file', 'skill', 'memory', 'project', 'picture']) $(`${name}-search`).oninput = () => filterList(name);
 /** In a long list, what was just saved comes into sight, also if the search was for something else. */
-function showSaved(name, id) {
-  $(`${name}-search`).value = '';
-  filterList(name);
-  [...$(`${name}-list`).children].find(line => line.dataset.id === id)?.scrollIntoView({block: 'nearest'});
+function showLine(name, id) {
+  const line = [...$(`${name}-list`).children].find(line => line.dataset.id === id);
+  if (line?.hidden) {
+    $(`${name}-search`).value = '';
+    filterList(name);
+  }
+  line?.scrollIntoView({block: 'nearest'});
+}
+/** A window shows its list or the form for one entry. Without any entry it shows both. name: 'skill', 'project' or 'task' */
+function showForm(name, shown, some = true) {
+  $(`${name}-form`).hidden = !shown;
+  $(`${name}-all`).hidden = shown && some;
+  $(`${name}-actions`).hidden = shown;
+  $(`cancel-${name}`).hidden = !some;
+  const close = $(`${name}-form`).querySelector('[data-close]');
+  if (close) close.hidden = some;
+}
+/** Whoever cannot add one is told before the work, not after it. */
+function hasRoom(full, code, line) {
+  line.textContent = full ? message({code}) : '';
+  return !full;
 }
 $('open-files').onclick = () => { $('file-search').value = ''; toggleMenu(false); $('files-status').textContent = $('files-error').textContent = ''; $('files').showModal(); loadFiles().catch(() => {}); };
 $('open-account').onclick = () => { toggleMenu(false); $('elsewhere-state').textContent = $('elsewhere-error').textContent = ''; $('sign-out-others').hidden = true; showElsewhere().catch(error => { $('elsewhere-error').textContent = message(error); }); $('change-password').reset(); $('account-error').textContent = $('password-error').textContent = $('password-status').textContent = $('recovery-error').textContent = ''; $('recovery').reset(); $('recovery-new').replaceChildren(); $('account').showModal(); };
@@ -1171,11 +1204,7 @@ async function loadSkills() {
   filterList('skill');
 }
 let editing = null;
-/** Whoever cannot add one is told before the work, not after it. */
-function roomForSkill() {
-  $('skills-error').textContent = state.skillsFull ? message({code: 'too_many_skills'}) : '';
-  return !state.skillsFull;
-}
+const roomForSkill = () => hasRoom(state.skillsFull, 'too_many_skills', $('skills-error'));
 function editSkill(skill) {
   if (!skill?.id && !roomForSkill()) return;
   editing = skill?.id ?? null;
@@ -1189,8 +1218,7 @@ function editSkill(skill) {
 }
 function showSkillForm(shown) {
   if (!shown) state.draft?.abort();
-  $('skill-form').hidden = !shown;
-  $('skill-actions').hidden = $('skill-list').hidden = shown;
+  showForm('skill', shown);
   $('skills-error').textContent = '';
 }
 $('dearer').lastElementChild.onclick = async () => {
@@ -1204,7 +1232,7 @@ $('renewal').lastElementChild.onclick = () => { localStorage.setItem('renewal', 
 $('skill').onchange = () => { localStorage.setItem('skill', $('skill').value || 'none'); renderEmpty(); };
 $('open-skills').onclick = () => { toggleMenu(false); showSkillForm(false); $('skill-search').value = ''; filterList('skill'); $('skills').showModal(); };
 $('new-skill').onclick = () => editSkill(null);
-$('cancel-skill').onclick = () => showSkillForm(false);
+$('cancel-skill').onclick = () => { showSkillForm(false); showLine('skill', editing); };
 $('import-skill').onclick = () => { if (roomForSkill()) $('skill-file').click(); };
 $('skill-file').onchange = async event => {
   const [file] = event.target.files;
@@ -1214,7 +1242,7 @@ $('skill-file').onchange = async event => {
   try {
     const {id} = await api('POST', '/api/skills', {markdown: await file.text()});
     await loadSkills();
-    showSaved('skill', id);
+    showLine('skill', id);
   }
   catch (error) { $('skills-error').textContent = message(error); }
 };
@@ -1226,7 +1254,7 @@ $('skill-form').onsubmit = async event => {
       {name: name.value, description: description.value, instructions: instructions.value});
     showSkillForm(false);
     await loadSkills();
-    showSaved('skill', id);
+    showLine('skill', id);
   } catch (error) { $('skills-error').textContent = message(error); }
 };
 
@@ -1329,7 +1357,7 @@ $('memory-form').onsubmit = async event => {
     const {id} = await api(editingNote ? 'PUT' : 'POST', editingNote ? `/api/memories/${editingNote}` : '/api/memories', {text});
     editMemory('');
     await loadMemory();
-    showSaved('memory', id);
+    showLine('memory', id);
   } catch (error) { $('memory-error').textContent = message(error); }
 };
 
@@ -1351,14 +1379,18 @@ async function loadPictures() {
     : t('Pictures are part of the paid plans.');
   $('picture-form').hidden = !isCustomer;
   $('pictures-plan').hidden = isCustomer;
-  $('make-picture').disabled = making;
+  $('make-picture').disabled = making || picturesFull();
+  $('pictures-actions').hidden = !pictures.length; // with many of them the button to close is always at hand
+  for (const close of document.querySelectorAll('#pictures :is(form, #pictures-plan) [data-close]')) close.hidden = pictures.length > 0;
   showPictureCost();
   $('picture-list').replaceChildren(...pictures.map(pictureItem));
+  filterList('picture');
   $('pictures-space').hidden = !pictures.length;
   $('pictures-save').hidden = $('account-pictures').hidden = !pictures.some(p => p.state === 'done');
   $('pictures-space').textContent = t('{0}% of your space for pictures is used.', Math.min(100, Math.ceil(data.usedBytes / data.maxBytes * 100)));
   if (making) followPictures();
 }
+const picturesFull = () => state.pictures.usedBytes >= state.pictures.maxBytes;
 function followPictures() {
   picturesTimer = setTimeout(() => loadPictures().then(() => state.pictures.pictures.some(p => p.state === 'making') || loadBilling())
     .catch(() => { if (!$('workspace').hidden) followPictures(); }), 2000); // it is made without the connection
@@ -1367,12 +1399,13 @@ function showPictureCost() {
   const {perPictureMicroUsd, perByteMicroUsd} = state.pictures, bytes = new TextEncoder().encode($('picture-form').prompt.value.trim()).length;
   const cost = perPictureMicroUsd + Math.ceil(bytes * perByteMicroUsd);
   $('picture-cost').hidden = showShort('picture-short', $('make-picture').disabled ? 0 : cost, left => t('This picture can cost up to {0}, but your credit is {1}.', roundedUp(cost), left));
-  $('picture-cost').textContent = $('make-picture').disabled ? t('Your picture is being made. This can take two minutes. You can close this page meanwhile.')
+  $('picture-cost').textContent = picturesFull() ? t(ERRORS.pictures_full) : $('make-picture').disabled ? t('Your picture is being made. This can take two minutes. You can close this page meanwhile.')
     : t('Costs at most {0} of your credit. Only the real cost is taken.', roundedUp(cost));
 }
 function pictureItem({id, prompt, state: progress, error, costMicroUsd, createdAt, model}) {
   const item = element('li'), text = element('p', '', prompt), actions = element('div', 'actions');
   text.dir = 'auto';
+  item.dataset.words = prompt;
   if (progress === 'done') {
     const image = element('img');
     Object.assign(image, {src: `/api/pictures/${id}`, alt: t('AI picture: {0}', prompt), loading: 'lazy'});
@@ -1397,6 +1430,7 @@ function pictureItem({id, prompt, state: progress, error, costMicroUsd, createdA
   });
   button('Delete', async () => {
     if (!confirm(t('Delete “{0}”? This cannot be undone.', prompt.slice(0, 80)))) return;
+    $('picture-error').textContent = '';
     await api('DELETE', `/api/pictures/${id}`);
     await loadPictures();
   });
@@ -1405,7 +1439,7 @@ function pictureItem({id, prompt, state: progress, error, costMicroUsd, createdA
 }
 $('open-pictures').onclick = () => {
   toggleMenu(false);
-  $('picture-error').textContent = '';
+  $('picture-error').textContent = $('picture-search').value = '';
   $('pictures').showModal();
   loadPictures().catch(error => { $('picture-error').textContent = message(error); });
 };
@@ -1454,7 +1488,7 @@ function timesOf({days, minutes, timeZone: zone}) {
 }
 
 async function loadTasks() {
-  state.tasks = (await api('GET', '/api/tasks')).tasks;
+  ({tasks: state.tasks, full: state.tasksFull} = await api('GET', '/api/tasks'));
   const unread = unreadAnswers();
   $('open-tasks').replaceChildren(t('Tasks'), ...(unread ? [' ', element('span', 'badge', unread)] : []));
   if (unread) $('open-tasks').setAttribute('aria-label', t('Tasks, unread answers: {0}', unread)); else $('open-tasks').removeAttribute('aria-label');
@@ -1480,6 +1514,7 @@ function lastRun({paused, lastAt, lastResult}) {
 function taskItem(task) {
   const item = element('li'), text = element('strong', '', shortened(task.content, 200)), actions = element('div', 'actions');
   text.dir = 'auto';
+  item.dataset.id = task.id;
   const model = state.cloudModels?.find(m => m.id === task.model)?.name ?? task.model;
   const line = parts => element('p', 'hint', parts.join(' · '));
   item.append(text, line([timesOf(task), model, ...(task.useWeb ? [t('Search the web')] : []), ...(state.projects.length ? [projectName(task.project)] : []), ...(task.limitMicroUsd ? [t('at most {0} each time', usd(task.limitMicroUsd / 1e6))] : [])]),
@@ -1489,17 +1524,20 @@ function taskItem(task) {
   const action = (label, run) => {
     const button = element('button', 'link', t(label));
     button.setAttribute('aria-label', `${t(label)}: ${shortened(task.content, 60)}`);
-    button.onclick = () => run().catch(async error => { $('task-error').textContent = message(error); await loadTasks().catch(() => {}); });
+    button.onclick = () => {
+      $('task-error').textContent = $('task-saved').textContent = '';
+      run().catch(async error => { $('task-error').textContent = message(error); await loadTasks().catch(() => {}); });
+    };
     actions.append(button);
   };
   if (task.lastChat) action(task.unread ? 'Read the new answer' : 'Open the last answer', async () => { $('tasks').close(); await openById(task.lastChat); });
   if (task.paused !== 'over_limit') action(task.paused ? 'Go on' : 'Pause', async () => { await api('PUT', `/api/tasks/${task.id}`, {paused: !task.paused}); await loadTasks(); });
-  action('Edit', async () => { editTask(task); $('task-form').content.focus(); });
+  action('Edit', async () => openTaskForm(task));
   action('Delete', async () => {
     if (!confirm(t('Delete the task “{0}”? Its answers are kept as chats.', shortened(task.content, 80)))) return;
     await api('DELETE', `/api/tasks/${task.id}`);
-    if (editingTask?.id === task.id) editTask();
     await loadTasks();
+    if (!state.tasks.length) showTasks();
   });
   item.append(actions);
   return item;
@@ -1513,11 +1551,9 @@ for (const day of '1234560') {
   $('task-days').append(label);
 }
 function editTask(task = null) {
-  const form = $('task-form'), needsPlan = state.billing.available && !state.billing.isCustomer;
+  const form = $('task-form');
   editingTask = task;
   form.reset();
-  form.hidden = needsPlan;
-  $('tasks-plan').hidden = !needsPlan;
   form.model.replaceChildren(...[...$('model').children].map(option => option.cloneNode(true)));
   form.model.value = task?.model ?? $('model').value;
   if (!form.model.value) form.model.selectedIndex = 0; // the model of the task is gone
@@ -1532,9 +1568,21 @@ function editTask(task = null) {
   $('task-project').hidden = !state.projects.length;
   $('task-project').textContent = t('Project: {0}', projectName(task ? task.project : state.project));
   $('task-zone').textContent = t('Time zone: {0}', timeZone());
-  $('cancel-task').hidden = !task;
   $('task-error').textContent = '';
   taskChanged();
+}
+function openTaskForm(task) {
+  editTask(task);
+  showForm('task', true, state.tasks.length > 0);
+  $('task-form').content.focus();
+}
+/** The list, or the form when there is none, or what is needed first. */
+function showTasks() {
+  const some = state.tasks.length > 0, needsPlan = state.billing.available && !state.billing.isCustomer;
+  editTask();
+  showForm('task', !some && !needsPlan, some);
+  $('tasks-plan').hidden = !needsPlan;
+  if (needsPlan) $('task-actions').hidden = true;
 }
 const taskPath = path => { const project = editingTask ? editingTask.project : state.project; return project ? `${path}?project=${project}` : path; };
 function taskOf(form) {
@@ -1571,13 +1619,21 @@ function showTaskPrice() {
   showShort('task-short', limitMicroUsd, left => t('One run can cost up to {0}, but your credit is {1}.', usd(limitMicroUsd / 1e6), left));
 }
 $('task-form').oninput = taskChanged;
-$('cancel-task').onclick = () => editTask();
-$('open-tasks').onclick = $('tasks-paused').children[1].onclick = () => {
+$('new-task').onclick = () => {
+  $('task-saved').textContent = '';
+  if (hasRoom(state.tasksFull, 'too_many_tasks', $('task-error'))) openTaskForm();
+};
+$('cancel-task').onclick = () => { const id = editingTask?.id; showTasks(); showLine('task', id); };
+$('open-tasks').onclick = $('tasks-paused').children[1].onclick = ({currentTarget}) => {
+  const stopped = currentTarget === $('open-tasks') ? null : stoppedTasks()[0]?.id;
   toggleMenu(false);
   $('task-saved').textContent = '';
-  editTask();
+  showTasks();
   $('tasks').showModal();
-  loadTasks().catch(error => { $('task-error').textContent = message(error); });
+  loadTasks().then(() => {
+    if ($('tasks-plan').hidden && $('task-form').hidden !== state.tasks.length > 0) showTasks();
+    showLine('task', stopped);
+  }).catch(error => { $('task-error').textContent = message(error); });
 };
 $('tasks-paused').lastElementChild.onclick = () => { localStorage.setItem('tasks-paused', stoppedKey(stoppedTasks())); renderEmpty(); input.focus(); };
 $('tasks-see-plans').onclick = () => { $('tasks').close(); $('open-billing').click(); };
@@ -1596,7 +1652,8 @@ $('task-form').onsubmit = async event => {
     if (!line.textContent) {
       const id = await startOnce(taskPath('/api/tasks'), {...task, limitMicroUsd: taskPrice.limitMicroUsd, replaces: editingTask?.id ?? null}, line);
       await loadTasks();
-      editTask();
+      showTasks();
+      showLine('task', id);
       const saved = state.tasks.find(x => x.id === id);
       if (saved?.nextAt) $('task-saved').textContent = t('Saved. It runs next on {0}.', formatDate(saved.nextAt));
     }

@@ -23,6 +23,9 @@ export class Projects {
   instructions(userId, id) { return this.#db.prepare('SELECT instructions FROM projects WHERE id=? AND user_id=?').get(id, userId)?.instructions ?? ''; }
 
   /** A new project, or a change of one. Without instructions those it has stay. */
+  /** Whether no more can be added. */
+  full(userId) { return this.list(userId).length >= MAX_PROJECTS; }
+
   save(userId, {name: given, instructions: wanted = null}, id = null) {
     const name = typeof given === 'string' ? given.replace(/\s+/g, ' ').trim() : '';
     if (wanted !== null && (typeof wanted !== 'string' || wanted.trim().length > MAX_INSTRUCTIONS)) return {ok: false, reason: 'project_instructions_too_long'};

@@ -935,7 +935,7 @@ try {
     await dialog.locator('li small', {hasText: '敬語で、結論から'}).waitFor();
     assert.equal(await cost.innerText(), '');
     assert.equal(hostedDb.prepare('SELECT instructions FROM projects').get().instructions, '敬語で、結論から書いてください。');
-    await dialog.locator('[data-close]').click();
+    await dialog.locator('[data-close]:visible').click();
     await first.evaluate(() => localStorage.setItem('language', 'en'));
     await first.setViewportSize({width: 1280, height: 800});
     await first.reload();
@@ -966,7 +966,7 @@ try {
   }
   {
     // A task at a set time: its highest cost is on the screen before it can be saved.
-    const tasks = first.locator('#tasks'), form = tasks.locator('#task-form'), cost = form.locator('#task-cost'), error = form.locator('#task-error'), items = tasks.locator('#task-list li'), link = first.locator('#open-tasks');
+    const tasks = first.locator('#tasks'), form = tasks.locator('#task-form'), cost = form.locator('#task-cost'), error = tasks.locator('#task-error'), items = tasks.locator('#task-list li'), link = first.locator('#open-tasks');
     const rows = () => hostedDb.prepare('SELECT * FROM schedules ORDER BY created_at').all(), save = form.getByRole('button', {name: 'Save task'});
     const due = () => hostedDb.prepare('UPDATE schedules SET next_at=1, paused=NULL').run();
     const settled = async () => { for (let i = 0; i < 100 && !hostedDb.prepare("SELECT 1 FROM schedules WHERE next_at IS NOT 1 AND last_result<>'running'").get(); i++) await first.waitForTimeout(50); };
@@ -1015,7 +1015,7 @@ try {
     await save.click();
     await items.getByText('Every day at 7:30').waitFor();
     assert.deepEqual(rows().map(r => r.days), ['0123456']);
-    await tasks.getByRole('button', {name: 'Close'}).first().click();
+    await tasks.locator('[data-close]:visible').click();
     // It runs while the person does something else. The answer waits in the list until it is read.
     const had = await first.locator('#conversations li').count();
     due();
@@ -1058,10 +1058,11 @@ try {
     await first.unroute('**/api/tasks');
     assert.equal(rows().length, 1);
     problems.splice(0, problems.length, ...problems.filter(p => !/ERR_FAILED/.test(p)));
-    await tasks.getByRole('button', {name: 'Close'}).first().click();
+    await tasks.locator('[data-close]:visible').click();
     assert.equal(await stopped.isVisible(), false);
     // Changed meanwhile in the price: the new one has to be read first.
     await link.click();
+    await tasks.locator('#new-task').click();
     await form.locator('[name=content]').fill('News');
     await form.locator('[name=model]').selectOption({label: 'Example cloud model'});
     await cost.getByText('$0.62 a month').waitFor();
@@ -1077,12 +1078,14 @@ try {
     await link.click();
     await items.getByText('毎日 7:30').waitFor();
     if (folder) await first.screenshot({path: `${folder}/95-task-ja-mobile.png`});
+    await tasks.locator('#new-task').click();
     await form.locator('[name=when]').selectOption({label: '曜日を選ぶ'});
     await form.locator('[name=content]').fill('今週の展覧会を教えて');
     await form.getByRole('checkbox', {name: '月'}).check();
     await cost.getByText('1回につき最大').waitFor();
     if (folder) await form.screenshot({path: `${folder}/96-task-ja-form.png`});
     assert.equal(await tasks.evaluate(node => node.scrollWidth <= node.clientWidth), true);
+    await tasks.locator('#cancel-task').click();
     first.once('dialog', dialog => dialog.accept());
     await items.getByRole('button', {name: '削除: '}).click();
     await items.waitFor({state: 'detached'});
@@ -1593,6 +1596,97 @@ try {
     problems.splice(0, problems.length, ...problems.filter(p => !/ERR_FAILED|409|400/.test(p)));
     await phones.close();
     console.log('ok - with as many notes and skills as an account can have, each is found, and what went wrong is seen');
+  }
+  {
+    // Projects, pictures and tasks: as many as an account can have, on a phone.
+    const phones = await browser.newContext({storageState: await page.context().storageState(), viewport: {width: 375, height: 740}}), phone = await phones.newPage();
+    const {id: user} = db.prepare('SELECT id FROM users WHERE email=?').get(await page.locator('#email').textContent());
+    phone.on('pageerror', e => problems.push(e.message));
+    phone.on('dialog', d => d.accept());
+    phone.setDefaultTimeout(8000);
+    const inSight = async line => assert.equal(await line.evaluate(e => { const r = e.getBoundingClientRect(); return [r.top + 5, r.bottom - 5].every(y => document.elementFromPoint(r.left + 5, y)?.closest('li, p') === e); }), true, 'covered or outside the window');
+    const open = async name => { await phone.locator('#menu').click(); await phone.locator(`#open-${name}`).click(); await phone.locator(`#${name}[open]`).waitFor(); };
+    const close = name => phone.locator(`#${name} [data-close]:visible`).click();
+    const lineOf = (name, text) => phone.locator(`#${name}-list > li`).filter({hasText: text});
+    const breaksFor = async (name, act) => { // the connection fails once, and that is seen
+      await phone.route(`**/api/${name}/*`, route => route.abort(), {times: 1});
+      await act();
+      const error = phone.locator({projects: '#projects-error', pictures: '#picture-error', tasks: '#task-error'}[name]);
+      await error.getByText('Cannot reach the server.').waitFor();
+      await inSight(error);
+    };
+    const now = Date.now(), run = (sql, ...values) => db.prepare(sql).run(...values);
+    for (const table of ['projects', 'pictures', 'schedules']) run(`DELETE FROM ${table} WHERE user_id=?`, user);
+    await phone.goto(base);
+    await open('projects');
+    await phone.locator('#project-form [name=name]').waitFor(); // without any, the form is there at once
+    await close('projects');
+    await open('tasks');
+    assert.equal(await phone.locator('#tasks .foot').isVisible(), false, 'an empty one would cover the end of the form');
+    await close('tasks');
+    for (let i = 1; i <= 50; i++) run('INSERT INTO projects (id,user_id,name,created_at) VALUES (?,?,?,?)', crypto.randomUUID(), user, `Garden ${i}`, now);
+    for (let i = 1; i <= 40; i++) run("INSERT INTO pictures (id,user_id,prompt,shape,model,state,type,size,cost_micro_usd,created_at,finished_at,data) VALUES (?,?,?,'wide','painter','done','image/jpeg',?,50000,?,?,?)", crypto.randomUUID(), user, `Red kite ${i}`, 1_400_000, now - i, now, drawing);
+    for (let i = 1; i <= 10; i++) run('INSERT INTO schedules (id,user_id,content,model,use_web,days,minutes,time_zone,limit_micro_usd,created_at,next_at,paused) VALUES (?,?,?,?,0,?,480,?,20000,?,?,?)', crypto.randomUUID(), user, `News about topic ${i}.`, 'm', '12345', 'UTC', now + i, i === 8 ? null : now + 9e8, i === 8 ? 'failed' : null);
+    await phone.reload();
+
+    // What has stopped is shown by the page, and the way leads to it.
+    await phone.locator('#tasks-paused').getByText('“News about topic 8.” no longer runs.').waitFor();
+    await phone.locator('#tasks-paused').getByRole('button', {name: 'See your tasks'}).click();
+    await phone.waitForFunction(() => document.querySelector('#tasks').scrollTop > 0);
+    await inSight(lineOf('task', 'Paused after three failed runs.'));
+    await phone.locator('#new-task').click();
+    await phone.locator('#task-error').getByText('You have 10 tasks. Delete one first.').waitFor();
+    assert.equal(await phone.locator('#task-form').isVisible(), false, 'told before the work');
+    await breaksFor('tasks', () => lineOf('task', 'topic 2.').getByRole('button', {name: /^Pause/}).click());
+    await lineOf('task', 'topic 9.').getByRole('button', {name: /^Edit/}).click();
+    assert.deepEqual([await phone.locator('#task-form [name=content]').inputValue(), await phone.locator('#task-list').isVisible(), await phone.locator('#task-error').textContent()], ['News about topic 9.', false, '']);
+    if (folder) await phone.screenshot({path: `${folder}/92-task-edit.png`});
+    await phone.locator('#cancel-task').click();
+    await inSight(lineOf('task', 'topic 9.').locator('p').first());
+    await lineOf('task', 'topic 3.').getByRole('button', {name: /^Delete/}).click();
+    await lineOf('task', 'topic 3.').waitFor({state: 'detached'});
+    await phone.locator('#new-task').click();
+    assert.equal(await phone.locator('#task-form [name=content]').inputValue(), '');
+    await phone.locator('#task-form [name=content]').fill('News about the last topic.');
+    await phone.locator('#task-cost').getByText('Each run costs at most').waitFor();
+    await phone.locator('#save-task').click();
+    await phone.locator('#task-saved').getByText('Saved. It runs next on ').waitFor();
+    await inSight(phone.locator('#task-saved'));
+    await inSight(lineOf('task', 'the last topic').locator('p').first());
+    await close('tasks');
+
+    await open('projects');
+    await phone.locator('#new-project').click();
+    await phone.locator('#projects-error').getByText('You have 50 projects. Delete one first.').waitFor();
+    await breaksFor('projects', () => lineOf('project', /Garden 2(?!\d)/).getByRole('button', {name: /^Delete/}).click());
+    await phone.locator('#project-search').fill('garden 41');
+    await phone.getByText('1 of 50 shown').waitFor();
+    await lineOf('project', 'Garden 41').getByRole('button', {name: /^Edit/}).click();
+    await phone.locator('#project-form [name=name]').fill('Zoo');
+    await phone.locator('#save-project').click();
+    await lineOf('project', 'Zoo').waitFor();
+    await inSight(lineOf('project', 'Zoo'));
+    if (folder) await phone.screenshot({path: `${folder}/93-project-saved.png`});
+    await close('projects');
+
+    await open('pictures');
+    await phone.locator('#picture-cost').getByText('Your space for pictures is full.').waitFor();
+    assert.equal(await phone.locator('#make-picture').isDisabled(), true);
+    await breaksFor('pictures', () => lineOf('picture', 'Red kite 30').getByRole('button', {name: /^Delete/}).click());
+    await phone.locator('#picture-search').fill('kite 27');
+    await phone.getByText('1 of 40 shown').waitFor();
+    if (folder) await phone.screenshot({path: `${folder}/94-picture-search.png`});
+    for (const text of ['kite 27', 'kite 28', 'kite 29']) {
+      await phone.locator('#picture-search').fill(text);
+      await lineOf('picture', text).getByRole('button', {name: /^Delete/}).click();
+      await lineOf('picture', text).waitFor({state: 'detached'});
+    }
+    await phone.locator('#picture-cost').getByText('Costs at most').waitFor();
+    assert.equal(await phone.locator('#make-picture').isEnabled(), true);
+    await close('pictures');
+    problems.splice(0, problems.length, ...problems.filter(p => !/ERR_FAILED/.test(p)));
+    await phones.close();
+    console.log('ok - with as many projects, pictures and tasks as an account can have, each is found, and what went wrong is seen');
   }
   assert.deepEqual(problems, []);
   console.log('ok - Japanese, 375px, no browser errors');

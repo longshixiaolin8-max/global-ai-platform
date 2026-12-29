@@ -273,7 +273,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     // Chats, files and reports are asked for and added by project: ?project=<id>, or none.
     const project = searchParams.get('project') || null;
     if (project && !projects.has(user.id, project)) throw new HttpError(404, 'project_not_found');
-    if (key === 'GET /api/projects') return send(res, 200, {projects: projects.list(user.id)});
+    if (key === 'GET /api/projects') return send(res, 200, {projects: projects.list(user.id), full: projects.full(user.id)});
     const named = /^\/api\/projects\/([0-9a-f-]{36})$/.exec(pathname);
     if (key === 'POST /api/projects' || (named && ['PUT', 'DELETE'].includes(req.method))) {
       const result = req.method === 'DELETE' ? projects.remove(user.id, named[1]) : projects.save(user.id, await readJson(req), named?.[1]);
@@ -286,7 +286,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     };
 
     // Tasks that run at a set time. Asking for the price first shows the customer the limit that is then agreed to.
-    if (key === 'GET /api/tasks') return send(res, 200, {tasks: schedules.list(user.id)});
+    if (key === 'GET /api/tasks') return send(res, 200, {tasks: schedules.list(user.id), full: schedules.full(user.id)});
     if (key === 'POST /api/tasks' || key === 'POST /api/tasks/price') {
       const task = await readJson(req), reason = schedules.problem(task), paid = cloud?.model(task.model);
       if (reason) throw new HttpError(reason === 'message_too_long' ? 413 : 400, reason);

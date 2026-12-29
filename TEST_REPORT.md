@@ -1,4 +1,4 @@
-# Test report — 2026-12-28 (0.118.0-alpha)
+# Test report — 2026-12-28 (0.119.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
@@ -7,7 +7,7 @@ Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values 
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
 | `npm test` | 462 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.68.0-alpha. A run before it was stopped by its time limit of 280 s after 15 steps, while `npm run check` ran at the same time. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
-| `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 36 of 36 steps: full memory and 50 skills, photos of a phone, a slow line, the keys keep their place, enlarged pages and large letters, chats and reports after long use, reports and files found by words, another model checks an answer, tasks at a set time, back from Stripe's page before and after the payment is reported, a picture and a report asked for while the connection breaks, a lost connection and a closed page, three plans to choose from, pictures, a change to a larger plan, a passage found by a small cloud model, memory suggestions only after switching them on, questions first by a small cloud model, a skill chosen by a small cloud model, a stopped answer at its real cost, an answer from the web, a declined message, an exact total prepared by the cloud model, the free trial from its offer to its end, a server without a local model, the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
+| `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 37 of 37 steps: 50 projects, 40 pictures and 10 tasks, full memory and 50 skills, photos of a phone, a slow line, the keys keep their place, enlarged pages and large letters, chats and reports after long use, reports and files found by words, another model checks an answer, tasks at a set time, back from Stripe's page before and after the payment is reported, a picture and a report asked for while the connection breaks, a lost connection and a closed page, three plans to choose from, pictures, a change to a larger plan, a passage found by a small cloud model, memory suggestions only after switching them on, questions first by a small cloud model, a skill chosen by a small cloud model, a stopped answer at its real cost, an answer from the web, a declined message, an exact total prepared by the cloud model, the free trial from its offer to its end, a server without a local model, the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
 | axe-core (WCAG 2.2 A and AA, and best practices), 11 screens and dialogs, light on desktop and dark on a phone | 0 violations. Automatic checks find only some problems; nobody has tested with a screen reader |
 | `node server/e2e/answers.mjs`, a stand-in for the model | 29 of 29 steps: a new chat from an earlier answer, signing out all other devices, a temporary chat deleted however it is left, signed out while writing, the next person at the same computer, wrong weekdays named below an answer, a wrong total corrected, the first screen on a phone, a report about this year, deleting the account, writing the rest of an answer, PowerPoint, Excel and CSV files with calculated totals, menu, skills and reports without files on a phone, chat download, memory switches on two devices, passages shown while waiting, recovery code, try again and edit, chat search and rename, layout, phone width, right-to-left, hostile links, scripts and pictures |
@@ -36,6 +36,21 @@ Instructions of a project: that they reach the model, in which order, that they 
 300 chats (one with 40 long messages), 60 reports, 60 files, 40 notes, 30 skills and 25 projects were put into the database, with long names, Japanese and Arabic, and looked at in English and Japanese at 375 and 1280 pixels, in Chromium on this computer with stand-ins for the cloud. Before the change the first chat stood 2,717 pixels from the top, now 446. The page opened in about 0.1 seconds (five times each), the long chat in 0.15 and the list with all 300 chats in 0.07. Over a real network it takes longer; that was not measured. No window was wider than the screen. Nine protections were taken out one at a time; one, hiding "Show older chats" during a search, was noticed only after the browser check was made stricter.
 
 The search for chats and reports over the same data (1,236 messages, 60 reports with 60 sentences each) took 16 to 20 milliseconds, also for a word that stands nowhere. Ten protections around it were taken out one at a time, for example that only the own reports are searched; the tests noticed all ten.
+
+## Projects, pictures and tasks after a long time
+
+On 2026-12-29 an account was given 50 projects, 10 tasks and 150 pictures (tiny ones, so a real list is longer). Window of 375 x 740 pixels, before and after:
+
+| | Before | Now |
+| --- | --- | --- |
+| Reason why deleting a project failed | 2,237 pixels below what is seen | in sight |
+| … a task | 2,232 pixels below | in sight |
+| … the 41st picture | 8,849 pixels above | in sight |
+| Form for a new project | below 4.6 windows of list | one button, in sight |
+| Form for a new task | below 3.9 windows | one button, in sight |
+| Finding one of 150 pictures | 54 windows, no search | a search |
+
+At 1280 pixels: 1,923, 1,862 and 5,919 pixels away before, in sight now. English and Japanese were looked at. Nine protections were taken out one at a time. Eight were noticed at once; the ninth (an empty bar that covered half of "Save task", found on a screenshot) after its check was rewritten. Not tested: a real phone.
 
 ## Memory and skills after a long time
 
