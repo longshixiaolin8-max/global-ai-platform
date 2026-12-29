@@ -23,7 +23,7 @@ Plain chat is free elsewhere, and $8 is below our smallest plan. So the reasons 
 
 | Order | Idea | From | State here |
 |---|---|---|---|
-| 1 | Say on which day the next payment is taken and how much, and remind before it | Poe | The plan names only its last day, which is three days later than the payment is due. No reminder |
+| 1 | Say on which day the next payment is taken and how much, and remind before it | Poe | Done in 0.97, inside the app. By email only if the operator switches on Stripe's own reminder |
 | 2 | Say so when a model becomes dearer, before the next message | Poe | The estimate of messages in the plans follows by itself, but the change is not pointed out |
 | 3 | Projects: chats, files and instructions that belong together | ChatGPT, Claude | Files, memory and skills apply to the whole account |
 | 4 | A chat that is not kept and does not use the memory | general practice, not checked | Missing |

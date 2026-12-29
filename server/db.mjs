@@ -181,6 +181,10 @@ export const MIGRATIONS = [`
   -- Apart from the pictures, so that deleting them does not reset the count.
   CREATE TABLE declined_pictures (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, at INTEGER NOT NULL) STRICT;
   CREATE INDEX declined_pictures_by_user ON declined_pictures(user_id, at);
+`, `
+  -- When Stripe takes the next payment of a subscription, and how much if that is certain. NULL: not known.
+  ALTER TABLE subscriptions ADD COLUMN renews_at INTEGER;
+  ALTER TABLE subscriptions ADD COLUMN renews_cents INTEGER;
 `];
 
 /** For work that costs money: the browser chooses the id, so that asking twice, after a lost connection, does not start it twice.

@@ -32,6 +32,25 @@ export function subscriptionState(db, userId, now = Date.now()) {
 }
 
 /**
+ * The next payment as Stripe's subscription object tells it: {at, cents}, each null when it is not certain. A wrong
+ * amount is worse than none, so there is none when a discount, a tax on top or a planned change may alter it.
+ */
+export function renewal({status, cancel_at: at, cancel_at_period_end: atPeriodEnd, pause_collection: paused, items, discounts, schedule, pending_update: pending, automatic_tax: tax, default_tax_rates: rates}) {
+  const [item, more] = items?.data ?? [], end = item?.current_period_end;
+  if (more || at || atPeriodEnd || paused || !['active', 'trialing'].includes(status) || !Number.isSafeInteger(end) || end <= 0) return {at: null, cents: null};
+  const {currency, unit_amount: cents, tax_behavior: behavior} = item.price ?? {};
+  const certain = currency === 'usd' && Number.isSafeInteger(cents) && cents > 0 && (item.quantity ?? 1) === 1 && !schedule && !pending
+    && ![discounts, item.discounts, rates, item.tax_rates].some(list => list?.length) && (!tax?.enabled || behavior === 'inclusive');
+  return {at: end * 1000, cents: certain ? cents : null};
+}
+
+/** The next payment of an account as {at, cents}, or null if there is none or its day is not known. */
+export function nextPayment(db, userId, now = Date.now()) {
+  return db.prepare(`SELECT s.renews_at AS at, s.renews_cents AS cents FROM subscriptions s JOIN payment_customers c USING (customer_id)
+    WHERE c.user_id=? AND s.renews_at>? ORDER BY s.renews_at LIMIT 1`).get(userId, now) ?? null;
+}
+
+/**
  * How many accounts pay, and what only a person with access to Stripe can settle. A line disappears once Stripe
  * reports the refund or the cancellation. It names no customer, only Stripe's own ids.
  */

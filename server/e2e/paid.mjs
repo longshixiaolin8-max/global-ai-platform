@@ -517,8 +517,8 @@ try {
   assert.equal(await dialog.evaluate(d => { d.scrollTop = 0; return d.scrollWidth <= d.clientWidth; }), true);
   await shot('42-plans-ja-mobile');
   // Stripe's page is not part of this: only what it reports.
-  const price = unit_amount => ({id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: false, items: {data: [{price: {currency: 'usd', unit_amount}}]}});
-  const time = Math.floor(Date.now() / 1000);
+  const price = unit_amount => ({id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: false, items: {data: [{current_period_end: soon, price: {currency: 'usd', unit_amount}}]}});
+  const time = Math.floor(Date.now() / 1000), soon = time + 5 * 86_400;
   await stripe('customer.subscription.created', price(2000), time - 600);
   await dialog.getByText('プランは「契約の確認・解約」から変更できます。').scrollIntoViewIfNeeded();
   await shot('57-change-ja-mobile');
@@ -527,8 +527,28 @@ try {
   await page.evaluate(() => localStorage.setItem('language', 'en'));
   await page.setViewportSize({width: 1280, height: 800});
   await page.reload();
+  // A week before the next payment the chat names its day and amount, until that was read.
+  const day = new Intl.DateTimeFormat('en', {dateStyle: 'medium'}).format(soon * 1000), renewal = page.locator('#renewal');
+  await renewal.getByText(`Your next payment of $50.00 is on ${day}.`).waitFor();
+  await shot('73-renewal');
+  await renewal.getByRole('button', {name: 'See your plan'}).click();
+  await dialog.getByText('You have the Pro plan.', {exact: true}).waitFor();
+  await dialog.getByText(`Your next payment of $50.00 is on ${day}. If you do not want it, cancel before that day under “Manage or cancel”.`).waitFor();
+  await shot('74-next-payment');
+  await dialog.getByRole('button', {name: 'Close'}).click();
+  await page.evaluate(() => localStorage.setItem('language', 'ja'));
+  await page.setViewportSize({width: 375, height: 740});
+  await page.reload();
+  await renewal.getByText('$50.00です。').waitFor();
+  await shot('75-renewal-ja-mobile');
+  await renewal.getByRole('button', {name: 'OK'}).click();
+  await renewal.waitFor({state: 'hidden'});
+  await page.evaluate(() => localStorage.setItem('language', 'en'));
+  await page.setViewportSize({width: 1280, height: 800});
+  await page.reload();
   await page.getByRole('button', {name: 'Plan', exact: true}).click();
   await dialog.getByText('Pro (your plan)').waitFor();
+  assert.equal(await renewal.isVisible(), false);
   await dialog.getByText('Change your plan under “Manage or cancel”.').scrollIntoViewIfNeeded();
   await shot('58-changed');
   await page.evaluate(() => localStorage.setItem('language', 'ja'));
@@ -593,6 +613,7 @@ try {
   await page.locator('#menu').click();
   await page.getByRole('button', {name: 'プラン', exact: true}).click();
   await dialog.getByText('解約済みです').waitFor();
+  assert.equal(await dialog.locator('#billing-next').isVisible(), false);
   await shot('34-cancelled-ja-mobile');
   await dialog.getByRole('button', {name: '閉じる'}).click();
   assert.equal(await page.locator('#cancel-first').getAttribute('hidden'), ''); // nothing to confirm any more

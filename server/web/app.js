@@ -315,6 +315,9 @@ $('use-files').onchange = renderEmpty;
 const usd = (value, digits = 2) => new Intl.NumberFormat(language, {style: 'currency', currency: 'USD', maximumFractionDigits: digits}).format(value);
 const roundedUp = microUsd => usd(Math.ceil(microUsd / 100) / 1e4, 4);
 const DAYS = 31; // of the longest month, so that nothing is promised that a month does not hold
+const nextPaymentText = ({at, cents} = state.billing.nextPayment) => cents === null
+  ? t('Your next payment is on {0}. Its amount is shown under “Manage or cancel”.', formatDay(at)) : t('Your next payment of {0} is on {1}.', usd(cents / 100), formatDay(at));
+
 async function loadBilling() {
   const billing = state.billing = await api('GET', '/api/billing');
   $('open-billing').hidden = !billing.available;
@@ -323,12 +326,14 @@ async function loadBilling() {
   $('delete-account').cancelled.required = running;
   $('credit-lost').hidden = !(billing.balanceMicroUsd > 0);
   if (!billing.available) return;
-  const {paidUntil, topUp, canBuy, trial} = billing, credit = usd(billing.balanceMicroUsd / 1e6, 4);
+  const {paidUntil, nextPayment, topUp, canBuy, trial} = billing, credit = usd(billing.balanceMicroUsd / 1e6, 4);
   $('billing-balance').textContent = credit;
   $('billing-plan').textContent = paidUntil
-    ? t(running ? 'You have the {0} plan until {1}. Each monthly payment extends it.'
+    ? t(running ? nextPayment ? 'You have the {0} plan.' : 'You have the {0} plan until {1}. Each monthly payment extends it.'
       : 'Your subscription is cancelled, so there are no further monthly payments. You keep the {0} plan until {1}. Credit that is left stays usable.', billing.plan?.name, formatDay(paidUntil))
     : t(running ? 'Your subscription is running, but its last payment is missing or was refunded, so you have the free plan. Check it under “Manage or cancel”.' : 'You have the free plan.');
+  $('billing-next').hidden = !nextPayment;
+  if (nextPayment) $('billing-next').textContent = `${nextPaymentText()} ${t('If you do not want it, cancel before that day under “Manage or cancel”.')}`;
   const many = n => new Intl.NumberFormat(language).format(n);
   const card = (name, priceCents, messages, current, ...details) => {
     const item = element('li'), limits = element('p', 'free-models', t('Models without credit: {0} messages a week, {1} a month', many(messages.weekly), many(messages.monthly)));
@@ -426,7 +431,7 @@ function offerPlan(code) {
   $('notice-plan').hidden = !label;
   if (label) $('notice-plan').firstElementChild.textContent = t(label);
 }
-$('open-billing').onclick = $('plan-open').onclick = $('empty-plan').onclick = $('credit-low').lastElementChild.onclick = $('notice-plan').firstElementChild.onclick = async () => {
+$('open-billing').onclick = $('plan-open').onclick = $('empty-plan').onclick = $('credit-low').lastElementChild.onclick = $('renewal').children[1].onclick = $('notice-plan').firstElementChild.onclick = async () => {
   toggleMenu(false);
   try { await loadBilling(); $('billing-paying').hidden = !paying() || !$('billing-paying').textContent; $('billing-history').open = false; $('billing').showModal(); } catch (error) { notice(message(error)); }
 };
@@ -569,6 +574,10 @@ function renderEmpty() {
   const ready = state.models.length + state.cloud.length > 0;
   $('cloud-note').hidden = !isCloud() || Boolean(state.report);
   $('credit-low').hidden = $('cloud-note').hidden || !state.billing?.creditLow;
+  // Nobody should be surprised by a payment. Said a week before, until the person has read it.
+  const next = state.billing?.nextPayment;
+  $('renewal').hidden = !next || Boolean(state.report) || new Date(next.at) - Date.now() > 7 * 86_400_000 || localStorage.getItem('renewal') === next.at;
+  if (next) $('renewal').firstElementChild.textContent = nextPaymentText();
   $('use-web-label').hidden = !(isCloud() && state.webSearch);
   $('web-note').hidden = $('use-web-label').hidden || !$('use-web').checked;
   if (state.webSearch) $('web-note').textContent = t('For a web search, a short query also goes to a search service. Each search costs {0} more.', usd(state.webSearch.costMicroUsd / 1e6, 4));
@@ -854,6 +863,7 @@ function showSkillForm(shown) {
   $('skill-actions').hidden = $('skill-list').hidden = shown;
   $('skills-error').textContent = '';
 }
+$('renewal').lastElementChild.onclick = () => { localStorage.setItem('renewal', state.billing.nextPayment.at); renderEmpty(); input.focus(); };
 $('skill').onchange = () => { localStorage.setItem('skill', $('skill').value || 'none'); renderEmpty(); };
 $('open-skills').onclick = () => { toggleMenu(false); showSkillForm(false); $('skills').showModal(); };
 $('new-skill').onclick = () => editSkill(null);
@@ -1178,7 +1188,7 @@ const costOf = ({costMicroUsd}) => costMicroUsd === undefined ? [] : [element('p
 
 function drawReport() {
   const {report} = state, {result} = report, box = $('report');
-  $('messages').hidden = $('composer').hidden = $('empty').hidden = $('cloud-note').hidden = $('credit-low').hidden = true;
+  $('messages').hidden = $('composer').hidden = $('empty').hidden = $('cloud-note').hidden = $('credit-low').hidden = $('renewal').hidden = true;
   box.hidden = false;
   $('title').textContent = reportTitle(report);
   $('rename-chat').hidden = $('save-chat').hidden = true;

@@ -450,7 +450,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
 
   function billingState(userId) {
     const free = ledger.room(); // do not sell credit that the monthly limit would not let the customer use
-    const {topUp, plans: offers, portalLink, planChanges} = billing.offer(userId), plan = billing.plan(userId), paidUntil = billing.paidUntil(userId), subscription = billing.subscription(userId);
+    const {topUp, plans: offers, portalLink, planChanges} = billing.offer(userId), plan = billing.plan(userId), paidUntil = billing.paidUntil(userId), subscription = billing.subscription(userId), next = billing.nextPayment(userId);
     const messages = plan => plan && {weekly: plan.weeklyUnits, monthly: plan.monthlyUnits};
     const {availableMicroUsd: balanceMicroUsd, heldMicroUsd} = ledger.balance(userId), isCustomer = billing.isCustomer(userId);
     // Who already subscribes must not be able to start a second subscription by mistake.
@@ -464,7 +464,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
         return {id, name, ...cloud.messagesFor(settings, creditMicroUsd), reports: settings.reports === true ? Math.floor(creditMicroUsd / reportLimit(settings)) : 0};
       })}));
     return {available: true, portalLink, planChanges, plan: plan && {id: plan.id, name: plan.name}, plans: paidPlans, canBuy: paidPlans.some(p => p.paymentLink), balanceMicroUsd, heldMicroUsd, isCustomer, payments: billing.payments(userId), trial: isCustomer ? null : trialState(userId, balanceMicroUsd), creditLow: isCustomer && balanceMicroUsd < (plan ?? billing.plans[0]).creditMicroUsd / 10,
-      subscription, paidUntil: paidUntil && new Date(paidUntil).toISOString(),
+      subscription, paidUntil: paidUntil && new Date(paidUntil).toISOString(), nextPayment: next && {at: new Date(next.at).toISOString(), cents: next.cents},
       freeMessages: messages(plans.free),
       topUp: paidUntil && topUp && free >= topUp.creditMicroUsd ? topUp : null};
   }

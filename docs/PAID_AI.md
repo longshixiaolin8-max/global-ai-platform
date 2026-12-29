@@ -107,6 +107,11 @@ These come from summaries of search results; the pages could not be opened from 
 
 Before switching it on, also read: whether a description that is declined only after the picture was made costs something; the provider's rules for pictures of real people and of children; and the duty in the EU to mark pictures made by AI. The app passes on the file as it comes, so a mark inside it stays, but adds none itself. OpenAI's [agreement](https://openai.com/policies/services-agreement/) gives its customer, the operator, the rights in the output and does not allow use by minors without consent of their parents, according to the same kind of summary. The terms of the service have to pass both on.
 
+## The next payment
+The plan names the day and the amount of the next payment, and from a week before the chat does as well. Both come from Stripe's subscription events (`current_period_end` of the item; a renewal brings [an event](https://support.stripe.com/questions/how-to-determine-when-a-subscription-cycles-using-webhooks) with the new day). Where the amount is not certain, only the day is said. A balance or a discount that Stripe keeps for the customer, not for the subscription, is not seen, so less can be taken than was said.
+
+**Switch on Stripe's reminder by email too**, because nobody sees a line in an app they do not open: in the Dashboard's settings for subscriptions and emails, "Send emails about upcoming renewals" ([Stripe](https://docs.stripe.com/billing/revenue-recovery/customer-emails)). Read from search results, not tried.
+
 ## Changing the plan
 Customers change their plan on Stripe's customer portal, behind "Manage or cancel". The app offers it only with `"planChanges": true` under `billing`, because it cannot see how the portal is set up. **Built with a stand-in; no change was made at Stripe.**
 

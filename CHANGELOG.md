@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.97.0-alpha — 2026-12-29
+- **Nobody is surprised by a payment.** The plan shows the day and the amount of the next payment and how to avoid it. From a week before, the chat says it too, until the customer has read it. Before, the plan named only its last day, three days after the payment.
+- The amount is left out when a discount, a tax on top or a planned change could alter it.
+
 ## 0.96.0-alpha — 2026-12-29
 - **More of the chat is seen on a phone.** Model, skill, files and web search take one line below the message, which names what is chosen; a tap opens them. In an empty chat they stay open. The name of the model is no longer cut off.
 - **Enter right after opening the page sends the message.** Before, nothing happened until the list of models had arrived, and nobody was told.

@@ -1989,6 +1989,34 @@ test('what a cloud model reads follows the files, and its cache is used when que
   assert.deepEqual(s.logged, []);
 });
 
+test('the next payment is told with its day, and with its amount only when that is certain', async t => {
+  const s = await start(t), now = Math.floor(Date.now() / 1000), end = now + 5 * 86_400, at = new Date(end * 1000).toISOString();
+  s.enable();
+  await s.pay();
+  let created = now - 1000;
+  const next = async () => (await s.json('GET', '/api/billing')).nextPayment;
+  const told = async ({item = {}, price = {}, ...fields} = {}, time = created++) => {
+    await s.hook(JSON.stringify({type: 'customer.subscription.updated', livemode: false, created: time, data: {object: {id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: false,
+      discounts: [], schedule: null, pending_update: null, automatic_tax: {enabled: false},
+      items: {data: [{quantity: 1, current_period_end: end, discounts: [], tax_rates: [], price: {currency: 'usd', unit_amount: 2000, tax_behavior: 'unspecified', ...price}, ...item}]}, ...fields}}}));
+    return next();
+  };
+  assert.equal(await next(), null); // only the payment was reported
+  const known = {at, cents: 2000}, dayOnly = {at, cents: null};
+  assert.deepEqual(await told(), known);
+  for (const change of [{discounts: ['di_1']}, {item: {discounts: ['di_1']}}, {schedule: 'sub_sched_1'}, {pending_update: {}}, {automatic_tax: {enabled: true}},
+    {default_tax_rates: [{}]}, {item: {tax_rates: [{}]}}, {item: {quantity: 2}}, {price: {currency: 'eur'}}, {price: {unit_amount: null}}])
+    assert.deepEqual(await told(change), dayOnly, JSON.stringify(change));
+  assert.deepEqual(await told({automatic_tax: {enabled: true}, price: {tax_behavior: 'inclusive'}}), known);
+  for (const change of [{cancel_at_period_end: true}, {cancel_at: end}, {status: 'past_due'}, {pause_collection: {behavior: 'void'}}, {items: {data: []}}, {items: undefined}, {item: {current_period_end: 'soon'}}, {item: {current_period_end: now - 60}}])
+    assert.equal(await told(change), null, JSON.stringify(change));
+  assert.deepEqual(await told(), known);
+  assert.deepEqual(await told({item: {current_period_end: end + 86_400}}, now - 5000), known); // an older event arrives late
+  // Another account is told nothing of it.
+  s.db.prepare("UPDATE payment_customers SET user_id='someone else'").run();
+  assert.equal(await next(), null);
+});
+
 // A change of the plan on Stripe's page: a larger one at once for its price less the unused part of the month, a smaller one with the next payment.
 const UPGRADE = Math.floor(Date.now() / 1000) - 3600;
 const subscribed = (cents, created, extra = {}) => JSON.stringify({type: 'customer.subscription.updated', livemode: false, created, data: {object: {id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null,

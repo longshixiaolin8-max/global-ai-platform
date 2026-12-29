@@ -2,7 +2,7 @@
 // Stripe Payment Link, and Stripe reports the result to the webhook. No card data passes through here.
 import {createHmac, timingSafeEqual} from 'node:crypto';
 import {tx} from './db.mjs';
-import {paidPlans, paidUntil, subscriptionState} from './subscriptions.mjs';
+import {nextPayment, paidPlans, paidUntil, renewal, subscriptionState} from './subscriptions.mjs';
 import {calculateProfitBudget} from '../src/profit-policy.mjs';
 
 const MICRO_PER_CENT = 10_000;
@@ -127,6 +127,8 @@ export class Billing {
 
   subscription(userId) { return subscriptionState(this.#db, userId); }
 
+  nextPayment(userId) { return nextPayment(this.#db, userId); }
+
   /** How many payments have brought this account credit. */
   payments(userId) {
     return this.#db.prepare('SELECT COUNT(*) AS n FROM payments JOIN payment_customers USING (customer_id) WHERE user_id=?').get(userId).n;
@@ -164,16 +166,18 @@ export class Billing {
   }
 
   /** Events can arrive in any order, so an older one changes nothing, and an ended subscription stays ended. */
-  #subscription({id: subscription, customer, status, cancel_at: at, cancel_at_period_end: atPeriodEnd, items}, toldAt, now) {
+  #subscription(object, toldAt, now) {
+    const {id: subscription, customer, status, cancel_at: at, cancel_at_period_end: atPeriodEnd, items} = object, next = renewal(object);
     if (!id(subscription) || !id(customer)) return this.#log(new Error('A subscription event names no subscription or customer'));
     const ended = status === 'canceled' || status === 'incomplete_expired';
     const price = items?.data?.length === 1 && items.data[0]?.price?.currency === 'usd' ? items.data[0].price.unit_amount : null;
     const plan = this.plans.find(p => p.priceCents === price)?.id ?? null;
-    const {changes} = this.#db.prepare(`INSERT INTO subscriptions (subscription_id,customer_id,ending,ended,told_at,plan) VALUES (?,?,?,?,?,?)
+    const {changes} = this.#db.prepare(`INSERT INTO subscriptions (subscription_id,customer_id,ending,ended,told_at,plan,renews_at,renews_cents) VALUES (?,?,?,?,?,?,?,?)
       ON CONFLICT (subscription_id) DO UPDATE SET ending=excluded.ending, ended=excluded.ended, told_at=excluded.told_at,
+        renews_at=excluded.renews_at, renews_cents=excluded.renews_cents,
         changed_at=iif(plan<>excluded.plan, excluded.told_at, changed_at), plan=coalesce(excluded.plan, plan)
       WHERE excluded.ended>ended OR (excluded.ended=ended AND excluded.told_at>=told_at)`)
-      .run(subscription, customer, ended || at || atPeriodEnd ? 1 : 0, ended ? 1 : 0, toldAt, plan);
+      .run(subscription, customer, ended || at || atPeriodEnd ? 1 : 0, ended ? 1 : 0, toldAt, plan, next.at, next.cents);
     // The payment for a change may arrive before the news of it.
     if (changes) for (const {charge_id} of this.#db.prepare('SELECT charge_id FROM payments WHERE customer_id=? AND charged_at BETWEEN ? AND ? AND credit_micro_usd IS NOT NULL').all(customer, toldAt - BEFORE_CHANGE_MS, toldAt + AFTER_CHANGE_MS))
       this.#apply(charge_id, now);
