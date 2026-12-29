@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.109.0-alpha — 2026-12-29
+- **Said before the button.** Above the plans that can be bought stands now that they are paid every month until they are cancelled, that unused credit stays usable, also after that, and that used credit is not refunded. The last stood below all plans, the second nowhere.
+- Next to extra credit: it is paid once, does not extend the plan and adds no messages for models without credit.
+
 ## 0.108.0-alpha — 2026-12-29
 - **Check with another model.** Below the newest answer, another AI can be asked to look for mistakes in it. It gets the question, the passages and the answer. The highest cost is shown before, the real one after. Its opinion stays below the answer, also in the download and the export, and is marked as an opinion.
 - The query for a web search is written with a short date instead of a long technical one.

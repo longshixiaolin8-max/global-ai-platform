@@ -294,6 +294,11 @@
   <p id="billing-paying" class="short" role="status" hidden></p>
   <p id="billing-plan"></p>
   <p id="billing-next" hidden></p>
+  <ul id="billing-before" class="short" hidden>
+    <li>You pay every month until you cancel. After the first payment you can cancel in this window at any time.</li>
+    <li>Credit pays for the cloud models. What is left at the end of a month stays usable, also after you cancel. It is lost only if you delete your account.</li>
+    <li>Credit that you have used is not refunded, except where the law gives you that right.</li>
+  </ul>
   <p id="plans-model" class="hint" hidden></p>
   <ul id="plans"></ul>
   <p id="plans-hint" class="hint">About what the credit of one month is enough for, estimated from the prices of each model; one of these, not all together. Every message sends the chat so far, so a long chat costs more. Models that think before they answer cost more, too.</p>
@@ -312,8 +317,12 @@
   </details>
   <p id="billing-offer" class="hint">The price also covers payment fees, tax, hosting, support and our margin.</p>
   <p id="billing-change" class="hint" hidden>Change your plan under “Manage or cancel”. A larger plan starts at once: you pay its price less the unused part of your month, and get credit for what you pay. A smaller one starts with your next monthly payment. Credit that is left stays usable.</p>
-  <p class="hint">Credit that you have used is not refunded, except where the law gives you that right.</p>
-  <p id="billing-topup" class="hint" hidden></p>
+  <div id="billing-topup" class="hint" hidden>
+    <p id="topup-price"></p>
+    <p>It is paid once and does not extend your plan. It stays usable until it is used up.</p>
+    <p class="free-models">It adds no messages a week or a month for models without credit.</p>
+  </div>
+  <p id="billing-refund" class="hint">Credit that you have used is not refunded, except where the law gives you that right.</p>
   <p class="hint">You pay on Stripe's page. This app never sees your card. New credit appears once Stripe confirms the payment.</p>
   <p id="billing-closed" class="hint" hidden>The paid plans are not on sale at the moment.</p>
   <div class="actions"><a id="billing-more" class="button primary" target="_blank" rel="noopener" hidden>Add credit</a><a id="billing-portal" class="button" target="_blank" rel="noopener">Manage or cancel</a><button data-close>Close</button></div>

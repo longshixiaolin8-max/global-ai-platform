@@ -156,6 +156,8 @@ Without a local model a free account could not send any message. With `trial` in
 - `operator.mjs status` shows how many trials there were and what they can cost.
 
 ## What customers can check
+Above the plans that can be bought stand the monthly payment, what becomes of unused credit, and that used credit is not refunded. Extra credit says what it does not do: it does not extend the plan and adds no messages for models without credit. **If one of these rules changes, change the text with it.** Whether the text is enough for the law of each country is for the legal review.
+
 Before they pay, the plan dialog says for each cloud model about how many messages or reports a month's credit is enough for. The table above shows them for the example. A short message is assumed to send 1,000 tokens and receive 500. These are estimates from the prices in the settings file; compare them with real use after the first customers.
 
 "Where your credit went" in the plan dialog lists every answer, report, payment and refund with its amount in credit. A payment is listed with the credit it brought, not with its price. The list comes from the same ledger as the balance, so both always agree.

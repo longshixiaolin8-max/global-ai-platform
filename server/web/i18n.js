@@ -149,6 +149,10 @@ export const ja = {
   'About {0} short messages a day, or {1} a month in very long chats': '短いやりとりなら1日に約{0}件、とても長い会話なら1か月に約{1}件',
   'Messages a day: estimated for {0}.': '1日の件数は、{0}を使う場合の目安です。',
   'about {0} short {0:message|messages}': '短いやりとり 約{0}件', 'about {0} {0:message|messages} in very long chats': 'とても長い会話なら 約{0}件', 'at least {0} {0:report|reports}': 'レポート {0}件以上', ', or ': '、または',
+  'You pay every month until you cancel. After the first payment you can cancel in this window at any time.': '解約するまで、毎月のお支払いが続きます。最初のお支払いの後は、この画面からいつでも解約できます。',
+  'Credit pays for the cloud models. What is left at the end of a month stays usable, also after you cancel. It is lost only if you delete your account.': 'クレジットはクラウドのモデルに使います。月末に残った分は、解約した後も使えます。なくなるのは、アカウントを削除したときだけです。',
+  'It is paid once and does not extend your plan. It stays usable until it is used up.': 'お支払いは1回だけで、プランの期間は延びません。使い切るまで使えます。',
+  'It adds no messages a week or a month for models without credit.': 'クレジット不要のモデルで1週間や1か月に送れる数は増えません。',
   'Credit that you have used is not refunded, except where the law gives you that right.': '使ったクレジットは返金されません。ただし、法律で返金が認められている場合は除きます。',
   'The price also covers payment fees, tax, hosting, support and our margin.': '月額には、決済手数料、税金、サーバー、サポート、当社の利益も含まれます。',
   'Cancel your subscription first, under Plan, then "Manage or cancel". Deleting the account does not stop the payments.':

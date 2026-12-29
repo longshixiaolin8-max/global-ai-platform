@@ -33,7 +33,7 @@ Plain chat is free elsewhere, and $8 is below our smallest plan. So the reasons 
 | 4 | A chat that is not kept and does not use the memory | general practice, not checked | Done in 0.101 |
 | 5 | Tasks that run at a set time | ChatGPT | Done in 0.103 and 0.104 ([rules](SCHEDULES.md)). Not tried with a real model |
 | 6 | Let another model look for mistakes in an answer | complaints about ChatGPT and Gemini, Perplexity | Done in 0.108 for the newest answer, at the price of one model. Its use is not measured |
-| 7 | Say before a purchase what credit does not lift, such as the number of messages | Perplexity | Open: read our own texts for this |
+| 7 | Say before a purchase what credit does not lift, such as the number of messages | Perplexity | Done in 0.109: read as a new customer, two of the three rules stood below the buttons or nowhere |
 | 8 | Go on from an earlier answer in a second chat, without losing the first | general practice, not checked | Open |
 | 9 | Send the objections of the other model back with one press, for a corrected answer | follows from 6 | Open: first measure whether the objections are right |
 

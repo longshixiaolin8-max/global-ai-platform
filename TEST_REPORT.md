@@ -1,4 +1,4 @@
-# Test report — 2026-12-28 (0.108.0-alpha)
+# Test report — 2026-12-28 (0.109.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
@@ -31,6 +31,9 @@ With stand-ins: the search is made once, only for long files, only with a cloud 
 A file with another secret in each of two projects and outside: answers, by words and by meaning, reports and the search by a cloud model (stand-in) saw only their own. Another account reached none of it in ten kinds of request. In a browser: made, filled, a chat and a file moved, deleted in another window, deleted. Eighteen parts of the logic were taken out one at a time. Seventeen were noticed at once; the search inside a report only after the test was made stricter. Not tried with a real model.
 
 Instructions of a project: that they reach the model, in which order, that they are part of the highest price that is held, and that a long message does not push them out was checked with stand-ins. Eight parts of the logic were changed one at a time. Five were noticed at once and two after the tests were made stricter; the last only changes how much of an old chat fits when little credit is left, and no test covers it. **How well real models follow the instructions was not measured.** The price shown beside them is an estimate from the number of characters.
+
+## What is said before a purchase
+The rules in the text were compared with the code: extra credit leaves the plan's end and the message limits as they were, and credit works after the plan has ended (both in the test of subscriptions). The paid flow checks in the browser that the text stands above the first button, in English and in Japanese at 375 px, and that nothing is said twice. Three ways to break that were tried, and all were noticed. No customer has read it.
 
 ## Checking an answer with another model
 Stand-ins only: **whether a real model finds mistakes this way is not measured.** Four tests: real cost and the highest one named before, paid once if asked for twice, only models that did not write the answer and have room for all its passages, nothing kept for an answer that was written anew meanwhile, a deleted file, no credit, an empty reply, somebody else's chat, the downloaded file. One browser step, in English and in Japanese at 375 px, also with the window closed too early. Ten protections were taken out one at a time. Nine were noticed at once; the one for the closed window only after the check had been made stricter.

@@ -251,6 +251,12 @@ try {
   assert.deepEqual([await cards.locator('h3').allTextContents(), await cards.getByRole('link').count()], [['Free', 'Light', 'Standard (your plan)', 'Pro'], 0]);
   assert.deepEqual(await dialog.locator('.actions > :visible').allTextContents(), ['Add credit', 'Manage or cancel', 'Close']); // no second subscription
   await shot('24-after-payment');
+  // Extra credit: what it does not do is said next to its price, and what only subscribers-to-be need is gone.
+  for (const text of ['$10.00 once adds $', 'does not extend your plan', 'It adds no messages a week or a month for models without credit.']) assert.equal(await dialog.locator('#billing-topup').getByText(text).isVisible(), true, text);
+  assert.equal(await dialog.locator('#billing-before').isVisible(), false);
+  await dialog.locator('#billing-topup').scrollIntoViewIfNeeded();
+  await shot('24b-extra-credit');
+  assert.equal(await dialog.getByText('Credit that you have used is not refunded').locator('visible=true').count(), 1);
   console.log('ok - after a payment it answers and its real cost is taken from the credit');
 
   await close();
@@ -640,6 +646,13 @@ try {
   await first.locator('#billing').getByText('$2.80 of credit for cloud models a month').waitFor();
   assert.equal(await first.locator('#billing').getByText('Models without credit').first().isVisible(), false);
   if (folder) await first.screenshot({path: `${folder}/36-hosted-plan.png`});
+  {
+    // Before anything can be bought: the monthly payment, what becomes of unused credit, and that used credit is not refunded.
+    const before = first.locator('#billing-before'), texts = await before.locator('li').allInnerTexts();
+    assert.deepEqual([texts.length, /until you cancel/.test(texts[0]), /stays usable, also after you cancel/.test(texts[1]), /not refunded/.test(texts[2])], [3, true, true, true]);
+    assert.ok((await before.boundingBox()).y + (await before.boundingBox()).height <= (await first.locator('#plans a').first().boundingBox()).y);
+    assert.equal(await first.getByText('Credit that you have used is not refunded').locator('visible=true').count(), 1);
+  }
   await first.locator('#billing').getByRole('button', {name: 'Close'}).click();
   await first.evaluate(() => localStorage.setItem('language', 'ja'));
   await first.setViewportSize({width: 375, height: 740});
@@ -647,6 +660,11 @@ try {
   await first.getByText('ご利用には有料プランが必要です').waitFor();
   assert.equal(await first.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   if (folder) await first.screenshot({path: `${folder}/37-hosted-ja-mobile.png`});
+  await first.getByRole('button', {name: '有料プランを見る'}).click();
+  await first.locator('#billing-before').getByText('解約するまで、毎月のお支払いが続きます').waitFor();
+  assert.equal(await first.locator('#billing').evaluate(d => d.scrollWidth <= d.clientWidth), true);
+  if (folder) await first.screenshot({path: `${folder}/37b-before-ja-mobile.png`});
+  await first.locator('#billing').getByRole('button', {name: '閉じる'}).click();
   console.log('ok - without a local model the app says that it needs the paid plan, and promises no free messages');
 
   new Ledger(hostedDb).credit(hostedDb.prepare('SELECT id FROM users').get().id, 'stripe:ch_h', 1_000_000);

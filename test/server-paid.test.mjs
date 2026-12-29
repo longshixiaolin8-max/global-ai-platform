@@ -138,6 +138,7 @@ test('a subscription brings the paid plan, and it ends with the refund or the pa
   await s.hook(charge({id: 'ch_more', customer: 'cus_2', amount: 1000, amount_captured: 1000}));
   await s.hook(checkout(s.userId, {customer: 'cus_2', mode: 'payment'}));
   assert.equal(s.balance(), 7_900_000 + 3_800_000);
+  assert.deepEqual([await limit(), (await billing()).paidUntil], [50, paid.paidUntil]); // as the page says before it is bought
   s.db.prepare("UPDATE payments SET created_at=created_at-? WHERE charge_id='ch_1'").run(35 * day);
   assert.deepEqual([await limit(), (await billing()).paidUntil, (await billing()).canBuy, (await billing()).topUp], [2, null, true, null]);
   assert.equal((await local()).last.error, 'weekly_quota_exceeded');

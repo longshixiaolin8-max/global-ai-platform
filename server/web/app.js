@@ -381,11 +381,13 @@ async function loadBilling() {
   $('plans-model').textContent = t('Messages a day: estimated for {0}.', chosen(billing.plans[0].enoughFor).name);
   $('plans-model').hidden = !document.querySelector('#plans li > p:not(.free-models, :empty)');
   $('billing-change').hidden = !(billing.planChanges && running && paidUntil);
+  $('billing-before').hidden = !canBuy; // whoever can subscribe reads it before the buttons
+  $('billing-refund').hidden = canBuy;
   $('billing-closed').hidden = canBuy || running || Boolean(paidUntil);
   $('billing-more').hidden = $('billing-topup').hidden = !topUp;
   if (topUp) {
     $('billing-more').href = topUp.paymentLink;
-    $('billing-topup').textContent = t('Used up your credit? {0} once adds {1} of credit.', usd(topUp.priceCents / 100), usd(topUp.creditMicroUsd / 1e6));
+    $('topup-price').textContent = t('Used up your credit? {0} once adds {1} of credit.', usd(topUp.priceCents / 100), usd(topUp.creditMicroUsd / 1e6));
   }
   $('billing-portal').href = billing.portalLink;
   $('billing-portal').hidden = !billing.isCustomer;
