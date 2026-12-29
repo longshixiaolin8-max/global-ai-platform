@@ -233,9 +233,9 @@ try {
   await page.setViewportSize({width: 1100, height: 800});
   await page.evaluate(() => document.querySelector('#files').showModal());
   await page.locator('#file-input').setInputFiles(['slides/cafe-plan.pptx', 'sheets/workshop.xlsx'].map(f => fileURLToPath(new URL(`../../test/fixtures/${f}`, import.meta.url))));
-  await page.locator('#files-error', {hasText: 'added. 1 of 5 slides have no text'}).waitFor();
+  await page.locator('#files-error', {hasText: 'added. 1 of 5 slides has no text'}).waitFor();
   await page.locator('#files').getByText('workshop.xlsx').first().waitFor();
-  assert.equal(await page.locator('#files-error').textContent(), 'cafe-plan.pptx: added. 1 of 5 slides have no text, for example only a picture.');
+  assert.equal(await page.locator('#files-error').textContent(), 'cafe-plan.pptx: added. 1 of 5 slides has no text, for example only a picture.');
   await shot('files');
   await page.locator('#files [data-close]').first().click();
   await page.evaluate(() => document.querySelector('#new-chat').click());
@@ -425,7 +425,7 @@ try {
   await shot('recover');
   await page.locator('#auth-form [name=code]').fill(code.toLowerCase());
   await signIn('a different password');
-  await page.locator('#notice', {hasText: 'recovery code is used up'}).waitFor();
+  await page.locator('#news', {hasText: 'recovery code is used up'}).waitFor();
   assert.equal(await page.locator('code.recovery').count(), 0);
   ok('a forgotten password is replaced with the recovery code');
 
@@ -497,7 +497,10 @@ try {
       await dialog.locator('#save-project').click();
     };
     await make('Garden');
-    await page.locator('#notice', {hasText: 'You are now in “Garden”.'}).waitFor();
+    await page.locator('#news', {hasText: 'You are now in “Garden”.'}).waitFor();
+    // Good news does not look or sound like an error, and goes when something else is said.
+    assert.deepEqual(await page.evaluate(() => [document.querySelector('#notice').textContent, ...['#news', '#title'].map(x => getComputedStyle(document.querySelector(x)).color)].map((x, i, all) => i ? x === all[2] : x)), ['', true, true]);
+    await shot('news');
     assert.equal(await dialog.isVisible(), false);
     assert.equal(await place.locator('option:checked').innerText(), 'Garden');
     assert.equal(await list.locator('li').count(), 0);
@@ -536,7 +539,7 @@ try {
     await page.locator('#search').fill('');
     // It moves to another project, and the page follows.
     await make('House');
-    await page.locator('#notice', {hasText: 'You are now in “House”.'}).waitFor();
+    await page.locator('#news', {hasText: 'You are now in “House”.'}).waitFor();
     await place.selectOption({label: 'Garden'});
     await list.locator('button').first().click();
     await heading('What is the garden code?');

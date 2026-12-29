@@ -228,7 +228,7 @@ function showAuth() {
 async function showOffer() {
   const {trialMessages, fromCents} = await api('GET', '/api/welcome').catch(() => ({}));
   $('offer').replaceChildren(...[
-    trialMessages && t('Try it free: about {0} short messages, no card needed.', new Intl.NumberFormat(language).format(trialMessages)),
+    trialMessages && t('Try it free: about {0} short {0:message|messages}, no card needed.', new Intl.NumberFormat(language).format(trialMessages)),
     fromCents && t('Plans from {0} a month. When the credit is used up, the AI stops: it never costs more than you chose.', usd(fromCents / 100).replace('.00', '')),
   ].filter(Boolean).map(text => element('li', '', text)));
   $('offer').hidden = state.authMode !== 'register' || !$('offer').children.length;
@@ -263,7 +263,7 @@ $('auth-form').onsubmit = async event => {
     else await api('POST', state.authMode === 'register' ? '/api/register' : '/api/login', {email, password});
     form.reset();
     await start();
-    if (recovering) notice(t('Your new password is set, and the recovery code is used up. Create a new one under Account.'));
+    if (recovering) news(t('Your new password is set, and the recovery code is used up. Create a new one under Account.'));
   } catch (error) { $('auth-error').textContent = message(error); }
   $('auth-submit').disabled = false;
 };
@@ -346,7 +346,7 @@ async function loadBilling() {
   if (nextPayment) $('billing-next').textContent = `${nextPaymentText()} ${t('If you do not want it, cancel before that day under “Manage or cancel”.')}`;
   const many = n => new Intl.NumberFormat(language).format(n);
   const card = (name, priceCents, messages, current, ...details) => {
-    const item = element('li'), limits = element('p', 'free-models', t('Models without credit: {0} messages a week, {1} a month', many(messages.weekly), many(messages.monthly)));
+    const item = element('li'), limits = element('p', 'free-models', t('Models without credit: {0} {0:message|messages} a week, {1} a month', many(messages.weekly), many(messages.monthly)));
     if (current) item.setAttribute('aria-current', 'true');
     item.append(element('h3', '', current ? t('{0} (your plan)', name) : name), element('span', 'price', t('{0} a month', usd(priceCents / 100).replace('.00', ''))), ...details, limits);
     return item;
@@ -363,8 +363,8 @@ async function loadBilling() {
     const month = element('details', 'hint');
     month.dataset.plan = id;
     month.open = !daily || opened.has(id);
-    month.append(element('summary', '', t('{0} of credit for cloud models a month', usd(creditMicroUsd / 1e6))), ...enoughFor.map(({name, short, longest, reports}) => element('p', 'hint', `${name}: ${[t('about {0} short messages', many(short)), longest && t('about {0} messages in very long chats', many(longest)),
-        reports && t('at least {0} reports', many(reports))].filter(Boolean).join(t(', or '))}`)),
+    month.append(element('summary', '', t('{0} of credit for cloud models a month', usd(creditMicroUsd / 1e6))), ...enoughFor.map(({name, short, longest, reports}) => element('p', 'hint', `${name}: ${[t('about {0} short {0:message|messages}', many(short)), longest && t('about {0} {0:message|messages} in very long chats', many(longest)),
+        reports && t('at least {0} {0:report|reports}', many(reports))].filter(Boolean).join(t(', or '))}`)),
       ...(pictures ? [element('p', 'hint', t('Pictures: at least {0}', many(pictures)))] : []));
     const item = card(name, priceCents, messages, billing.plan?.id === id, element('p', '', daily), month);
     if (paymentLink) {
@@ -471,7 +471,7 @@ async function followPayment() {
   } else payingTimer = setTimeout(followPayment, 3000);
   const text = arrived ? t('Your payment has arrived. Your credit is now {0}.', usd(state.billing.balanceMicroUsd / 1e6, 4))
     : t('Stripe has not reported a payment yet. If you have paid, your credit appears here by itself; please do not pay a second time. If you have not paid, nothing was taken.');
-  if (arrived) notice($('billing').open ? '' : text);
+  if (arrived) news($('billing').open ? '' : text);
   if (line.textContent === text && !line.hidden) return;
   line.hidden = false;
   line.textContent = text;
@@ -592,7 +592,7 @@ $('project-form').onsubmit = async event => {
       open(null);
       await openProject(id);
       $('projects').close();
-      notice(t('You are now in “{0}”. New chats, files and reports belong to it.', name));
+      news(t('You are now in “{0}”. New chats, files and reports belong to it.', name));
       input.focus();
     }
   } catch (error) { $('projects-error').textContent = message(error); }
@@ -650,7 +650,7 @@ async function search(query) {
     const {conversations} = await api('POST', '/api/conversations/search', {query}, abort.signal);
     if (abort.signal.aborted) return;
     state.found = conversations;
-    $('search-status').textContent = t(!conversations.length ? 'No chat has all of these words.' : conversations.length === 1 ? '1 chat found' : '{0} chats found', conversations.length);
+    $('search-status').textContent = t(!conversations.length ? 'No chat has all of these words.' : '{0} {0:chat|chats} found', conversations.length);
     renderConversations();
   } catch (error) { if (!abort.signal.aborted) $('search-status').textContent = message(error); }
 }
@@ -767,8 +767,8 @@ function renderEmpty() {
   const trial = state.billing?.trial, many = new Intl.NumberFormat(language).format(trial?.messages ?? 0);
   const mustPay = ready && !state.models.length && Boolean(state.billing?.canBuy) && !(trial ? trial.messages : state.billing.balanceMicroUsd);
   if (isCloud() && trial?.messages) $('empty-text').textContent = trial.started
-    ? t('Answers come from a cloud model. Your free trial is enough for about {0} more short messages.', many)
-    : t('Answers come from a cloud model. You can try it free, with about {0} short messages.', many);
+    ? t('Answers come from a cloud model. Your free trial is enough for about {0} more short {0:message|messages}.', many)
+    : t('Answers come from a cloud model. You can try it free, with about {0} short {0:message|messages}.', many);
   if (mustPay) $('empty-text').textContent = t(trial ? 'Your free trial is used up. Answers come from a cloud model, which is part of the paid plans.' : 'Answers come from a cloud model, which is part of the paid plans.');
   $('empty-plan').hidden = !mustPay;
   $('starts').hidden = !ready || state.temporary;
@@ -856,7 +856,7 @@ async function loadFiles() {
   Object.assign(state, {files, findMicroUsd});
   $('meaning-command').hidden = meaning.available || hosted || Boolean(findMicroUsd);
   $('meaning').textContent = findMicroUsd || (hosted && state.assistMicroUsd) ? t('Files are searched by their words and, with a cloud model, by meaning and across languages.') : !meaning.available ? t('Search finds files by their words. To also find them by meaning and across languages, download this free model:')
-    : meaning.pending ? t('Preparing search by meaning: {0} passages left. You can already ask questions.', meaning.pending)
+    : meaning.pending ? t('Preparing search by meaning: {0} {0:passage|passages} left. You can already ask questions.', meaning.pending)
       : t('Search finds files by words and by meaning, also across languages.');
   if ((meaning.available && meaning.pending || files.some(f => f.scan?.waiting)) && $('files').open) state.meaningPoll = setTimeout(() => loadFiles().catch(() => {}), 2000);
   const has = state.files.length > 0;
@@ -876,7 +876,7 @@ async function loadFiles() {
     const label = element('span', '', file.name), {total, waiting, found} = file.scan ?? {};
     if (total) label.append(element('small', 'hint', waiting ? t('Reading pictures of pages: {0} of {1} done. You can already ask about these.', total - waiting, total)
       : found === total ? t('Text was read from pictures. It can contain mistakes.')
-        : t('{0} of {1} pictures of pages gave no reliable text, so they are not used.', total - found, total)));
+        : t('{0} of {1} {1:picture|pictures} of pages gave no reliable text, so {0:it is|they are} not used.', total - found, total)));
     item.append(label);
     if (state.projects.length) {
       const place = element('select');
@@ -916,8 +916,8 @@ $('file-input').onchange = async event => {
     try {
       const {pages, unreadPages} = await api('POST', `/api/files?${new URLSearchParams({name: file.name, project})}`, file);
       if (unreadPages && isSheets(file.name)) continue; // an empty sheet is normal
-      if (unreadPages && isSlides(file.name)) failures.push(`${file.name}: ${t('added. {0} of {1} slides have no text, for example only a picture.', unreadPages, pages)}`);
-      else if (unreadPages) failures.push(`${file.name}: ${t('added, but {0} of {1} pages have no readable text, so they will not be used.', unreadPages, pages)}`);
+      if (unreadPages && isSlides(file.name)) failures.push(`${file.name}: ${t('added. {0} of {1} {1:slide|slides} {0:has|have} no text, for example only a picture.', unreadPages, pages)}`);
+      else if (unreadPages) failures.push(`${file.name}: ${t('added, but {0} of {1} {1:page|pages} {0:has|have} no readable text, so {0:it|they} will not be used.', unreadPages, pages)}`);
     }
     catch (error) { failures.push(`${file.name}: ${message(error)}`); }
   }
@@ -1424,7 +1424,7 @@ function drawReport() {
   }
   const rejected = result.sections.flatMap(s => s.rejected);
   const shown = result.sections.flatMap(s => s.claims), quotes = shown.filter(c => c.quote).length;
-  const meta = element('div', 'meta', t('{0} sentences confirmed, {1} quoted from your files, {2} left out', shown.length - quotes, quotes, rejected.length));
+  const meta = element('div', 'meta', t('{0} {0:sentence|sentences} confirmed, {1} quoted from your files, {2} left out', shown.length - quotes, quotes, rejected.length));
   const download = element('a', '', t('Download (.md)'));
   download.href = `/api/reports/${report.id}.md`;
   download.setAttribute('download', '');
@@ -1961,6 +1961,9 @@ function element(tag, className = '', text = '') {
   if (text) node.textContent = text;
   return node;
 }
-function notice(text) { $('notice').textContent = text; $('notice-plan').hidden = true; }
+/** What went wrong or cannot be done now. */
+function notice(text) { $('notice').textContent = text; $('news').textContent = ''; $('notice-plan').hidden = true; }
+/** What went well. */
+function news(text) { notice(''); $('news').textContent = text; }
 
 start().catch(error => { if (error.code !== 'unauthenticated') { showAuth(); $('auth-error').textContent = message(error); } });

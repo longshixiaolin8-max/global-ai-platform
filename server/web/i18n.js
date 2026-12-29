@@ -38,7 +38,7 @@ export const ja = {
   'Weekdays in this answer do not fit their dates. Check which day is meant. The calendar says:': 'この回答には、日付と合わない曜日があります。どちらの日のことか確かめてください。カレンダーでは：',
   'Long chat: some older answers were left out': '長い会話のため、AIの古い回答の一部を省きました',
   'Search finds files by their words. To also find them by meaning and across languages, download this free model:': '今は言葉の一致で探しています。言い換えや別の言語でも見つけるには、次の無料モデルを入手してください：',
-  'Preparing search by meaning: {0} passages left. You can already ask questions.': '意味で探す準備をしています（残り{0}件）。質問は今すぐできます。',
+  'Preparing search by meaning: {0} {0:passage|passages} left. You can already ask questions.': '意味で探す準備をしています（残り{0}件）。質問は今すぐできます。',
   'Search finds files by words and by meaning, also across languages.': '言葉の一致と意味の両方で探します。別の言語の資料も見つかります。',
   'Written and checked by': '作成と確認をするAI', '{0} (counts as {1} messages)': '{0}（メッセージ{1}件分）', '{0} (cloud, at most {1} of credit)': '{0}（クラウド・最大{1}のクレジット）',
   'Your request, the headings of your files and the passages the report needs are sent to the provider of this model. Only the actual AI cost is taken from your credit, also when a report fails or is cancelled.': '依頼文、ファイルの見出し、レポートに必要な箇所が、このモデルの提供元に送られます。クレジットから引くのは実際にかかったAI費用だけです。途中で失敗・中止した場合も、それまでの費用は引きます。',
@@ -66,14 +66,14 @@ export const ja = {
   'Your next payment is on {0}. Its amount is shown under “Manage or cancel”.': '次のお支払いは{0}です。金額は「契約の確認・解約」で確認できます。',
   'If you do not want it, cancel before that day under “Manage or cancel”.': '続けない場合は、その日より前に「契約の確認・解約」から解約してください。',
   'You have the {0} plan until {1}. Each monthly payment extends it.': '{0}プランは{1}まで有効です。毎月のお支払いで延長されます。',
-  '{0} (your plan)': '{0}（ご利用中）', '{0} a month': '月額{0}', 'Models without credit: {0} messages a week, {1} a month': 'クレジット不要のモデル：1週間に{0}通、1か月に{1}通', '{0} of credit for cloud models a month': '1か月に{0}分のクラウドAI用クレジット', 'Subscribe to {0}': '{0}に申し込む',
+  '{0} (your plan)': '{0}（ご利用中）', '{0} a month': '月額{0}', 'Models without credit: {0} {0:message|messages} a week, {1} a month': 'クレジット不要のモデル：1週間に{0}通、1か月に{1}通', '{0} of credit for cloud models a month': '1か月に{0}分のクラウドAI用クレジット', 'Subscribe to {0}': '{0}に申し込む',
   Free: '無料',
   'See the paid plans': '有料プランを見る', 'Add credit': 'クレジットを追加', 'Used up your credit? {0} once adds {1} of credit.': 'クレジットを使い切った場合は、1回{0}のお支払いで{1}分を追加できます。',
   'Cloud models are part of the paid plans.': 'クラウドAIは有料プランで使えます。', 'You can also use a model that needs no credit.': 'クレジットのいらないモデルも使えます。',
   'Free trial': '無料のお試し', 'Free trial, credit {0}': '無料のお試し、残高{0}', 'This credit is your free trial. You get it once.': 'この残高は無料のお試し分です。お試しは1回だけです。',
   'You can try the cloud models free, once, with {0} of credit. It starts with your first message to one.': 'クラウドAIを、{0}分のクレジットで1回だけ無料で試せます。クラウドAIに最初のメッセージを送ると始まります。',
-  'Answers come from a cloud model. You can try it free, with about {0} short messages.': '回答はクラウドのAIが作成します。短いメッセージ約{0}通分を無料で試せます。',
-  'Answers come from a cloud model. Your free trial is enough for about {0} more short messages.': '回答はクラウドのAIが作成します。無料のお試しは、短いメッセージであと約{0}通分です。',
+  'Answers come from a cloud model. You can try it free, with about {0} short {0:message|messages}.': '回答はクラウドのAIが作成します。短いメッセージ約{0}通分を無料で試せます。',
+  'Answers come from a cloud model. Your free trial is enough for about {0} more short {0:message|messages}.': '回答はクラウドのAIが作成します。無料のお試しは、短いメッセージであと約{0}通分です。',
   'Your free trial is used up. Answers come from a cloud model, which is part of the paid plans.': '無料のお試しは終わりました。回答はクラウドのAIが作成します。ご利用には有料プランが必要です。',
   'What is left of your free trial is not enough for this. You can go on with a paid plan.': '無料のお試しの残りでは足りません。有料プランで続けられます。',
   'The free trial is not available right now. Cloud models are part of the paid plans.': '無料のお試しは、現在ご利用いただけません。クラウドAIは有料プランで使えます。',
@@ -93,7 +93,7 @@ export const ja = {
   'About {0} short messages a day, or {1} in very long chats': '1日に、短いやりとり約{0}件、またはとても長い会話で約{1}件',
   'About {0} short messages a day, or {1} a month in very long chats': '短いやりとりなら1日に約{0}件、とても長い会話なら1か月に約{1}件',
   'Messages a day: estimated for {0}.': '1日の件数は、{0}を使う場合の目安です。',
-  'about {0} short messages': '短いやりとり 約{0}件', 'about {0} messages in very long chats': 'とても長い会話なら 約{0}件', 'at least {0} reports': 'レポート {0}件以上', ', or ': '、または',
+  'about {0} short {0:message|messages}': '短いやりとり 約{0}件', 'about {0} {0:message|messages} in very long chats': 'とても長い会話なら 約{0}件', 'at least {0} {0:report|reports}': 'レポート {0}件以上', ', or ': '、または',
   'Credit that you have used is not refunded, except where the law gives you that right.': '使ったクレジットは返金されません。ただし、法律で返金が認められている場合は除きます。',
   'The price also covers payment fees, tax, hosting, support and our margin.': '月額には、決済手数料、税金、サーバー、サポート、当社の利益も含まれます。',
   'Cancel your subscription first, under Plan, then "Manage or cancel". Deleting the account does not stop the payments.':
@@ -150,7 +150,7 @@ export const ja = {
   'This skill has been deleted. Choose another one.': 'このスキルは削除されています。別のものを選んでください。',
   Conversations: 'チャット一覧', Usage: '利用状況', 'Messages used this week': '今週使ったメッセージ数', 'Messages used this month': '今月使ったメッセージ数',
   'Sign in': 'ログイン', 'Create account': 'アカウントを作成', 'Create an account': 'アカウントを作成',
-  'Try it free: about {0} short messages, no card needed.': '短いメッセージ約{0}通分を無料で試せます。カードの登録はいりません。',
+  'Try it free: about {0} short {0:message|messages}, no card needed.': '短いメッセージ約{0}通分を無料で試せます。カードの登録はいりません。',
   'Plans from {0} a month. When the credit is used up, the AI stops: it never costs more than you chose.': '有料は月額{0}から。クレジットを使い切るとAIが止まるので、選んだ金額より高くなりません。',
   'Options: {0}': '設定：{0}', 'Skill: {0}': 'スキル：{0}', Web: 'Web',
   'I already have an account': 'アカウントをお持ちの方', Email: 'メールアドレス', Password: 'パスワード',
@@ -184,13 +184,13 @@ export const ja = {
   'This text was read from a picture and can contain mistakes. Check important details in the original.': '画像から読み取った文章のため、誤りを含む場合があります。大事な点は原本で確認してください。',
   'Reading pictures of pages: {0} of {1} done. You can already ask about these.': '画像のページを読み取り中：{1}ページ中{0}ページ完了。完了した分は質問できます。',
   'Text was read from pictures. It can contain mistakes.': '画像から読み取った文章です。誤りを含む場合があります。',
-  '{0} of {1} pictures of pages gave no reliable text, so they are not used.': '画像のページ{1}ページ中{0}ページは、確かな文字を読み取れなかったため使いません。',
+  '{0} of {1} {1:picture|pictures} of pages gave no reliable text, so {0:it is|they are} not used.': '画像のページ{1}ページ中{0}ページは、確かな文字を読み取れなかったため使いません。',
   'reading pictures is not installed. Run “npm install” where the server is, then try again.': '画像の文字認識が未導入です。サーバー側で「npm install」を実行してからお試しください。',
   'ten of your files are still being read. Wait until some are done.': '読み取り中のファイルが10件あります。終わるまでお待ちください。',
   'Reading “{0}”…': '「{0}」を読み込んでいます…', 'page {0}': '{0}ページ', 'slide {0}': 'スライド{0}', 'sheet {0}': 'シート{0}', 'rows {0}–{1}': '{0}〜{1}行目', table: '表', 'This report saw only some rows of a longer table. Do not rely on its sums, counts or comparisons.': 'このレポートは、長い表の一部の行だけを見ています。合計、件数、比較は信用せず、元のファイルで確かめてください。', 'sheet {0}, rows {1}–{2}': 'シート{0}、{1}〜{2}行目',
   'Working with the table…': '表を調べています…', '{0}: sum': '「{0}」の合計', '{0}: average': '「{0}」の平均', '{0}: highest': '「{0}」の最大', '{0}: lowest': '「{0}」の最小', 'Number of rows': '行の数', 'for each “{0}”': '「{0}」ごと', 'Calculated by the app over the whole table, not by the AI': 'AIではなく、アプリが表全体から計算しました', 'and {0} more': 'ほか{0}件', '{0} of {1} rows': '{1}行のうち{0}行', '{0} rows without a value': '値のない行：{0}',
   'This answer saw only some rows of a longer table. Do not rely on its sums, counts or comparisons.': 'この答えは、長い表の一部の行だけを見ています。合計、件数、比較は信用せず、元のファイルで確かめてください。',
-  'added, but {0} of {1} pages have no readable text, so they will not be used.': '追加しましたが、{1}ページ中{0}ページは文字を読み取れなかったため使われません。',
+  'added, but {0} of {1} {1:page|pages} {0:has|have} no readable text, so {0:it|they} will not be used.': '追加しましたが、{1}ページ中{0}ページは文字を読み取れなかったため使われません。',
   'No files yet. Add some, then ask questions about them.': 'ファイルはまだありません。追加すると、内容について質問できます。',
   'Add files': 'ファイルを追加', 'Choose files': 'ファイルを選択',
   'Export chats, files, reports, skills and use of credit': 'チャット・ファイル・レポート・スキル・クレジットの使い道を書き出す', 'Delete account': 'アカウントを削除',
@@ -224,7 +224,7 @@ export const ja = {
   'Section {0} of {1}': '{1}項目中{0}項目め', 'Cancel report': '作成を中止', 'Download (.md)': 'ダウンロード（.md）', 'Try again': 'もう一度作成',
   'The AI found nothing in your files about these parts of your request: {0}. It can overlook something.': 'ご依頼のうち、AIがファイルに見つけられなかったこと: {0}（見落としの場合もあります）',
   'Planned, but nothing could be confirmed in your files: {0}.': '予定していたが、ファイルで確認できる内容がなかった項目: {0}',
-  '{0} sentences confirmed, {1} quoted from your files, {2} left out': '確認できた文 {0}件、ファイルからの引用 {1}件、除外した文 {2}件',
+  '{0} {0:sentence|sentences} confirmed, {1} quoted from your files, {2} left out': '確認できた文 {0}件、ファイルからの引用 {1}件、除外した文 {2}件',
   'Replaced by sentences from your files': 'ファイルの文に置き換えた文',
   'The wording of the AI could not be confirmed, so the report has the sentence of your file instead.': 'AIが書いた文は確認できなかったため、レポートにはファイルの文をそのまま載せています。',
   'There seems to be a mistake in your file here. Checked by the app: {0} = {1}, not {2}.': 'ファイルのこの部分に間違いがあるようです。アプリで確かめた結果: {0} = {1}（ファイルでは {2}）',
@@ -287,7 +287,7 @@ export const ja = {
   'no filled cells were found in this Excel file.': 'Excelファイルに、入力されたセルが見つかりません。',
   'this Excel file is damaged or cannot be read.': 'Excelファイルが壊れているか、読み取れません。',
   'this Excel file has too many cells. Keep the part you need and add that.': 'セルが多すぎます。必要な部分だけを残して追加してください。',
-  'added. {0} of {1} slides have no text, for example only a picture.': '追加しました。{1}枚のうち{0}枚は、画像だけなどで文字がありません。',
+  'added. {0} of {1} {1:slide|slides} {0:has|have} no text, for example only a picture.': '追加しました。{1}枚のうち{0}枚は、画像だけなどで文字がありません。',
   'this PDF needs a password. Save a copy without one, then add that.': 'パスワード付きのPDFです。パスワードなしの控えを保存して追加してください。',
   'no text was found in this PDF. Its pages are pictures, and reading those is not installed. Run “npm install” where the server is, then try again.': 'PDFに文字が見つかりません。ページが画像で、文字認識が未導入です。サーバー側で「npm install」を実行してからお試しください。',
   'this PDF is damaged or cannot be read.': 'PDFが壊れているか、読み取れません。',
@@ -312,7 +312,7 @@ export const ja = {
   'The model could not do this. Try again, or continue without it.': 'AIがうまく処理できませんでした。もう一度試すか、このまま進めてください。',
   'The model is still working on your last request. Wait a moment, then try again.': '前の依頼を処理中です。少し待ってからお試しください。',
   'You cancelled this report. No messages were counted.': '作成を中止しました。利用枠は減っていません。',
-  'Search chats': 'チャットを検索', '1 chat found': '1件見つかりました', '{0} chats found': '{0}件見つかりました', 'No chat has all of these words.': 'すべての言葉を含むチャットはありません。',
+  'Search chats': 'チャットを検索', '{0} {0:chat|chats} found': '{0}件見つかりました', 'No chat has all of these words.': 'すべての言葉を含むチャットはありません。',
   'More actions': 'その他の操作', 'Rename': '名前を変更', 'Rename chat': 'チャットの名前を変更', 'Enter a name of up to 200 characters.': '200文字以内で名前を入力してください。',
   'Enter up to 200 characters.': '200文字以内で入力してください。',
   'Write the rest': '続きを書く', 'A file this answer uses was deleted. Try again to get a new answer.': 'この回答が使っているファイルは削除されています。「もう一度作成」で新しい回答を作れます。',
@@ -357,9 +357,10 @@ export const forCustomers = {
 
 const stored = localStorage.getItem('language');
 export const language = stored ?? (navigator.language?.startsWith('ja') ? 'ja' : 'en');
+/** {0} is the first value. {0:message|messages} is the first word if that value is 1, otherwise the second; translations may leave it out. */
 export const t = (text, ...values) => {
   if (hosted && Object.hasOwn(forCustomers, text)) text = forCustomers[text];
-  return ((language === 'ja' && ja[text]) || text).replace(/\{(\d)\}/g, (_, i) => values[i]);
+  return ((language === 'ja' && ja[text]) || text).replace(/\{(\d)(?::([^|{}]*)\|([^|{}]*))?\}/g, (_, i, one, many) => one === undefined ? values[i] : String(values[i]) === '1' ? one : many);
 };
 export function setLanguage(value) { localStorage.setItem('language', value); location.reload(); }
 

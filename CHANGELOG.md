@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.102.0-alpha — 2026-12-29
+- Good news, such as a payment that has arrived, is no longer shown in red and announced like an error.
+- On tablets and narrow windows, the choice of model and skill could be hidden or covered when every option was shown. The options now take a second line there, and "Ask me first" stays on one.
+- English texts say "1 sentence" and "1 of 5 slides has" instead of "1 sentences" and "1 of 5 slides have".
+
 ## 0.101.0-alpha — 2026-12-29
 - **Temporary chats.** A chat that is in no list, search or export and neither uses the memory nor suggests anything for it. It is deleted when it is left, when the page is loaded again or closed, on signing out, and at the latest a day after its last message.
 - What stays is said in the chat: the cost, without the text, and that a cloud model's provider still receives the messages.

@@ -863,8 +863,24 @@ try {
     // A chat that is not kept: what stays elsewhere is said.
     await first.locator('#temporary').click();
     await first.locator('#temporary-note').getByText('Its cost stays in your list of costs, without the text. Messages still go to the provider of the cloud model').waitFor();
-    if (folder) await first.screenshot({path: `${folder}/81-temporary-cloud.png`});
-    await first.locator('#temporary').click();
+    // With everything that can be chosen, each button still takes one line.
+    const oneLine = async language => { for (const width of [1280, 1071, 1070, 900, 800, 721]) {
+      await first.setViewportSize({width, height: 800});
+      assert.deepEqual(await first.evaluate(() => [document.querySelector('#use-web-label').hidden, document.querySelector('#ask-first').offsetHeight <= document.querySelector('#send').offsetHeight + 1,
+        document.querySelector('#composer').scrollWidth <= document.querySelector('#composer').clientWidth, document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#composer select')].every(x => x.offsetWidth > 65),
+        [...document.querySelectorAll('#composer :is(select, label:not(.model), button)')].filter(x => x.offsetWidth).map(x => x.getBoundingClientRect()).every((a, i, all) => all.slice(i + 1).every(b => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top))]),
+      [false, true, true, true, true], `${language} ${width}`);
+      if (folder) await first.screenshot({path: `${folder}/81-temporary-cloud-${language}-${width}.png`});
+    } };
+    await oneLine('en');
+    await first.evaluate(() => localStorage.setItem('language', 'ja'));
+    await first.reload();
+    await first.getByText('残さないチャットを始める').waitFor();
+    await oneLine('ja');
+    await first.evaluate(() => localStorage.setItem('language', 'en'));
+    await first.setViewportSize({width: 1280, height: 800});
+    await first.reload();
+    await first.getByText('Start a temporary chat').waitFor();
   }
   console.log('ok - the instructions of a project say what they cost, and can be changed');
   console.log('ok - a model that has become dearer says so before the next message, until it was read');
