@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.86.0-alpha — 2026-12-29
+- The text about cloud models above the message field took seven lines of a phone all the time. It is now shown in full until the first message, then as one line that opens again. That line still says that messages go to the provider, that they use credit, and what each option that is switched on costs more.
+- That text no longer shows below a report.
+
 ## 0.85.0-alpha — 2026-12-29
 - Reports about long files: the plan was made from headings alone, and what stood below them was mostly missed. On a server without a local model, a cheap cloud model now first finds passages about the request, and the plan is made with them in view. In a last check with a local model in its place, 9 instead of 1 of 34 facts reached the writer. It is paid from the same limit that is shown before the report.
 - A plan whose lists of lines became too long was cut off, and the report was lost. The lists now have an end.

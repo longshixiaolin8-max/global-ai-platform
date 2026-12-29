@@ -220,6 +220,7 @@ async function loadModels() {
 const isCloud = () => state.cloud.includes($('model').value);
 $('model').onchange = () => { localStorage.setItem('model', $('model').value); renderEmpty(); showLastActions(); };
 $('use-web').onchange = renderEmpty;
+$('cloud-note').open = !localStorage.getItem('cloud-note'); // in full until the first message, then one line
 $('use-files').onchange = renderEmpty;
 
 const usd = (value, digits = 2) => new Intl.NumberFormat(language, {style: 'currency', currency: 'USD', maximumFractionDigits: digits}).format(value);
@@ -274,7 +275,6 @@ async function loadBilling() {
   if (trial) $('billing-trial').textContent = trial.started ? t('This credit is your free trial. You get it once.')
     : t('You can try the cloud models free, once, with {0} of credit. It starts with your first message to one.', usd(trial.creditMicroUsd / 1e6));
   $('plan-open').hidden = !canBuy;
-  $('credit-low').hidden = !billing.creditLow;
   $('credit-low').firstElementChild.textContent = t('Your credit is low: {0}.', credit);
   $('credit-low').lastElementChild.textContent = t(topUp ? 'Add credit' : 'See the paid plans');
   $('credit-low').lastElementChild.hidden = !topUp && !canBuy;
@@ -417,6 +417,7 @@ function open(conversation) {
 function renderEmpty() {
   const ready = state.models.length + state.cloud.length > 0;
   $('cloud-note').hidden = !isCloud() || Boolean(state.report);
+  $('credit-low').hidden = $('cloud-note').hidden || !state.billing?.creditLow;
   $('use-web-label').hidden = !(isCloud() && state.webSearch);
   $('web-note').hidden = $('use-web-label').hidden || !$('use-web').checked;
   if (state.webSearch) $('web-note').textContent = t('For a web search, a short query also goes to a search service. Each search costs {0} more.', usd(state.webSearch.costMicroUsd / 1e6, 4));
@@ -457,6 +458,10 @@ function renderEmpty() {
   $('suggest-paid').parentElement.hidden = !paidHelp;
   if (paidHelp) $('suggest-paid-text').textContent = t('After an answer, a small cloud model suggests what to remember. This costs at most {0} each time.', roundedUp(state.suggestMicroUsd));
   if (paidHelp) $('ask-note').textContent = t('“Ask me first” uses a small cloud model and costs at most {0}.', roundedUp(state.assistMicroUsd));
+  // The one line that is always there names the price of everything that is switched on.
+  const extra = [['skill-note', 'skill choice at most {0}', state.choiceMicroUsd], ['web-note', 'web search {0}', state.webSearch?.costMicroUsd],
+    ['files-note', 'files at most {0}', state.findMicroUsd], ['ask-note', '“Ask me first” at most {0}', state.assistMicroUsd]].filter(([id]) => !$(id).hidden);
+  $('cloud-extra').textContent = extra.length ? t('Extra: {0}.', extra.map(([, text, cost]) => t(text, roundedUp(cost))).join(' · ')) : '';
   if (paidHelp) $('describe-note').textContent = t('A small cloud model reads your instructions for this. That costs at most {0}.', roundedUp(state.assistMicroUsd));
 }
 
@@ -977,7 +982,7 @@ const costOf = ({costMicroUsd}) => costMicroUsd === undefined ? [] : [element('p
 
 function drawReport() {
   const {report} = state, {result} = report, box = $('report');
-  $('messages').hidden = $('composer').hidden = $('empty').hidden = true;
+  $('messages').hidden = $('composer').hidden = $('empty').hidden = $('cloud-note').hidden = $('credit-low').hidden = true;
   box.hidden = false;
   $('title').textContent = reportTitle(report);
   $('rename-chat').hidden = $('save-chat').hidden = true;
@@ -1196,6 +1201,7 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
   else if (!replaceLast) { input.value = ''; resize(); }
   showLastActions();
   $('send').hidden = true; $('stop').hidden = false;
+  if (isCloud() && !localStorage.getItem('cloud-note')) { localStorage.setItem('cloud-note', 'read'); $('cloud-note').open = false; }
   $('status').textContent = t('Answering');
 
   const question = element('li', 'user', content);

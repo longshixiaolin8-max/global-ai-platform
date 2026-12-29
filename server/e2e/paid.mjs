@@ -125,8 +125,9 @@ try {
   console.log('ok - the free plan is small, and its end leads to the paid plan');
 
   await model.selectOption({label: 'Example cloud model'});
-  await page.locator('#cloud-note').waitFor();
+  await page.getByText('are sent to the provider of this model. Each message uses credit.').waitFor(); // in full before the first message
   await ask();
+  await page.locator('#cloud-note:not([open])').waitFor();
   await page.getByText('Cloud models are part of the paid plans').waitFor();
   assert.equal(calls, 0);
   await shot('22-no-credit');
@@ -184,6 +185,11 @@ try {
   await form.getByRole('button', {name: 'Start report'}).click();
   await page.locator('#report').getByText('Descale every 60 days.').waitFor();
   await page.locator('#report').getByText('AI cost taken from your credit: $0.0').waitFor();
+  await page.locator('#new-chat').click();
+  await page.locator('#cloud-note').waitFor();
+  await page.locator('#reports button').first().click();
+  await page.locator('#report').getByText('Descale every 60 days.').waitFor();
+  assert.equal(await page.locator('#cloud-note').isVisible(), false); // it is about the chat
   await shot('28-cloud-report');
   await page.getByText('1 / 500 messages').waitFor(); // paid from the credit, not from the messages
   console.log('ok - a report by the cloud model shows its limit before and its cost after');
@@ -251,7 +257,14 @@ try {
   await page.locator('#use-files').uncheck();
   assert.equal(await page.locator('#skill-note').isVisible(), false);
   await page.locator('#skill').selectOption('auto');
-  await page.getByText(/A small cloud model chooses the skill first\. That costs at most \$0\.000\d more\./).waitFor();
+  const cloud = page.locator('#cloud-note'), extra = page.locator('#cloud-extra'), told = page.getByText(/A small cloud model chooses the skill first\. That costs at most \$0\.000\d more\./);
+  assert.match(await extra.innerText(), /^Extra: skill choice at most \$0\.000\d\.$/);
+  assert.equal(await told.isVisible(), false); // one line since the first message
+  await cloud.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await told.waitFor();
+  assert.equal(await extra.isVisible(), false); // not said twice
+  await cloud.locator('summary').click();
   await page.getByLabel('Message', {exact: true}).fill('What is inflation? I am new to this.');
   await page.keyboard.press('Enter');
   await page.locator('.meta').getByText('Skill: Explain simply').waitFor();
@@ -270,7 +283,7 @@ try {
   assert.equal(await page.getByLabel('Search the web').isChecked(), false); // it costs more, so the person decides
   assert.equal(await page.locator('#web-note').isVisible(), false);
   await page.getByLabel('Search the web').check();
-  await page.getByText('Each search costs $0.008 more.').waitFor();
+  await page.locator('#cloud-extra').getByText('web search $0.008').waitFor();
   await page.getByLabel('Message', {exact: true}).fill('When does the museum open on Sunday?');
   await page.keyboard.press('Enter');
   await page.getByText('Searching the web for “When does the museum open on Sunday?”…').waitFor();
@@ -313,7 +326,8 @@ try {
   await page.locator('#cloud-note').waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await page.locator('#skill').selectOption('auto');
-  await page.getByText('先に小さなクラウドAIがスキルを選びます').waitFor();
+  await page.getByText('スキル選び 最大$0.000').waitFor();
+  assert.ok((await page.locator('#cloud-note').boundingBox()).height < 80); // most of a phone is for the chat
   await shot('25-cloud-ja-mobile');
   await page.locator('#menu').click();
   await page.getByRole('button', {name: 'プラン', exact: true}).click();
@@ -431,7 +445,7 @@ try {
 
   new Ledger(hostedDb).credit(hostedDb.prepare('SELECT id FROM users').get().id, 'stripe:ch_h', 1_000_000);
   await first.reload();
-  await first.getByText(/「先に質問してもらう」は小さなクラウドAIを使います。費用は最大\$0\.00\d+です。/).waitFor();
+  await first.getByText(/先に質問 最大\$0\.00\d+/).waitFor();
   await first.getByLabel('メッセージ', {exact: true}).fill('Write a birthday card');
   await first.getByRole('button', {name: '先に質問してもらう'}).click();
   await first.getByText('クレジットを$0.000039使いました。').waitFor(); // 350 x $0.1/M + 8 x $0.5/M in two calls
@@ -440,7 +454,7 @@ try {
   await first.evaluate(() => localStorage.setItem('language', 'en'));
   await first.setViewportSize({width: 1280, height: 800});
   await first.reload();
-  await first.getByText(/“Ask me first” uses a small cloud model and costs at most \$0\.00\d+\./).waitFor();
+  await first.getByText(/“Ask me first” at most \$0\.00\d+/).waitFor();
   if (folder) await first.screenshot({path: `${folder}/47-questions-before.png`});
   await first.getByLabel('Message', {exact: true}).fill('Write a birthday card');
   await first.getByRole('button', {name: 'Ask me first'}).click();
@@ -511,9 +525,9 @@ try {
   if (folder) await first.screenshot({path: `${folder}/53-files-meaning.png`});
   await first.locator('#files').getByRole('button', {name: 'Close'}).click();
   await first.locator('#new-chat').click();
-  await first.getByText(/a small cloud model first reads the main words of your files to find the right passages\. That costs at most \$0\.00\d+ more\./).waitFor();
+  await first.locator('#cloud-extra').getByText(/files at most \$0\.00\d+/).waitFor();
   await first.getByLabel('Use my files').uncheck();
-  assert.equal(await first.locator('#files-note').isVisible(), false);
+  assert.doesNotMatch(await first.locator('#cloud-extra').innerText(), /files/);
   await first.getByLabel('Use my files').check();
   await first.getByLabel('Message', {exact: true}).fill('Can I keep a snake?');
   await first.keyboard.press('Enter');
@@ -524,7 +538,7 @@ try {
   await first.evaluate(() => localStorage.setItem('language', 'ja'));
   await first.setViewportSize({width: 375, height: 740});
   await first.reload();
-  await first.getByText('先に小さなクラウドAIがファイルの主な言葉を読んで').waitFor();
+  await first.getByText('ファイル 最大').waitFor();
   assert.equal(await first.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   if (folder) await first.screenshot({path: `${folder}/56-find-ja-mobile.png`});
   console.log('ok - without a local model a small cloud model finds a passage that shares no word with the question');
