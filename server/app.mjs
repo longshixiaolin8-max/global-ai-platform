@@ -193,6 +193,9 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     if (!user) throw new HttpError(pathname.startsWith('/api/') ? 401 : 404,
       pathname.startsWith('/api/') ? 'unauthenticated' : 'not_found');
     const plan = planOf(user);
+    // Opening the page and asking for something count as use. What a page left open fetches by itself does not.
+    const longer = key === 'GET /api/me' || req.method === 'POST' ? auth.extendSession(token) : null;
+    if (longer) res.setHeader('set-cookie', cookie(req, token, longer.maxAgeSeconds));
 
     if (key === 'POST /api/logout') {
       auth.logout(token);

@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.104.0-alpha)
+# State — 2026-12-28 (0.105.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -139,7 +139,7 @@ Deep research, GitHub and coding agents, changing a picture, audio, video, web a
 - Without EmbeddingGemma, questions in other words often find nothing. If the model server can hold only one model at a time, each question about files makes it swap models, which took over 10 seconds here. Follow-ups like "tell me more" then search only their own words.
 - Follow-ups about files get at most the two passages that the last answer named. An answer that named none, or a follow-up in words too far from the passage, still finds only what its own words find.
 - `src/reservation-ledger.mjs`, `src/v15-usage-meter.js`, `src/model-router.mjs` and `src/v15-policy.js` overlap each other or `server/`. `scripts/*v14*` and `scripts/stage-reviewed-source.py` are obsolete. Remove them with the owner's agreement.
-- Everybody has to sign in again two weeks after the last time, also who uses the app every day.
+- Everybody has to sign in again after 30 days, also who uses the app every day, because NIST SP 800-63B-4 recommends no more. (Read in the excerpts of a search engine; the page itself could not be opened from here.) A single other device cannot be signed out; only a new password does that, for all of them.
 - Sign-in rate limits are in memory, per process, so a restart clears them. Behind a proxy they rely on its `X-Forwarded-For` (`docs/PUBLISHING.md`).
 - Sign up reveals whether an email is registered; fixing that needs email verification.
 - Local reasoning models are asked to answer without reasoning, because Qwen 3.5 spent its whole answer length on it. A model that cannot turn it off can still hit `MAX_ANSWER_TOKENS`. There is no setting yet for harder questions that would gain from it.

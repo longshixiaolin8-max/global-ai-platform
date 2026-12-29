@@ -223,7 +223,7 @@ function showAuth() {
     $('auth-form').email.value = state.email;
     $('auth-form').password.focus();
   }
-  const note = back ? 'You have been signed out, because two weeks have passed or your password was changed. Sign in again to go on. What you wrote is still here.' : sessionStorage.getItem('auth-note');
+  const note = back ? 'You have been signed out. This happens after 30 days, after two weeks without use, and when your password is changed. Sign in again to go on. What you wrote is still here.' : sessionStorage.getItem('auth-note');
   sessionStorage.removeItem('auth-note');
   if (note) $('auth-note').textContent = t(note);
 }

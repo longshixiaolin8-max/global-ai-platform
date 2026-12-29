@@ -4,7 +4,9 @@ import {tx} from './db.mjs';
 
 const scryptAsync = promisify(scrypt);
 const COST = {N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 * 1024};
-const SESSION_MS = 14 * 86400000;
+const DAY = 86_400_000;
+// Use keeps a person signed in, but a stolen session must not live for ever. NIST SP 800-63B-4 recommends at most 30 days in all.
+const UNUSED_MS = 14 * DAY, SESSION_MS = 30 * DAY;
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32, without I, O, 0 and 1, which look alike
 const hashToken = token => createHash('sha256').update(token).digest('hex');
 let dummyHash;
@@ -104,8 +106,17 @@ export class Auth {
   createSession(userId, now = Date.now()) {
     const token = randomBytes(32).toString('base64url');
     this.#db.prepare('DELETE FROM sessions WHERE expires_at<=?').run(now);
-    this.#db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(hashToken(token), userId, now + SESSION_MS);
-    return {token, maxAgeSeconds: SESSION_MS / 1000};
+    this.#db.prepare('INSERT INTO sessions (token_hash,user_id,expires_at,signed_in_at) VALUES (?,?,?,?)').run(hashToken(token), userId, now + UNUSED_MS, now);
+    return {token, maxAgeSeconds: UNUSED_MS / 1000};
+  }
+
+  /** The person is using the app. Written at most once a day; null when there is nothing new to tell the browser. */
+  extendSession(token, now = Date.now()) {
+    const hash = hashToken(token), s = this.#db.prepare('SELECT signed_in_at, expires_at FROM sessions WHERE token_hash=? AND expires_at>?').get(hash, now);
+    const until = s && Math.min(now + UNUSED_MS, s.signed_in_at + SESSION_MS);
+    if (!s || until - s.expires_at < DAY) return null;
+    this.#db.prepare('UPDATE sessions SET expires_at=? WHERE token_hash=?').run(until, hash);
+    return {maxAgeSeconds: Math.floor((until - now) / 1000)};
   }
 
   /** For work without a session: {id, email, plan}. */

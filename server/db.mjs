@@ -226,6 +226,9 @@ export const MIGRATIONS = [`
   ALTER TABLE conversations ADD COLUMN schedule_id TEXT REFERENCES schedules(id) ON DELETE SET NULL;
   ALTER TABLE conversations ADD COLUMN unread INTEGER NOT NULL DEFAULT 0;
   CREATE INDEX conversations_by_schedule ON conversations(schedule_id) WHERE schedule_id IS NOT NULL;
+`, `
+  ALTER TABLE sessions ADD COLUMN signed_in_at INTEGER NOT NULL DEFAULT 0;
+  UPDATE sessions SET signed_in_at=expires_at-1209600000;
 `];
 
 /** For work that costs money: the browser chooses the id, so that asking twice, after a lost connection, does not start it twice.

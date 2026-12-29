@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {mkdtempSync, readFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 import {createServer, request as httpRequest} from 'node:http';
 import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
-import {openDatabase} from '../server/db.mjs';
+import {MIGRATIONS, openDatabase} from '../server/db.mjs';
 import {addressGroup, createApp} from '../server/app.mjs';
 import {Auth} from '../server/auth.mjs';
 import {todayIn, todayLine} from '../server/dates.mjs';
@@ -675,6 +678,65 @@ test('authentication: every API needs a session, logout revokes it, secrets are 
   await c.json('POST', '/api/logout');
   assert.equal((await client().json('GET', '/api/me', null, {headers: {cookie: old}})).status, 401);
   assert.equal((await c.json('POST', '/api/login', {email: 'A@example.com ', password: PASSWORD})).status, 200);
+});
+
+const DAY = 86_400_000;
+
+test('use keeps a person signed in, for 30 days at most', async () => {
+  const db = openDatabase(), auth = new Auth(db);
+  const {userId} = await auth.register('daily@example.com', PASSWORD, 0);
+  const {token, maxAgeSeconds} = auth.createSession(userId, 0), other = auth.createSession(userId, 0).token;
+  assert.equal(maxAgeSeconds, 14 * 86400);
+  assert.equal(auth.extendSession(token, DAY - 1), null, 'at most one change a day');
+  assert.deepEqual(auth.extendSession(token, 10 * DAY), {maxAgeSeconds: 14 * 86400});
+  assert.deepEqual([auth.user(token, 24 * DAY - 1)?.id, auth.user(token, 24 * DAY)], [userId, null], 'two weeks after the last use');
+  assert.equal(auth.user(other, 14 * DAY), null, 'another device does not profit');
+  assert.equal(auth.extendSession(other, 14 * DAY), null, 'what has ended does not come back');
+  assert.equal(auth.user(other, 14 * DAY), null);
+  assert.deepEqual(auth.extendSession(token, 20 * DAY), {maxAgeSeconds: 10 * 86400}, 'never beyond the 30 days');
+  assert.equal(auth.extendSession(token, 29.5 * DAY), null);
+  assert.deepEqual([auth.user(token, 30 * DAY - 1)?.id, auth.user(token, 30 * DAY)], [userId, null]);
+  const daily = auth.createSession(userId, 0).token;
+  let days = 0;
+  while (auth.user(daily, days * DAY)) auth.extendSession(daily, days++ * DAY);
+  assert.equal(days, 30);
+  assert.equal(auth.extendSession('unknown', 0), null);
+});
+
+test('opening the page and sending count as use, a page left open does not, and no other answer undoes signing out', async t => {
+  const {client, db} = await start(t);
+  const c = client();
+  await c.signUp('a@example.com');
+  const ends = () => db.prepare('SELECT max(expires_at) AS at FROM sessions').get().at, soon = Date.now() + 5 * DAY;
+  const older = () => db.prepare('UPDATE sessions SET expires_at=?, signed_in_at=?').run(soon, soon - 14 * DAY);
+  const token = c.cookie();
+  older();
+  for (const path of ['/api/conversations', '/api/tasks', '/api/usage']) assert.equal((await c.call('GET', path)).headers.get('set-cookie'), null);
+  assert.equal(ends(), soon);
+  const me = await c.call('GET', '/api/me');
+  assert.match(me.headers.get('set-cookie'), new RegExp(`^${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=1209[56]\\d\\d$`));
+  assert.ok(ends() > soon + 8 * DAY);
+  assert.equal((await c.call('GET', '/api/me')).headers.get('set-cookie'), null, 'said once');
+  older();
+  assert.ok((await c.call('POST', '/api/conversations')).headers.get('set-cookie').startsWith(token));
+  assert.ok(ends() > soon + 8 * DAY);
+  older();
+  const changed = await c.call('POST', '/api/me/password', {password: PASSWORD, newPassword: 'a new long passphrase'});
+  assert.ok(!changed.headers.get('set-cookie').includes(token), 'only the new session');
+  assert.equal((await client().json('GET', '/api/me', null, {headers: {cookie: token}})).status, 401);
+  older();
+  assert.match((await c.call('POST', '/api/logout')).headers.get('set-cookie'), /^gap_session=; .*Max-Age=0$/);
+  assert.equal(ends(), null);
+});
+
+test('who was signed in before the update stays so, with the time that has passed counted', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'gap-')), 'old.db'), old = new DatabaseSync(path), n = MIGRATIONS.findIndex(m => m.includes('signed_in_at'));
+  for (const m of MIGRATIONS.slice(0, n)) old.exec(m);
+  old.exec(`INSERT INTO users (id,email,password_hash,plan,created_at) VALUES ('a','a@example.com','x','free',0); INSERT INTO sessions VALUES ('h','a',${20 * DAY}); PRAGMA user_version=${n}`);
+  old.close();
+  const db = openDatabase(path);
+  assert.deepEqual({...db.prepare('SELECT signed_in_at AS since, expires_at AS until FROM sessions').get()}, {since: 6 * DAY, until: 20 * DAY});
+  db.close();
 });
 
 test('login attempts are limited per account', async t => {

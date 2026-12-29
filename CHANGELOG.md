@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.105.0-alpha — 2026-12-29
+- Who uses the app stays signed in for up to 30 days instead of 14. Two weeks without use still end it, and so do signing out and a new password. A page that is only left open does not count as use.
+
 ## 0.104.0-alpha — 2026-12-29
 - **Tasks at a set time have a screen.** Write a request, choose the days and the time, and each answer waits as a new chat. The most that one run and one month can cost is shown before a task can be saved.
 - Answers that were not read yet are marked in the list of chats and counted next to "Tasks". A task that stopped by itself is named above the message field, with the reason.
