@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.93.0-alpha — 2026-12-29
+- **"Ask me first" and the name for a skill survive a lost connection and are paid for once.** Before, the browser could send the request a second time by itself, and both were paid for. Now the page chooses an id, waits until it is connected again and gets the questions that were written meanwhile. Closing the window still stops the work.
+
 ## 0.92.0-alpha — 2026-12-29
 - **Who comes back from Stripe's page sees whether the payment has arrived.** The page asked only once. If Stripe reported the payment a moment later, it went on showing the free plan and the buttons to subscribe, so that somebody could pay twice. Now it says that no payment is reported yet and not to pay again, looks every three seconds while it is open, and then says that the payment has arrived and what the credit is. This also works if a phone loads the page again meanwhile, and the next person at the same computer sees nothing of it.
 

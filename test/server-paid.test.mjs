@@ -1663,6 +1663,37 @@ test('questions can be stopped, and are asked once at a time', async t => {
   assert.equal((await s.help()).status, 200);
 });
 
+test('questions are asked and paid for once, however often the page has to ask for them', async t => {
+  let release;
+  const s = await startHelp(t, {reply: res => { release = () => res.end(sse(delta(QUESTIONS, 'stop'), usage(500, 60), '[DONE]')); }});
+  s.enable(); await s.pay();
+  const before = s.balance(), requestId = randomUUID(), body = {content: 'Write a birthday card', model: 'cloud:big', requestId}, lost = new AbortController();
+  const first = s.call('POST', '/api/assist/questions', body, lost.signal).catch(() => {});
+  await until(() => s.calls.cloud.length === 2);
+  lost.abort(); await first; // the connection breaks, and the work goes on
+  const again = [s.help({requestId}), s.help({requestId})];
+  assert.equal((await s.help({requestId: randomUUID()})).error, 'assist_busy');
+  await s.json('DELETE', `/api/assist/${randomUUID()}`); // another one
+  release();
+  for (const answer of [...await Promise.all(again), await s.help({requestId})]) assert.deepEqual([answer.status, answer.questions.length, answer.costMicroUsd], [200, 1, 86]);
+  assert.deepEqual([s.calls.cloud.length, before - s.balance()], [2, 86]);
+  for (const wrong of ['x', 7, 'a/b/c/d/e']) assert.equal((await s.help({requestId: wrong})).status, 400);
+
+  // Only the person stops it.
+  release = null;
+  const next = randomUUID(), stopped = s.help({requestId: next});
+  await until(() => release);
+  await s.json('DELETE', `/api/assist/${next}`);
+  assert.equal((await stopped).error, 'assist_failed');
+  // With the account, what was kept goes too.
+  release = null;
+  const last = s.help({requestId: randomUUID()});
+  await until(() => release);
+  await s.json('DELETE', '/api/me', {password: 'correct horse battery', subscriptionCancelled: true});
+  assert.equal((await last).error, 'assist_failed');
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM reservations WHERE state='reserved'").get().n, 0);
+});
+
 test('a free trial pays for questions too; a local model or no helper keeps them free or away', async t => {
   const s = await startHelp(t, {trial: TRIAL});
   s.enable(); earn(s, 1);

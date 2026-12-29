@@ -159,6 +159,21 @@ async function startOnce(path, body, line) {
   return id;
 }
 
+/** Help before a message, done and paid for once, however often the connection breaks. Only `signal` stops it. */
+async function helpOnce(path, body, signal, line) {
+  const requestId = crypto.randomUUID(), stop = () => { api('DELETE', `/api/assist/${requestId}`).catch(() => {}); };
+  signal.addEventListener('abort', stop);
+  try {
+    for (;;) {
+      try { return await api('POST', path, {...body, requestId}, signal); }
+      catch (error) { if (signal.aborted || !unreachable(error)) throw error; }
+      line.textContent = t('Connection lost. This goes on as soon as you are connected again.');
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      signal.throwIfAborted();
+    }
+  } finally { signal.removeEventListener('abort', stop); }
+}
+
 // ---- Sign in ----
 /** The page is loaded again, so nothing of this account can be left in it for the next person. */
 function leave(note = '') {
@@ -844,7 +859,7 @@ $('describe-skill').onclick = async () => {
   $('skills-error').textContent = '';
   $('describe-status').textContent = t('Reading your instructions…');
   try {
-    const skill = await api('POST', '/api/assist/skill', {content, model: helpModel()}, abort.signal);
+    const skill = await helpOnce('/api/assist/skill', {content, model: helpModel()}, abort.signal, $('describe-status'));
     const cost = helpCost(skill.costMicroUsd);
     if (abort.signal.aborted) return;
     name.value = skill.name;
@@ -1267,7 +1282,7 @@ $('ask-first').onclick = async () => {
   $('ask-status').textContent = t('Reading your request…');
   $('ask').showModal();
   try {
-    const {questions, costMicroUsd} = await api('POST', '/api/assist/questions', {content, model: helpModel()}, abort.signal);
+    const {questions, costMicroUsd} = await helpOnce('/api/assist/questions', {content, model: helpModel()}, abort.signal, $('ask-status'));
     const cost = helpCost(costMicroUsd);
     if (abort.signal.aborted) return;
     $('ask-status').textContent = `${t(questions.length ? 'Pick or write what fits, and leave the rest empty.' : 'Your request is clear. There is nothing to ask.')} ${cost}`;

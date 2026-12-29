@@ -624,6 +624,31 @@ try {
   await first.locator('#ask').getByRole('button', {name: 'Close'}).click();
   await followed;
   assert.ok(hostedCredit().availableMicroUsd < had);
+  // The connection breaks while the questions are written: they appear once it is back, and are paid for once.
+  const beforeLoss = hostedCredit().availableMicroUsd;
+  await first.route('**/api/assist/questions', async route => {
+    route.fetch().catch(() => {}); // it arrives, and nobody hears the answer
+    await new Promise(resolve => setTimeout(resolve, 300));
+    await first.context().setOffline(true);
+    await route.abort('connectionreset');
+  }, {times: 1});
+  await first.getByRole('button', {name: 'Ask me first'}).click();
+  await first.locator('#ask').getByText('Connection lost. This goes on as soon as you are connected again.').waitFor();
+  if (folder) await first.screenshot({path: `${folder}/70-questions-lost.png`});
+  await first.waitForTimeout(3000); // they are finished meanwhile
+  await first.context().setOffline(false);
+  await first.getByLabel('A friend').waitFor();
+  await first.locator('#ask-status').getByText('This took $0.000039 of your credit.').waitFor();
+  assert.equal(beforeLoss - hostedCredit().availableMicroUsd, 39);
+  await first.locator('#ask').getByRole('button', {name: 'Close'}).click();
+  // Chromium sends a request again by itself when the connection it was sent on is closed.
+  await first.getByRole('button', {name: 'Ask me first'}).click();
+  await first.waitForTimeout(500);
+  hosted.closeAllConnections();
+  await first.locator('#ask-status').getByText('This took $0.000039 of your credit.').waitFor();
+  assert.equal(beforeLoss - hostedCredit().availableMicroUsd, 2 * 39);
+  await first.locator('#ask').getByRole('button', {name: 'Close'}).click();
+  problems.splice(0, problems.length, ...problems.filter(p => !/ERR_INTERNET_DISCONNECTED|ERR_CONNECTION_RESET|ERR_EMPTY_RESPONSE/.test(p)));
   await first.getByRole('button', {name: 'Skills', exact: true}).click();
   await first.getByRole('button', {name: 'New skill'}).click();
   await first.getByText(/A small cloud model reads your instructions for this\. That costs at most \$0\.00/).waitFor();
@@ -632,7 +657,7 @@ try {
   await first.getByText(/Done\. Check both fields, then save\. This took \$0\.0000\d+ of your credit\./).waitFor();
   assert.equal(await first.locator('#skill-form [name=name]').inputValue(), 'Card writing');
   if (folder) await first.screenshot({path: `${folder}/49-describe.png`});
-  console.log('ok - without a local model a small cloud model asks the questions and names a skill, and says what that costs');
+  console.log('ok - without a local model a small cloud model asks the questions and names a skill, says what that costs, and is paid once if the connection breaks');
 
   await first.locator('#cancel-skill').click();
   await first.locator('#skills').getByRole('button', {name: 'Close'}).click();

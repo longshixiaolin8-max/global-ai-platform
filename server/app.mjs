@@ -93,7 +93,9 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   }
   const unseenAnswers = new Set(); // stopped cloud answers whose real cost is not known yet: {stop, done}
   const answers = new RunningAnswers();
-  const busy = new Set(), suggesting = new Set(), assisting = new Set(), lastUsed = new Map();
+  // The last help before a message of each account: {id, at, stop, ended, outcome}. It is kept for a while, for a page that lost the connection.
+  const helping = new Map(), HELP_KEPT_MS = 10 * 60_000;
+  const busy = new Set(), suggesting = new Set(), lastUsed = new Map();
   const sent = new SentChats(cacheMs), sentFiles = new SentChats(cacheMs), finder = new PassageFinder(knowledge);
   const embeddings = new Embeddings({db, ai, log, busy: () => busy.size > 0});
   embeddings.start(); // files added before the search model was installed
@@ -199,7 +201,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       if (billing?.subscription(user.id) === 'running' && subscriptionCancelled !== true) throw new HttpError(409, 'subscription_running');
       if ([...busy].some(id => chats.get(user.id, id))) throw new HttpError(409, 'conversation_busy');
       if (!await auth.checkPassword(user.id, password)) throw new HttpError(403, 'wrong_password');
-      await Promise.all([reports.stopFor(user.id), pictures?.stopFor(user.id)]);
+      await Promise.all([reports.stopFor(user.id), pictures?.stopFor(user.id), stopHelp(user.id)]);
       auth.deleteAccount(user.id);
       scans.prune();
       res.setHeader('set-cookie', cookie(req, '', 0));
@@ -264,6 +266,12 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     }
 
     if (key === 'POST /api/assist/questions' || key === 'POST /api/assist/skill') return assist(req, res, user, plan, pathname.endsWith('/skill'));
+    const help = /^\/api\/assist\/([\w-]{8,100})$/.exec(pathname);
+    if (help && req.method === 'DELETE') {
+      const job = helping.get(user.id);
+      if (job?.id === help[1]) job.stop.abort();
+      return send(res, 200, {ok: true});
+    }
 
     if (key === 'GET /api/memories') return send(res, 200, {memories: memories.list(user.id),
       usedTokens: memories.usedTokens(user.id), maxTokens: MAX_MEMORY_TOKENS, ...memories.settings(user.id)});
@@ -538,26 +546,48 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   // Help before the real work: free by a local model. Without any, the operator's cheap cloud model does it at the customer's cost.
   // The caller decides what to use of it.
   async function assist(req, res, user, plan, forSkill) {
-    const {content, model} = await readJson(req);
+    const {content, model, requestId = null} = await readJson(req);
     if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
+    if (requestId !== null && (typeof requestId !== 'string' || !/^[\w-]{8,100}$/.test(requestId))) throw new HttpError(400, 'invalid_request');
     const notes = memories.settings(user.id).use && !forSkill ? memories.list(user.id).map(m => m.text) : [];
     if ([content, ...notes].reduce((sum, text) => sum + estimateTokens(text), ASSIST_TOKENS) > contextTokens) throw new HttpError(413, 'message_too_long');
     const localModels = await ai.models(), helper = helperFor(localModels, model);
     if (!helper && !localModels.includes(model)) throw new HttpError(503, 'model_unavailable');
-    if (assisting.has(user.id)) throw new HttpError(409, 'assist_busy');
-    if (!limiter(`assist:${user.id}`, 60)) throw new HttpError(429, 'too_many_attempts');
-    const stop = new AbortController(), onClose = () => stop.abort(), timer = setTimeout(onClose, 120_000);
-    assisting.add(user.id);
-    res.on('close', onClose);
+    // Asked for again, by a browser on its own or by a page that is connected again: it is done and paid for once.
+    let job = helping.get(user.id);
+    if (!requestId || job?.id !== requestId) {
+      if (job && !job.ended) throw new HttpError(409, 'assist_busy');
+      if (!limiter(`assist:${user.id}`, 60)) throw new HttpError(429, 'too_many_attempts');
+      for (const [id, {ended, at}] of helping) if (ended && Date.now() - at > HELP_KEPT_MS) helping.delete(id);
+      const started = job = {id: requestId, at: Date.now(), stop: new AbortController(), ended: false};
+      if (!requestId) res.on('close', () => started.stop.abort()); // nobody could ask for it again
+      helping.set(user.id, job);
+      job.outcome = help(req, user, plan, {helper, model, content, notes, forSkill, stop: job.stop}).then(result => ({result}), error => ({error}))
+        .finally(() => Object.assign(started, {ended: true, at: Date.now()}));
+    }
+    const {result, error} = await job.outcome;
+    if (res.destroyed) return;
+    if (error) throw error;
+    return send(res, 200, result);
+  }
+
+  async function stopHelp(userId) {
+    const job = helping.get(userId);
+    job?.stop.abort();
+    await job?.outcome;
+    helping.delete(userId);
+  }
+
+  async function help(req, user, plan, {helper, model, content, notes, forSkill, stop}) {
+    const timer = setTimeout(() => stop.abort(), 120_000);
     let costs = null;
     try {
       if (helper) startTrial(req, user.id);
       if (helper) costs = paidCalls({cloud, ledger, accountId: user.id, id: `help-${randomUUID()}`, model: helper, plan, limitMicroUsd: assistMost(helper), pausesMs: []});
       const by = {ai: costs ?? ai, model: helper ?? model, signal: stop.signal};
       const result = forSkill ? await describeSkill({...by, instructions: content}) : {questions: await askBack({...by, request: content, notes})};
-      return send(res, 200, {...result, ...(costs && {costMicroUsd: costs.costMicroUsd})});
+      return {...result, ...(costs && {costMicroUsd: costs.costMicroUsd})};
     } catch (error) {
-      if (res.destroyed) return;
       if (error instanceof HttpError) throw error;
       const cost = costs && {costMicroUsd: costs.costMicroUsd};
       if (REFUSED[error.code] || error.code === 'too_many_active_requests') throw new HttpError(REFUSED[error.code] ?? 429, error.code, cost ?? {});
@@ -565,8 +595,6 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       throw new HttpError(502, 'assist_failed', cost ?? {});
     } finally {
       clearTimeout(timer);
-      res.off('close', onClose);
-      assisting.delete(user.id);
     }
   }
 
@@ -876,7 +904,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   }
 
   const stopUnseen = () => Promise.all([...unseenAnswers].map(job => { job.stop(); return job.done; }));
-  server.stopJobs = () => Promise.all([answers.close().then(stopUnseen), reports.stopAll(), pictures?.stopAll(), embeddings.stop(), scans.stop()]);
+  server.stopJobs = () => Promise.all([answers.close().then(stopUnseen), reports.stopAll(), pictures?.stopAll(), embeddings.stop(), scans.stop(), ...[...helping.keys()].map(stopHelp)]);
   return server;
 }
 
