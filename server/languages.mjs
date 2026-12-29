@@ -45,6 +45,9 @@ for (const shown of IDS) {
     else LANGUAGE_NAMES.add(name.split(' ').at(-1));
   }
 }
+export const isLanguageName = word => LANGUAGE_NAMES.has(word);
+/** In languages written without spaces. */
+export const withoutLanguageNames = (text, mark) => [...JOINED].sort((a, b) => b.length - a.length).reduce((t, name) => t.replaceAll(name, mark), text).replace(/(?:[英中日法德韩韓俄][语語文])/g, mark);
 const namesLanguage = text => (text = text.slice(0, MAX_READ), JOINED.some(name => text.includes(name)) || (text.toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? []).some(word => LANGUAGE_NAMES.has(word)) || /translat|übersetz|tradu|vertal|訳|译/i.test(text));
 
 /**

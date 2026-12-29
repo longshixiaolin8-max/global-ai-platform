@@ -979,6 +979,21 @@ async function startWeb(t, options = {}) {
   return s;
 }
 
+test('nobody pays for a web search to say thanks or to have the last answer in another language', async t => {
+  const s = await startWeb(t);
+  await s.pay();
+  const {sources} = await s.ask();
+  const again = await s.ask({content: 'In Spanish, please'});
+  assert.deepEqual([again.last.type, again.searched, again.sent.length, again.taken, again.sources], ['done', [], 1, 300, sources]);
+  assert.match(again.sent[0].messages.at(-1).content, /\[1\] Opening hours, museum\.example\nThe museum opens at 10:00/);
+  assert.deepEqual((await newest(s)).sources, sources);
+  const files = await s.ask({content: 'Shorter', useWeb: false, useFiles: true});
+  assert.deepEqual([files.sources, (await newest(s)).sources], [undefined, null], 'pages of the web are not sent where only files are wanted');
+  const thanks = await s.ask({content: 'Thank you!'});
+  assert.deepEqual([thanks.last.type, thanks.searched, thanks.sent.length, thanks.taken, thanks.sources], ['done', [], 1, 300, undefined]);
+  assert.equal((await s.ask({content: 'And on Monday?'})).searched.length, 1);
+});
+
 test('an answer from the web names its sources, and costs one search and the answer', async t => {
   const s = await startWeb(t);
   const none = await s.ask();
@@ -2126,6 +2141,60 @@ test('files are not read by a cloud model where that is not wanted, not needed o
   const empty = await startFinding(t, {files: {}});
   await empty.pay();
   assert.deepEqual([(await empty.ask()).sent.map(b => b.model), await empty.most()], [['big'], null]);
+});
+
+test('nobody pays for a search in files to say thanks or to have the last answer shorter', async t => {
+  const s = await startFinding(t), models = ({sent}) => sent.map(b => b.model);
+  s.answer = res => res.end(sse(delta('Reptiles are forbidden [1].', 'stop'), usage(100, 20), '[DONE]')); // 300
+  await s.pay();
+  const hello = await s.ask({content: 'Hello!'});
+  assert.deepEqual([models(hello), hello.taken, hello.files], [['big'], 300, undefined]);
+  assert.deepEqual((await s.ask()).files, ['lease.md']);
+  // The passages of the last answer go along in the same order, so [1] still leads to the same place.
+  const shorter = await s.ask({content: 'Shorter, please.'});
+  assert.deepEqual([models(shorter), shorter.taken, shorter.files], [['big'], 300, ['lease.md']]);
+  assert.match(shorter.sent[0].messages.at(-1).content, /\[1\] lease\.md[^]*Reptiles and other exotic animals are forbidden[^]*Shorter, please\./);
+  const thanks = await s.ask({content: 'Great, thanks!', skill: 'auto'});
+  assert.deepEqual([models(thanks), thanks.files], [['big'], undefined]);
+  assert.doesNotMatch(thanks.sent[0].messages.at(-1).content, /exotic/);
+  assert.deepEqual(models(await s.ask({content: 'In English'})), ['big'], 'an answer without sources');
+  assert.deepEqual(models(await s.ask({content: 'Thanks, and is a snake allowed'})), ['small', 'big']);
+  // A message that replaces another counts from the answer before that one, whatever the replaced answer said.
+  assert.deepEqual((await s.ask()).files, ['lease.md']);
+  const plain = s.answer;
+  s.answer = res => res.end(sse(delta('Shall I look for more?', 'stop'), usage(100, 20), '[DONE]'));
+  await s.ask({content: 'Thanks!'});
+  s.answer = plain;
+  const replaced = await s.ask({content: 'In English', replaceLast: true});
+  assert.deepEqual([models(replaced), replaced.files], [['big'], ['lease.md']]);
+  // Without the box the files stay out of it.
+  const without = await s.ask({content: 'Shorter', useFiles: false});
+  assert.deepEqual([models(without), without.files], [['big'], undefined]);
+  assert.doesNotMatch(without.sent[0].messages.at(-1).content, /exotic/);
+  // "It" can be a file that was added since the answer.
+  await new Promise(resolve => setTimeout(resolve, 5));
+  await s.upload('new.md', 'Something new');
+  assert.deepEqual(models(await s.ask({content: 'Translate it into French'})), ['small', 'big']);
+  // Passages that are gone are left out; the answer itself is still there.
+  const {files} = await s.json('GET', '/api/files');
+  await s.json('DELETE', `/api/files/${files.find(f => f.name === 'lease.md').id}`);
+  const gone = await s.ask({content: 'Shorter'});
+  assert.deepEqual([gone.last.type, models(gone), gone.files], ['done', ['big'], undefined]);
+  // With little credit there is not room for all. Then the answer goes without its passages, not the passages without the answer.
+  await s.upload('long.md', [1, 2, 3, 4, 5, 6, 7].map(n => `# Part ${n}\n${`w${n} `.repeat(400)}\n`).join('\n'));
+  s.find = res => res.end(sse(delta('long.md [4]\nlong.md [1]\nlong.md [7]', 'stop'), usage(200, 9), '[DONE]'));
+  assert.equal((await s.ask({content: 'Something'})).files.length, 6);
+  const long = `The rules [1]. ${'Every rule has a reason. '.repeat(400)}`;
+  s.answer = res => res.end(sse(delta(long, 'stop'), usage(100, 20), '[DONE]'));
+  assert.equal((await s.ask({content: 'Shorter'})).files.length, 6);
+  s.ledger.clawback(s.userId, 'test:low', s.balance() - 24_000);
+  const poor = await s.ask({content: 'Shorter'});
+  assert.deepEqual([poor.last.type, models(poor), poor.files, poor.sent[0].messages.some(m => m.content === long)], ['done', ['big'], undefined, true]);
+  s.ledger.credit(s.userId, 'test:more', 1_000_000);
+  // After an offer, "thanks" can mean yes.
+  s.answer = res => res.end(sse(delta('Shall I look in your gym rules?', 'stop'), usage(100, 20), '[DONE]'));
+  await s.ask({content: 'What now?'});
+  assert.deepEqual(models(await s.ask({content: 'OK, thanks!'})), ['small', 'big']);
 });
 
 test('what a cloud model reads follows the files, and its cache is used when questions follow quickly', async t => {

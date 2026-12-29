@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.120.0-alpha — 2026-12-29
+- **Nobody pays for a search to say "thank you"**: for thanks, greetings and "shorter" or "in Spanish" about the last answer, neither the files nor the web are searched, also while the boxes are ticked. The answer begins sooner.
+- An answer written again in other words keeps the sources of the one before, so [1] still leads to the same place.
+- Everything else is searched as before, also "OK" and anything after a question of the model, because it can mean "yes, look there".
+
 ## 0.119.0-alpha — 2026-12-29
 - **Projects, pictures and tasks after long use**: the reason why something failed and the button to close are always in sight. Projects and pictures can be searched when there are more than ten.
 - "New project" and "New task" are at hand below the list, and the form takes the place of the list. Before, the form was below all entries. Without any entry it is there at once, as before.

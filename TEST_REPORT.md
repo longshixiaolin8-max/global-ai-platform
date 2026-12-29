@@ -1,11 +1,11 @@
-# Test report — 2026-12-28 (0.119.0-alpha)
+# Test report — 2026-12-28 (0.120.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 462 passed, 0 failed |
+| `npm test` | 467 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.68.0-alpha. A run before it was stopped by its time limit of 280 s after 15 steps, while `npm run check` ran at the same time. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 37 of 37 steps: 50 projects, 40 pictures and 10 tasks, full memory and 50 skills, photos of a phone, a slow line, the keys keep their place, enlarged pages and large letters, chats and reports after long use, reports and files found by words, another model checks an answer, tasks at a set time, back from Stripe's page before and after the payment is reported, a picture and a report asked for while the connection breaks, a lost connection and a closed page, three plans to choose from, pictures, a change to a larger plan, a passage found by a small cloud model, memory suggestions only after switching them on, questions first by a small cloud model, a skill chosen by a small cloud model, a stopped answer at its real cost, an answer from the web, a declined message, an exact total prepared by the cloud model, the free trial from its offer to its end, a server without a local model, the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
@@ -36,6 +36,17 @@ Instructions of a project: that they reach the model, in which order, that they 
 300 chats (one with 40 long messages), 60 reports, 60 files, 40 notes, 30 skills and 25 projects were put into the database, with long names, Japanese and Arabic, and looked at in English and Japanese at 375 and 1280 pixels, in Chromium on this computer with stand-ins for the cloud. Before the change the first chat stood 2,717 pixels from the top, now 446. The page opened in about 0.1 seconds (five times each), the long chat in 0.15 and the list with all 300 chats in 0.07. Over a real network it takes longer; that was not measured. No window was wider than the screen. Nine protections were taken out one at a time; one, hiding "Show older chats" during a search, was noticed only after the browser check was made stricter.
 
 The search for chats and reports over the same data (1,236 messages, 60 reports with 60 sentences each) took 16 to 20 milliseconds, also for a word that stands nowhere. Ten protections around it were taken out one at a time, for example that only the own reports are searched; the tests noticed all ten.
+
+## Messages that need no search
+
+"Thank you" with "Use my files" or "Search the web" ticked used to start a full search. What that cost, **estimated** with the example prices and the strong model, never measured with a real provider:
+
+| | Before | Now |
+| --- | --- | --- |
+| Files (111 passages) | about $0.0007, and the wait for one call | nothing |
+| Web | about $0.012 (search $0.008, writing the query, reading five results), and an error if nothing was found | nothing |
+
+How often customers write such messages is not known, so the total saving is not known either. The rules were run over 12,080 short texts from this repository's tests and measuring scripts, as if each followed an answer: 8 were taken for one that needs no search, all of them real greetings or thanks. Of 57 messages written to mislead them, 2 did at first ("tak" is "thanks" in Danish and "yes" in Polish; "to polish" is not always a language); both were corrected. 31 thanks and greetings and 35 wishes were recognised, but the phrases and these examples have the same author, so other people's wording will be missed more often. 13 protections were taken out one at a time: 11 were noticed at once, two after the test was improved. One of these two hardly did anything and was replaced by a better one. Whether a real cloud model shortens or translates well this way was not tried.
 
 ## Projects, pictures and tasks after a long time
 

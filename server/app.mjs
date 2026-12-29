@@ -22,6 +22,7 @@ import {chatWithResults} from './calculator.mjs';
 import {untilStopped} from './stopped.mjs';
 import {RunningAnswers} from './running-answers.mjs';
 import {onlyRest, restMessages, restTokens, writeRest} from './rest.mjs';
+import {needsNoSearch} from './needs-no-search.mjs';
 import {MAX_FOUND, PassageFinder} from './passage-finder.mjs';
 import {SentChats} from './sent-chats.mjs';
 import {calculateFor, CALCULATORS, MAX_RESULT_TOKENS, resultText, withResult} from './tables.mjs';
@@ -845,18 +846,22 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     const finish = event => { running.end(event); if (!res.destroyed) res.end(JSON.stringify(event) + '\n'); };
     const {requestId, content: written, model, useFiles: filesWanted = false, useWeb: webWanted = false, skill: wanted = null, replaceLast = false, goOn = false, timeZone = 'UTC'} = body;
     // goOn: write the rest of the newest answer, which was cut off. Its question, files and skill stay the same.
-    const [asking, unfinished] = goOn === true ? chats.get(user.id, conversationId)?.messages.slice(-2) ?? [] : [];
-    const content = goOn === true ? asking?.content : written, useFiles = goOn === true ? false : filesWanted;
+    const {project = null, temporary = false, messages: earlier = []} = chats.get(user.id, conversationId) ?? {}; // its files, and no others
+    const [asking, unfinished] = goOn === true ? earlier.slice(-2) : [];
+    const content = goOn === true ? asking?.content : written;
     if (goOn && (replaceLast || !unfinished?.truncated)) throw new HttpError(400, 'invalid_request');
     if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
-    if ([useFiles, webWanted, replaceLast, goOn].some(v => typeof v !== 'boolean')) throw new HttpError(400, 'invalid_request');
+    if ([filesWanted, webWanted, replaceLast, goOn].some(v => typeof v !== 'boolean')) throw new HttpError(400, 'invalid_request');
     if (wanted !== null && typeof wanted !== 'string') throw new HttpError(400, 'invalid_request');
     if (typeof timeZone !== 'string' || timeZone.length > 100) throw new HttpError(400, 'invalid_request');
     const paid = cloud?.model(model) ?? null;
-    const useWeb = webWanted && !goOn, webTokens = useWeb ? WEB_TOKENS : 0;
-    if (useWeb && !(web && paid)) throw new HttpError(400, 'web_unavailable');
+    if (webWanted && !goOn && !(web && paid)) throw new HttpError(400, 'web_unavailable');
+    // Nobody pays for a search to say thanks, or to have the last answer shorter. But "it" can be a file that was added since that answer.
+    const answered = earlier.at(replaceLast ? -3 : -1), plain = goOn ? null : needsNoSearch(content, answered?.content);
+    const noSearch = plain === 'again' && knowledge.list(user.id, project).some(f => f.createdAt > answered.createdAt) ? null : plain;
+    const useFiles = filesWanted && !goOn && !noSearch, useWeb = webWanted && !goOn && !noSearch, webTokens = useWeb ? WEB_TOKENS : 0;
     if (paid && req) startTrial(req, user.id);
-    const today = todayIn(timeZone), about = SYSTEM_PROMPT + todayLine(today), {project = null, temporary = false} = chats.get(user.id, conversationId) ?? {}; // its files, and no others
+    const today = todayIn(timeZone), about = SYSTEM_PROMPT + todayLine(today);
     const rules = projectPrompt(projects.instructions(user.id, project)), always = estimateTokens(about + rules); // never left out: a message that does not fit next to them is refused
     // With little credit left, a long chat is shortened to what the credit covers, but not so far that the answer suffers.
     const maxInput = paid ? Math.min(paid.contextTokens - paid.maxAnswerTokens, Math.max(MIN_PAID_INPUT, always + estimateTokens(content) + 1000 + webTokens,
@@ -896,7 +901,12 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     const said = [base.slice(about.length), ...conversation.messages.filter(m => m.role === 'user').map(m => m.content)];
     const notes = dateNotes(content, today), dateTokens = estimateTokens(withDates('', notes));
     // The same passages in the same order, so that [1] keeps its meaning.
-    const given = goOn ? sourceTexts(user.id, unfinished.sources) : [];
+    let given = goOn ? sourceTexts(user.id, unfinished.sources) : [];
+    if (noSearch === 'again' && last?.sources?.every(s => s.web ? webWanted : filesWanted)) try {
+      given = sourceTexts(user.id, last.sources);
+      // They must not push out the answer that is to be written again.
+      if ([base, content, ...conversation.messages.slice(-2).map(m => m.content), ...given.flatMap(p => [p.name, p.content])].reduce((n, text) => n + estimateTokens(text), PASSAGE_PROMPT_TOKENS + LANGUAGE_TOKENS + 100) > maxInput) given = [];
+    } catch (error) { if (error.reason !== 'sources_changed') throw error; } // the answer itself is still there
     let found = []; // on the web
     let chosen = []; // by the operator's cheap cloud model, in the files
     const searcher = paid && useFiles && knowledge.countPassages(user.id, project) ? helperFor(localModels, model) : null;
@@ -921,7 +931,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       const kept = keepsCache && messages.length > 2 && sent.worthKeeping(conversationId, paid.id, messages) ? messages.with(-2, {...messages.at(-2), cache: true}) : messages;
       return goOn ? restMessages(kept, rest) : kept;
     };
-    let candidates = !goOn && wanted === 'auto' && chooser ? skills.list(user.id).filter(skillFits) : [];
+    let candidates = !goOn && noSearch !== 'talk' && wanted === 'auto' && chooser ? skills.list(user.id).filter(skillFits) : [];
     // Local answers cost nothing and only use the message quota. For a cloud answer the highest
     // possible cost is held first, whichever skill is chosen, so it can never exceed the balance.
     const highest = list => Math.max(...list.map(s => cloud.maxCost(paid, toCloud(context(s)))));
@@ -956,7 +966,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; stop.abort(); provider.abort(); }, requestTimeoutMs);
     let unseen = null; // the rest of a stopped cloud answer
-    let extraMicroUsd = 0, text = goOn ? unfinished.content : '', end = null, failure = null, sources = goOn ? unfinished.sources : null;
+    let extraMicroUsd = 0, text = goOn ? unfinished.content : '', end = null, failure = null, sources = goOn ? unfinished.sources : given.length ? last.sources : null;
     try {
       if (!paid) money.markDispatched(user.id, requestId);
       res.writeHead(200, {'content-type': 'application/x-ndjson; charset=utf-8', 'x-accel-buffering': 'no'});
@@ -1019,7 +1029,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
         sources = passages.map(({web, url, documentId, name, position, startLine, endLine, page, content, calculation, rows}) =>
           web ? {web, url, name, content} : ({documentId, name, position, startLine, endLine, page, ...(calculation ? {rows, calculation} : page && hasTables(name) && rowsOf(content))}));
         res.write(JSON.stringify({type: 'sources', sources}) + '\n');
-      }
+      } else if (noSearch && sources) res.write(JSON.stringify({type: 'sources', sources}) + '\n');
       let costMicroUsd = 0, input = null;
       try {
         signal.throwIfAborted();

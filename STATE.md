@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.119.0-alpha)
+# State — 2026-12-28 (0.120.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -112,7 +112,7 @@ Deep research, GitHub and coding agents, changing a picture, audio, video, web a
 - A stop during a calculation, a search query or a report still takes the most that this one short call can have cost.
 - **Reports about long files still miss much**: the plan sees the headings and up to six found passages, and each section searches by words only, unless EmbeddingGemma is installed. The search for the whole request is made only with a cloud model.
 - **Without a local model** a question about more than 1,000 passages of which none shares a word with it finds nothing.
-- The search by the cheap cloud model runs for every message while "Use my files" is ticked, also for one that needs no file.
+- Only thanks, greetings and a few ways of asking for the last answer in other words are recognised as needing no search (`server/needs-no-search.mjs`), the second kind in eleven languages. Any other message pays for one while the box is ticked, also when no file can help.
 - Pictures fill the database and its backups, up to 50 MB for each account.
 - The free trial can be used up by one person with many accounts, because email addresses are not verified. It never costs more than its share of the profit, but others then get no trial.
 - Changing the plan needs exact settings of Stripe's customer portal (`docs/PAID_AI.md`), which were never tried with Stripe. With others a customer can pay and get almost no credit. So it is off until the operator switches it on.
