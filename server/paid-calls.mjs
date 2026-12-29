@@ -10,9 +10,9 @@ const CALLS = 70, WRITING = 17, WRITING_TOKENS = 600, SHORT_TOKENS = 16, PROMPT_
 /** Tokens of file text a report may send with one call; twice this is the outline and the passages together. */
 export const reportInputTokens = model => Math.min(model.contextTokens - model.maxAnswerTokens, 4_000);
 
-/** The most one report may cost. No call is started that could go above it. */
-export function reportLimit(model) {
-  const input = CALLS * (reportInputTokens(model) / 2 + PROMPT_TOKENS), output = WRITING * WRITING_TOKENS + CALLS * SHORT_TOKENS;
+/** The most one report may cost. No call is started that could go above it. textTokens: all the text of the files, if one call can hold it; no call sends more. */
+export function reportLimit(model, textTokens = Infinity) {
+  const input = CALLS * (Math.min(reportInputTokens(model) / 2, textTokens) + PROMPT_TOKENS), output = WRITING * WRITING_TOKENS + CALLS * SHORT_TOKENS;
   return Math.ceil(input * model.inputUsdPerMillion + output * model.outputUsdPerMillion);
 }
 

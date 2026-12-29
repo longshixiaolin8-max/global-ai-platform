@@ -147,6 +147,7 @@ The names come from Stripe's own library 23.4.0 for the API version 2026-12-16. 
 Without a local model a free account could not send any message. With `trial` in the settings file, a new account can try the cloud models once. **It is paid from the profit that customers have already brought**, so you never add money for it. Leave `trial` out and there is none.
 
 - `creditCents`: what one account gets. The example, 2 cents, is about 51 short messages with the everyday model (estimated). The first model in the list is the one people start with, so put a cheap one there; the server does not start if the credit is not enough for one message with it.
+- Two cents are also enough for one report by the everyday model about files of about 1,000 tokens of text, which is a page or two in English, if the credit is still whole. For more text the form says that the trial is too small.
 - `profitShareBps`: the share of the profit that may go to trials. With the example, 10%, one payment pays for 15 (Light), 25 (Standard) or 50 (Pro) trials.
 - The costs of the month, disputes and refunds are taken from the profit first.
 - A payment counts 14 days after it was made, because Stripe pays out a first payment after up to 14 days, and only as far as it was not refunded. So there are no trials before the first customer and for two weeks after. When the share is used up, new people see the paid plans.
@@ -175,7 +176,7 @@ The app holds the highest possible cost before each message, by our estimate abo
 
 ## Reports with a cloud model
 - Set `"reports": true` for a model after you have tried it. It must be able to answer with one word and with plain JSON, because the app sends only settings that every provider accepts. A model that thinks at length before it answers is not suitable: it would use up the short answers.
-- The customer sees the most a report can cost before starting it. In the example that is $0.03 with the everyday model and $0.53 with the strong one. No call is started that could go above it, and the credit must cover it at the start.
+- The customer sees the most a report can cost before starting it. In the example that is $0.03 with the everyday model and $0.53 with the strong one. It is less for short files, about 2,000 tokens of text or less with their line numbers, because no call can send more of them than there is. If a file comes in after the cost was shown, the report does not start and the new cost is shown. No call is started that could go above it, and the credit must cover it at the start.
 - Each call is held and settled on its own. The real cost is taken also when a report fails or is cancelled, and is shown to the customer.
 - At $1 and $5 for a million tokens, three reports by free models would have cost $0.007 to $0.010 each. A better model may write more.
 

@@ -277,6 +277,18 @@ try {
   assert.equal(await page.locator('#report-short').isVisible(), false);
   await form.getByText(/^This report costs at most \$0\.\d\d of your credit\.$/).waitFor(); // on its own line: in the list a phone cut it off
   await shot('27-cloud-report-start');
+  // A file that another device adds meanwhile raises the highest cost: it is read again before anything starts.
+  {
+    const cost = page.locator('#report-cost'), read = await cost.textContent(), called = calls;
+    const kettle = await page.evaluate(async () => (await (await fetch('/api/files?name=extra.md', {method: 'POST', body: '# Kettle\n' + 'Clean the kettle with vinegar every second week.\n'.repeat(30)})).json()).id);
+    await form.getByRole('button', {name: 'Start report'}).click();
+    await page.locator('#report-error').getByText('Your files have changed').waitFor();
+    assert.notEqual(await cost.textContent(), read);
+    assert.deepEqual([calls, await form.locator('[name=topic]').inputValue()], [called, 'How do I care for the coffee machine?']);
+    await shot('27b-report-cost-changed');
+    await page.evaluate(id => fetch(`/api/files/${id}`, {method: 'DELETE'}), kettle);
+    assert.match(problems.pop(), /409 \(Conflict\)/); // the browser notes the refusal
+  }
   await form.getByRole('button', {name: 'Start report'}).click();
   await page.locator('#report').getByText('Descale every 60 days.').waitFor();
   await page.locator('#report').getByText('AI cost taken from your credit: $0.0').waitFor();
@@ -466,7 +478,7 @@ try {
   await shot('32-too-little-credit');
   const formShort = page.locator('#report-short'), pictureShort = page.locator('#picture-short');
   await page.getByRole('button', {name: 'New report'}).click();
-  await formShort.getByText(/^This report can cost up to \$0\.27, but your credit is \$0\.005\.$/).waitFor();
+  await formShort.getByText(/^This report can cost up to \$0\.\d\d, but your credit is \$0\.005\.$/).waitFor();
   await form.locator('[name=topic]').fill('What I have already written');
   await form.locator('[name=writer]').selectOption(''); // the model on this computer needs no credit
   assert.equal(await formShort.isVisible(), false);

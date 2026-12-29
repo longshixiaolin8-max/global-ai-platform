@@ -95,6 +95,7 @@ const ERRORS = {
   report_declined: 'The provider of the cloud model declined a part of this report. Try another topic or another model.',
   cloud_empty_charged: 'The cloud model finished without writing an answer. What it used was taken from your credit. Try again, or use another model.',
   cloud_stopped: 'The cloud model stopped before the report was finished. Try again later.',
+  cost_changed: 'Your files have changed, and with them the most this report can cost. Check the cost above, then start again.',
   report_cost_limit: 'This report would have become more expensive than its limit, so it was stopped. Try a narrower request.',
   subscription_running: 'Your subscription is still running. Cancel it first, then tick the box.',
   invalid_title: 'Enter a name of up to 200 characters.',
@@ -874,9 +875,10 @@ document.addEventListener('keydown', event => {
 // ---- Files and account ----
 async function loadFiles() {
   clearTimeout(state.meaningPoll);
-  const {project} = state, {files, meaning, findMicroUsd} = await api('GET', here('/api/files')), had = state.files.length > 0;
+  const {project} = state, {files, meaning, findMicroUsd, reportLimits} = await api('GET', here('/api/files')), had = state.files.length > 0;
   if (project !== state.project) return;
-  Object.assign(state, {files, findMicroUsd});
+  Object.assign(state, {files, findMicroUsd, reportLimits});
+  if ($('report-dialog').open) showReportShort();
   $('meaning-command').hidden = meaning.available || hosted || Boolean(findMicroUsd);
   $('meaning').textContent = findMicroUsd || (hosted && state.assistMicroUsd) ? t('Files are searched by their words and, with a cloud model, by meaning and across languages.') : !meaning.available ? t('Search finds files by their words. To also find them by meaning and across languages, download this free model:')
     : meaning.pending ? t('Preparing search by meaning: {0} {0:passage|passages} left. You can already ask questions.', meaning.pending)
@@ -1536,10 +1538,12 @@ function renderReports() {
   }));
 }
 
-const reportCost = writer => usd(Math.ceil(writer.reportLimitMicroUsd / 1e4) / 100);
+const reportMost = writer => state.reportLimits?.[writer.id] ?? writer.reportLimitMicroUsd; // less for short files
+const reportCost = writer => usd(Math.ceil(reportMost(writer) / 1e4) / 100);
+const writerOf = form => state.writers.find(m => m.id === form.writer.value);
 function showReportShort() {
-  const writer = state.writers.find(m => m.id === $('report-form').writer.value);
-  const short = showShort('report-short', writer?.reportLimitMicroUsd ?? 0, (left, trial) => t(trial ? 'This report can cost up to {0}, but your free trial has {1} left.' : 'This report can cost up to {0}, but your credit is {1}.', reportCost(writer), left));
+  const writer = writerOf($('report-form'));
+  const short = showShort('report-short', writer ? reportMost(writer) : 0, (left, trial) => t(trial ? 'This report can cost up to {0}, but your free trial has {1} left.' : 'This report can cost up to {0}, but your credit is {1}.', reportCost(writer), left));
   $('report-cost').hidden = !writer || short;
   $('report-cost').textContent = writer ? t('This report costs at most {0} of your credit.', reportCost(writer)) : '';
   return short;
@@ -1569,7 +1573,7 @@ $('report-form').onsubmit = async event => {
   if (button.disabled) return;
   button.disabled = true;
   try {
-    const id = await startOnce(here('/api/reports'), {topic: form.topic.value, model: form.writer.value || localModel(), timeZone: timeZone()}, $('report-error'));
+    const id = await startOnce(here('/api/reports'), {topic: form.topic.value, model: form.writer.value || localModel(), timeZone: timeZone(), ...(writerOf(form) && {limitMicroUsd: reportMost(writerOf(form))})}, $('report-error'));
     const waiting = $('report-dialog').open; // whoever closed it meanwhile does something else
     form.reset();
     $('report-error').textContent = '';
@@ -1578,6 +1582,7 @@ $('report-form').onsubmit = async event => {
     if (waiting) await showReport(id);
   } catch (error) {
     if (error.code === 'insufficient_credit') await loadBilling().catch(() => {});
+    if (error.code === 'cost_changed') await loadFiles().catch(() => {});
     const above = error.code === 'insufficient_credit' && showReportShort();
     $('report-error').textContent = above ? t(NOT_STARTED) : message(error);
     if (above) $('report-short').scrollIntoView({block: 'nearest'}); // on a phone it may be out of sight

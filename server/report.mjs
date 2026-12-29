@@ -250,7 +250,7 @@ export function repeats(text, earlier, passages = null) {
   if (!original && new Set(terms(text)).size < 3) return false;
   const [saying, denying] = byNegation(text);
   return earlier.some(sentence => {
-    const [said, denied] = byNegation(sentence), same = Boolean(original) && matchingSentence(sentence, sentences) === original;
+    const [said, denied] = byNegation(sentence), same = () => Boolean(original) && matchingSentence(sentence, sentences) === original; // slow, and seldom needed
     if (!denying) return covers(said, saying, counts, same);
     // What is denied has to be mostly the same thing; the rest of its words may stand elsewhere in the sentence.
     const present = new Set(terms(denied)), words = terms(denying).filter(counts);
@@ -266,8 +266,8 @@ function covers(whole, part, counts, same) {
   const present = new Set(terms(whole)), own = figures(part), known = figures(whole);
   // With a second figure in it, the words may belong to that one: "ten years of service give 25 days, all others 20".
   // Not if both come from the same sentence of the file.
-  return (same || !own.length || own.length === known.length) && own.every(values => values.some(v => known.flat().includes(v)))
-    && terms(part).filter(counts).every(t => present.has(t));
+  return own.every(values => values.some(v => known.flat().includes(v))) && terms(part).filter(counts).every(t => present.has(t))
+    && (!own.length || own.length === known.length || same());
 }
 
 // The sentences of the passages, exactly as they stand in the files.

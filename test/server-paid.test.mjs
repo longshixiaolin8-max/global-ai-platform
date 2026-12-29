@@ -10,10 +10,10 @@ import {SentChats} from '../server/sent-chats.mjs';
 import {Ledger} from '../server/ledger.mjs';
 import {CloudAI} from '../server/cloud-ai.mjs';
 import {Billing, costsAfterwards, freeTrial, messagePlans, refundable, validSignature} from '../server/billing.mjs';
-import {paidCalls, reportLimit} from '../server/paid-calls.mjs';
+import {paidCalls, reportInputTokens, reportLimit} from '../server/paid-calls.mjs';
 import {paymentStatus} from '../server/subscriptions.mjs';
 import {createApp} from '../server/app.mjs';
-import {LocalAI} from '../server/local-ai.mjs';
+import {LocalAI, estimateTokens} from '../server/local-ai.mjs';
 import {WebSearch} from '../server/web-search.mjs';
 import {ImageAI} from '../server/images.mjs';
 import {MAX_SPACE, Pictures} from '../server/pictures.mjs';
@@ -675,6 +675,55 @@ test('a report that is cancelled during its search ends at once', async t => {
   assert.equal((await s.call('DELETE', `/api/reports/${id}`)).status, 200);
   assert.ok(Date.now() - started < 2000);
   assert.deepEqual([(await s.finished(id)).error, s.prompts.length], ['cancelled', 1]);
+});
+
+test('a report about a short file has a lower limit, which is enough for every fact of the file', async t => {
+  const model = {...REPORTS, contextTokens: 64_000}, s = await startReports(t, {model}), whole = reportLimit(model);
+  const limits = async () => (await s.json('GET', '/api/files')).reportLimits['cloud:big'];
+  await s.pay();
+  const add = async (name, body) => assert.equal((await fetch(`${s.base}/api/files?name=${name}`, {method: 'POST', body, headers: {origin: s.base, cookie: s.cookie()}})).status, 201);
+  const word = i => `${'bdfgklmnprst'[i % 12]}${'aeiou'[i % 5]}${'bdfgklmnprst'[Math.floor(i / 12) % 12]}${'aeiou'[Math.floor(i / 7) % 5]}${'rlnstk'[Math.floor(i / 144) % 6]}ox`;
+  for (const [n, facts] of [1, 40, 100, 200].entries()) {
+    const lines = Array.from({length: facts}, (_, i) => `Clean the ${word(i)} with ${word(i + 300)} before ${word(i + 600)}.`), prompts = [];
+    for (const {id} of (await s.json('GET', '/api/files')).files) await s.call('DELETE', `/api/files/${id}`);
+    if (facts) await add(`part${n}.md`, `# Machine ${n}\n${lines.join('\n')}\n`);
+    const limit = await limits();
+    // Five sections with all the facts between them, each sentence checked on its own. The stand-in charges for what it really gets and writes.
+    s.behaviour.cloud = (res, {messages}) => {
+      const prompt = messages[0].content, section = /Section: Care (\d)/.exec(prompt)?.[1], numbers = [...prompt.matchAll(/^(\d+)\. part\d\.md: Clean/gm)].map(m => Number(m[1]));
+      const text = prompt.startsWith('Plan a') ? JSON.stringify({title: 'Care', sections: [0, 1, 2, 3, 4].map(i => ({heading: `Care ${i}`, materials: numbers.length ? numbers.filter((_, k) => k % 5 === i).slice(0, 20) : [1], question: 'cleaned days'}))})
+        : /yes or no\.$/.test(prompt) ? 'Yes' : prompt.includes('Which language is') ? 'English'
+          : section ? [...prompt.matchAll(/Clean the (\w+) with (\w+) before (\w+)\./g)].map(m => `Use ${m[2]} on ${m[1]} until ${m[3]}. [1]`).join(' ').slice(0, 2000) || 'NONE' : '1';
+      const input = messages.reduce((sum, m) => sum + estimateTokens(m.content), 0);
+      prompts.push(input);
+      res.end(sse(delta(text, 'stop'), usage(input, estimateTokens(text)), '[DONE]'));
+    };
+    const report = await s.finished((await s.report({limitMicroUsd: limit})).id);
+    // Measured here: at most 17% of the limit. No call holds more of the files than the limit was worked out for.
+    assert.deepEqual([report.state, limit < whole], ['done', facts < 200], report.error);
+    if (facts < 200) assert.equal(report.result.sections.flatMap(x => x.claims).length, facts);
+    assert.ok(report.costMicroUsd < limit / 4, `${report.costMicroUsd} of ${limit}`);
+    assert.ok(Math.max(...prompts) <= reportInputTokens(model) / 2 + 1000);
+  }
+
+  // A file that comes in after the cost was read: nobody pays by a limit that was not on the screen.
+  const shown = await limits(), calls = s.calls.cloud.length;
+  for (const {id} of (await s.json('GET', '/api/files')).files) await s.call('DELETE', `/api/files/${id}`);
+  await add('short.md', '# Pump\nClean the pump with oil before noon.\n');
+  const small = await limits();
+  assert.ok(small < shown);
+  await add('more.md', `# Fan\n${'Clean the fan with water before lunch.\n'.repeat(40)}`);
+  const late = await s.report({limitMicroUsd: small});
+  assert.deepEqual([late.status, late.error, s.calls.cloud.length], [409, 'cost_changed', calls]);
+  for (const limitMicroUsd of ['1', 1.5, null]) assert.equal((await s.report({limitMicroUsd})).status, 400);
+  assert.equal((await s.finished((await s.report({limitMicroUsd: await limits()})).id)).state, 'done');
+  // Only the files of the project count.
+  const {id: project} = await s.json('POST', '/api/projects', {name: 'Empty'});
+  assert.equal((await s.json('GET', `/api/files?project=${project}`)).reportLimits['cloud:big'], whole);
+  await add(`oil.md&project=${project}`, '# Oil\nClean the oil with sand before dawn.\n');
+  assert.ok((await s.json('GET', `/api/files?project=${project}`)).reportLimits['cloud:big'] < await limits());
+  s.ledger.setSpendControl({paidEnabled: false, monthlyLimitMicroUsd: 0});
+  assert.deepEqual((await s.json('GET', '/api/files')).reportLimits, {});
 });
 
 test('a report and its search together never cost more than the limit that was shown', async t => {

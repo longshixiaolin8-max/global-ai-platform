@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.112.0-alpha — 2026-12-29
+- **A lower highest cost for reports about short files.** It was the same for one line as for a hundred pages. Now it counts only what there is to send. With the example settings the free trial is enough for one report about a page or two, which it never was before.
+- If a file comes in after the cost was shown, the report does not start and the new cost is shown.
+- Comparing the sentences of a report with those before is about ten times faster where there are many (35 to 3 ms for the hundredth sentence), with the same results. Other customers wait less meanwhile.
+
 ## 0.111.0-alpha — 2026-12-29
 Found by using the app as a new customer, from the first visit to the plans, on a phone and a computer:
 - "Start report" with too little credit seemed to do nothing, because the reason already stood further up. Now the button is answered where it was pressed; the same for pictures.

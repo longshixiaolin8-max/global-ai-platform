@@ -34,6 +34,10 @@ test('the example settings start, and the documented credit, profit and messages
   }
   assert.ok(lines.some(line => line.includes(`${config.trial.creditCents} cents, is about ${cloud.shortMessages(models[0], trial.creditMicroUsd)} short messages`)));
   assert.equal(dollars(creditPerTopUp), '$2.37');
+  // The trial is enough for a report about a short file, at the most it can cost.
+  const tokens = Number(/about ([\d,]+) tokens of text/.exec(lines.join('\n'))[1].replace(',', ''));
+  assert.ok(reportLimit(models[0], tokens) <= trial.creditMicroUsd && reportLimit(models[0], tokens + 100) > trial.creditMicroUsd);
+  assert.ok(reportLimit(models[0]) > trial.creditMicroUsd, 'not about a long one');
   // An answer from the web: the search, 1,500 more tokens to read, and an ordinary short message.
   const search = new WebSearch(config.search, 'key').costMicroUsd, round = v => Math.floor(v / 10) * 10;
   for (const [i, name] of ['everyday', 'strong'].entries()) {

@@ -6,10 +6,18 @@ import {askedBefore, tx} from './db.mjs';
 import {paidCalls, reportInputTokens, reportLimit} from './paid-calls.mjs';
 import {MAX_FOUND} from './passage-finder.mjs';
 import {EVERYWHERE, inScope, scope} from './projects.mjs';
-import {createCaller, reportMarkdown, writeReport} from './report.mjs';
+import {BYTES_PER_TOKEN} from './cloud-ai.mjs';
+import {estimateTokens} from './local-ai.mjs';
+import {createCaller, outlineOf, reportMarkdown, writeReport} from './report.mjs';
 
 export const REPORT_UNITS = 10;
 const PAID_STOPS = new Set(['report_declined', 'report_cost_limit', 'insufficient_credit', 'paid_usage_disabled', 'platform_limit']);
+
+/** The most a report about these files may cost. Short files are shown to the planner line by line, with numbers and names: no later call holds more of them. */
+export function reportLimitFor(model, files) {
+  const most = reportInputTokens(model) / 2, outline = outlineOf(files, most);
+  return outline.complete ? reportLimit(model, estimateTokens(outline.text)) : reportLimit(model);
+}
 
 export class ReportJobs {
   #db; #ai; #cloud; #ledger; #knowledge; #timeoutMs; #maxInputTokens; #log; #embeddings; #finder; #findMs;
@@ -23,14 +31,24 @@ export class ReportJobs {
       this.#fail(userId, id, 'interrupted');
   }
 
-  /** paid: the settings of a cloud model that writes the report instead of `model`. helper: a cheap one that looks for the passages first. */
-  start(user, plan, {topic, model, paid = null, helper = null, today = null, id = randomUUID(), project = null}) {
+  /** For each model the most that a report about all files of this scope may cost. characters: of these files together. */
+  limits(userId, project, characters, models) {
+    // Too long to be shown whole to any of them, which is known without reading them.
+    if (!characters || characters / BYTES_PER_TOKEN > Math.max(...models.map(reportInputTokens)) / 2) return models.map(m => reportLimit(m));
+    const files = this.#knowledge.export(userId, project);
+    return models.map(m => reportLimitFor(m, files));
+  }
+
+  /** paid: the settings of a cloud model that writes the report instead of `model`. helper: a cheap one that looks for the passages first. shownMicroUsd: the most it may cost, as the person has read it. */
+  start(user, plan, {topic, model, paid = null, helper = null, today = null, id = randomUUID(), project = null, shownMicroUsd = Infinity}) {
     const before = askedBefore(this.#db, 'reports', user.id, id);
     if (before) return before;
     if (this.#running.has(user.id)) return {ok: false, reason: 'report_running'};
     const files = this.#knowledge.export(user.id, project);
     if (!files.length) return {ok: false, reason: 'no_files'};
-    const hold = this.#ledger.reserve({accountId: user.id, requestId: id, units: REPORT_UNITS, maxCostMicroUsd: paid ? reportLimit(paid) : 0,
+    const limit = paid ? reportLimitFor(paid, files) : 0;
+    if (limit > shownMicroUsd) return {ok: false, reason: 'cost_changed'}; // a file came in meanwhile
+    const hold = this.#ledger.reserve({accountId: user.id, requestId: id, units: REPORT_UNITS, maxCostMicroUsd: limit,
       plan, ttlMs: this.#timeoutMs + 60_000});
     if (!hold.ok) return hold;
     // For a cloud model this only made sure that the credit covers the most it can cost; the calls are held one by one.
@@ -39,23 +57,23 @@ export class ReportJobs {
       .run(id, user.id, topic, paid?.name ?? model, paid ? 1 : 0, Date.now(), project);
     const job = {id, controller: new AbortController()};
     this.#running.set(user.id, job);
-    job.finished = this.#run(user.id, job, {topic, model, paid, helper, plan, today, files, project}).finally(() => this.#running.delete(user.id));
+    job.finished = this.#run(user.id, job, {topic, model, paid, helper, plan, today, files, project, limit}).finally(() => this.#running.delete(user.id));
     return {ok: true, id};
   }
 
-  async #run(userId, {id, controller}, {topic, model, paid, helper, plan, today, files, project}) {
+  async #run(userId, {id, controller}, {topic, model, paid, helper, plan, today, files, project, limit}) {
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; controller.abort(); }, this.#timeoutMs);
     try {
       // Looking for the passages is paid from the same limit, and may hold at most half of it.
-      const looking = paid && helper ? paidCalls({cloud: this.#cloud, ledger: this.#ledger, accountId: userId, id: `${id}:find`, model: helper, plan, limitMicroUsd: reportLimit(paid) / 2, pausesMs: []}) : null;
+      const looking = paid && helper ? paidCalls({cloud: this.#cloud, ledger: this.#ledger, accountId: userId, id: `${id}:find`, model: helper, plan, limitMicroUsd: limit / 2, pausesMs: []}) : null;
       const find = looking && (async question => {
         let chosen = [];
         try { chosen = await this.#finder.find({ai: looking, model: helper, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(this.#findMs)]), userId, question, project}); }
         catch (error) { if (!controller.signal.aborted && !PAID_STOPS.has(error.code)) this.#log(error); } // the headings are enough for a report
         return chosen.length ? this.#knowledge.search(userId, '', {limit: MAX_FOUND, chosen, project}) : [];
       });
-      const ai = paid ? paidCalls({cloud: this.#cloud, ledger: this.#ledger, accountId: userId, id, model: paid, plan, limitMicroUsd: () => reportLimit(paid) - (looking?.costMicroUsd ?? 0)}) : this.#ai;
+      const ai = paid ? paidCalls({cloud: this.#cloud, ledger: this.#ledger, accountId: userId, id, model: paid, plan, limitMicroUsd: () => limit - (looking?.costMicroUsd ?? 0)}) : this.#ai;
       const caller = createCaller(ai, model, controller.signal), tokens = Math.floor((paid ? reportInputTokens(paid) : this.#maxInputTokens) / 2);
       const saveProgress = this.#db.prepare('UPDATE reports SET progress=? WHERE id=?');
       const result = await writeReport({caller, topic,
