@@ -203,6 +203,7 @@ try {
   await page.locator('#memory-form').getByRole('button', {name: 'Save'}).click();
   await page.locator('#memory-list').getByText('I live in Lisbon.').waitFor();
   await shot('25-memory');
+  page.once('dialog', d => d.accept());
   await page.getByRole('button', {name: 'Delete I live in Lisbon.'}).click();
   await page.locator('#memory-list').getByText('I live in Lisbon.').waitFor({state: 'detached'});
   await page.locator('#memory').getByRole('button', {name: 'Close'}).click();

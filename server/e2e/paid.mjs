@@ -1523,6 +1523,77 @@ try {
     await phones.close();
     console.log('ok - photos of a phone are made smaller and upright, keep apart and survive a broken line');
   }
+  {
+    // Memory and skills after a long time: as many as an account can have, on a phone.
+    const phones = await browser.newContext({storageState: await page.context().storageState(), viewport: {width: 375, height: 740}}), phone = await phones.newPage(), asked = [];
+    phone.on('pageerror', e => problems.push(e.message));
+    phone.on('dialog', d => { asked.push(d.message()); return answer ? d.accept() : d.dismiss(); });
+    phone.setDefaultTimeout(8000);
+    let answer = true;
+    const inSight = async line => assert.equal(await line.evaluate(e => { const r = e.getBoundingClientRect(); return [r.top + 5, r.bottom - 5].every(y => document.elementFromPoint(r.left + 5, y)?.closest('li, p') === e); }), true, 'covered or outside the window');
+    const open = async name => { await phone.locator('#menu').click(); await phone.locator(`#open-${name}`).click(); await phone.locator(`#${name}[open]`).waitFor(); };
+    const fill = (path, bodies) => phone.evaluate(async ([path, bodies]) => {
+      for (const body of bodies) { const r = await fetch(path, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)}); if (!r.ok) return (await r.json()).error; }
+    }, [path, bodies]);
+    await phone.goto(base);
+    await open('memory');
+    assert.equal(await phone.locator('#memory-search').isVisible(), false, 'nothing to search with a few notes');
+    await phone.locator('#memory [data-close]').click();
+    assert.equal(await fill('/api/memories', [{text: 'I am allergic to peanuts.'}, ...Array.from({length: 60}, (_, i) => ({text: `Client ${i + 1} prefers short mails.`}))]), 'memory_full');
+    assert.equal(await fill('/api/skills', Array.from({length: 60}, (_, i) => ({name: `Letter kind ${i + 1}`, description: `Write letter number ${i + 1}.`, instructions: 'Be brief.'}))), 'too_many_skills');
+    await phone.reload();
+
+    await open('memory');
+    const notes = phone.locator('#memory-list li:visible'), noteError = phone.locator('#memory-error'), all = await notes.count();
+    await phone.route('**/api/memories/*', route => route.abort(), {times: 1});
+    await notes.filter({hasText: /Client 1 /}).getByRole('button', {name: /^Delete/}).click();
+    await noteError.getByText('Cannot reach the server.').waitFor();
+    await inSight(noteError);
+    await phone.locator('#memory-search').fill('ＰＥＡＮＵＴＳ allergic');
+    await phone.getByText(`1 of ${all} shown`).waitFor();
+    if (folder) await phone.screenshot({path: `${folder}/90-memory-search.png`});
+    answer = false;
+    await notes.getByRole('button', {name: /^Delete/}).click();
+    assert.equal(asked.at(-1), 'Delete “I am allergic to peanuts.”? This cannot be undone.');
+    assert.equal(await notes.count(), 1, 'kept');
+    answer = true;
+    await notes.getByRole('button', {name: /^Edit/}).click();
+    await phone.locator('#memory textarea').fill('I am allergic to walnuts.');
+    await phone.locator('#memory .primary').click();
+    await notes.filter({hasText: 'walnuts'}).waitFor();
+    assert.equal(await notes.count(), all, 'the search has ended');
+    await inSight(notes.filter({hasText: 'walnuts'}));
+    assert.equal(await noteError.textContent(), '');
+    // With the keys, the place stays within what the search shows.
+    await phone.locator('#memory-search').fill('client 1');
+    const found = await notes.count();
+    await notes.first().getByRole('button', {name: /^Delete/}).focus();
+    await phone.keyboard.press('Enter');
+    await phone.getByText(`${found - 1} of ${all - 1} shown`).waitFor();
+    assert.match(await phone.evaluate(() => document.activeElement.getAttribute('aria-label')), /^Delete Client 1\d /);
+    await phone.locator('#memory [data-close]').click();
+
+    await open('skills');
+    assert.equal(await phone.evaluate(() => document.activeElement.id), 'skills-title', 'not the search, which would open the keyboard of the phone');
+    const own = phone.locator('#skill-list li:visible'), skillError = phone.locator('#skills-error');
+    await phone.locator('#new-skill').click(); // without going to the end of the list
+    await skillError.getByText('You have 50 skills. Delete one first.').waitFor();
+    await inSight(skillError);
+    assert.equal(await phone.locator('#skill-form').isVisible(), false, 'told before the work');
+    await phone.locator('#skill-search').fill('letter number 37');
+    await own.getByRole('button', {name: 'Delete Letter kind 37'}).click();
+    await own.waitFor({state: 'detached'});
+    assert.equal(await skillError.textContent(), '');
+    await phone.locator('#new-skill').click();
+    for (const [field, text] of [['instructions', 'Be kind.'], ['name', 'Zebra letters'], ['description', 'Write about zebras.']]) await phone.locator(`#skill-form [name=${field}]`).fill(text);
+    await phone.locator('#skill-form .primary').click();
+    await own.filter({hasText: 'Zebra letters'}).waitFor();
+    await inSight(own.filter({hasText: 'Zebra letters'}));
+    if (folder) await phone.screenshot({path: `${folder}/91-skill-saved.png`});
+    problems.splice(0, problems.length, ...problems.filter(p => !/ERR_FAILED|409|400/.test(p)));
+    await phones.close();
+    console.log('ok - with as many notes and skills as an account can have, each is found, and what went wrong is seen');
+  }
   assert.deepEqual(problems, []);
   console.log('ok - Japanese, 375px, no browser errors');
 } finally {

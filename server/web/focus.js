@@ -14,8 +14,8 @@ function place() {
   const {element, label, list, index} = held;
   if (usable(element)) return element; // it was only switched off for a moment
   if (usable(list) && list.children.length) { // the same button in the line that has taken its place
-    const line = list.children[Math.min(index, list.children.length - 1)];
-    const same = [...line.querySelectorAll('button, a[href], select')].filter(usable);
+    const lines = [...list.children], line = lines.slice(index).find(usable) ?? lines.findLast(usable); // a search can have hidden some
+    const same = [...line?.querySelectorAll('button, a[href], select') ?? []].filter(usable);
     if (same.length) return same.find(e => labelOf(e) === label) ?? same[0];
   }
   const title = [...document.querySelectorAll('dialog[open] h2')].at(-1);

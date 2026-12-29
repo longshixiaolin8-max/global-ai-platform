@@ -328,7 +328,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
 
     if (key === 'GET /api/skills') {
       const list = skills.list(user.id), free = localChooser(await ai.models()), helper = cloud?.helper();
-      return send(res, 200, {skills: list.map(s => ({...s, tokens: estimateTokens(s.instructions)})),
+      return send(res, 200, {skills: list.map(s => ({...s, tokens: estimateTokens(s.instructions)})), full: skills.full(user.id),
         // The most an automatic choice costs next to a cloud answer; null: there is none.
         choiceMicroUsd: free ? 0 : helper ? cloud.maxCost(helper, longestChoice(list), CHOICE_TOKENS) : null});
     }

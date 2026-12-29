@@ -531,6 +531,7 @@ test('skills over HTTP: chosen, automatic, private, and only the used one reache
   const c = client(), other = client();
   await c.signUp(); await other.signUp();
   const {id: chat} = await c.json('POST', '/api/conversations');
+  assert.equal((await c.json('GET', '/api/skills')).full, false);
   const mine = await c.json('POST', '/api/skills', {name: 'Pirate', description: 'Talk like a pirate.', instructions: 'Say ARRR-7.'});
   assert.equal(mine.status, 201);
   assert.equal((await c.json('POST', '/api/skills', {markdown: 'nope'})).error, 'not_a_skill_file');

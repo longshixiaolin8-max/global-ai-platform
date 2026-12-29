@@ -926,7 +926,7 @@ async function loadFiles() {
   renderEmpty();
   $('file-list').replaceChildren(...(has ? state.files.map(file => {
     const item = element('li');
-    item.dataset.name = file.name;
+    item.dataset.words = file.name;
     const remove = element('button', 'link', t('Delete'));
     remove.setAttribute('aria-label', `${t('Delete')} ${file.name}`);
     remove.onclick = async () => {
@@ -960,23 +960,25 @@ async function loadFiles() {
     item.append(remove);
     return item;
   }) : [element('li', 'hint', t(state.project ? 'No files in this project yet. To bring in files that you already have, choose “No project” in the menu, open Files and choose this project there.' : 'No files yet. Add some, then ask questions about them.'))]));
-  filterFiles();
+  filterList('file');
 }
-/** With more than ten files the list can be cut down to those whose name has all the words. */
-function filterFiles() {
-  const input = $('file-search'), plain = text => text.normalize('NFKC').toLowerCase();
-  input.hidden = state.files.length <= 10;
+/** With more than ten lines a list can be cut down to those that have all the words. name: 'file', 'skill' or 'memory' */
+function filterList(name) {
+  const input = $(`${name}-search`), status = $(`${name}-search-status`), lines = [...$(`${name}-list`).children], plain = text => text.normalize('NFKC').toLowerCase();
+  input.hidden = lines.length <= 10;
   if (input.hidden) input.value = '';
   const words = plain(input.value).split(/\s+/).filter(Boolean);
-  let shown = 0;
-  for (const item of $('file-list').children) {
-    item.hidden = !words.every(w => plain(item.dataset.name ?? '').includes(w));
-    if (!item.hidden) shown++;
-  }
-  const status = words.length ? t('{0} of {1} files shown', shown, state.files.length) : '';
-  if ($('file-search-status').textContent !== status) $('file-search-status').textContent = status; // read out once, not at every look for new files
+  for (const line of lines) line.hidden = !words.every(w => plain(line.dataset.words ?? '').includes(w));
+  const text = words.length ? t(name === 'file' ? '{0} of {1} files shown' : '{0} of {1} shown', lines.filter(line => !line.hidden).length, lines.length) : '';
+  if (status.textContent !== text) status.textContent = text; // read out once, not at every look for new files
 }
-$('file-search').oninput = filterFiles;
+for (const name of ['file', 'skill', 'memory']) $(`${name}-search`).oninput = () => filterList(name);
+/** In a long list, what was just saved comes into sight, also if the search was for something else. */
+function showSaved(name, id) {
+  $(`${name}-search`).value = '';
+  filterList(name);
+  [...$(`${name}-list`).children].find(line => line.dataset.id === id)?.scrollIntoView({block: 'nearest'});
+}
 $('open-files').onclick = () => { $('file-search').value = ''; toggleMenu(false); $('files-status').textContent = $('files-error').textContent = ''; $('files').showModal(); loadFiles().catch(() => {}); };
 $('open-account').onclick = () => { toggleMenu(false); $('elsewhere-state').textContent = $('elsewhere-error').textContent = ''; $('sign-out-others').hidden = true; showElsewhere().catch(error => { $('elsewhere-error').textContent = message(error); }); $('change-password').reset(); $('account-error').textContent = $('password-error').textContent = $('password-status').textContent = $('recovery-error').textContent = ''; $('recovery').reset(); $('recovery-new').replaceChildren(); $('account').showModal(); };
 for (const button of document.querySelectorAll('[data-opens]')) button.onclick = () => $(button.dataset.opens).click();
@@ -1133,7 +1135,7 @@ const placeOf = ({name, page, startLine, endLine, rows}) => page ? isSlides(name
 // ---- Skills ----
 const skillName = ({name, builtIn}) => builtIn ? t(name) : name;
 async function loadSkills() {
-  ({skills: state.skills, choiceMicroUsd: state.choiceMicroUsd} = await api('GET', '/api/skills'));
+  ({skills: state.skills, full: state.skillsFull, choiceMicroUsd: state.choiceMicroUsd} = await api('GET', '/api/skills'));
   const previous = $('skill').value || localStorage.getItem('skill') || 'none';
   $('skill').replaceChildren(new Option(t('No skill'), ''), new Option(t('Automatic'), 'auto'),
     ...state.skills.map(s => new Option(skillName(s), s.id)));
@@ -1145,6 +1147,8 @@ async function loadSkills() {
   $('skill-list').replaceChildren(...state.skills.map(skill => {
     const item = element('li'), text = element('span'), name = element('strong', '', skillName(skill));
     text.append(name, element('br'), skill.builtIn ? t(skill.description) : skill.description);
+    item.dataset.id = skill.id;
+    item.dataset.words = text.textContent;
     const action = (label, run) => {
       const button = element('button', 'link', t(label));
       button.setAttribute('aria-label', `${t(label)} ${skillName(skill)}`);
@@ -1158,14 +1162,22 @@ async function loadSkills() {
     item.append(text, download, ...(skill.builtIn ? [action('Copy and edit', () => editSkill({...skill, id: null, name: `${skillName(skill)} 2`}))]
       : [action('Edit', () => editSkill(skill)), action('Delete', async () => {
         if (!confirm(t('Delete “{0}”? This cannot be undone.', skill.name))) return;
+        $('skills-error').textContent = '';
         try { await api('DELETE', `/api/skills/${skill.id}`); await loadSkills(); }
         catch (error) { $('skills-error').textContent = message(error); }
       })]));
     return item;
   }));
+  filterList('skill');
 }
 let editing = null;
+/** Whoever cannot add one is told before the work, not after it. */
+function roomForSkill() {
+  $('skills-error').textContent = state.skillsFull ? message({code: 'too_many_skills'}) : '';
+  return !state.skillsFull;
+}
 function editSkill(skill) {
+  if (!skill?.id && !roomForSkill()) return;
   editing = skill?.id ?? null;
   const form = $('skill-form');
   form.reset();
@@ -1190,26 +1202,31 @@ $('dearer').lastElementChild.onclick = async () => {
 };
 $('renewal').lastElementChild.onclick = () => { localStorage.setItem('renewal', state.billing.nextPayment.at); renderEmpty(); input.focus(); };
 $('skill').onchange = () => { localStorage.setItem('skill', $('skill').value || 'none'); renderEmpty(); };
-$('open-skills').onclick = () => { toggleMenu(false); showSkillForm(false); $('skills').showModal(); };
+$('open-skills').onclick = () => { toggleMenu(false); showSkillForm(false); $('skill-search').value = ''; filterList('skill'); $('skills').showModal(); };
 $('new-skill').onclick = () => editSkill(null);
 $('cancel-skill').onclick = () => showSkillForm(false);
-$('import-skill').onclick = () => $('skill-file').click();
+$('import-skill').onclick = () => { if (roomForSkill()) $('skill-file').click(); };
 $('skill-file').onchange = async event => {
   const [file] = event.target.files;
   event.target.value = '';
   if (!file) return;
   $('skills-error').textContent = '';
-  try { await api('POST', '/api/skills', {markdown: await file.text()}); await loadSkills(); }
+  try {
+    const {id} = await api('POST', '/api/skills', {markdown: await file.text()});
+    await loadSkills();
+    showSaved('skill', id);
+  }
   catch (error) { $('skills-error').textContent = message(error); }
 };
 $('skill-form').onsubmit = async event => {
   event.preventDefault();
   const {name, description, instructions} = event.target.elements;
   try {
-    await api(editing ? 'PUT' : 'POST', editing ? `/api/skills/${editing}` : '/api/skills',
+    const {id} = await api(editing ? 'PUT' : 'POST', editing ? `/api/skills/${editing}` : '/api/skills',
       {name: name.value, description: description.value, instructions: instructions.value});
     showSkillForm(false);
     await loadSkills();
+    showSaved('skill', id);
   } catch (error) { $('skills-error').textContent = message(error); }
 };
 
@@ -1275,12 +1292,17 @@ async function loadMemory() {
     };
     const text = element('span', '', note.text);
     text.dir = 'auto';
+    item.dataset.id = note.id;
+    item.dataset.words = note.text;
     item.append(text, action('Edit', () => editMemory(note.text, note.id)), action('Delete', async () => {
+      if (!confirm(t('Delete “{0}”? This cannot be undone.', note.text))) return;
+      $('memory-error').textContent = '';
       try { await api('DELETE', `/api/memories/${note.id}`); if (editingNote === note.id) editMemory(''); await loadMemory(); }
       catch (error) { $('memory-error').textContent = message(error); }
     }));
     return item;
   }) : [element('li', 'hint', t('Nothing is remembered yet.'))]));
+  filterList('memory');
 }
 let editingNote = null;
 function editMemory(text, id = null) {
@@ -1293,6 +1315,7 @@ function editMemory(text, id = null) {
 }
 function openMemory(text = '') {
   toggleMenu(false);
+  $('memory-search').value = '';
   $('memory').showModal();
   editMemory(text);
   loadMemory().catch(error => { $('memory-error').textContent = message(error); });
@@ -1303,9 +1326,10 @@ $('memory-form').onsubmit = async event => {
   event.preventDefault();
   const text = event.target.text.value;
   try {
-    await api(editingNote ? 'PUT' : 'POST', editingNote ? `/api/memories/${editingNote}` : '/api/memories', {text});
+    const {id} = await api(editingNote ? 'PUT' : 'POST', editingNote ? `/api/memories/${editingNote}` : '/api/memories', {text});
     editMemory('');
     await loadMemory();
+    showSaved('memory', id);
   } catch (error) { $('memory-error').textContent = message(error); }
 };
 

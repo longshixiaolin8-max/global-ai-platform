@@ -176,10 +176,10 @@
   </details>
   <p id="meaning" class="hint"></p>
   <pre id="meaning-command" hidden><code>ollama pull embeddinggemma</code></pre>
-  <input type="search" id="file-search" placeholder="Search by name" aria-label="Search by name" maxlength="200" autocomplete="off" hidden>
-  <p id="file-search-status" class="hint" role="status"></p>
+  <input type="search" id="file-search" class="search" placeholder="Search by name" aria-label="Search by name" maxlength="200" autocomplete="off" hidden>
+  <p id="file-search-status" class="search-status hint" role="status"></p>
   <ul id="file-list"></ul>
-  <div id="files-foot">
+  <div class="foot">
   <p id="files-status" class="hint" role="status"></p>
   <p id="files-error" class="error" role="alert"></p>
   <input type="file" id="file-input" multiple hidden aria-label="Choose files">
@@ -206,13 +206,17 @@
   <label class="check"><input type="checkbox" id="use-memory"> Use memory in my chats</label>
   <label class="check"><input type="checkbox" id="suggest-memory"> After an answer, suggest what to remember</label>
   <label class="check"><input type="checkbox" id="suggest-paid"> <span id="suggest-paid-text"></span></label>
+  <input type="search" id="memory-search" class="search" placeholder="Search in memory" aria-label="Search in memory" maxlength="200" autocomplete="off" hidden>
+  <p id="memory-search-status" class="search-status hint" role="status"></p>
   <ul id="memory-list"></ul>
   <p id="memory-space" class="hint"></p>
+  <div class="foot">
   <p id="memory-error" class="error" role="alert"></p>
   <form id="memory-form">
     <label><span id="memory-label">Add a note</span> <textarea name="text" dir="auto" rows="2" required maxlength="300"></textarea></label>
     <div class="actions"><button class="primary">Save</button><button type="button" id="cancel-memory" hidden>Cancel</button><button type="button" data-close>Close</button></div>
   </form>
+  </div>
 </dialog>
 
 <dialog id="pictures" aria-labelledby="pictures-title">
@@ -263,11 +267,12 @@
 </dialog>
 
 <dialog id="skills" aria-labelledby="skills-title">
-  <h2 id="skills-title">Skills</h2>
+  <h2 id="skills-title" tabindex="-1" autofocus>Skills</h2>
   <p class="hint">A skill tells the AI how to do one kind of task. Only the skill in use is sent, so the others take no space. Automatic choice adds a moment per message and works best with models of 4B or more.</p>
   <p id="skills-saving" class="hint"></p>
+  <input type="search" id="skill-search" class="search" placeholder="Search skills" aria-label="Search skills" maxlength="200" autocomplete="off" hidden>
+  <p id="skill-search-status" class="search-status hint" role="status"></p>
   <ul id="skill-list"></ul>
-  <p id="skills-error" class="error" role="alert"></p>
   <input type="file" id="skill-file" accept=".md,.txt" hidden aria-label="Choose a SKILL.md file">
   <form id="skill-form" hidden>
     <label>Instructions, in your own words <textarea name="instructions" dir="auto" rows="7" required aria-describedby="describe-status"></textarea></label>
@@ -276,7 +281,10 @@
     <label>When to use it <input name="description" dir="auto" required maxlength="300"></label>
     <div class="actions"><button class="primary">Save skill</button><button type="button" id="cancel-skill">Cancel</button></div>
   </form>
+  <div class="foot">
+  <p id="skills-error" class="error" role="alert"></p>
   <div class="actions" id="skill-actions"><button id="new-skill" class="primary">New skill</button><button id="import-skill">Import SKILL.md</button><button data-close>Close</button></div>
+  </div>
 </dialog>
 
 <dialog id="report-dialog" aria-labelledby="report-dialog-title">

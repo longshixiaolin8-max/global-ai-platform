@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.118.0-alpha — 2026-12-29
+- **Memory and skills can be searched** when there are more than ten. The buttons for adding, the field for a note and the reason why something failed stay in sight, also with a long list.
+- Deleting a note of the memory asks first, like all other deletions. Before, one tap removed it for good.
+- Whoever already has 50 skills is told before writing another one, not after it.
+- What was just saved comes into sight in a long list. With the keys, the place stays within what a search shows.
+
 ## 0.117.0-alpha — 2026-12-29
 - **Photos from a phone** are made smaller and turned upright in the browser before they are sent: about a fifth of the size, without the place where they were taken. In a test with simulated photos the text in dim light was read much better.
 - Photos with the same name, as many phones make them, are kept as "image (2).jpg" and so on. Before, the second one was refused.

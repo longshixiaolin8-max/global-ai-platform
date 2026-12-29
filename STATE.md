@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.117.0-alpha)
+# State — 2026-12-28 (0.118.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -98,7 +98,7 @@ Deep research, GitHub and coding agents, changing a picture, audio, video, web a
 ## Known debt
 - A file that breaks off is sent again from its start, not from where it stopped. Slow lines were only imitated by the browser, and photos only simulated. Chromium cannot open HEIC photos; whether Safari on an iPhone turns them into JPEG was not tried.
 - Nobody has used the app with a real screen reader, a real phone or a browser other than Chromium. At 400% on a low window the messages keep only about five lines, and the rest of the page has to be scrolled.
-- The windows for memory and skills are long lists without a search. The search for chats and reports looks for the exact words, not for their meaning or other forms of them.
+- The search in files, memory and skills finds letters within what the list shows: not the instructions of a skill, and not other forms of a word. The search for chats and reports looks for the exact words, not for their meaning or other forms of them.
 - The free trial of the example settings is enough for one report about files of about 1,000 tokens (a page or two in English, less in Japanese) as long as few messages were sent before. For more the form says that the trial is too small.
 - Checking an answer with another model was tried with stand-ins only. How many mistakes it finds, and how often it objects to a right answer, is not measured.
 - Tasks at a set time were never run with a real cloud model or over real days. No email tells of an answer or a pause. A page that stays open notices new answers within about three minutes.

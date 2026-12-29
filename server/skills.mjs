@@ -60,6 +60,9 @@ export class Skills {
 
   get(userId, id) { return this.list(userId).find(s => s.id === id) ?? null; }
 
+  /** Whether no more can be added. */
+  full(userId) { return this.#db.prepare('SELECT COUNT(*) AS n FROM skills WHERE user_id=?').get(userId).n >= MAX_SKILLS; }
+
   save(userId, skill, id = null) {
     const reason = problem(skill);
     if (reason) return {ok: false, reason};
@@ -71,8 +74,7 @@ export class Skills {
         const {changes} = this.#db.prepare('UPDATE skills SET name=?, description=?, instructions=? WHERE id=? AND user_id=?').run(...values, id, userId);
         return changes ? {ok: true, id} : {ok: false, reason: 'not_found'};
       }
-      if (this.#db.prepare('SELECT COUNT(*) AS n FROM skills WHERE user_id=?').get(userId).n >= MAX_SKILLS)
-        return {ok: false, reason: 'too_many_skills'};
+      if (this.full(userId)) return {ok: false, reason: 'too_many_skills'};
       const created = randomUUID();
       this.#db.prepare('INSERT INTO skills VALUES (?,?,?,?,?)').run(created, userId, ...values);
       return {ok: true, id: created};

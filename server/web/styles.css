@@ -122,7 +122,7 @@ p code { background: var(--panel); padding: 2px 5px; border-radius: 4px; }
 #news { margin-block: 0; }
 #news:empty { display: none; }
 #notice:has(+ #notice-plan:not([hidden])) { margin-bottom: 0; padding-bottom: 0; }
-#billing-title { outline: none; }
+:is(#billing-title, #skills-title) { outline: none; }
 #billing > p.hint { margin-top: 8px; }
 #plans { display: grid; gap: 8px; list-style: none; margin: 12px 0 8px; padding: 0; }
 #plans li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
@@ -178,9 +178,9 @@ dialog input:is([type=password], :not([type])) { width: 100%; }
 :is(#skill-list, #memory-list, #project-list) li span { flex: 1; }
 #file-list li:has(select) span { flex: 1; }
 #file-list select { max-width: 11em; }
-#file-search { width: 100%; min-height: 44px; margin-top: 14px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
-#file-search-status { margin: 6px 0 0; }
-#file-search-status:empty { display: none; }
+.search { width: 100%; min-height: 44px; margin-top: 14px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.search-status { margin: 6px 0 0; }
+.search-status:empty { display: none; }
 dialog .check { display: flex; align-items: center; gap: 8px; margin: 6px 0; min-height: 32px; }
 .check input { flex-shrink: 0; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .suggestion { display: grid; gap: 8px; margin-top: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; font-size: .9rem; }
@@ -193,10 +193,10 @@ dialog .choices label { display: flex; align-items: center; gap: 8px; margin: 0;
 .choices label:has(:checked) { border-color: var(--accent); }
 .choices input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
 .actions { display: flex; gap: 10px; margin-top: 16px; }
-@media (min-height: 30em) { /* with many files, what is being sent and what went wrong stay in sight */
-  #files { scroll-padding-bottom: 110px; } /* a button that the keys reach is not under it */
-  #files-foot { position: sticky; bottom: -22px; margin-bottom: -22px; padding: 10px 0 22px; background: var(--bg); }
-  #files-error { max-height: 30dvh; overflow-y: auto; }
+@media (min-height: 30em) { /* with a long list, what is being done and what went wrong stay in sight */
+  #files { scroll-padding-bottom: 110px; } #skills { scroll-padding-bottom: 180px; } #memory { scroll-padding-bottom: 240px; } /* a button that the keys reach is not under it */
+  .foot { position: sticky; bottom: -22px; margin-bottom: -22px; padding: 10px 0 22px; background: var(--bg); }
+  .foot .error { max-height: 30dvh; overflow-y: auto; }
 }
 .danger { border-color: var(--error); color: var(--error); font-weight: 600; }
 #file-list, #skill-list, #memory-list, #project-list, #picture-list, #task-list { list-style: none; margin: 14px 0; padding: 0; }
