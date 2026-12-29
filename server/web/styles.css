@@ -65,11 +65,12 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); }
 #chat-actions { display: flex; gap: 12px; position: static; margin: 0; padding: 0; border: 0; background: none; color: inherit; }
 #title { flex: 1; min-width: 0; margin: 0; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #scroll { flex: 1; overflow-y: auto; padding: 24px 20px; }
-#messages, #empty, #report, #composer, #notice, #notice-plan, #editing { width: 100%; max-width: 760px; margin-inline: auto; }
+#messages, #empty, #temporary-note, #report, #composer, #notice, #notice-plan, #editing { width: 100%; max-width: 760px; margin-inline: auto; }
 #empty { padding-top: 12vh; }
+#temporary-note:not([hidden]) { margin-block: 0 20px; }
 #empty h2 { margin: 0 0 8px; font-size: 1.6rem; }
 #empty p { margin: 0 0 14px; color: var(--muted); }
-#starts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+#starts { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 14px; }
 details.hint { margin-top: 8px; }
 details.hint summary { cursor: pointer; min-height: 32px; }
 details.hint p { margin: 0 0 8px; }

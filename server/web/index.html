@@ -73,6 +73,7 @@
       </div>
     </header>
     <div id="scroll" tabindex="0" aria-label="Messages">
+      <p id="temporary-note" class="hint" hidden></p>
       <div id="empty">
         <p id="empty-project" class="hint" hidden></p>
         <h2 id="empty-title"></h2>
@@ -84,6 +85,7 @@
           <button data-opens="new-report">Write a report from your files</button>
           <button data-opens="open-memory">Tell the AI what to remember</button>
         </div>
+        <button id="temporary" class="link">Start a temporary chat</button>
         <button id="retry-models" hidden>Check again</button>
       </div>
       <ol id="messages"></ol>

@@ -60,7 +60,10 @@ function backup(file) {
     db.exec('PRAGMA busy_timeout=10000');
     db.prepare('VACUUM INTO ?').run(file);
   } catch (error) { fail(`The backup failed: ${error.message}`); } finally { db.close(); }
-  const copy = new DatabaseSync(file, {readOnly: true});
+  const copy = new DatabaseSync(file);
+  // Chats that are not kept must not live on in a copy.
+  copy.exec('PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON');
+  if (copy.prepare("SELECT 1 FROM pragma_table_info('conversations') WHERE name='temporary'").get()) copy.exec('DELETE FROM conversations WHERE temporary=1');
   if (copy.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok') fail('The copy is damaged. Do not rely on it.');
   const {accounts} = copy.prepare('SELECT count(*) AS accounts FROM users').get();
   copy.close();

@@ -83,7 +83,7 @@ class HttpError extends Error {
  * images: ImageAI, for pictures.
  */
 export function createApp({db, ai, cloud = null, web = null, images = null, billing: billingOptions = null, trial: trialOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
-  requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, reportFindMs, choiceTimeoutMs = 15_000, cacheMs = 300_000, publicOrigin = null, authLimit = 30, log = console.error}) {
+  requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, reportFindMs, choiceTimeoutMs = 15_000, temporaryMs = 24 * 3_600_000, cacheMs = 300_000, publicOrigin = null, authLimit = 30, log = console.error}) {
   const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db), modelPrices = new ModelPrices(db), projects = new Projects(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
   if (images && !billingOptions) throw new Error('Pictures need billing');
@@ -104,6 +104,9 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   const scans = new OcrJobs({db, knowledge, log, onText: () => embeddings.start(), ...ocr});
   scans.start(); // pages that were waiting when the server stopped
   const memory = new ChatMemory({db, embeddings, log});
+  const forget = () => chats.forget(Date.now() - temporaryMs, id => busy.has(id));
+  forget(); // those that were left while the server was off
+  const forgetting = setInterval(() => { try { forget(); } catch (error) { log(error); } }, Math.min(temporaryMs, 10 * 60_000)).unref();
   const limiter = createLimiter(15 * 60_000), trialLimiter = createLimiter(24 * 3_600_000);
   const inputTokens = contextTokens - maxAnswerTokens;
   if (inputTokens < 256) throw new Error('contextTokens must exceed maxAnswerTokens by at least 256');
@@ -254,7 +257,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     };
 
     if (key === 'GET /api/conversations') return send(res, 200, {conversations: chats.list(user.id, project)});
-    if (key === 'POST /api/conversations') return send(res, 201, chats.create(user.id, {project}));
+    if (key === 'POST /api/conversations') return send(res, 201, chats.create(user.id, {project, temporary: searchParams.get('temporary') === '1'}));
     // POST keeps the words out of addresses, which servers and browsers like to log.
     if (key === 'POST /api/conversations/search') {
       const {query} = await readJson(req);
@@ -454,7 +457,8 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
         return send(res, 200, {title: clean});
       }
       if (!match[2] && req.method === 'DELETE') {
-        if (busy.has(conversation.id)) throw new HttpError(409, 'conversation_busy');
+        if (conversation.temporary) answers.stopInChat(conversation.id); // nobody can come back to it
+        else if (busy.has(conversation.id)) throw new HttpError(409, 'conversation_busy');
         chats.remove(user.id, conversation.id);
         return send(res, 200, {ok: true});
       }
@@ -584,10 +588,10 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   // Help before the real work: free by a local model. Without any, the operator's cheap cloud model does it at the customer's cost.
   // The caller decides what to use of it.
   async function assist(req, res, user, plan, project, forSkill) {
-    const {content, model, requestId = null} = await readJson(req);
+    const {content, model, requestId = null, temporary = false} = await readJson(req);
     if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
     if (requestId !== null && (typeof requestId !== 'string' || !/^[\w-]{8,100}$/.test(requestId))) throw new HttpError(400, 'invalid_request');
-    const notes = memories.settings(user.id).use && !forSkill ? memories.list(user.id).map(m => m.text) : [], wishes = forSkill ? '' : projects.instructions(user.id, project);
+    const notes = memories.settings(user.id).use && !forSkill && !temporary ? memories.list(user.id).map(m => m.text) : [], wishes = forSkill ? '' : projects.instructions(user.id, project);
     if (wishes) notes.push(wishes.replace(/\s+/g, ' ')); // so that nothing is asked that they say already
     if ([content, ...notes].reduce((sum, text) => sum + estimateTokens(text), ASSIST_TOKENS) > contextTokens) throw new HttpError(413, 'message_too_long');
     const localModels = await ai.models(), helper = helperFor(localModels, model);
@@ -692,14 +696,14 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     const useWeb = webWanted && !goOn, webTokens = useWeb ? WEB_TOKENS : 0;
     if (useWeb && !(web && paid)) throw new HttpError(400, 'web_unavailable');
     if (paid) startTrial(req, user.id);
-    const today = todayIn(timeZone), about = SYSTEM_PROMPT + todayLine(today), {project = null} = chats.get(user.id, conversationId) ?? {}; // its files, and no others
+    const today = todayIn(timeZone), about = SYSTEM_PROMPT + todayLine(today), {project = null, temporary = false} = chats.get(user.id, conversationId) ?? {}; // its files, and no others
     const rules = projectPrompt(projects.instructions(user.id, project)), always = estimateTokens(about + rules); // never left out: a message that does not fit next to them is refused
     // With little credit left, a long chat is shortened to what the credit covers, but not so far that the answer suffers.
     const maxInput = paid ? Math.min(paid.contextTokens - paid.maxAnswerTokens, Math.max(MIN_PAID_INPUT, always + estimateTokens(content) + 1000 + webTokens,
       cloud.affordableInput(paid, ledger.balance(user.id).availableMicroUsd))) : inputTokens;
     // Notes never push out the question itself.
-    const base = about + memories.prompt(user.id, Math.min(MAX_MEMORY_TOKENS + 60, maxInput / 5,
-      maxInput - always - estimateTokens(content))) + rules;
+    const base = about + (temporary ? '' : memories.prompt(user.id, Math.min(MAX_MEMORY_TOKENS + 60, maxInput / 5,
+      maxInput - always - estimateTokens(content)))) + rules;
     const maxQuestion = maxInput - estimateTokens(base);
     if (estimateTokens(content) + (webTokens && webTokens + PASSAGE_PROMPT_TOKENS + LANGUAGE_TOKENS) > maxQuestion) throw new HttpError(413, 'message_too_long');
     const localModels = await ai.models();
@@ -945,6 +949,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   }
 
   const stopUnseen = () => Promise.all([...unseenAnswers].map(job => { job.stop(); return job.done; }));
+  server.on('close', () => clearInterval(forgetting));
   server.stopJobs = () => Promise.all([answers.close().then(stopUnseen), reports.stopAll(), pictures?.stopAll(), embeddings.stop(), scans.stop(), ...[...helping.keys()].map(stopHelp)]);
   return server;
 }

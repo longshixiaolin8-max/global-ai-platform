@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.100.0-alpha)
+# State — 2026-12-28 (0.101.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -22,6 +22,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - Scanned PDF pages, PNG and JPEG: read in the background on this computer, marked as read from a picture, unreliable pages left out.
 - File search by words and by meaning, across languages, with the optional model EmbeddingGemma, or without a local model by the cheap cloud model (`server/passage-finder.mjs`; tried with a stand-in and measured with Qwen 3.5 4B only).
 - Projects: chats, files and reports of one piece of work together; answers and reports use only the files of their project. Instructions of up to 500 characters are in every answer of a project, after the memory and before a skill; they are never left out unnoticed, so a message that does not fit next to them is refused. Memory and skills are the same everywhere (`server/projects.mjs`).
+- Temporary chats: in no list, search, export or backup, without the memory, deleted when they are left and at the latest a day after the last message (`ChatStore.forget`). Files and the instructions of a project work in them.
 - Reports from files: runs in the background, checks each sentence, quotes the file when the model's own wording is not confirmed, lists what was left out, warns when the files may not cover the request, Markdown download. Reports know today's date; words such as "last month" limit them to exact days (`server/periods.mjs`: English, German, French, Spanish, Portuguese, Italian, Dutch, Japanese, Chinese, Korean). Uses 10 messages; failed or cancelled reports use none.
 - Skills: five built in and the user's own, chosen by hand or automatically, `SKILL.md` import and download, name and description suggested from the user's instructions. Only the one in use is sent.
 - Backup command for operators, checked by opening the copy and reading a chat from it.
@@ -92,6 +93,7 @@ Deep research, GitHub and coding agents, changing a picture, audio, video, web a
 - **Failed answers do not use quota.** Stopped answers with text do.
 
 ## Known debt
+- Temporary chats: if the browser is killed, the chat stays on the server for up to a day. Deleted text of any chat can stay in SQLite's write-ahead file until that is written over. Leaving the page to pay or to change the language also ends the chat.
 - Projects: no memory of their own, reports do not follow the instructions, a report cannot be moved to another project, a file is in one project only, and two files of one account cannot have the same name even in different projects.
 - **The client for Claude's Messages API was written after the documentation** and never met the real service. The first real call needs the owner's approval. Reports work only with models that can answer without thinking.
 - Who stops a cloud answer pays for all that the model writes, also after the stop, because the documentation does not say what a closed connection costs. The first real calls can show whether closing it is cheaper (`docs/PAID_AI.md`).

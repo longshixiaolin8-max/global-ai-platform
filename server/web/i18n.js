@@ -155,6 +155,11 @@ export const ja = {
   'Options: {0}': '設定：{0}', 'Skill: {0}': 'スキル：{0}', Web: 'Web',
   'I already have an account': 'アカウントをお持ちの方', Email: 'メールアドレス', Password: 'パスワード',
   'At least 12 characters.': '12文字以上で入力してください。',
+  'Temporary chat': '残さないチャット', 'Start a temporary chat': '残さないチャットを始める', 'Make it a normal chat': 'ふつうのチャットに戻す',
+  'This chat is not in your list and does not use your memory. It is deleted when you leave it or load the page again, at the latest a day after its last message.':
+    'このチャットは一覧に残らず、記憶も使いません。ほかの画面に移るか、ページを読み込み直すと削除されます。遅くとも、最後のメッセージから1日後に削除されます。',
+  'Its cost stays in your list of costs, without the text. Messages still go to the provider of the cloud model, which has its own rules for keeping them.':
+    'かかった料金は、内容を含めずに料金の一覧に残ります。メッセージは、クラウドAIの提供元には送られます。提供元での保存は、提供元の決まりによります。',
   'New chat': '新しいチャット', 'New report': '新しいレポート', Reports: 'レポート', Chats: 'チャット',
   'This week': '今週', 'This month': '今月', Files: 'ファイル', Account: 'アカウント', 'Sign out': 'ログアウト',
   Delete: '削除', Close: '閉じる', Model: 'モデル', Send: '送信', Stop: '停止', Copy: 'コピー', Copied: 'コピーしました',

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync, rmSync, statSync} from 'node:fs';
+import {mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -15,6 +15,8 @@ test('a backup taken while the server has the database open can be opened again'
   live.exec("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES ('u','u@example.com','x','free',0)");
   const {id} = new ChatStore(live).create('u');
   new ChatStore(live).addTurn('u', id, {question: 'Q', answer: 'A', model: 'm', truncated: false});
+  const passing = new ChatStore(live).create('u', {temporary: true}).id;
+  new ChatStore(live).addTurn('u', passing, {question: 'WALRUS', answer: 'A', model: 'm', truncated: false});
   const run = (...args) => spawnSync(process.execPath, ['--no-warnings', fileURLToPath(new URL('../server/operator.mjs', import.meta.url)), ...args],
     {encoding: 'utf8', env: {...process.env, DATABASE_PATH: path}});
 
@@ -33,6 +35,8 @@ test('a backup taken while the server has the database open can be opened again'
   assert.equal(saved.status, 0, saved.stderr);
   assert.match(saved.stdout, /1 accounts, .* checked/);
   assert.equal(statSync(file).mode & 0o777, 0o600);
+  assert.equal(readFileSync(file).includes('WALRUS'), false); // a chat that is not kept is not in the copy
+  assert.ok(new ChatStore(live).get('u', passing));
   live.exec('DELETE FROM users');
   live.close();
   const copy = openDatabase(file);

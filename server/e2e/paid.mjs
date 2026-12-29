@@ -860,6 +860,11 @@ try {
     await first.locator('#project').selectOption({label: 'No project'});
     await first.getByText('Project: Letters').waitFor({state: 'hidden'});
     await first.locator('#model').selectOption({label: 'Small cloud model'});
+    // A chat that is not kept: what stays elsewhere is said.
+    await first.locator('#temporary').click();
+    await first.locator('#temporary-note').getByText('Its cost stays in your list of costs, without the text. Messages still go to the provider of the cloud model').waitFor();
+    if (folder) await first.screenshot({path: `${folder}/81-temporary-cloud.png`});
+    await first.locator('#temporary').click();
   }
   console.log('ok - the instructions of a project say what they cost, and can be changed');
   console.log('ok - a model that has become dearer says so before the next message, until it was read');

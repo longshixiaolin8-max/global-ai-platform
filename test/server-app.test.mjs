@@ -9,6 +9,7 @@ import {addressGroup, createApp} from '../server/app.mjs';
 import {Auth} from '../server/auth.mjs';
 import {todayIn, todayLine} from '../server/dates.mjs';
 import {LocalAI, estimateTokens} from '../server/local-ai.mjs';
+import {ChatStore} from '../server/chat-store.mjs';
 
 const PASSWORD = 'correct horse battery';
 const listen = async server => { server.listen(0, '127.0.0.1'); await once(server, 'listening'); return `http://127.0.0.1:${server.address().port}`; };
@@ -16,6 +17,11 @@ const sse = (...chunks) => chunks.map(c => `data: ${typeof c === 'string' ? c : 
 const delta = (content, finish_reason = null) => ({choices: [{delta: {content}, finish_reason}]});
 
 // A stand-in for Ollama. `behaviour.reply(res, body)` controls each answer.
+async function until(done) {
+  for (let i = 0; i < 500; i++) { if (done()) return; await new Promise(resolve => setTimeout(resolve, 10)); }
+  assert.fail('It did not happen within 5 seconds');
+}
+
 async function start(t, options = {}) {
   const behaviour = {requests: [], reply: res => res.end(sse(delta('Hel'), delta('lo', 'stop'),
     {choices: [], usage: {prompt_tokens: 7, completion_tokens: 2}}, '[DONE]'))};
@@ -403,6 +409,72 @@ test('projects: answers and reports see only the files of their project, and not
   assert.equal((await make('One more')).error, 'too_many_projects');
   assert.equal((await c.json('DELETE', '/api/me', {password: PASSWORD})).status, 200);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM projects').get().n, 0);
+});
+
+test('a temporary chat is in no list, uses no memory and is deleted when it is left or old', async t => {
+  const {client, behaviour, db} = await start(t, {plans: {free: {weeklyUnits: 90, monthlyUnits: 90, maxConcurrent: 2}}});
+  const c = client(), other = client();
+  await c.signUp(); await other.signUp();
+  await c.json('POST', '/api/memories', {text: 'I live in Oslo.'});
+  const {id: project} = await c.json('POST', '/api/projects', {name: 'P', instructions: 'Say ZEBRA-5.'});
+  const begin = async (query = '?temporary=1') => (await c.json('POST', `/api/conversations${query}`)).id;
+  const id = await begin(`?project=${project}&temporary=1`), kept = await begin('');
+  const system = async chat => { assert.equal((await c.chat(chat, 'The word is WALRUS')).last.type, 'done'); return behaviour.requests.at(-1).messages[0].content; };
+  assert.match(await system(kept), /Oslo/);
+  const said = await system(id);
+  assert.match(said, /ZEBRA-5/);
+  assert.doesNotMatch(said, /Oslo/);
+  await c.chat(id, 'Which word?');
+  assert.match(JSON.stringify(behaviour.requests.at(-1).messages), /WALRUS/); // the chat itself is known
+
+  const chat = await c.json('GET', `/api/conversations/${id}`);
+  assert.deepEqual([chat.title, chat.temporary, chat.messages.length], ['Temporary chat', true, 4]);
+  assert.equal((await c.json('GET', `/api/conversations/${kept}`)).temporary, undefined);
+  assert.deepEqual((await c.json('GET', `/api/conversations?project=${project}`)).conversations, []);
+  assert.deepEqual((await c.json('POST', '/api/conversations/search', {query: 'walrus'})).conversations.map(x => x.id), [kept]);
+  assert.deepEqual((await c.json('GET', '/api/export')).conversations.map(x => x.id), [kept]);
+  assert.equal((await other.json('GET', `/api/conversations/${id}`)).status, 404);
+  assert.equal((await other.json('DELETE', `/api/conversations/${id}`)).status, 404);
+
+  // The questions before the work do not use the notes either.
+  behaviour.reply = (res, {messages: [{content}]}) => res.end(sse(delta(content.includes('A person asks for this') ? '{"questions": []}' : 'English', 'stop'), '[DONE]'));
+  for (const temporary of [true, false]) {
+    await c.json('POST', '/api/assist/questions', {content: 'Write a card', model: 'tiny', temporary});
+    assert.equal(/Oslo/.test(behaviour.requests.at(-1).messages[0].content), !temporary);
+  }
+
+  // Left: nothing of it stays in the database, also when an answer is just being written.
+  const left = table => db.prepare(`SELECT count(*) AS n FROM ${table}`).get().n;
+  assert.equal((await c.json('DELETE', `/api/conversations/${id}`)).status, 200);
+  assert.deepEqual([left('conversations'), left('messages')], [1, 2]);
+  let closed = false;
+  behaviour.reply = res => { res.on('close', () => { closed = true; }); res.write(sse(delta('Never ends'))); };
+  const second = await begin(), writing = c.chat(second, 'WALRUS again');
+  await until(() => behaviour.requests.at(-1).messages.at(-1).content.includes('WALRUS again'));
+  assert.equal((await c.json('DELETE', `/api/conversations/${second}`)).status, 200);
+  await writing;
+  await until(() => closed);
+  assert.deepEqual([left('conversations'), left('messages')], [1, 2]);
+});
+
+test('a temporary chat that is never left is deleted when it is old', async t => {
+  const {client, db} = await start(t, {temporaryMs: 200}), c = client();
+  await c.signUp();
+  const {id} = await c.json('POST', '/api/conversations'), all = () => db.prepare('SELECT id FROM conversations').all().map(x => x.id);
+  await c.json('POST', '/api/conversations?temporary=1');
+  await until(() => all().length === 1);
+  assert.deepEqual(all(), [id]); // an ordinary chat of the same age stays
+});
+
+test('old temporary chats go when the server starts, but not while an answer is written', () => {
+  const db = openDatabase(), chats = new ChatStore(db);
+  db.exec("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES ('u','u@example.com','x','free',0)");
+  const [old, busy, fresh] = [0, 0, 100].map(now => chats.create('u', {temporary: true, now}).id);
+  chats.forget(50, id => id === busy);
+  assert.deepEqual([old, busy, fresh].map(id => Boolean(chats.get('u', id))), [false, true, true]);
+  const app = createApp({db, ai: {}, plans: {free: {weeklyUnits: 1, monthlyUnits: 1, maxConcurrent: 1}}});
+  assert.deepEqual([busy, fresh].map(id => Boolean(chats.get('u', id))), [false, false]);
+  app.emit('close');
 });
 
 test('the instructions of a project are in every answer of it, and nowhere else', async t => {

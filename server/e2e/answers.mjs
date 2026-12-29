@@ -599,6 +599,72 @@ try {
   }
   ok('projects keep chats and files apart, and deleting one deletes nothing in it');
 
+  {
+    // Temporary chats: begun, continued, and gone from the database however they are left.
+    const kept = () => db.prepare('SELECT count(*) AS n FROM conversations WHERE temporary=0').get().n, passing = () => db.prepare('SELECT count(*) AS n FROM conversations WHERE temporary=1').get().n;
+    const gone = async () => { for (let i = 0; passing() && i < 200; i++) await page.waitForTimeout(20); assert.equal(passing(), 0); };
+    const title = text => page.locator('#title', {hasText: text}).waitFor(), toggle = page.locator('#temporary'), note = page.locator('#temporary-note');
+    const items = page.locator('#conversations li'), before = kept(), listed = await items.count(), suggested = [];
+    page.on('request', r => { if (r.url().endsWith('/api/memories/suggest')) suggested.push(r.url()); });
+    const say = async (text, answers) => {
+      await page.locator('#input').fill(text);
+      await page.locator('#send').click();
+      await page.waitForFunction(n => document.querySelectorAll('.assistant .meta').length === n && document.querySelector('#stop').hidden, answers);
+    };
+    const begin = async () => { await page.locator('#new-chat').click(); await toggle.click(); await title('Temporary chat'); };
+    await begin();
+    await toggle.click(); // and back
+    await title('New chat');
+    assert.equal(await note.isVisible(), false);
+    await toggle.click();
+    await note.getByText('It is deleted when you leave it').waitFor();
+    assert.doesNotMatch(await note.innerText(), /provider/); // no cloud model here
+    await shot('temporary');
+    await page.evaluate(() => { document.querySelector('#suggest-memory').checked = document.querySelector('#use-memory').checked = true; }); // or nothing would be suggested in any chat
+    await say('I am left-handed.', 1);
+    await say('And now?', 2);
+    assert.deepEqual([passing(), kept(), await items.count(), await page.locator('#title').innerText(), await note.isVisible(), await page.locator('#rename-chat').isVisible(), suggested.length],
+      [1, before, listed, 'Temporary chat', true, false, 0]);
+    await shot('temporary-chat');
+    await page.locator('#new-chat').click();
+    await title('New chat');
+    await gone();
+    assert.equal(await note.isVisible(), false);
+    await begin();
+    await say('Hello', 1);
+    await items.first().locator('button').click(); // another chat
+    await gone();
+    await begin();
+    await say('Hello', 1);
+    await page.evaluate(() => localStorage.setItem('language', 'ja'));
+    await page.setViewportSize({width: 375, height: 740});
+    await page.reload();
+    await gone();
+    await toggle.click();
+    await title('残さないチャット');
+    assert.ok(await fits());
+    await shot('temporary-ja-phone');
+    await toggle.click();
+    await shot('temporary-off-ja-phone');
+    await page.evaluate(() => localStorage.setItem('language', 'en'));
+    await page.setViewportSize({width: 1100, height: 800});
+    await page.reload();
+    await begin();
+    await say('Hello', 1);
+    page.once('dialog', d => d.accept());
+    await page.locator('#delete-chat').click();
+    await title('New chat');
+    await gone();
+    await begin();
+    await say('Hello', 1);
+    await page.locator('#sign-out').click();
+    await page.locator('#auth').waitFor();
+    await gone();
+    assert.equal(kept(), before);
+    await signIn('a different password');
+  }
+  ok('a temporary chat is in no list and is deleted however it is left');
+
   await page.locator('#open-account').click();
   await page.locator('#delete-account [name=password]').fill('a different password');
   await page.locator('#delete-account .danger').click();

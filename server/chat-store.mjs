@@ -13,21 +13,23 @@ export class ChatStore {
 
   list(userId, project = null) {
     return this.#db.prepare(`SELECT id, title, updated_at AS updatedAt, project_id AS project FROM conversations
-      WHERE user_id=? AND ${inScope()} ORDER BY updated_at DESC, id LIMIT 200`).all(userId, ...scope(project));
+      WHERE user_id=? AND temporary=0 AND ${inScope()} ORDER BY updated_at DESC, id LIMIT 200`).all(userId, ...scope(project));
   }
 
-  create(userId, {project = null, now = Date.now()} = {}) {
-    const conversation = {id: randomUUID(), title: 'New chat', updatedAt: now, project};
-    this.#db.prepare('INSERT INTO conversations (id,user_id,title,created_at,updated_at,project_id) VALUES (?,?,?,?,?,?)')
-      .run(conversation.id, userId, conversation.title, now, now, project);
+  /** temporary: in no list, search or export, and deleted by forget() at the latest. */
+  create(userId, {project = null, temporary = false, now = Date.now()} = {}) {
+    const conversation = {id: randomUUID(), title: temporary ? 'Temporary chat' : 'New chat', updatedAt: now, project, ...(temporary && {temporary})};
+    this.#db.prepare('INSERT INTO conversations (id,user_id,title,created_at,updated_at,project_id,temporary) VALUES (?,?,?,?,?,?,?)')
+      .run(conversation.id, userId, conversation.title, now, now, project, temporary ? 1 : 0);
     return conversation;
   }
 
   get(userId, conversationId) {
-    const conversation = this.#db.prepare(`SELECT id, title, updated_at AS updatedAt, project_id AS project FROM conversations
+    const found = this.#db.prepare(`SELECT id, title, updated_at AS updatedAt, project_id AS project, temporary FROM conversations
       WHERE id=? AND user_id=?`).get(conversationId, userId);
-    if (!conversation) return null;
-    return {...conversation, messages: this.#db.prepare(`SELECT role, content, model, truncated, sources, skill,
+    if (!found) return null;
+    const {temporary, ...conversation} = found;
+    return {...conversation, ...(temporary && {temporary: true}), messages: this.#db.prepare(`SELECT role, content, model, truncated, sources, skill,
       created_at AS createdAt FROM messages WHERE conversation_id=? ORDER BY seq`).all(conversationId)
       .map(m => ({...m, truncated: m.truncated === 1, sources: m.sources && JSON.parse(m.sources)}))};
   }
@@ -46,7 +48,7 @@ export class ChatStore {
     const words = [...new Set(plain(query).toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 10), results = [];
     if (!words.length) return results;
     const has = text => { const lower = text.toLowerCase(); return words.every(w => lower.includes(w)); };
-    const all = this.#db.prepare('SELECT id, title, updated_at AS updatedAt, project_id AS project FROM conversations WHERE user_id=? ORDER BY updated_at DESC, id').all(userId);
+    const all = this.#db.prepare('SELECT id, title, updated_at AS updatedAt, project_id AS project FROM conversations WHERE user_id=? AND temporary=0 ORDER BY updated_at DESC, id').all(userId);
     const messages = this.#db.prepare('SELECT content FROM messages WHERE conversation_id=? ORDER BY seq');
     for (const [i, chat] of all.entries()) {
       if (i % AT_ONCE === AT_ONCE - 1) await setImmediate(); // lets other people's requests in between
@@ -69,6 +71,12 @@ export class ChatStore {
   remove(userId, conversationId) {
     return this.#db.prepare('DELETE FROM conversations WHERE id=? AND user_id=?')
       .run(conversationId, userId).changes === 1;
+  }
+
+  /** Deletes the temporary chats without a message since `before`, except those for which busy(id) is true. */
+  forget(before, busy = () => false) {
+    for (const {id} of this.#db.prepare('SELECT id FROM conversations WHERE temporary=1 AND updated_at<?').all(before))
+      if (!busy(id)) this.#db.prepare('DELETE FROM conversations WHERE id=?').run(id);
   }
 
   /**
@@ -95,7 +103,7 @@ export class ChatStore {
   }
 
   export(userId) {
-    return this.#db.prepare('SELECT id FROM conversations WHERE user_id=? ORDER BY created_at').all(userId)
+    return this.#db.prepare('SELECT id FROM conversations WHERE user_id=? AND temporary=0 ORDER BY created_at').all(userId)
       .map(({id}) => this.get(userId, id));
   }
 }

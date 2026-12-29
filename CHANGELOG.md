@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.101.0-alpha — 2026-12-29
+- **Temporary chats.** A chat that is in no list, search or export and neither uses the memory nor suggests anything for it. It is deleted when it is left, when the page is loaded again or closed, on signing out, and at the latest a day after its last message.
+- What stays is said in the chat: the cost, without the text, and that a cloud model's provider still receives the messages.
+- The operator's backup leaves these chats out.
+
 ## 0.100.0-alpha — 2026-12-29
 - **Instructions of a project.** Up to 500 characters, such as "Be polite and begin with the result", are in every answer of the project. While they are written, the app says about how much they add to each message with the chosen cloud model.
 - "Ask me first" knows them too. Reports do not follow them, and the app says so.

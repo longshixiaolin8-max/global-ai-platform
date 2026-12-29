@@ -4,7 +4,7 @@ import {CALCULATED, calculationText, chatMarkdown, citedSources, FILE_DAY, FILE_
 
 translatePage();
 const $ = id => document.getElementById(id);
-const state = {project: null, projects: [], conversation: null, conversations: [], models: [], files: [], skills: [], reports: [], cloud: [], writers: [], billing: {available: false}, report: null, poll: null, abort: null, registering: false, asked: {}};
+const state = {project: null, projects: [], conversation: null, temporary: false, conversations: [], models: [], files: [], skills: [], reports: [], cloud: [], writers: [], billing: {available: false}, report: null, poll: null, abort: null, registering: false, asked: {}};
 
 const ERRORS = {
   invalid_email: 'Enter a valid email address.',
@@ -268,7 +268,7 @@ $('auth-form').onsubmit = async event => {
   $('auth-submit').disabled = false;
 };
 $('sign-out').onclick = async () => {
-  try { await api('POST', '/api/logout'); leave(); } catch (error) { notice(message(error)); }
+  try { await endTemporary(); await api('POST', '/api/logout'); leave(); } catch (error) { notice(message(error)); }
 };
 
 // Another person may have signed in meanwhile in another window of this browser, or this one was signed out: better known before writing.
@@ -690,14 +690,33 @@ async function openById(id) {
   } catch (error) { notice(message(error)); }
 }
 
+const titleOf = conversation => conversation?.temporary || (!conversation && state.temporary) ? t('Temporary chat') : conversation?.title ?? t('New chat');
+
+/** A temporary chat ends when it is left. If this fails, the server deletes it a day after its last message. */
+async function endTemporary() {
+  const {conversation} = state;
+  if (!conversation?.temporary) return;
+  state.conversation = null;
+  await fetch(`/api/conversations/${conversation.id}`, {method: 'DELETE', keepalive: true}).catch(() => {}); // keepalive: also while the page is closed
+}
+addEventListener('pagehide', event => { if (!event.persisted) endTemporary(); });
+$('temporary').onclick = () => {
+  state.temporary = !state.temporary;
+  $('title').textContent = titleOf(null);
+  renderEmpty();
+  input.focus();
+};
+
 function open(conversation) {
   clearTimeout(state.poll);
   setEditing(null);
-  Object.assign(state, {conversation, report: null, options: null});
+  if (state.conversation?.id !== conversation?.id) endTemporary();
+  Object.assign(state, {conversation, temporary: Boolean(conversation?.temporary), report: null, options: null});
   $('report').hidden = true;
   $('messages').hidden = $('composer').hidden = false;
-  $('title').textContent = conversation?.title ?? t('New chat');
-  $('delete-chat').hidden = $('rename-chat').hidden = $('save-chat').hidden = !conversation;
+  $('title').textContent = titleOf(conversation);
+  $('delete-chat').hidden = $('save-chat').hidden = !conversation;
+  $('rename-chat').hidden = !conversation || state.temporary;
   $('messages').replaceChildren(...(conversation?.messages ?? []).map(m =>
     m.role === 'user' ? element('li', 'user', m.content) : answerItem(m)));
   showLastActions();
@@ -752,7 +771,12 @@ function renderEmpty() {
     : t('Answers come from a cloud model. You can try it free, with about {0} short messages.', many);
   if (mustPay) $('empty-text').textContent = t(trial ? 'Your free trial is used up. Answers come from a cloud model, which is part of the paid plans.' : 'Answers come from a cloud model, which is part of the paid plans.');
   $('empty-plan').hidden = !mustPay;
-  $('starts').hidden = !ready;
+  $('starts').hidden = !ready || state.temporary;
+  $('temporary').hidden = !ready;
+  $('temporary').textContent = t(state.temporary ? 'Make it a normal chat' : 'Start a temporary chat');
+  $('temporary-note').hidden = !state.temporary || Boolean(state.report);
+  $('temporary-note').textContent = `${t('This chat is not in your list and does not use your memory. It is deleted when you leave it or load the page again, at the latest a day after its last message.')}${isCloud()
+    ? ` ${t('Its cost stays in your list of costs, without the text. Messages still go to the provider of the cloud model, which has its own rules for keeping them.')}` : ''}`;
   $('model-label').hidden = !ready;
   $('send').disabled = !ready;
   const paidHelp = paysForHelp();
@@ -802,8 +826,9 @@ $('save-chat').onclick = async () => {
 $('delete-chat').onclick = async () => {
   if (state.abort) return notice(t(ERRORS.conversation_busy));
   const {report, conversation} = state;
-  if (!confirm(t('Delete “{0}”? This cannot be undone.', report ? reportTitle(report) : conversation.title))) return;
+  if (!confirm(t('Delete “{0}”? This cannot be undone.', report ? reportTitle(report) : titleOf(conversation)))) return;
   try {
+    if (conversation?.temporary) state.conversation = null; // it is deleted here already
     await api('DELETE', report ? `/api/reports/${report.id}` : `/api/conversations/${conversation.id}`);
     if (state.found) state.found = state.found.filter(c => c.id !== conversation?.id);
     open(null);
@@ -1257,7 +1282,7 @@ const pictureProblem = error => error.code === 'insufficient_credit' ? t('This p
 // Asks only after the answer is complete, and gives way to the next message.
 async function suggestMemory(content, item, requestId) {
   const model = helpModel(), wanted = paysForHelp() ? 'suggest-paid' : 'suggest-memory';
-  if (!$(wanted).checked || !$('use-memory').checked || !model) return;
+  if (!$(wanted).checked || !$('use-memory').checked || !model || state.temporary) return;
   const abort = state.suggest = new AbortController();
   try {
     const {text} = await api('POST', '/api/memories/suggest', {content, model, requestId}, abort.signal);
@@ -1506,7 +1531,7 @@ $('ask-first').onclick = async () => {
   $('ask-status').textContent = t('Reading your request…');
   $('ask').showModal();
   try {
-    const {questions, costMicroUsd} = await helpOnce(here('/api/assist/questions'), {content, model: helpModel()}, abort.signal, $('ask-status'));
+    const {questions, costMicroUsd} = await helpOnce(here('/api/assist/questions'), {content, model: helpModel(), temporary: state.temporary}, abort.signal, $('ask-status'));
     const cost = helpCost(costMicroUsd);
     if (abort.signal.aborted) return;
     $('ask-status').textContent = `${t(questions.length ? 'Pick or write what fits, and leave the rest empty.' : 'Your request is clear. There is nothing to ask.')} ${cost}`;
@@ -1611,8 +1636,10 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
   abort.signal.addEventListener('abort', () => connection.abort());
   try {
     if (!state.conversation) {
-      state.conversation = await api('POST', here('/api/conversations'));
-      $('delete-chat').hidden = $('rename-chat').hidden = $('save-chat').hidden = false;
+      const path = here('/api/conversations');
+      state.conversation = await api('POST', state.temporary ? `${path}${path.includes('?') ? '&' : '?'}temporary=1` : path);
+      $('delete-chat').hidden = $('save-chat').hidden = false;
+      $('rename-chat').hidden = state.temporary;
     }
     sent = true;
     let heard = Date.now();
@@ -1664,7 +1691,8 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
   if (result || (stopped && (unfinished ? text !== unfinished.content : text.trim() && !replaceLast))) {
     answered = answerItem({content: text, model: unfinished && !unfinished.model.split(' + ').includes(modelName) ? `${unfinished.model} + ${modelName}` : unfinished?.model ?? modelName, sources, skill, shortened: result?.shortened, weekdays: result?.weekdays, truncated: stopped || result.truncated});
     follow(() => reply.replaceWith(answered));
-    if (result?.title) state.conversation.title = $('title').textContent = result.title;
+    if (result?.title && state.conversation) state.conversation.title = result.title;
+    $('title').textContent = titleOf(state.conversation);
   } else {
     // Nothing was saved: put the message back so it is not lost.
     question.remove(); reply.remove();

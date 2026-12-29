@@ -205,6 +205,10 @@ export const MIGRATIONS = [`
   CREATE INDEX reports_by_project ON reports(project_id) WHERE project_id IS NOT NULL;
 `, `
   ALTER TABLE projects ADD COLUMN instructions TEXT NOT NULL DEFAULT '';
+`, `
+  -- Chats that are not kept: deleted when they are left, or by ChatStore.forget().
+  ALTER TABLE conversations ADD COLUMN temporary INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX conversations_temporary ON conversations(updated_at) WHERE temporary = 1;
 `];
 
 /** For work that costs money: the browser chooses the id, so that asking twice, after a lost connection, does not start it twice.

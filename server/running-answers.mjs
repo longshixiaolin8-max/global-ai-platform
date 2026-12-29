@@ -23,13 +23,18 @@ export class RunningAnswers {
     if (this.#stops.delete(key)) stop.abort();
     res.on('close', () => { running.watched = false; if (this.#closing) stop.abort(); });
     /** event: the last line of the answer, {type: 'done' | 'error', ...}. */
-    running.end = event => { running.event ??= event; running.at = Date.now(); finished(); };
+    running.end = event => { running.event ??= event; running.question = null; running.at = Date.now(); finished(); };
     return running;
   }
 
   stop(userId, requestId, now = Date.now()) {
     const key = `${userId}:${requestId}`, running = this.#all.get(key);
     if (running) running.stop.abort(); else { this.#forget(now); this.#stops.set(key, now); }
+  }
+
+  /** For a chat that is deleted while an answer is written. */
+  stopInChat(conversationId) {
+    for (const running of this.#all.values()) if (!running.event && running.conversationId === conversationId) running.stop.abort();
   }
 
   /** {type: 'running'}, how it ended, or null if nothing is known of it. */
