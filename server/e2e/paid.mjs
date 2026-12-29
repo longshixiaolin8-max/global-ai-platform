@@ -295,7 +295,7 @@ try {
   await close();
   console.log('ok - the plan lists what the credit was used for');
 
-  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByRole('button', {name: 'New chat', exact: true}).click();
   await page.getByLabel('Message', {exact: true}).fill('List the steps');
   await page.keyboard.press('Enter');
   await page.getByRole('button', {name: 'Write the rest'}).waitFor();
@@ -309,7 +309,7 @@ try {
   await shot('34-cloud-rest');
   console.log('ok - a cut off answer of the cloud model goes on at its real cost');
 
-  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByRole('button', {name: 'New chat', exact: true}).click();
   const shown = usd => page.locator('#plan').getByText(`credit $${usd.toFixed(4).replace(/0{1,2}$/, '')}`).waitFor();
   const left = ledger.balance(db.prepare('SELECT id FROM users').get().id).availableMicroUsd / 1e6;
   await shown(left);
@@ -329,7 +329,7 @@ try {
   // The connection is lost in the middle of an answer, as on a phone that is put away.
   const input = page.getByLabel('Message', {exact: true}), paidBefore = ledger.balance(db.prepare('SELECT id FROM users').get().id).availableMicroUsd;
   const said = page.locator('#messages');
-  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByRole('button', {name: 'New chat', exact: true}).click();
   await input.fill('Tell me a long story');
   await page.keyboard.press('Enter');
   await page.getByText('Once upon a time there was').waitFor();
@@ -343,7 +343,7 @@ try {
   await page.getByRole('button', {name: 'Try again'}).waitFor();
   assert.deepEqual([await page.locator('.user').count(), await input.inputValue(), await said.getByText('Connection lost').count()], [1, '', 0]);
   // The page is closed and opened again.
-  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByRole('button', {name: 'New chat', exact: true}).click();
   await input.fill('Tell me about the sea');
   await page.keyboard.press('Enter');
   await page.getByText('Once upon a time there was').waitFor();
@@ -387,7 +387,7 @@ try {
   await page.locator('#files input[type=file]').setInputFiles({name: 'orders.csv', mimeType: 'text/csv', buffer: Buffer.from(`Order,Price\n${Array.from({length: 40}, (_, i) => `${i + 1},${i + 0.5}`).join('\n')}\n`)});
   await page.locator('#files').getByText('orders.csv').first().waitFor();
   await page.locator('#files').getByRole('button', {name: 'Close'}).click();
-  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByRole('button', {name: 'New chat', exact: true}).click();
   await page.getByLabel('Message', {exact: true}).fill('What is the total price of all orders?');
   await page.keyboard.press('Enter');
   assert.equal(await page.locator('.calculation .result').textContent(), '800');
@@ -400,7 +400,7 @@ try {
   await close();
   console.log('ok - without a suitable local model the cloud model prepares an exact total, and both calls are one line in the list');
 
-  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByRole('button', {name: 'New chat', exact: true}).click();
   await page.locator('#use-files').uncheck();
   assert.equal(await page.locator('#skill-note').isVisible(), false);
   await page.locator('#skill').selectOption('auto');
@@ -425,7 +425,7 @@ try {
   await page.locator('#use-files').check();
   console.log('ok - a small cloud model chooses the skill, and the message says before what that costs at most');
 
-  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByRole('button', {name: 'New chat', exact: true}).click();
   await page.locator('#use-files').uncheck();
   assert.equal(await page.locator('#use-web').isChecked(), false); // it costs more, so the person decides
   assert.equal(await page.locator('#web-note').isVisible(), false);

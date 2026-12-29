@@ -669,6 +669,7 @@ try {
     await page.evaluate(() => { document.querySelector('#suggest-memory').checked = document.querySelector('#use-memory').checked = true; }); // or nothing would be suggested in any chat
     await say('I am left-handed.', 1);
     await say('And now?', 2);
+    assert.equal(await page.getByRole('button', {name: 'New chat from here'}).count(), 0); // it would bring what is said here into a chat that is kept
     assert.deepEqual([passing(), kept(), await items.count(), await page.locator('#title').innerText(), await note.isVisible(), await page.locator('#rename-chat').isVisible(), suggested.length],
       [1, before, listed, 'Temporary chat', true, false, 0]);
     await shot('temporary-chat');
@@ -710,6 +711,51 @@ try {
     await signIn('a different password');
   }
   ok('a temporary chat is in no list and is deleted however it is left');
+  {
+    // Another way from an earlier answer: a copy, and the first chat stays.
+    const say = async (text, answers) => {
+      await page.locator('#input').fill(text);
+      await page.locator('#send').click();
+      await page.waitForFunction(n => document.querySelectorAll('.assistant .meta').length === n && document.querySelector('#stop').hidden, answers);
+    };
+    const asked = () => page.locator('.user').allInnerTexts(), items = page.locator('#conversations button'), title = text => page.locator('#title', {hasText: text}).waitFor();
+    const from = page.getByRole('button', {name: 'New chat from here'});
+    await page.locator('#new-chat').click();
+    await say('Route', 1); await say('Two', 2); await say('Three', 3);
+    assert.equal(await from.count(), 3);
+    await shot('copy-before');
+    // The connection breaks after the copy was made: pressed again, there is still only one.
+    await page.route('**/copy', async route => { await route.fetch(); await route.abort('connectionreset'); }, {times: 1});
+    await from.nth(1).click();
+    await page.locator('#notice:not(:empty)').waitFor();
+    assert.deepEqual(await asked(), ['Route', 'Two', 'Three']);
+    await from.nth(1).click();
+    await title('Route (2)');
+    await page.locator('#status', {hasText: 'The other one has not changed.'}).waitFor({state: 'attached'});
+    assert.deepEqual([await asked(), await page.locator('.assistant').count()], [['Route', 'Two'], 2]);
+    await items.filter({hasText: 'Route (2)'}).waitFor();
+    assert.deepEqual(await items.filter({hasText: /^Route/}).allInnerTexts(), ['Route (2)', 'Route']); // one, not two
+    await say('Another way', 3);
+    await shot('copied');
+    await items.filter({hasText: /^Route$/}).click();
+    await title(/^Route$/);
+    assert.deepEqual(await asked(), ['Route', 'Two', 'Three']);
+    await page.evaluate(() => localStorage.setItem('language', 'ja'));
+    await page.setViewportSize({width: 375, height: 740});
+    await page.reload();
+    await page.locator('#menu').click();
+    await items.filter({hasText: 'Route (2)'}).click();
+    await page.getByRole('button', {name: 'ここから新しいチャット'}).last().waitFor();
+    await page.waitForTimeout(400);
+    assert.ok(await fits());
+    await shot('copied-ja-phone');
+    await page.evaluate(() => localStorage.setItem('language', 'en'));
+    await page.setViewportSize({width: 1100, height: 800});
+    await page.reload();
+    await page.locator('#model').waitFor();
+    problems.splice(0, problems.length, ...problems.filter(p => !/ERR_CONNECTION_RESET/.test(p)));
+  }
+  ok('another way from an earlier answer in a copy of the chat, and the first one stays');
 
   await page.locator('#open-account').click();
   await page.locator('#delete-account [name=password]').fill('a different password');

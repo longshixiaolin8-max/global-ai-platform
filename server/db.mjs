@@ -234,7 +234,7 @@ export const MIGRATIONS = [`
   ALTER TABLE messages ADD COLUMN checked TEXT;
 `];
 
-/** For work that costs money: the browser chooses the id, so that asking twice, after a lost connection, does not start it twice.
+/** For work that costs money or leaves something behind: the browser chooses the id, so that asking twice, after a lost connection, does not start it twice.
  *  Null: not used yet. Otherwise the answer to give. */
 export function askedBefore(db, table, userId, id) {
   if (typeof id !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return {ok: false, reason: 'invalid_request'};

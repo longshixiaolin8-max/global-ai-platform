@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.110.0-alpha — 2026-12-29
+- **New chat from here.** Below every answer, a new chat can be made with everything up to that answer, to try another way. The first chat stays as it is. Sources, skills, a second opinion and the project come along. Not in a temporary chat, whose words must not come into one that is kept.
+
 ## 0.109.0-alpha — 2026-12-29
 - **Said before the button.** Above the plans that can be bought stands now that they are paid every month until they are cancelled, that unused credit stays usable, also after that, and that used credit is not refunded. The last stood below all plans, the second nowhere.
 - Next to extra credit: it is paid once, does not extend the plan and adds no messages for models without credit.

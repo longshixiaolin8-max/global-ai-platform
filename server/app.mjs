@@ -482,6 +482,14 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       return send(res, 200, {ok: true});
     }
 
+    const copied = /^\/api\/conversations\/([0-9a-f-]{36})\/copy$/.exec(pathname);
+    if (copied && req.method === 'POST') {
+      if (!limiter(`copy:${user.id}`, 60)) throw new HttpError(429, 'too_many_attempts');
+      const {id, messages: count} = await readJson(req), made = chats.copy(user.id, copied[1], {id, count});
+      if (!made.ok) throw new HttpError(made.reason === 'not_found' ? 404 : 400, made.reason);
+      return send(res, 201, {id: made.id});
+    }
+
     const check = /^\/api\/conversations\/([0-9a-f-]{36})\/check$/.exec(pathname);
     if (check && req.method === 'GET') return send(res, 200, {models: await checkers(user.id, check[1])});
     if (check && req.method === 'POST') return secondOpinion(req, res, user, plan, check[1]);

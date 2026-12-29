@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.109.0-alpha)
+# State — 2026-12-28 (0.110.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -23,6 +23,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - File search by words and by meaning, across languages, with the optional model EmbeddingGemma, or without a local model by the cheap cloud model (`server/passage-finder.mjs`; tried with a stand-in and measured with Qwen 3.5 4B only).
 - Projects: chats, files and reports of one piece of work together; answers and reports use only the files of their project. Instructions of up to 500 characters are in every answer of a project, after the memory and before a skill; they are never left out unnoticed, so a message that does not fit next to them is refused. Memory and skills are the same everywhere (`server/projects.mjs`).
 - Temporary chats: in no list, search, export or backup, without the memory, deleted when they are left and at the latest a day after the last message (`ChatStore.forget`). Files and the instructions of a project work in them.
+- New chat from here (`ChatStore.copy`): a copy of a chat up to any answer, made once however often it is asked for; the first chat stays as it is.
 - Check with another model (`server/second-opinion.mjs`): a model that did not write the newest answer looks for mistakes in it, with the same passages; free with a local model, at its real cost with a cloud one.
 - Tasks at a set time (`schedules.mjs`, rules in `docs/SCHEDULES.md`): daily or on chosen days in the person's time zone, an unread chat as the result, a limit for each run that is shown before saving. Paid plans only.
 - Reports from files: runs in the background, checks each sentence, quotes the file when the model's own wording is not confirmed, lists what was left out, warns when the files may not cover the request, Markdown download. Reports know today's date; words such as "last month" limit them to exact days (`server/periods.mjs`: English, German, French, Spanish, Portuguese, Italian, Dutch, Japanese, Chinese, Korean). Uses 10 messages; failed or cancelled reports use none.

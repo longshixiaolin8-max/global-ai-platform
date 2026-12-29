@@ -2089,6 +2089,7 @@ function answerItem({content, model, truncated, sources, skill, shortened, weekd
   const meta = element('div', 'meta', [model, skill && t('Skill: {0}', t(skill)), truncated && t('Incomplete answer'),
     shortened && t('Long chat: some older answers were left out')].filter(Boolean).join(' · '));
   meta.append(copyButton(content));
+  if (!state.temporary) meta.append(copyChatButton(item));
   item.append(meta);
   return item;
 }
@@ -2204,6 +2205,26 @@ function withInline(node, text) {
   });
   node.append(...nodes(parseInline(text)));
   return node;
+}
+
+/** Goes on from this answer in a new chat, so that another way can be tried and nothing is lost. */
+function copyChatButton(item) {
+  const button = element('button', 'link', t('New chat from here'));
+  let id = null; // the same one until it has worked, so that a lost connection leaves no second copy
+  button.type = 'button';
+  button.onclick = async () => {
+    if (state.abort) return notice(t(ERRORS.conversation_busy));
+    button.disabled = true;
+    try {
+      ({id} = await api('POST', `/api/conversations/${state.conversation.id}/copy`, {id: id ??= crypto.randomUUID(), messages: [...$('messages').children].indexOf(item) + 1}));
+      await openById(id);
+      id = null;
+      await loadConversations();
+      $('status').textContent = t('This is a new chat with everything up to that answer. The other one has not changed.');
+      input.focus();
+    } catch (error) { notice(message(error)); } finally { button.disabled = false; }
+  };
+  return button;
 }
 
 function copyButton(text) {

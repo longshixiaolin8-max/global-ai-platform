@@ -1,7 +1,7 @@
 // Every query is scoped by user id: a foreign conversation id behaves like a missing one.
 import {randomUUID} from 'node:crypto';
 import {setImmediate} from 'node:timers/promises';
-import {tx} from './db.mjs';
+import {askedBefore, tx} from './db.mjs';
 import {inScope, scope} from './projects.mjs';
 
 const MAX_RESULTS = 50, AT_ONCE = 20;
@@ -23,6 +23,28 @@ export class ChatStore {
     this.#db.prepare('INSERT INTO conversations (id,user_id,title,created_at,updated_at,project_id,temporary,schedule_id) VALUES (?,?,?,?,?,?,?,?)')
       .run(conversation.id, userId, conversation.title, now, now, project, temporary ? 1 : 0, schedule);
     return conversation;
+  }
+
+  /**
+   * A new chat with the first `count` messages of another one, up to an answer; the other one stays as it is.
+   * Not from a temporary chat: what is said there must not come into one that is kept.
+   */
+  copy(userId, conversationId, {id, count, now = Date.now()}) {
+    return tx(this.#db, () => {
+      const before = askedBefore(this.#db, 'conversations', userId, id);
+      if (before) return before;
+      const from = this.#db.prepare('SELECT title, project_id AS project FROM conversations WHERE id=? AND user_id=? AND temporary=0').get(conversationId, userId);
+      if (!from) return {ok: false, reason: 'not_found'};
+      const roles = this.#db.prepare('SELECT role FROM messages WHERE conversation_id=? ORDER BY seq').all(conversationId);
+      if (!Number.isInteger(count) || roles[count - 1]?.role !== 'assistant') return {ok: false, reason: 'invalid_request'};
+      const taken = this.#db.prepare('SELECT 1 FROM conversations WHERE user_id=? AND title=?'), name = [...from.title.replace(/ \(\d{1,2}\)$/, '')].slice(0, 90).join('');
+      let number = 2;
+      while (number < 99 && taken.get(userId, `${name} (${number})`)) number++;
+      this.#db.prepare('INSERT INTO conversations (id,user_id,title,created_at,updated_at,project_id) VALUES (?,?,?,?,?,?)').run(id, userId, `${name} (${number})`, now, now, from.project);
+      this.#db.prepare(`INSERT INTO messages (conversation_id,role,content,model,truncated,sources,created_at,skill,checked)
+        SELECT ?,role,content,model,truncated,sources,created_at,skill,checked FROM messages WHERE conversation_id=? ORDER BY seq LIMIT ?`).run(id, conversationId, count);
+      return {ok: true, id};
+    });
   }
 
   get(userId, conversationId) {

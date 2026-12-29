@@ -363,6 +363,7 @@ export const ja = {
   'A report is already being written. Wait for it to finish or cancel it.': 'レポートを作成中です。完了を待つか、中止してください。',
   'Nothing the model wrote could be confirmed in your files. No messages were counted. Try a more specific request or a larger model.': 'AIが書いた内容をファイルで確認できませんでした。利用枠は減っていません。依頼を具体的にするか、大きいモデルをお試しください。',
   'The server stopped while this report was being written. No messages were counted.': '作成中にサーバーが停止しました。利用枠は減っていません。',
+  'New chat from here': 'ここから新しいチャット', 'This is a new chat with everything up to that answer. The other one has not changed.': 'その答えまでを写した新しいチャットです。元のチャットは変わっていません。',
   'Check with another model': '別のAIに確かめてもらう', 'Check the answer': '答えを確かめる',
   'Another AI looks for mistakes in the newest answer. It can be wrong too, and if it finds nothing, that does not prove the answer right.': '別のAIが、いちばん新しい答えのまちがいを探します。そのAIもまちがえることがあります。何も見つからなくても、答えが正しいという証明にはなりません。',
   'The question, the answer, the passages it was given and the last few messages are sent to this model.': '質問、答え、答えに使われたファイルなどの文、直前の数件のメッセージを、このモデルに送ります。',

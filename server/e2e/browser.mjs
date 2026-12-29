@@ -92,7 +92,7 @@ try {
   await shot('6-dark');
   step('no horizontal overflow at 375px');
 
-  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByRole('button', {name: 'New chat', exact: true}).click();
   await page.getByLabel('Message', {exact: true}).fill('Tell me a long tale of mountains.');
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.querySelector('.assistant')?.innerText.length > 40, null, {timeout: 120_000});
@@ -103,7 +103,7 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.assistant').length === 2);
   step('a stopped first message still names the chat');
 
-  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByRole('button', {name: 'New chat', exact: true}).click();
   await page.getByRole('button', {name: 'Files', exact: true}).click();
   await page.getByText('No files yet').waitFor();
   await page.locator('#file-input').setInputFiles([{name: 'coffee-machine.txt', mimeType: 'text/plain', buffer: readFileSync(fixture)},
@@ -135,7 +135,7 @@ try {
   await page.locator('#file-list').getByText('supplier-agreement.pdf').waitFor();
   await shot('17-pdf-files');
   await page.locator('#files').getByRole('button', {name: 'Close'}).click();
-  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByRole('button', {name: 'New chat', exact: true}).click();
   await page.getByLabel('Message', {exact: true}).fill('How many days of written notice end the supplier agreement?');
   await page.keyboard.press('Enter');
   await answered();
@@ -154,7 +154,7 @@ try {
   await page.locator('#files').getByRole('button', {name: 'Close'}).click();
   for (const [question, source, text] of [['How much is the fee when the 940 dollar rent arrives late?', 'lease-photo.jpg', 'fee of 35 dollars'],
     ['What does a late payment cost for the studio at 780 euros a month?', 'rental-agreement.docx', 'costs 15 euros']]) {
-    await page.getByRole('button', {name: 'New chat'}).click();
+    await page.getByRole('button', {name: 'New chat', exact: true}).click();
     await page.getByLabel('Message', {exact: true}).fill(question);
     await page.keyboard.press('Enter');
     await answered();
@@ -177,7 +177,7 @@ try {
   await page.getByRole('button', {name: 'Edit Haiku'}).waitFor();
   await shot('20-skills');
   await page.locator('#skills').getByRole('button', {name: 'Close'}).click();
-  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByRole('button', {name: 'New chat', exact: true}).click();
   await page.locator('#skill').selectOption({label: 'Haiku'});
   await page.locator('#use-files').uncheck();
   await page.getByLabel('Message', {exact: true}).fill('Autumn rain');
@@ -190,7 +190,7 @@ try {
 
   // The small test model rarely suggests anything, so the suggestion itself is a stand-in here (see memory.mjs).
   await page.route('**/api/memories/suggest', route => route.fulfill({json: {text: 'My sister is called Philippa.'}}), {times: 1});
-  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByRole('button', {name: 'New chat', exact: true}).click();
   await page.getByLabel('Message', {exact: true}).fill('My sister is called Philippa. Say hello to her.');
   await page.keyboard.press('Enter');
   await answered();
@@ -206,14 +206,14 @@ try {
   await page.getByRole('button', {name: 'Delete I live in Lisbon.'}).click();
   await page.locator('#memory-list').getByText('I live in Lisbon.').waitFor({state: 'detached'});
   await page.locator('#memory').getByRole('button', {name: 'Close'}).click();
-  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByRole('button', {name: 'New chat', exact: true}).click();
   await page.getByLabel('Message', {exact: true}).fill("What is my sister's name?");
   await page.keyboard.press('Enter');
   await answered();
   assert.match(await page.locator('.assistant').last().innerText(), /Philippa/);
   step('memory: suggested, approved, listed, deleted, used in a new chat');
 
-  await page.getByRole('button', {name: 'New chat'}).click();
+  await page.getByRole('button', {name: 'New chat', exact: true}).click();
   await page.getByLabel('Message', {exact: true}).fill('Write a short birthday message for my friend.');
   await page.getByRole('button', {name: 'Ask me first'}).click();
   await page.locator('#ask-send').waitFor({timeout: 120_000});

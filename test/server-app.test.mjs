@@ -1171,3 +1171,41 @@ test('without a proxy the header is ignored, and addresses are grouped', async t
   assert.deepEqual(['203.0.113.7', '::ffff:203.0.113.7', '::1', '2001:0DB8:0:1::5', '2001:db8:0:1:2:3:4:5', 'fe80::1%eth0', undefined].map(addressGroup),
     ['203.0.113.7', '203.0.113.7', '0:0:0:0::/64', '2001:db8:0:1::/64', '2001:db8:0:1::/64', 'fe80:0:0:0::/64', undefined]);
 });
+
+test('a chat goes on from any answer in a copy, and the other one stays as it is', async t => {
+  const {db, client} = await start(t, {plans: {free: {weeklyUnits: 50, monthlyUnits: 50, maxConcurrent: 2}}}), c = client(), stranger = client();
+  await c.signUp(); await stranger.signUp();
+  const project = (await c.json('POST', '/api/projects', {name: 'Trip'})).id;
+  const {id: chat} = await c.json('POST', `/api/conversations?project=${project}`), path = `/api/conversations/${chat}`;
+  for (const content of ['One', 'Two', 'Three']) await c.chat(chat, content);
+  db.prepare("UPDATE messages SET sources='[{\"name\":\"a.md\",\"web\":true,\"url\":\"https://a.example/\",\"content\":\"x\"}]', skill='Mine', truncated=1, checked='{\"model\":\"b\",\"text\":\"No.\",\"truncated\":false}' WHERE content<>'Two' AND role='assistant'").run();
+  const rows = id => db.prepare('SELECT * FROM messages WHERE conversation_id=? ORDER BY seq').all(id).map(({seq, conversation_id, ...rest}) => ({...rest}));
+  const before = rows(chat), titles = async () => (await c.json('GET', `/api/conversations?project=${project}`)).conversations.map(x => x.title).sort();
+  const copy = body => c.json('POST', `${path}/copy`, {id: randomUUID(), messages: 4, ...body});
+
+  const id = randomUUID(), [made, again] = await Promise.all([copy({id}), copy({id})]);
+  assert.deepEqual([made.status, made.id, again.status, again.id], [201, id, 201, id]);
+  assert.deepEqual(rows(id), before.slice(0, 4)); // every column, also one that is added later
+  assert.deepEqual([rows(chat), await titles()], [before, ['One', 'One (2)']]);
+  assert.equal((await c.json('GET', `/api/conversations/${id}`)).project, project);
+  // Both go on by themselves.
+  await c.chat(id, 'Four');
+  assert.deepEqual([rows(chat).length, rows(id).map(m => m.content).filter((_, i) => i % 2 === 0)], [6, ['One', 'Two', 'Four']]);
+  await c.json('POST', `/api/conversations/${id}/copy`, {id: randomUUID(), messages: 2});
+  assert.deepEqual(await titles(), ['One', 'One (2)', 'One (3)']);
+  await c.json('DELETE', path);
+  assert.equal(rows(id).length, 6);
+
+  // Not a question, not more than there is, not with somebody else's id or chat.
+  const last = `/api/conversations/${id}/copy`, count = () => db.prepare('SELECT count(*) AS n FROM conversations').get().n, had = count();
+  for (const messages of [0, 1, 3, 8, -2, 2.5, '2', null]) assert.deepEqual([(await c.json('POST', last, {id: randomUUID(), messages})).status, messages], [400, messages]);
+  for (const wrong of ['x', null, 7]) assert.equal((await c.json('POST', last, {id: wrong, messages: 2})).status, 400);
+  assert.equal((await stranger.json('POST', last, {id: randomUUID(), messages: 2})).status, 404);
+  const theirs = await stranger.json('POST', last, {id, messages: 2});
+  assert.deepEqual([theirs.status, theirs.id], [400, undefined]);
+  // What was said in a temporary chat does not come into one that is kept.
+  const secret = await c.json('POST', '/api/conversations?temporary=1');
+  await c.chat(secret.id, 'Secret');
+  assert.equal((await c.json('POST', `/api/conversations/${secret.id}/copy`, {id: randomUUID(), messages: 2})).status, 404);
+  assert.equal(count(), had + 1);
+});
