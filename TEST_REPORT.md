@@ -1,11 +1,11 @@
-# Test report — 2026-12-28 (0.84.0-alpha)
+# Test report — 2026-12-28 (0.85.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 404 passed, 0 failed |
+| `npm test` | 411 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.68.0-alpha. A run before it was stopped by its time limit of 280 s after 15 steps, while `npm run check` ran at the same time. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 21 of 21 steps: three plans to choose from, pictures, a change to a larger plan, a passage found by a small cloud model, memory suggestions only after switching them on, questions first by a small cloud model, a skill chosen by a small cloud model, a stopped answer at its real cost, an answer from the web, a declined message, an exact total prepared by the cloud model, the free trial from its offer to its end, a server without a local model, the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
@@ -20,6 +20,9 @@ Tested with stand-ins only, no real payment: limits before and after a payment, 
 
 ## Long chats and little credit
 Calculated with the code of the app, without any AI: a model for $5 and $25 per million tokens with 200,000 tokens of context held up to $2.03 for one message in a Japanese chat of 50 messages, of $7.90 credit a month. Since 0.54 the request is fitted to the credit: in 45 combinations of language, length and credit the held amount never exceeded the credit (at most 89% of it).
+
+## Reports about long files
+With stand-ins: the search is made once, only for long files, only with a cloud model and a helper; its cost is part of the report and of its limit; nothing found, a refused search, a broken connection and a search that is too dear all still give a report. With a local model in place of the cloud models: 9 instead of 1 of 34 facts for the writer on new requests (`docs/EXPERIMENTS.md`). Not measured: any cloud model.
 
 ## Pictures
 With a stand-in for the service: who may ask, the held and the real cost, ten ways in which the service can answer (no picture, no usage, wrong usage, a program in place of a picture, a lost connection), another account, a signed-out browser that still has the picture, full space, five declined descriptions, a restart, a deleted account and the time limit. In the browser in English at 1280 px and in Japanese at 375 px. Twenty-two protections were taken out one at a time in a copy; 21 made a test fail, and without the time limit the test never ended, so it has a limit of its own now. The tests found one mistake before release: when the text of an error could not be read, a picture that was never made was charged at its highest cost. Not tested: any real service, its prices, how it words a declined description, and the quality of pictures.

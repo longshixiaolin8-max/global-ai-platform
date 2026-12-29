@@ -77,7 +77,7 @@ class HttpError extends Error {
  * images: ImageAI, for pictures.
  */
 export function createApp({db, ai, cloud = null, web = null, images = null, billing: billingOptions = null, trial: trialOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
-  requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, choiceTimeoutMs = 15_000, cacheMs = 300_000, publicOrigin = null, authLimit = 30, log = console.error}) {
+  requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, reportFindMs, choiceTimeoutMs = 15_000, cacheMs = 300_000, publicOrigin = null, authLimit = 30, log = console.error}) {
   const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
   if (images && !billingOptions) throw new Error('Pictures need billing');
@@ -98,7 +98,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   const limiter = createLimiter(15 * 60_000), trialLimiter = createLimiter(24 * 3_600_000);
   const inputTokens = contextTokens - maxAnswerTokens;
   if (inputTokens < 256) throw new Error('contextTokens must exceed maxAnswerTokens by at least 256');
-  const reports = new ReportJobs({db, ai, cloud, ledger, knowledge, embeddings, timeoutMs: reportTimeoutMs, maxInputTokens: inputTokens, log});
+  const reports = new ReportJobs({db, ai, cloud, ledger, knowledge, embeddings, finder, findMs: reportFindMs, timeoutMs: reportTimeoutMs, maxInputTokens: inputTokens, log});
   const pictures = images && new Pictures({db, images, ledger, log});
   const publicUrl = publicOrigin ? new URL(publicOrigin) : null;
 
@@ -323,7 +323,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       const paid = cloud?.model(model) ?? null;
       if (paid ? paid.reports !== true : !(await ai.models()).includes(model)) throw new HttpError(503, 'model_unavailable');
       if (paid) startTrial(req, user.id);
-      const started = reports.start(user, plan, {topic: topic.trim(), model, paid, today: todayIn(timeZone)});
+      const started = reports.start(user, plan, {topic: topic.trim(), model, paid, helper: paid && helperFor(await ai.models(), model), today: todayIn(timeZone)});
       if (!started.ok) throw new HttpError(started.reason === 'no_files' ? 400 : started.reason === 'report_running' ? 409 : REFUSED[started.reason] ?? 429,
         started.reason, started.resetsAt ? {resetsAt: started.resetsAt} : {});
       return send(res, 201, started);

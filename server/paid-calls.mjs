@@ -25,7 +25,7 @@ export function paidCalls({cloud, ledger, accountId, id, model, plan, limitMicro
 
   async function* once(request) {
     const maxCostMicroUsd = cloud.maxCost(model, request.messages, request.maxTokens), requestId = `${id}:${++count}`;
-    if (spent + maxCostMicroUsd > limitMicroUsd) throw stop('report_cost_limit');
+    if (spent + maxCostMicroUsd > (typeof limitMicroUsd === 'function' ? limitMicroUsd() : limitMicroUsd)) throw stop('report_cost_limit');
     request.signal.throwIfAborted();
     const hold = ledger.reserve({accountId, requestId, maxCostMicroUsd, model: model.name, plan: allowed, ttlMs: HOLD_MS});
     if (!hold.ok) throw stop(hold.reason);

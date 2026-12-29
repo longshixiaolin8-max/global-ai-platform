@@ -4,7 +4,8 @@ import {openDatabase} from '../server/db.mjs';
 import {Knowledge} from '../server/knowledge.mjs';
 import {Ledger} from '../server/ledger.mjs';
 import {ReportJobs, REPORT_UNITS} from '../server/report-jobs.mjs';
-import {createCaller, isSupported, listedThings, matchingSentence, missingThings, numbersSupported, outlineOf, planReport, repeats, setAside, reportMarkdown, splitClaims} from '../server/report.mjs';
+import {estimateTokens} from '../server/local-ai.mjs';
+import {createCaller, isSupported, listedThings, matchingSentence, missingThings, numbersSupported, outlineOf, planReport, repeats, setAside, reportMarkdown, splitClaims, writeReport} from '../server/report.mjs';
 
 const plan = {weeklyUnits: 25, monthlyUnits: 100, maxConcurrent: 2};
 const user = {id: 'u'};
@@ -163,6 +164,21 @@ test('the outline covers every file even when one is huge, and points at the rig
   assert.match(text, /small\.txt: more\n\d+\. small\.txt: ## Two$/);
   const long = outlineOf([{name: 'long.txt', content: `Title\n${'A line of text.\n'.repeat(500)}`}], 400);
   assert.deepEqual([long.text, long.parts.length], ['1. long.txt: Title', 1]);
+});
+
+test('of long files the outline also shows the passages that were found for the request', () => {
+  const long = {name: 'long.md', content: ['# Start', ...Array.from({length: 300}, (_, i) => i === 150 ? '## Middle' : `Line ${i} says something.`)].join('\n')}, short = {name: 'short.txt', content: 'All of it is shown.'};
+  const passage = (name, from, to, position) => { const p = {name, startLine: from, position, content: long.content.split('\n').slice(from - 1, to).join('\n')}; return {...p, passage: p}; };
+  assert.deepEqual([outlineOf([long, short], 400).complete, outlineOf([short], 400).complete], [false, true]);
+  const {text, parts} = outlineOf([long, short], 400, [passage('long.md', 200, 203, 5), passage('long.md', 1, 301, 0), {...passage('long.md', 1, 1, 0), name: 'gone.md'}]);
+  // In the order of the file; a passage that takes more than half of the room is left out, and so is a file that was deleted meanwhile.
+  assert.deepEqual(parts.map(p => [p.name, p.line, Boolean(p.passage)]), [['long.md', 1, false], ['long.md', 152, false], ['long.md', 200, true], ['long.md', 201, true], ['long.md', 202, true], ['long.md', 203, true], ['short.txt', 1, false]]);
+  assert.match(text, /^1\. long\.md: Start\n2\. long\.md: Middle\n3\. long\.md: Line 198 says something\.$/m);
+  assert.ok(estimateTokens(text) <= 400);
+  // A line that is longer than a passage: only the part that was found is shown, and it is not taken for a whole sentence.
+  const part = {name: 'line.txt', startLine: 1, position: 7, content: 'No reptiles are allowed.'};
+  const line = outlineOf([{name: 'line.txt', content: `${'Word after word. '.repeat(300)}No reptiles are allowed. ${'Word after word. '.repeat(300)}`}], 400, [{...part, passage: part}]);
+  assert.deepEqual(line.parts, [{name: 'line.txt', line: 1, text: part.content, passage: part, fact: false, first: false}]);
 });
 
 test('a section about a short file is written from the lines that were planned for it', async () => {
@@ -382,6 +398,18 @@ test('when the first passages do not answer, the parts chosen by the plan are tr
   files(never);
   const failed = await never.finish(never.jobs.start(user, plan, request).id);
   assert.deepEqual([failed.state, failed.error, never.used()], ['failed', 'nothing_confirmed', 0]);
+});
+
+test('passages that were found for a report show the planner nothing of other times', async () => {
+  const log = `# Shop log\n${'The shop is open. It sells bread and cakes.\n'.repeat(200)}In November 2025 we bought a fridge.\nIn November 2026 the oven broke.\n`;
+  const prompts = [], caller = {stats: {}, call: async prompt => (prompts.push(prompt), {text: 'NONE', complete: true}), json: async prompt => (prompts.push(prompt), {title: 'Log', sections: [], items: []})};
+  const lines = log.split('\n'), at = lines.findIndex(l => l.includes('fridge'));
+  const found = {documentId: 'd', name: 'log.md', position: 9, startLine: at + 1, endLine: at + 2, content: lines.slice(at, at + 2).join('\n')};
+  await writeReport({caller, topic: 'What happened last month?', today: new Date(Date.UTC(2026, 11, 27)), files: [{name: 'log.md', content: log}],
+    maxOutlineTokens: 400, maxPassageTokens: 400, search: async () => [], locate: () => null, find: async () => [found]});
+  const plan = prompts.find(p => p.startsWith('Plan a'));
+  assert.match(plan, /log\.md: In November 2026 the oven broke\./);
+  assert.doesNotMatch(plan, /fridge/);
 });
 
 test('a report without sources lists none', () => {

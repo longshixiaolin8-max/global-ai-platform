@@ -1,0 +1,32 @@
+{
+  "tuning": [
+    {"topic": "Write a short report about unhappy buyers: what they get back, and what it costs us when a bank reverses a payment.", "facts": ["used credit is not refunded", "1,500 yen", "full refund or a dispute ends it at once", "Loss from one dispute after all credit"]},
+    {"topic": "Summarise how newcomers can try the service for nothing: who gets it, how much, and how abuse is limited.", "facts": ["five trials a day", "Who has ever paid gets none", "about 51 short messages", "paid from the profit that"]},
+    {"topic": "Report on what outside companies get to see of a person's text.", "facts": ["so that the service never gets the chat", "code made from the account's number", "keeps marked text for 5 minutes"]},
+    {"topic": "Schreibe einen kurzen Bericht darüber, wie viele Leute auf den kostenlosen Rechner passen und was zuerst knapp wird.", "facts": ["about 700 customers", "the disk is what fills up first", "about 50 customers"]},
+    {"topic": "画像を作る機能について、失敗したときの料金と、保存できる量をまとめてください。", "facts": ["counts as free, as for chats", "50 MB for each account"]},
+    {"topic": "Write a brief about lengthy conversations: why they get expensive and what lowers the bill.", "facts": ["one message in a long chat can cost many times", "only when a message follows the one before within 5 minutes", "Every message sends the whole chat again"]},
+    {"topic": "Report on which company looks things up on the internet for us, why it was picked and why not the others.", "facts": ["allow use in commercial apps", "results must not be stored", "Dearer, and only for Claude models"]},
+    {"topic": "Haz un informe breve sobre qué pasa cuando alguien pasa de un plan barato a uno más caro o al revés.", "facts": ["pays the new price less the unused part", "with the next monthly payment", "a card that fails brings nothing"]}
+  ],
+  "second": [
+    {"topic": "Write a short report for the owner: from how many buyers on does the business carry itself, and what could still eat the earnings?", "facts": ["Customers that pay for \\$12 a month", "one dispute costs more than five", "about \\$258 a month"]},
+    {"topic": "Report on what the levies of European states mean for our price.", "facts": ["27% on top of the net price", "seller and handles sales taxes"]},
+    {"topic": "Summarise what happens to someone's balance and access once they stop subscribing.", "facts": ["Credit that is left stays usable|credit that is left stays usable", "34 days after its last", "I have cancelled my subscription"]},
+    {"topic": "無料のサーバーを選ぶときの候補と、突然なくなる危険への備えをまとめてください。", "facts": ["First choice", "A free server can disappear", "one small machine in three US regions"]},
+    {"topic": "Schreibe einen Bericht darüber, was der Käufer selbst nachprüfen kann: wofür sein Geld weg ist und wie weit es reicht.", "facts": ["Where your credit went", "less than a tenth of a month's credit", "how many messages or reports a month's credit"]},
+    {"topic": "Write a brief on adding up spreadsheets by machine: who does the sum, what can go wrong and what it costs.", "facts": ["A program adds up the whole table", "exact total of the wrong thing", "about \\$0.0016"]},
+    {"topic": "Informe breve: qué ocurre cuando el proveedor se niega a responder a una petición.", "facts": ["safety checks can decline", "the beginning of such an answer is not kept"]},
+    {"topic": "Report on how heavy the program is for the machine when many people use it at once.", "facts": ["235 MB", "First words, middle", "At most two PDFs and one scan"]}
+  ],
+  "third": [
+    {"topic": "Write a short report on what keeps the computer from running out of room, and when it will be full.", "facts": ["22 MB a year for each customer", "600 accounts that use all of it fill 30 GB", "only 300 such customers fill"]},
+    {"topic": "Summarise what a person sees before they hand over money, and what they are told when little is left.", "facts": ["about how many messages or reports a month's credit is enough for", "less than a tenth of a month's credit"]},
+    {"topic": "Report on why somebody else is the seller on paper and what that costs.", "facts": ["Stripe is the seller and handles sales taxes", "3\\.5% for"]},
+    {"topic": "サービスが止まったり通信が切れたりしたとき、画像の料金がどうなるかを報告してください。", "facts": ["A lost connection, a time limit of three minutes"]},
+    {"topic": "Schreibe einen Bericht darüber, warum ein Modell vor der Antwort nachdenkt und was das für die Rechnung heißt.", "facts": ["their thoughts are paid like an answer", "1,000 tokens are added for thoughts"]},
+    {"topic": "Informe breve sobre qué hace falta poner delante de la aplicación para que la conexión sea segura.", "facts": ["A reverse proxy in front of it adds HTTPS", "makes the sign-in cookie HTTPS-only"]},
+    {"topic": "Write a brief on written summaries of a person's documents made by the online model: price ceiling, what happens if one breaks off, and what the model must be able to do.", "facts": ["\\$0\\.03 with the everyday model and \\$0\\.53", "taken also when a report fails", "able to answer with one word and with plain JSON"]},
+    {"topic": "Report on the danger that a harmful web page tricks the assistant.", "facts": ["a page cannot lead the server to an address inside its network", "it has no tools that a page could make it use"]}
+  ]
+}

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.85.0-alpha — 2026-12-29
+- Reports about long files: the plan was made from headings alone, and what stood below them was mostly missed. On a server without a local model, a cheap cloud model now first finds passages about the request, and the plan is made with them in view. In a last check with a local model in its place, 9 instead of 1 of 34 facts reached the writer. It is paid from the same limit that is shown before the report.
+- A plan whose lists of lines became too long was cut off, and the report was lost. The lists now have an end.
+
 ## 0.84.0-alpha — 2026-12-28
 - Pictures: customers describe one, see before what it costs at most, and pay the real cost from their credit. It is made in the background, can be downloaded and deleted, and only its owner sees it. A declined description costs nothing. Off until the operator adds a picture service (`docs/PAID_AI.md`). Tried with a stand-in only; no quality was judged.
 - The plans say for how many pictures the credit is enough at least.

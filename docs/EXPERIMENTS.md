@@ -465,6 +465,25 @@ Seen in a screenshot of a report by Llama 3.2 3B: the same fact in four sections
 | | Quote first, then answer | Llama 11 of 16, unchanged | No |
 
 
+## 0.85.0 (2026-12-29): what a report about long files misses
+Of long files the planner sees only headings, and of those without headings little more than the first line. How many of the facts a request needs get into the passages that the writer reads first? Qwen 3.5 4B in place of the cloud model, 2,000 tokens for the outline, one run each. "Headings": 23 files, 121 passages. "Plain": two long files without headings and two short ones, 62 passages. The requests avoid the words of the files.
+
+| Facts for the writer | Headings only | One search for the whole request first |
+| --- | --- | --- |
+| Tuning, 8 requests: headings / plain | 0 / 5 of 25 | **11 / 13** |
+| Second set, 8 requests: headings / plain | 4 / 7 of 22 | 10 / 7 |
+| **Third set, run once with the finished code, 8 requests: headings / plain** | 0 / 1 of 17 | **2 / 7** |
+
+- Measured with `server/e2e/report-finding.mjs`.
+- The second set was meant to be the last one. The version tried on it also gave the writer the found passages before those that share words with the heading: 8 / 3, no better than nothing. Going back to the old order gave the 10 / 7 above, calculated from the same plans. So a third set was written.
+- The rule for adopting it was written down before the third set: clearly more in total, and at most one fact less in either kind of file. Still, three of four facts are missed: the small model often named only the first passage of all when it was not sure. Whether a cloud model does better was not measured.
+- **A question worded for reports was worse** (6 instead of 10 of 25 facts named in the plain files): asked to "think of every part of the request", the model often named only the first passage of the list.
+- More lines in the outline made the model list line numbers without end. The plan was cut off, and the whole report failed. Now at most 20 for a section, and room for 900 tokens.
+- A paragraph on one very long line is spread over several passages. The first version took such lines from the file, not from the passage, and showed nothing of them. A unit test found that, not the measurement.
+- With short files about other things next to long ones, the model plans sections about them, too ("Lease terms" in a report about taxes), in both versions. Not solved.
+- Whole reports were tried for three requests of the third set with the new version: all were finished, with 48 sentences, but none of their 7 facts was in them. The old version was not run on them. So a gain is shown for what the writer gets to read, not yet for the finished report.
+- Own mistake: three waiting commands were started at once instead of one after another, so the time looked longer than it was.
+
 ## 0.82.0 (2026-12-28): search by meaning without an embedding model
 On a server without a local model only words are compared. Can a cheap chat model close the gap? Qwen 3.5 4B took its place. 111 passages of 23 files, one run each. "Other words": the right passage is among those given to the answer. "Long files": 10 questions about our own documents of up to 39 passages, written for this.
 

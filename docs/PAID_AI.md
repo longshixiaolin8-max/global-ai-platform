@@ -240,7 +240,7 @@ A chat of only two quick messages costs about 3% more, one of 40 messages in the
 - The highest cost held before a message is up to a quarter higher for the part that may be written. Who has too little credit for that gets the answer without the cache.
 - Set `cacheReadUsdPerMillion` and `cacheWriteUsdPerMillion`, also inside `longPrompt`. Without them the cache is not asked for.
 - Compatible providers often keep a cache without being asked and report `cached_tokens`. Set only `cacheReadUsdPerMillion` there, or their discount stays with you instead of the customer.
-- Of the small tasks of the helper only the search in files uses it. Reports and exact totals do not.
+- Of the small tasks of the helper only the search in files for an answer uses it. Reports and exact totals do not.
 - What the app remembers for this, a fingerprint of the last request of each chat, is in memory only and gone after 5 minutes.
 
 ## Choosing a skill with a cloud model
@@ -273,6 +273,7 @@ Search by meaning needs a local model. Without one only words were compared, and
 - It runs when "Use my files" is ticked, there is credit and no local model is installed. The box is ticked from the start once there are files, and the most it can cost is shown above the message.
 - By our own estimate one search in those 111 passages (about 20,000 words) costs $0.0007 with the everyday model of the example, and a tenth of that for more questions within 5 minutes if the cache prices are set. The largest collections cost about $0.0025, and never more than $0.01. Every message with the box ticked pays for it, also "thank you". Next to an answer by the everyday model, about $0.0004, that is much; next to one by the strong model, about $0.007, little.
 - The answer gets up to two passages more than before: about 600 tokens, $0.0012 with the strong model.
+- **Reports** use it once, for the whole request, if the files are too long for the model that plans the report. The passages found are shown to it next to the headings. In a last check with Qwen 3.5 4B in place of both models, 9 of 34 facts reached the writer instead of 1. The cost is part of the limit shown before the report, and the search is left out if it could take more than half of that. If it fails, the report is planned from the headings.
 - More than 1,000 passages are not read whole: only those that share a word with the question. There a question in other words can still find nothing.
 - If it fails, takes longer than 15 seconds or the credit is too small for both, the words are searched as before. It joins the line of its answer in the customer's list.
 - Reports still search by words only.

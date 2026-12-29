@@ -534,6 +534,108 @@ test('a customer pays a report by a cloud model with exactly what its calls cost
   assert.match(s.calls.cloud.find(c => c.body.messages[0].content.startsWith('Plan a')).body.messages[1].content, /JSON schema/);
 });
 
+// "Reptiles" stands deep in a long file without a heading of its own, and the request does not use the word.
+const HOUSE = `# House\n${'The stairs are cleaned on Mondays. '.repeat(400)}\n\nReptiles are forbidden in every flat.\n\n${'The bins are emptied on Fridays. '.repeat(400)}`;
+async function startLongReport(t, {find = 'house.md [REPTILES]', house = HOUSE, ...options} = {}) {
+  const s = await startReports(t, {localModels: [], moreModels: [HELPER], ...options});
+  const prompts = s.prompts = [];
+  s.find = res => res.end(sse(delta(s.found, 'stop'), usage(200, 4), '[DONE]')); // 22
+  s.behaviour.cloud = (res, body) => {
+    const prompt = body.messages[0].content;
+    prompts.push([body.model, prompt]);
+    if (isFinding(body)) { s.found = find.replace('REPTILES', /\[(\d+)\][^\n]*Reptiles/.exec(prompt)?.[1]); return s.find(res, body); }
+    const line = /^(\d+)\. house\.md: .*Reptiles/m.exec(prompt)?.[1];
+    const text = prompt.startsWith('Plan a') ? JSON.stringify({title: 'Pets', sections: [{heading: 'Zoo', materials: [Number(line ?? 1)], question: 'pets'}]})
+      : /yes or no\.$/.test(prompt) ? 'Yes' : prompt.includes('Which language is') ? 'English' : prompt.includes('Reptiles are') ? 'Reptiles are forbidden in every flat. [1]' : 'The stairs are cleaned on Mondays. [1]';
+    res.end(sse(delta(text, 'stop'), usage(100, 20), '[DONE]')); // 300
+  };
+  const r = await fetch(`${s.base}/api/files?name=house.md`, {method: 'POST', body: house, headers: {origin: s.base, cookie: s.cookie()}});
+  assert.equal(r.status, 201);
+  await s.pay();
+  s.run = async () => {
+    const before = s.balance(), from = prompts.length, report = await s.finished((await s.report({topic: 'May I keep a snake?'})).id);
+    assert.deepEqual([report.costMicroUsd, s.ledger.balance(s.userId).heldMicroUsd], [before - s.balance(), 0]);
+    const sent = prompts.slice(from);
+    return {report, sent, finding: sent.filter(([, p]) => p.startsWith('Passages from the files')), text: report.result?.sections.flatMap(x => x.claims.map(c => c.text)).join(' ')};
+  };
+  return s;
+}
+
+test('for a report about long files a cheap cloud model first finds what the headings do not show', async t => {
+  const s = await startLongReport(t);
+  const {report, sent, finding, text} = await s.run();
+  assert.deepEqual([report.state, text, finding.length, sent[0][0]], ['done', 'Reptiles are forbidden in every flat.', 1, 'small']);
+  assert.match(finding[0][1], /asks: May I keep a snake\?/);
+  assert.equal(report.costMicroUsd, 22 + 300 * (sent.length - 1));
+  // One line in the list, with the model that wrote the report.
+  const {entries} = await s.json('GET', '/api/billing/history');
+  assert.deepEqual(entries.map(e => [e.kind, e.model, e.amountMicroUsd]).slice(0, 1), [['report', 'Big model', -report.costMicroUsd]]);
+  assert.equal(entries.length, 2);
+  assert.match(s.calls.cloud.find(c => c.body.messages[0].content.startsWith('Plan a')).body.messages[1].content, /"materials":\{"type":"array","maxItems":20/);
+  // The same where the whole file is one line, which begins with other passages.
+  const line = await startLongReport(t, {house: HOUSE.replace(/\s*\n\s*/g, ' ')});
+  assert.equal((await line.run()).text, 'Reptiles are forbidden in every flat.');
+});
+
+test('a report is written all the same when nothing is found or the search fails, and never costs more than was said', async t => {
+  for (const [find, cost] of [['none', 22], [res => { res.statusCode = 500; res.end(); }, 0], [res => { res.write(sse(delta('par'))); setTimeout(() => res.destroy(), 20); }, null]]) {
+    const s = await startLongReport(t, typeof find === 'string' ? {find} : {});
+    if (typeof find !== 'string') s.find = find;
+    const {report, sent, text} = await s.run();
+    assert.deepEqual([report.state, text], ['done', 'The stairs are cleaned on Mondays.']);
+    const looking = report.costMicroUsd - 300 * (sent.length - 1);
+    if (cost !== null) assert.equal(looking, cost); else assert.ok(looking > 100 && looking <= reportLimit(REPORTS) / 2, String(looking));
+  }
+  const dear = await startLongReport(t, {moreModels: [{...HELPER, inputUsdPerMillion: 1000, outputUsdPerMillion: 1000}]});
+  assert.deepEqual((await dear.run()).finding.length, 0, 'a search that could take most of the money is not made');
+  assert.deepEqual(dear.logged.filter(Boolean), []); // a line from the start of the server has no message
+  const slow = await startLongReport(t, {reportFindMs: 100});
+  slow.find = () => {};
+  const started = Date.now();
+  assert.equal((await slow.run()).report.state, 'done');
+  assert.ok(Date.now() - started < 3000, 'the report does not wait for it');
+});
+
+test('a report that is cancelled during its search ends at once', async t => {
+  const s = await startLongReport(t);
+  s.find = () => {};
+  const {id} = await s.report({topic: 'May I keep a snake?'});
+  await until(() => s.prompts.length === 1);
+  const started = Date.now();
+  assert.equal((await s.call('DELETE', `/api/reports/${id}`)).status, 200);
+  assert.ok(Date.now() - started < 2000);
+  assert.deepEqual([(await s.finished(id)).error, s.prompts.length], ['cancelled', 1]);
+});
+
+test('a report and its search together never cost more than the limit that was shown', async t => {
+  const limit = reportLimit(REPORTS), s = await startLongReport(t, {moreModels: [{...HELPER, inputUsdPerMillion: 100}]}), answer = s.behaviour.cloud;
+  const bytes = body => body.messages.reduce((n, m) => n + Buffer.byteLength(m.content), 0);
+  s.find = (res, body) => res.end(sse(delta(s.found, 'stop'), usage(bytes(body), 4), '[DONE]'));
+  // Every call uses as much as it can, and there are many different sentences to check.
+  const word = () => randomUUID().replace(/[^a-f]/g, '').padEnd(9, 'x');
+  s.behaviour.cloud = (res, body) => {
+    if (isFinding(body)) return answer(res, body);
+    const prompt = body.messages[0].content;
+    const text = prompt.startsWith('Plan a') ? JSON.stringify({title: 'House', sections: [1, 2, 3, 4, 5].map(n => ({heading: `stairs cleaned ${n}`, materials: [1], question: 'stairs'}))})
+      : /yes or no\.$/.test(prompt) ? 'Yes' : prompt.includes('Which language is') ? 'English' : Array.from({length: 20}, () => `Then ${word()} ${word()} ${word()} ${word()}. [1]`).join(' ');
+    res.end(sse(delta(text, 'stop'), usage(bytes(body), body.max_tokens), '[DONE]'));
+  };
+  const {report} = await s.run();
+  assert.equal(report.error, 'report_cost_limit');
+  assert.ok(report.costMicroUsd <= limit && report.costMicroUsd > limit * 0.8, `${report.costMicroUsd} of ${limit}`);
+});
+
+test('files are searched for a report only where that helps', async t => {
+  const local = await startLongReport(t, {localModels: ['tiny']});
+  assert.equal((await local.run()).finding.length, 0, 'a model on the server does it for free');
+  const none = await startLongReport(t, {moreModels: []});
+  assert.equal((await none.run()).finding.length, 0);
+  const s = await startReports(t, {localModels: [], moreModels: [HELPER]});
+  await s.pay();
+  assert.equal((await s.finished((await s.report()).id)).state, 'done');
+  assert.deepEqual([...new Set(s.calls.cloud.map(c => c.body.model))], ['big'], 'the planner sees all of a short file');
+});
+
 test('a cloud report that stops takes only what was used, and says so', async t => {
   const s = await startReports(t);
   await s.pay();
