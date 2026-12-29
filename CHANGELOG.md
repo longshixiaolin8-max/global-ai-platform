@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.103.0-alpha — 2026-12-29
+- The server can run a request every day or on chosen days, at a time of the person's own clock, and leaves the answer as an unread chat. Each run has a limit that was agreed to, and a task pauses by itself without credit, after repeated failures, or when nobody reads the answers. There is no screen for it yet. Rules: docs/SCHEDULES.md.
+
 ## 0.102.0-alpha — 2026-12-29
 - Good news, such as a payment that has arrived, is no longer shown in red and announced like an error.
 - On tablets and narrow windows, the choice of model and skill could be hidden or covered when every option was shown. The options now take a second line there, and "Ask me first" stays on one.

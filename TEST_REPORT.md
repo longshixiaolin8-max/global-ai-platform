@@ -1,11 +1,11 @@
-# Test report — 2026-12-28 (0.102.0-alpha)
+# Test report — 2026-12-28 (0.103.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 429 passed, 0 failed |
+| `npm test` | 443 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.68.0-alpha. A run before it was stopped by its time limit of 280 s after 15 steps, while `npm run check` ran at the same time. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 27 of 27 steps: back from Stripe's page before and after the payment is reported, a picture and a report asked for while the connection breaks, a lost connection and a closed page, three plans to choose from, pictures, a change to a larger plan, a passage found by a small cloud model, memory suggestions only after switching them on, questions first by a small cloud model, a skill chosen by a small cloud model, a stopped answer at its real cost, an answer from the web, a declined message, an exact total prepared by the cloud model, the free trial from its offer to its end, a server without a local model, the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
@@ -31,6 +31,9 @@ With stand-ins: the search is made once, only for long files, only with a cloud 
 A file with another secret in each of two projects and outside: answers, by words and by meaning, reports and the search by a cloud model (stand-in) saw only their own. Another account reached none of it in ten kinds of request. In a browser: made, filled, a chat and a file moved, deleted in another window, deleted. Eighteen parts of the logic were taken out one at a time. Seventeen were noticed at once; the search inside a report only after the test was made stricter. Not tried with a real model.
 
 Instructions of a project: that they reach the model, in which order, that they are part of the highest price that is held, and that a long message does not push them out was checked with stand-ins. Eight parts of the logic were changed one at a time. Five were noticed at once and two after the tests were made stricter; the last only changes how much of an old chat fits when little credit is left, and no test covers it. **How well real models follow the instructions was not measured.** The price shown beside them is an estimate from the number of characters.
+
+## Tasks at a set time
+Server only; there is no screen yet. Fourteen tests with stand-ins for the model and the search: the next time in several time zones and over a whole year with clock changes, the limit of a run, credit that is used up, a server that was off, stops, or crashes, unread answers, and other people's tasks. Twenty-six protections were taken out one at a time: 24 were noticed at once, one after a stricter test, and one is not covered (that looking for tasks ends when the server is closed without its normal stop). Not tried with a real cloud model or over real days.
 
 ## Line under the message field, and small wording
 With every option shown, at six widths from 721 to 1280 pixels, in English and Japanese: no button takes two lines, nothing covers anything else, and both lists are wide enough to read. The first version of this change passed its check while two lists overlapped; that was seen in a screenshot, and the check now looks for it. It then found that Japanese needs more room than English. Six protections were taken out one at a time, and all were noticed.

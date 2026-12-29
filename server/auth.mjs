@@ -108,6 +108,9 @@ export class Auth {
     return {token, maxAgeSeconds: SESSION_MS / 1000};
   }
 
+  /** For work without a session: {id, email, plan}. */
+  account(userId) { return this.#db.prepare('SELECT id, email, plan FROM users WHERE id=?').get(userId) ?? null; }
+
   user(token, now = Date.now()) {
     if (!token) return null;
     return this.#db.prepare(`SELECT u.id, u.email, u.plan FROM sessions s JOIN users u ON u.id=s.user_id

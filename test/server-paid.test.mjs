@@ -2431,3 +2431,124 @@ test('without the service there are no pictures, and wrong settings do not start
   assert.deepEqual([fixed.maxCost('A red kite'), fixed.highestMicroUsd], [120_000, 120_000]);
   assert.throws(() => createApp({db: s.db, ai: {}, images: fixed, plans: {}}), /billing/);
 });
+
+// Tasks at a set time (docs/SCHEDULES.md): they spend credit while nobody looks.
+async function startTasks(t, options = {}) {
+  const s = await startWeb(t, {scheduleMs: 5, ...options});
+  const task = {content: 'What is new at the museum?', model: 'cloud:big', useWeb: true, days: '0123456', minutes: 480, timeZone: 'Asia/Tokyo'};
+  s.add = async (more = {}, project = '') => {
+    const wanted = {...task, ...more}, price = await s.json('POST', `/api/tasks/price${project && `?project=${project}`}`, wanted);
+    return price.status === 200 ? s.json('POST', `/api/tasks${project && `?project=${project}`}`, {...wanted, limitMicroUsd: price.limitMicroUsd}) : price;
+  };
+  s.tasks = async () => (await s.json('GET', '/api/tasks')).tasks;
+  s.chats = async () => (await s.json('GET', '/api/conversations')).conversations.filter(c => c.id !== s.conversation);
+  s.run = async id => {
+    s.db.prepare('UPDATE schedules SET next_at=1 WHERE id=?').run(id);
+    await until(() => s.db.prepare("SELECT 1 FROM schedules WHERE id=? AND next_at IS NOT 1 AND last_result<>'running'").get(id));
+    return (await s.tasks()).find(x => x.id === id);
+  };
+  return s;
+}
+
+test('a task at a set time writes a new chat that waits unread, at its real cost and within the limit that was shown', async t => {
+  const s = await startTasks(t, {trial: {creditCents: 5, profitShareBps: 2000}});
+  assert.equal((await s.add()).error, 'tasks_need_plan', 'not from a free trial');
+  await s.pay();
+  const {id: project} = await s.json('POST', '/api/projects', {name: 'City', instructions: 'Answer in one sentence.'});
+  await s.json('POST', '/api/memories', {text: 'I live in Kyoto.'});
+  const {status, id} = await s.add({}, project);
+  assert.equal(status, 201);
+  const [saved] = await s.tasks();
+  assert.deepEqual([saved.project, saved.paused, saved.lastAt, saved.nextAt.slice(11, 16)], [project, null, null, '23:00']);
+  assert.equal(s.calls.cloud.length + s.searches.length, 0, 'saving it costs nothing');
+  s.behaviour.cloud = res => res.end(sse(delta('Open again [1].', 'stop'), usage(100, 20), '[DONE]'));
+  for (const requestId of ['one', 'two']) assert.ok(s.ledger.reserve({accountId: s.userId, requestId, maxCostMicroUsd: 1, plan: {weeklyUnits: 1, monthlyUnits: 1, maxConcurrent: 2}, ttlMs: 60_000}).ok);
+  const before = s.balance() + 2, done = await s.run(id);
+  assert.equal(done.lastResult, 'done', 'although the person has as many answers under way as the plan allows');
+  for (const requestId of ['one', 'two']) s.ledger.cancel(s.userId, requestId);
+  assert.ok(Date.parse(done.nextAt) > Date.now());
+  const cost = before - s.balance();
+  assert.equal(cost, 8000 + 100 + 200, 'one search and one answer');
+  assert.ok(cost <= saved.limitMicroUsd);
+  assert.match(s.calls.cloud[0].body.messages[0].content, /Kyoto[\s\S]*one sentence/, 'like any chat of the project');
+  const chats = (await s.json('GET', `/api/conversations?project=${project}`)).conversations;
+  assert.equal(chats.length, 1);
+  assert.match(chats[0].title, /^\d{4}-\d\d-\d\d What is new at the museum\?$/);
+  assert.equal(chats[0].unread, true);
+  const chat = await s.json('GET', `/api/conversations/${chats[0].id}`);
+  assert.deepEqual(chat.messages.map(m => m.content), ['What is new at the museum?', 'Open again [1].']);
+  assert.equal((await s.json('GET', `/api/conversations?project=${project}`)).conversations[0].unread, undefined, 'read now');
+  assert.equal((await s.json('GET', '/api/billing/history')).entries[0].amountMicroUsd, -cost, 'one line in the list of costs');
+  // Nothing is lost with the project or the task, and the export names the tasks.
+  assert.equal((await s.json('GET', '/api/export')).tasks[0].content, 'What is new at the museum?');
+  await s.json('DELETE', `/api/projects/${project}`);
+  assert.equal((await s.tasks())[0].project, null);
+  assert.equal((await s.json('DELETE', `/api/tasks/${id}`)).status, 200);
+  assert.equal((await s.chats()).length, 1);
+  assert.deepEqual(s.logged, []);
+});
+
+test('the limit of a task holds: it covers what is held at first, and a run that needs more is not started', async t => {
+  const s = await startTasks(t);
+  await s.pay();
+  const held = [], reserve = s.db.prepare('SELECT coalesce(sum(max_cost_micro_usd),0) AS n FROM reservations WHERE account_id=?');
+  s.behaviour.cloud = res => { held.push(reserve.get(s.userId).n); res.end(sse(delta('Yes', 'stop'), usage(100, 20), '[DONE]')); };
+  const {id} = await s.add(), [{limitMicroUsd}] = await s.tasks();
+  assert.equal((await s.run(id)).lastResult, 'done');
+  assert.ok(held[0] > 10_000 && held[0] <= limitMicroUsd, `${held[0]} of ${limitMicroUsd}`);
+  // As after a higher price of the model or of the search.
+  s.db.prepare('UPDATE schedules SET limit_micro_usd=10000').run();
+  const calls = s.calls.cloud.length, searches = s.searches.length, balance = s.balance(), chats = (await s.chats()).length;
+  const stopped = await s.run(id);
+  assert.deepEqual([stopped.paused, stopped.nextAt], ['over_limit', null]);
+  assert.deepEqual([s.calls.cloud.length, s.searches.length, s.balance(), (await s.chats()).length], [calls, searches, balance, chats], 'nothing was sent, taken or left behind');
+  assert.equal(s.ledger.balance(s.userId).heldMicroUsd, 0);
+  // Only what was shown is agreed to.
+  const wanted = {content: 'News', model: 'cloud:big', useWeb: false, days: '1', minutes: 0, timeZone: 'UTC'}, price = await s.json('POST', '/api/tasks/price', wanted);
+  for (const limitMicroUsd of [undefined, price.limitMicroUsd - 1, price.limitMicroUsd + 10_000]) {
+    const refused = await s.json('POST', '/api/tasks', {...wanted, limitMicroUsd});
+    assert.deepEqual([refused.status, refused.error, refused.limitMicroUsd], [409, 'price_changed', price.limitMicroUsd]);
+  }
+});
+
+test('a task that cannot be paid or fails leaves no chat, and says why', async t => {
+  const s = await startTasks(t);
+  await s.pay();
+  const {id} = await s.add({useWeb: false});
+  s.behaviour.cloud = res => { res.statusCode = 500; res.end('{}'); };
+  const failed = await s.run(id);
+  assert.match(failed.lastResult, /^cloud_failed/);
+  assert.equal(failed.paused, null);
+  assert.deepEqual(await s.chats(), []);
+  s.ledger.clawback(s.userId, 'all', s.balance());
+  const calls = s.calls.cloud.length, empty = await s.run(id);
+  assert.deepEqual([empty.paused, empty.lastResult], ['insufficient_credit', 'insufficient_credit']);
+  assert.equal(s.calls.cloud.length, calls);
+  assert.deepEqual(await s.chats(), []);
+  assert.equal((await s.json('PUT', `/api/tasks/${id}`, {paused: false})).status, 200);
+  assert.ok((await s.tasks())[0].nextAt);
+  assert.equal((await s.json('PUT', `/api/tasks/${id}`, {paused: 'no'})).status, 400);
+  assert.equal((await s.json('PUT', `/api/tasks/${randomUUID()}`, {paused: true})).status, 404);
+  assert.equal((await s.json('DELETE', `/api/tasks/${randomUUID()}`)).status, 404);
+  for (const [bad, error] of [[{content: ' '}, 'empty_message'], [{content: 'x'.repeat(4001)}, 'message_too_long'], [{model: 'cloud:gone'}, 'model_unavailable'], [{days: '9'}, 'invalid_request'], [{timeZone: 'Mars'}, 'invalid_request'],
+    [{model: 'tiny', useWeb: true}, 'web_unavailable']]) assert.equal((await s.add(bad)).error, error);
+});
+
+test('when the server stops, a running task is ended, settled and kept as far as it was written', async t => {
+  const s = await startTasks(t);
+  await s.pay();
+  const {id} = await s.add({useWeb: false});
+  let writing = false;
+  s.behaviour.cloud = res => { res.write(sse(delta('The first half'))); writing = true; };
+  s.db.prepare('UPDATE schedules SET next_at=1 WHERE id=?').run(id);
+  await until(async () => writing && s.db.prepare("SELECT 1 FROM reservations WHERE dispatched=1 AND request_id LIKE 'at-%'").get());
+  await new Promise(resolve => setTimeout(resolve, 50));
+  await s.app.stopJobs();
+  assert.equal(s.ledger.balance(s.userId).heldMicroUsd, 0);
+  assert.equal((await s.tasks())[0].lastResult, 'done');
+  s.db.prepare('UPDATE schedules SET next_at=1 WHERE id=?').run(id);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(s.calls.cloud.length, 1, 'nothing new begins');
+  const [chat] = await s.chats();
+  assert.equal((await s.json('GET', `/api/conversations/${chat.id}`)).messages[1].truncated, true);
+});

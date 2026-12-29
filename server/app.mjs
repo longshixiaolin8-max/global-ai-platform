@@ -41,6 +41,7 @@ import {buildContext, ChatMemory} from './chat-memory.mjs';
 import {askBack, assistLimit, describeSkill} from './assist.mjs';
 import {ModelPrices} from './model-prices.mjs';
 import {projectPrompt, Projects} from './projects.mjs';
+import {Schedules, within} from './schedules.mjs';
 import {MAX_MEMORY_TOKENS, Memories, suggestMemory, longestSuggestion} from './memories.mjs';
 import {estimateTokens} from './local-ai.mjs';
 import {citedSources} from './web/markdown.js';
@@ -83,7 +84,7 @@ class HttpError extends Error {
  * images: ImageAI, for pictures.
  */
 export function createApp({db, ai, cloud = null, web = null, images = null, billing: billingOptions = null, trial: trialOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
-  requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, reportFindMs, choiceTimeoutMs = 15_000, temporaryMs = 24 * 3_600_000, cacheMs = 300_000, publicOrigin = null, authLimit = 30, log = console.error}) {
+  requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, reportFindMs, choiceTimeoutMs = 15_000, temporaryMs = 24 * 3_600_000, scheduleMs = 30_000, cacheMs = 300_000, publicOrigin = null, authLimit = 30, log = console.error}) {
   const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db), modelPrices = new ModelPrices(db), projects = new Projects(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
   if (images && !billingOptions) throw new Error('Pictures need billing');
@@ -113,6 +114,8 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   const reports = new ReportJobs({db, ai, cloud, ledger, knowledge, embeddings, finder, findMs: reportFindMs, timeoutMs: reportTimeoutMs, maxInputTokens: inputTokens, log});
   const pictures = images && new Pictures({db, images, ledger, log});
   const publicUrl = publicOrigin ? new URL(publicOrigin) : null;
+  const schedules = new Schedules({db, run: runTask, log});
+  schedules.start(scheduleMs);
 
   const server = createServer(async (req, res) => {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
@@ -126,6 +129,12 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     }
   });
   server.requestTimeout = 30_000;
+
+  function planOf(user) {
+    const plan = plans[billing?.plan(user.id)?.id] ?? plans[user.plan];
+    if (!plan) throw new Error('User has an unknown plan');
+    return plan;
+  }
 
   function origins() {
     const {port} = server.address();
@@ -183,8 +192,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     const user = auth.user(token);
     if (!user) throw new HttpError(pathname.startsWith('/api/') ? 401 : 404,
       pathname.startsWith('/api/') ? 'unauthenticated' : 'not_found');
-    const plan = plans[billing?.plan(user.id)?.id] ?? plans[user.plan];
-    if (!plan) throw new Error('User has an unknown plan');
+    const plan = planOf(user);
 
     if (key === 'POST /api/logout') {
       auth.logout(token);
@@ -239,7 +247,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       res.setHeader('content-disposition', 'attachment; filename="global-ai-platform-export.json"');
       return send(res, 200, {exportedAt: new Date().toISOString(), email: user.email, projects: projects.list(user.id), conversations: chats.export(user.id),
         files: knowledge.export(user.id), reports: reports.export(user.id), skills: skills.export(user.id), memories: memories.export(user.id),
-        memorySettings: memories.settings(user.id), ...(pictures && {pictures: pictures.list(user.id).pictures}), credit: ledger.history(user.id)});
+        memorySettings: memories.settings(user.id), tasks: schedules.list(user.id), ...(pictures && {pictures: pictures.list(user.id).pictures}), credit: ledger.history(user.id)});
     }
     // Chats, files and reports are asked for and added by project: ?project=<id>, or none.
     const project = searchParams.get('project') || null;
@@ -255,6 +263,30 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       if (to !== null && typeof to !== 'string') throw new HttpError(400, 'invalid_request');
       if (!projects.move(user.id, kind, id, to)) throw new HttpError(404, to && !projects.has(user.id, to) ? 'project_not_found' : 'not_found');
     };
+
+    // Tasks that run at a set time. Asking for the price first shows the customer the limit that is then agreed to.
+    if (key === 'GET /api/tasks') return send(res, 200, {tasks: schedules.list(user.id)});
+    if (key === 'POST /api/tasks' || key === 'POST /api/tasks/price') {
+      const task = await readJson(req), reason = schedules.problem(task), paid = cloud?.model(task.model);
+      if (reason) throw new HttpError(reason === 'message_too_long' ? 413 : 400, reason);
+      // Not from the free trial, which is for trying the app and would be used up unseen.
+      if (billing && !billing.isCustomer(user.id)) throw new HttpError(402, 'tasks_need_plan');
+      if (!paid && !(await ai.models()).includes(task.model)) throw new HttpError(503, 'model_unavailable');
+      if (task.useWeb && !(web && paid)) throw new HttpError(400, 'web_unavailable');
+      const limitMicroUsd = taskLimit(user.id, task, project);
+      if (key.endsWith('price')) return send(res, 200, {limitMicroUsd});
+      if (task.limitMicroUsd !== limitMicroUsd) throw new HttpError(409, 'price_changed', {limitMicroUsd});
+      const result = schedules.add(user.id, task, limitMicroUsd, project);
+      if (!result.ok) throw new HttpError(409, result.reason);
+      return send(res, 201, result);
+    }
+    const task = /^\/api\/tasks\/([0-9a-f-]{36})$/.exec(pathname);
+    if (task && ['PUT', 'DELETE'].includes(req.method)) {
+      const paused = req.method === 'PUT' && (await readJson(req)).paused;
+      if (req.method === 'PUT' && typeof paused !== 'boolean') throw new HttpError(400, 'invalid_request');
+      if (!(req.method === 'PUT' ? schedules.pause(user.id, task[1], paused) : schedules.remove(user.id, task[1]))) throw new HttpError(404, 'not_found');
+      return send(res, 200, {ok: true});
+    }
 
     if (key === 'GET /api/conversations') return send(res, 200, {conversations: chats.list(user.id, project)});
     if (key === 'POST /api/conversations') return send(res, 201, chats.create(user.id, {project, temporary: searchParams.get('temporary') === '1'}));
@@ -446,6 +478,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       if (!conversation) throw new HttpError(404, 'not_found');
       if (match[2] && req.method === 'POST') return answer(req, res, user, plan, conversation.id);
       const answering = answers.inChat(user.id, conversation.id);
+      if (!match[2] && req.method === 'GET') chats.seen(conversation.id);
       if (!match[2] && req.method === 'GET') return send(res, 200, {...conversation, ...(answering && {answering}),
         messages: conversation.messages.map(m => m.role === 'assistant' ? {...m, weekdays: wrongWeekdays(m.content, todayIn('UTC', m.createdAt))} : m)});
       if (!match[2] && req.method === 'PUT') {
@@ -642,7 +675,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   }
 
   /** One web search, already held as webId, with a query of the customer's cloud model where the question alone is not enough. */
-  async function lookUp({id, userId, webId, paid, plan, content, messages, today, signal, limitMicroUsd, onQuery}) {
+  async function lookUp({ledger, id, userId, webId, paid, plan, content, messages, today, signal, limitMicroUsd, onQuery}) {
     let query = content.trim(), costMicroUsd = 0;
     if (messages.length || query.length > MAX_QUERY || query.includes('\n')) {
       const calls = paidCalls({cloud, ledger, accountId: userId, id: `query-${id}`, model: paid, plan, limitMicroUsd, pausesMs: []});
@@ -681,7 +714,34 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     finally { running.end({type: 'error', error: 'internal_error'}); } // only if nothing else was said
   }
 
-  async function writeAnswer(req, res, user, plan, conversationId, body, running) {
+  /** The most that one run of a task may cost, in whole cents with room for a memory that grows: 0 without a cloud model. */
+  function taskLimit(userId, {content, model, useWeb, timeZone}, project) {
+    const paid = cloud?.model(model);
+    if (!paid) return 0;
+    const system = SYSTEM_PROMPT + todayLine(todayIn(timeZone)) + memories.prompt(userId, MAX_MEMORY_TOKENS + 60) + projectPrompt(projects.instructions(userId, project));
+    const most = cloud.maxCost(paid, [{role: 'system', content: system}, {role: 'user', content}]) + (useWeb ? Math.ceil(WEB_TOKENS * BYTES_PER_TOKEN * paid.inputUsdPerMillion) + web.costMicroUsd : 0);
+    return Math.ceil(most * 1.5 / 10_000) * 10_000;
+  }
+
+  /** One run of a task, as a message in a new chat, without a connection. */
+  async function runTask({id, userId, project, content, model, useWeb, timeZone, limitMicroUsd}) {
+    const user = auth.account(userId), plan = planOf(user), {id: chat} = chats.create(userId, {project, schedule: id}), requestId = `at-${randomUUID()}`;
+    const nobody = {destroyed: true, on() {}, writeHead() {}, flushHeaders() {}, write() {}, end() {}};
+    const running = answers.begin(userId, requestId, chat, nobody), money = within(ledger, limitMicroUsd);
+    try {
+      // One more at the same time, so that a person who is chatting at eight does not miss the task of eight.
+      await writeAnswer(null, nobody, user, {...plan, maxConcurrent: plan.maxConcurrent + 1}, chat, {requestId, content, model, useWeb, timeZone}, running, money);
+    } catch (error) {
+      if (!(error instanceof HttpError)) log(error);
+      running.end({type: 'error', error: error.reason ?? 'internal_error'});
+    }
+    const {type, error} = running.event;
+    if (type === 'done') { chats.arrived(chat, `${todayIn(timeZone).toISOString().slice(0, 10)} `); return {ok: true}; }
+    chats.remove(userId, chat);
+    return {ok: false, reason: error === 'insufficient_credit' && money.reached ? 'over_limit' : error};
+  }
+
+  async function writeAnswer(req, res, user, plan, conversationId, body, running, money = ledger) {
     const finish = event => { running.end(event); if (!res.destroyed) res.end(JSON.stringify(event) + '\n'); };
     const {requestId, content: written, model, useFiles: filesWanted = false, useWeb: webWanted = false, skill: wanted = null, replaceLast = false, goOn = false, timeZone = 'UTC'} = body;
     // goOn: write the rest of the newest answer, which was cut off. Its question, files and skill stay the same.
@@ -695,12 +755,12 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     const paid = cloud?.model(model) ?? null;
     const useWeb = webWanted && !goOn, webTokens = useWeb ? WEB_TOKENS : 0;
     if (useWeb && !(web && paid)) throw new HttpError(400, 'web_unavailable');
-    if (paid) startTrial(req, user.id);
+    if (paid && req) startTrial(req, user.id);
     const today = todayIn(timeZone), about = SYSTEM_PROMPT + todayLine(today), {project = null, temporary = false} = chats.get(user.id, conversationId) ?? {}; // its files, and no others
     const rules = projectPrompt(projects.instructions(user.id, project)), always = estimateTokens(about + rules); // never left out: a message that does not fit next to them is refused
     // With little credit left, a long chat is shortened to what the credit covers, but not so far that the answer suffers.
     const maxInput = paid ? Math.min(paid.contextTokens - paid.maxAnswerTokens, Math.max(MIN_PAID_INPUT, always + estimateTokens(content) + 1000 + webTokens,
-      cloud.affordableInput(paid, ledger.balance(user.id).availableMicroUsd))) : inputTokens;
+      cloud.affordableInput(paid, money.balance(user.id).availableMicroUsd))) : inputTokens;
     // Notes never push out the question itself.
     const base = about + (temporary ? '' : memories.prompt(user.id, Math.min(MAX_MEMORY_TOKENS + 60, maxInput / 5,
       maxInput - always - estimateTokens(content)))) + rules;
@@ -773,23 +833,23 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     // Writing to the provider's cache costs more than normal input, so it needs a higher hold. Who has too little credit for that goes without.
     let keepsCache = Boolean(paid) && cloud.asksForCache(paid);
     let maxCostMicroUsd = paid ? highest([skill, ...candidates]) : 0;
-    if (keepsCache && maxCostMicroUsd > ledger.balance(user.id).availableMicroUsd) { keepsCache = false; maxCostMicroUsd = highest([skill, ...candidates]); }
+    if (keepsCache && maxCostMicroUsd > money.balance(user.id).availableMicroUsd) { keepsCache = false; maxCostMicroUsd = highest([skill, ...candidates]); }
     // An answer without a skill is better than none.
-    if (paid && candidates.length && maxCostMicroUsd > ledger.balance(user.id).availableMicroUsd) { candidates = []; maxCostMicroUsd = highest([skill]); }
+    if (paid && candidates.length && maxCostMicroUsd > money.balance(user.id).availableMicroUsd) { candidates = []; maxCostMicroUsd = highest([skill]); }
     if (useWeb) maxCostMicroUsd += Math.ceil(webTokens * BYTES_PER_TOKEN * paid.inputUsdPerMillion); // room for what is found
-    if (searcher) maxCostMicroUsd = Math.max(maxCostMicroUsd, Math.min(ledger.balance(user.id).availableMicroUsd, maxCostMicroUsd + Math.ceil(FOUND_TOKENS * BYTES_PER_TOKEN * paid.inputUsdPerMillion)));
+    if (searcher) maxCostMicroUsd = Math.max(maxCostMicroUsd, Math.min(money.balance(user.id).availableMicroUsd, maxCostMicroUsd + Math.ceil(FOUND_TOKENS * BYTES_PER_TOKEN * paid.inputUsdPerMillion)));
     // Totals over tables: by a free local model if there is one, otherwise by the customer's cloud model if the operator allows it.
     const calculator = goOn || !useFiles ? null : CALCULATORS.find(id => localModels.includes(id)) ?? (paid?.tables === true ? paid : null);
     // Room for the result, so that no calculation is paid for and then left out; but little credit goes to the answer first.
-    if (paid && calculator) maxCostMicroUsd = Math.max(maxCostMicroUsd, Math.min(ledger.balance(user.id).availableMicroUsd,
+    if (paid && calculator) maxCostMicroUsd = Math.max(maxCostMicroUsd, Math.min(money.balance(user.id).availableMicroUsd,
       maxCostMicroUsd + Math.ceil(MAX_RESULT_TOKENS * BYTES_PER_TOKEN * paid.inputUsdPerMillion)));
-    const hold = ledger.reserve({accountId: user.id, requestId, maxCostMicroUsd, model: paid?.name, plan, ttlMs: requestTimeoutMs + 30_000});
+    const hold = money.reserve({accountId: user.id, requestId, maxCostMicroUsd, model: paid?.name, plan, ttlMs: requestTimeoutMs + 30_000});
     // The search is held before anything is sent, too: nobody pays for a search whose answer they cannot pay for, or the other way round.
     const webId = `web-${requestId}:1`, webCost = useWeb ? web.costMicroUsd : 0;
-    const refusal = !hold.ok ? hold : useWeb ? ledger.reserve({accountId: user.id, requestId: webId, maxCostMicroUsd: webCost, plan: {...plan, maxConcurrent: plan.maxConcurrent + 1}, ttlMs: requestTimeoutMs + 30_000}) : hold;
-    if (hold.ok && !refusal.ok) ledger.cancel(user.id, requestId);
+    const refusal = !hold.ok ? hold : useWeb ? money.reserve({accountId: user.id, requestId: webId, maxCostMicroUsd: webCost, plan: {...plan, maxConcurrent: plan.maxConcurrent + 1}, ttlMs: requestTimeoutMs + 30_000}) : hold;
+    if (hold.ok && !refusal.ok) money.cancel(user.id, requestId);
     if (!refusal.ok) throw new HttpError(REFUSED[refusal.reason] ?? 429, refusal.reason,
-      refusal.resetsAt ? {resetsAt: refusal.resetsAt} : refusal.reason === 'insufficient_credit' ? {maxCostMicroUsd: maxCostMicroUsd + webCost, balanceMicroUsd: ledger.balance(user.id).availableMicroUsd} : {});
+      refusal.resetsAt ? {resetsAt: refusal.resetsAt} : refusal.reason === 'insufficient_credit' ? {maxCostMicroUsd: maxCostMicroUsd + webCost, balanceMicroUsd: money.balance(user.id).availableMicroUsd} : {});
 
     if (paid) modelPrices.used(user.id, model, paid);
     busy.add(conversationId);
@@ -803,11 +863,11 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     let unseen = null; // the rest of a stopped cloud answer
     let extraMicroUsd = 0, text = goOn ? unfinished.content : '', end = null, failure = null, sources = goOn ? unfinished.sources : null;
     try {
-      if (!paid) ledger.markDispatched(user.id, requestId);
+      if (!paid) money.markDispatched(user.id, requestId);
       res.writeHead(200, {'content-type': 'application/x-ndjson; charset=utf-8', 'x-accel-buffering': 'no'});
       res.flushHeaders();
       if (candidates.length) {
-        const costs = typeof chooser === 'object' ? paidCalls({cloud, ledger, accountId: user.id, id: `skill-${requestId}`, model: chooser, plan, limitMicroUsd: Infinity, pausesMs: []}) : null;
+        const costs = typeof chooser === 'object' ? paidCalls({cloud, ledger: money, accountId: user.id, id: `skill-${requestId}`, model: chooser, plan, limitMicroUsd: Infinity, pausesMs: []}) : null;
         const soon = costs ? AbortSignal.timeout(choiceTimeoutMs) : null; // the answer waits no longer; named, so that it lives as long as the choice
         try { skill = await chooseSkill({ai: costs ?? ai, model: chooser, signal: soon ? AbortSignal.any([signal, soon]) : signal, question: content, skills: candidates}); }
         catch (error) { if (!signal.aborted && error.code !== 'insufficient_credit') log(error); } // an answer without a skill is better than none
@@ -825,7 +885,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       };
       if (searcher) {
         res.write(JSON.stringify({type: 'finding'}) + '\n');
-        const costs = paidCalls({cloud, ledger, accountId: user.id, id: `find-${requestId}`, model: searcher, plan, limitMicroUsd: Infinity, pausesMs: []});
+        const costs = paidCalls({cloud, ledger: money, accountId: user.id, id: `find-${requestId}`, model: searcher, plan, limitMicroUsd: Infinity, pausesMs: []});
         const soon = AbortSignal.timeout(choiceTimeoutMs); // named, so that it lives as long as the search
         const keep = asked => {
           const kept = cloud.asksForCache(searcher) && sentFiles.worthKeeping(user.id, searcher.id, asked);
@@ -838,11 +898,11 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
         ({passages, messages, rest} = fitted(null, FOUND_TOKENS));
       }
       if (useWeb) {
-        const looked = await lookUp({id: requestId, userId: user.id, webId, paid, plan, content, messages: conversation.messages, today, signal, limitMicroUsd: maxCostMicroUsd,
+        const looked = await lookUp({ledger: money, id: requestId, userId: user.id, webId, paid, plan, content, messages: conversation.messages, today, signal, limitMicroUsd: maxCostMicroUsd,
           onQuery: query => res.write(JSON.stringify({type: 'searching', query}) + '\n')});
         extraMicroUsd += looked.costMicroUsd;
         if (looked.error) {
-          ledger.cancel(user.id, requestId);
+          money.cancel(user.id, requestId);
           return finish({type: 'error', error: looked.error === 'web_failed' && extraMicroUsd ? 'web_failed_charged' : looked.error});
         }
         found = looked.results;
@@ -850,7 +910,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       }
       let calculated = null;
       // It may cost as much as the answer can, and is held and settled on its own.
-      const billed = calculator && calculator === paid ? paidCalls({cloud, ledger, accountId: user.id, id: `table-${requestId}`, model: paid, plan, limitMicroUsd: maxCostMicroUsd, pausesMs: []}) : null;
+      const billed = calculator && calculator === paid ? paidCalls({cloud, ledger: money, accountId: user.id, id: `table-${requestId}`, model: paid, plan, limitMicroUsd: maxCostMicroUsd, pausesMs: []}) : null;
       if (calculator) try {
         calculated = await calculateFor({ai: billed ?? ai, model: calculator, signal, knowledge, userId: user.id, passages, question: content,
           earlier: named.length ? conversation.messages.at(-2)?.content : '', onStart: () => res.write(JSON.stringify({type: 'calculating'}) + '\n')});
@@ -871,7 +931,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
         // Files can change while a skill is chosen; the held amount must still cover the request.
         const request = paid && toCloud({messages, rest});
         if (paid && cloud.maxCost(paid, request) > maxCostMicroUsd) throw new Error('The request grew after its cost was held');
-        if (paid && !ledger.markDispatched(user.id, requestId)) throw new Error('The hold for this request is gone');
+        if (paid && !money.markDispatched(user.id, requestId)) throw new Error('The hold for this request is gone');
         // On an ordinary computer a reasoning model can spend the whole answer length on thinking.
         if (paid) sent.add(conversationId, paid.id, messages);
         costMicroUsd = maxCostMicroUsd; // until the provider reports the real use
@@ -889,7 +949,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       const most = () => cloud.mostCost(paid, input, maxCostMicroUsd);
       if (paid && costMicroUsd) costMicroUsd = (end && cloud.cost(paid, end)) ?? most();
       const allMicroUsd = costMicroUsd + extraMicroUsd + (billed?.costMicroUsd ?? 0);
-      const settle = (actualCostMicroUsd, end) => ledger.settle(user.id, requestId,
+      const settle = (actualCostMicroUsd, end) => money.settle(user.id, requestId,
         {actualCostMicroUsd, inputTokens: end?.inputTokens ?? input?.inputTokens ?? null, outputTokens: end?.outputTokens ?? null});
       const later = Boolean(unseen) && !timedOut;
       if (later) {
@@ -905,7 +965,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       const declined = end?.finishReason === 'refusal';
       const keep = !declined && text.trim() && (end || (signal.aborted && !replaceLast && text !== unfinished?.content));
       if (!keep) {
-        if (!later && (costMicroUsd || !ledger.cancel(user.id, requestId).ok)) settle(costMicroUsd, end);
+        if (!later && (costMicroUsd || !money.cancel(user.id, requestId).ok)) settle(costMicroUsd, end);
         return finish({type: 'error', error: declined ? allMicroUsd ? 'cloud_declined_charged' : 'cloud_declined' : paid && end && allMicroUsd ? 'cloud_empty_charged' : paid && allMicroUsd && !costMicroUsd ? 'cloud_failed_prepared' : paid ? allMicroUsd ? 'cloud_failed_charged' : 'cloud_failed'
           : timedOut ? 'timeout' : failure ? 'model_failed' : 'empty_answer'});
       }
@@ -918,8 +978,8 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       const weekdays = wrongWeekdays(text, today);
       return finish({type: 'done', truncated, title: saved?.title, ...(weekdays.length && {weekdays}), ...(messages.length < conversation.messages.length + 2 && {shortened: true}), ...(paid && {costMicroUsd: allMicroUsd})});
     } catch (error) {
-      ledger.cancel(user.id, requestId);
-      if (useWeb) ledger.cancel(user.id, webId);
+      money.cancel(user.id, requestId);
+      if (useWeb) money.cancel(user.id, webId);
       throw error;
     } finally {
       if (!unseen) clearTimeout(timer); // otherwise it ends the unseen rest
@@ -949,8 +1009,8 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   }
 
   const stopUnseen = () => Promise.all([...unseenAnswers].map(job => { job.stop(); return job.done; }));
-  server.on('close', () => clearInterval(forgetting));
-  server.stopJobs = () => Promise.all([answers.close().then(stopUnseen), reports.stopAll(), pictures?.stopAll(), embeddings.stop(), scans.stop(), ...[...helping.keys()].map(stopHelp)]);
+  server.on('close', () => { clearInterval(forgetting); schedules.stop(); });
+  server.stopJobs = () => Promise.all([schedules.stop(), answers.close().then(stopUnseen), reports.stopAll(), pictures?.stopAll(), embeddings.stop(), scans.stop(), ...[...helping.keys()].map(stopHelp)]);
   return server;
 }
 

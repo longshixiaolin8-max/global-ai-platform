@@ -209,6 +209,23 @@ export const MIGRATIONS = [`
   -- Chats that are not kept: deleted when they are left, or by ChatStore.forget().
   ALTER TABLE conversations ADD COLUMN temporary INTEGER NOT NULL DEFAULT 0;
   CREATE INDEX conversations_temporary ON conversations(updated_at) WHERE temporary = 1;
+`, `
+  -- Tasks that run at a set time (schedules.mjs). next_at is NULL exactly while a task is paused.
+  CREATE TABLE schedules (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+    content TEXT NOT NULL, model TEXT NOT NULL, use_web INTEGER NOT NULL,
+    days TEXT NOT NULL, minutes INTEGER NOT NULL, time_zone TEXT NOT NULL,
+    limit_micro_usd INTEGER NOT NULL CHECK (limit_micro_usd >= 0),
+    created_at INTEGER NOT NULL, resumed_at INTEGER NOT NULL DEFAULT 0,
+    next_at INTEGER, paused TEXT, failures INTEGER NOT NULL DEFAULT 0, last_at INTEGER, last_result TEXT,
+    CHECK ((next_at IS NULL) = (paused IS NOT NULL))
+  ) STRICT;
+  CREATE INDEX schedules_by_user ON schedules(user_id);
+  CREATE INDEX schedules_due ON schedules(next_at) WHERE next_at IS NOT NULL;
+  ALTER TABLE conversations ADD COLUMN schedule_id TEXT REFERENCES schedules(id) ON DELETE SET NULL;
+  ALTER TABLE conversations ADD COLUMN unread INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX conversations_by_schedule ON conversations(schedule_id) WHERE schedule_id IS NOT NULL;
 `];
 
 /** For work that costs money: the browser chooses the id, so that asking twice, after a lost connection, does not start it twice.

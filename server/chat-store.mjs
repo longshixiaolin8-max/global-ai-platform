@@ -12,15 +12,16 @@ export class ChatStore {
   constructor(db) { this.#db = db; }
 
   list(userId, project = null) {
-    return this.#db.prepare(`SELECT id, title, updated_at AS updatedAt, project_id AS project FROM conversations
-      WHERE user_id=? AND temporary=0 AND ${inScope()} ORDER BY updated_at DESC, id LIMIT 200`).all(userId, ...scope(project));
+    return this.#db.prepare(`SELECT id, title, updated_at AS updatedAt, project_id AS project, unread FROM conversations
+      WHERE user_id=? AND temporary=0 AND ${inScope()} ORDER BY updated_at DESC, id LIMIT 200`).all(userId, ...scope(project))
+      .map(({unread, ...chat}) => ({...chat, ...(unread && {unread: true})}));
   }
 
-  /** temporary: in no list, search or export, and deleted by forget() at the latest. */
-  create(userId, {project = null, temporary = false, now = Date.now()} = {}) {
+  /** temporary: in no list, search or export, and deleted by forget() at the latest. schedule: the task that it is for. */
+  create(userId, {project = null, temporary = false, schedule = null, now = Date.now()} = {}) {
     const conversation = {id: randomUUID(), title: temporary ? 'Temporary chat' : 'New chat', updatedAt: now, project, ...(temporary && {temporary})};
-    this.#db.prepare('INSERT INTO conversations (id,user_id,title,created_at,updated_at,project_id,temporary) VALUES (?,?,?,?,?,?,?)')
-      .run(conversation.id, userId, conversation.title, now, now, project, temporary ? 1 : 0);
+    this.#db.prepare('INSERT INTO conversations (id,user_id,title,created_at,updated_at,project_id,temporary,schedule_id) VALUES (?,?,?,?,?,?,?,?)')
+      .run(conversation.id, userId, conversation.title, now, now, project, temporary ? 1 : 0, schedule);
     return conversation;
   }
 
@@ -67,6 +68,11 @@ export class ChatStore {
   rename(userId, conversationId, title) {
     return this.#db.prepare('UPDATE conversations SET title=? WHERE id=? AND user_id=?').run(title, conversationId, userId).changes === 1;
   }
+
+  /** An answer that was written while nobody looked. */
+  arrived(conversationId, before) { this.#db.prepare('UPDATE conversations SET unread=1, title=? || title WHERE id=?').run(before, conversationId); }
+
+  seen(conversationId) { this.#db.prepare('UPDATE conversations SET unread=0 WHERE id=? AND unread=1').run(conversationId); }
 
   remove(userId, conversationId) {
     return this.#db.prepare('DELETE FROM conversations WHERE id=? AND user_id=?')
