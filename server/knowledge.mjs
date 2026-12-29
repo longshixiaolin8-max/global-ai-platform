@@ -166,6 +166,18 @@ export class Knowledge {
     });
   }
 
+  /** Whether exactly this file was sent before and is still here. */
+  hasSent(userId, digest) { return Boolean(this.#db.prepare('SELECT 1 FROM documents WHERE user_id=? AND digest=?').get(userId, digest)); }
+  noteSent(id, digest) { this.#db.prepare('UPDATE documents SET digest=? WHERE id=?').run(digest, id); }
+
+  /** The name, or "image (2).jpg" if there is an "image.jpg": many phones give every photo the same name. */
+  freeName(userId, name) {
+    const taken = this.#db.prepare('SELECT 1 FROM documents WHERE user_id=? AND name=?'), [, start, end] = /^(.*?)(\.\w+)?$/s.exec(name.trim());
+    let free = name.trim();
+    for (let n = 2; taken.get(userId, free); n++) free = `${start} (${n})${end ?? ''}`;
+    return free;
+  }
+
   #store(userId, name, passages, now, onStored = null) {
     const characters = passages.reduce((sum, p) => sum + p.content.length, 0);
     return tx(this.#db, () => {

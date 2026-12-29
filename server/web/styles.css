@@ -193,6 +193,11 @@ dialog .choices label { display: flex; align-items: center; gap: 8px; margin: 0;
 .choices label:has(:checked) { border-color: var(--accent); }
 .choices input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
 .actions { display: flex; gap: 10px; margin-top: 16px; }
+@media (min-height: 30em) { /* with many files, what is being sent and what went wrong stay in sight */
+  #files { scroll-padding-bottom: 110px; } /* a button that the keys reach is not under it */
+  #files-foot { position: sticky; bottom: -22px; margin-bottom: -22px; padding: 10px 0 22px; background: var(--bg); }
+  #files-error { max-height: 30dvh; overflow-y: auto; }
+}
 .danger { border-color: var(--error); color: var(--error); font-weight: 600; }
 #file-list, #skill-list, #memory-list, #project-list, #picture-list, #task-list { list-style: none; margin: 14px 0; padding: 0; }
 :is(#picture-list, #task-list) li { padding: 14px 0; border-top: 1px solid var(--line); }

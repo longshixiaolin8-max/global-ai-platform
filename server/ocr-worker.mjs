@@ -8,7 +8,8 @@ import {MIN_PAGE_CONFIDENCE, wordsToText} from './ocr-text.mjs';
 
 const DOTS_PER_INCH = 250;
 const MAX_PIXELS = 25_000_000;
-const MAX_FILE_PIXELS = 100_000_000; // photos of large phones are made smaller
+const PHOTO_PIXELS = 8_000_000; // a page of A4 at about 250 dots per inch. More shows the grain of the camera, not of the letters
+const MAX_FILE_PIXELS = 100_000_000;
 const CERTAIN = 94, DOUBTFUL = 85; // confidence of Tesseract, 0 to 100
 const PER_PAGE = '0', PER_AREA = '2'; // how black or white is decided (Otsu, Sauvola); per area copes with shadows
 const UPSIDE_DOWN = 3, SIDES = [6, 8]; // as in EXIF
@@ -112,10 +113,11 @@ function pixelsInFile() {
 async function readPicture() {
   if (pixelsInFile() > MAX_FILE_PIXELS) return {text: '', confidence: 0};
   const image = await loadImage(bytes); // turned as the camera noted
-  const scale = Math.min(1, Math.sqrt(MAX_PIXELS / (image.width * image.height)));
+  const scale = Math.min(1, Math.sqrt((bytes[0] === 0xff ? PHOTO_PIXELS : MAX_PIXELS) / (image.width * image.height)));
   const canvas = createCanvas(Math.round(image.width * scale), Math.round(image.height * scale)), draw = canvas.getContext('2d');
   draw.fillStyle = 'white'; // behind transparent pictures
   draw.fillRect(0, 0, canvas.width, canvas.height);
+  draw.imageSmoothingQuality = 'high';
   draw.drawImage(image, 0, 0, canvas.width, canvas.height);
   return recognize(greyOf(canvas));
 }

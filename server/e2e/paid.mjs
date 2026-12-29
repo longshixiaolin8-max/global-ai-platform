@@ -1461,6 +1461,68 @@ try {
     await phone.close();
     console.log('ok - on a slow line the page says that it opens, is loaded once, and a file says how far it is');
   }
+  {
+    // Photos from a phone: made smaller and turned upright before they are sent, all with the same name, over a line that breaks.
+    const phones = await browser.newContext({storageState: await page.context().storageState(), viewport: {width: 375, height: 740}}), phone = await phones.newPage(), sent = [];
+    phone.on('pageerror', e => problems.push(e.message));
+    phone.setDefaultTimeout(8000);
+    const lines = phone.locator('#file-list li'), status = phone.locator('#files-status'), wrong = phone.locator('#files-error');
+    let breaks = [];
+    await phone.route('**/api/files?*', async route => {
+      if (route.request().method() !== 'POST') return route.continue();
+      sent.push(route.request().postDataBuffer());
+      const how = breaks.shift();
+      if (how === 'after it arrived') await route.fetch();
+      return how ? route.abort() : route.continue();
+    });
+    await phone.goto(base);
+    await phone.locator('#menu').click();
+    await phone.locator('#open-files').click();
+    await lines.first().waitFor();
+    const before = await lines.count();
+    const photo = async (text, width, height) => Buffer.from(await phone.evaluate(async ([text, width, height]) => {
+      const canvas = Object.assign(document.createElement('canvas'), {width, height}), draw = canvas.getContext('2d');
+      draw.fillStyle = 'white'; draw.fillRect(0, 0, width, height);
+      draw.fillStyle = 'black'; draw.font = '90px sans-serif'; draw.fillText(text, 200, 400);
+      return canvas.toDataURL('image/jpeg', 0.95).split(',')[1];
+    }, [text, width, height]), 'base64');
+    const onItsSide = jpeg => { // the note of a camera that was held upright (EXIF, orientation 6)
+      const note = Buffer.from('457869660000' + '4d4d002a00000008' + '0001' + '0112000300000001' + '00060000' + '00000000', 'hex'), head = Buffer.from([0xff, 0xe1, 0, note.length + 2]);
+      return Buffer.concat([jpeg.subarray(0, 2), head, note, jpeg.subarray(2)]);
+    };
+    const sizeOf = jpeg => phone.evaluate(async data => { const b = await createImageBitmap(new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))])); return [b.width, b.height]; }, jpeg.toString('base64'));
+    const choose = (name, buffer, mimeType = 'image/jpeg') => phone.locator('#file-input').setInputFiles({name, mimeType, buffer});
+    const large = onItsSide(await photo('Rent 940', 4032, 3024));
+    await choose('image.jpg', large);
+    await lines.filter({hasText: 'image.jpg'}).waitFor();
+    assert.ok(sent[0].length < large.length, `${sent[0].length} of ${large.length} bytes`);
+    assert.deepEqual(await sizeOf(sent[0]), [2449, 3266], 'upright, and 8 million pixels');
+    assert.equal(sent[0].includes('Exif'), false, 'nor where it was taken');
+    const small = await photo('Rent 950', 1200, 900);
+    await choose('image.jpg', small);
+    await lines.filter({hasText: 'image (2).jpg'}).waitFor();
+    assert.ok(sent[1].equals(small), 'a small one stays as it is');
+    await choose('image.jpg', small);
+    await wrong.getByText('image.jpg: a file with this name is already here.').waitFor();
+    assert.equal(await lines.count(), before + 2, 'the same photo is not added twice');
+    // The line breaks before the file has arrived, and then before the answer has.
+    breaks = ['before', 'after it arrived'];
+    await choose('image.jpg', await photo('Rent 960', 1200, 900));
+    await status.getByText('Connection lost. “image.jpg” is sent again as soon as you are connected.').waitFor();
+    const inSight = async line => assert.equal(await line.evaluate(e => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.left + 5, r.top + 5) === e; }), true, 'below a long list');
+    await inSight(status);
+    if (folder) await phone.screenshot({path: `${folder}/70-sent-again.png`});
+    await lines.filter({hasText: 'image (3).jpg'}).waitFor();
+    assert.deepEqual([sent.length, await lines.count(), await wrong.textContent()], [6, before + 3, '']);
+    await choose('IMG_0001.HEIC', Buffer.alloc(3_000_000, 1), 'image/heic');
+    await wrong.getByText('IMG_0001.HEIC: this browser cannot open photos in the format HEIC.').waitFor();
+    await inSight(wrong);
+    if (folder) await phone.screenshot({path: `${folder}/71-heic.png`});
+    assert.equal(sent.length, 6);
+    problems.splice(0, problems.length, ...problems.filter(p => !/ERR_FAILED|409/.test(p)));
+    await phones.close();
+    console.log('ok - photos of a phone are made smaller and upright, keep apart and survive a broken line');
+  }
   assert.deepEqual(problems, []);
   console.log('ok - Japanese, 375px, no browser errors');
 } finally {

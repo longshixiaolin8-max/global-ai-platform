@@ -232,6 +232,9 @@ export const MIGRATIONS = [`
 `, `
   -- What another model said about an answer (second-opinion.mjs). JSON: {model, text, truncated}
   ALTER TABLE messages ADD COLUMN checked TEXT;
+`, `
+  -- Of the name and the contents as they were sent, so that a file which is sent again after a lost connection is recognized.
+  ALTER TABLE documents ADD COLUMN digest TEXT;
 `];
 
 /** For work that costs money or leaves something behind: the browser chooses the id, so that asking twice, after a lost connection, does not start it twice.

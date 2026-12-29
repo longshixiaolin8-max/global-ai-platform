@@ -22,6 +22,7 @@ const ERRORS = {
   empty_answer: 'The model returned an empty answer. Nothing was counted. Try rephrasing your message.',
   file_elsewhere: 'you already have a file with this name outside this project. Move that one here, or give this one another name.',
   file_exists: 'a file with this name is already here. Delete it first to replace it.',
+  heic_photo: 'this browser cannot open photos in the format HEIC. Save the photo as JPEG and add that. On an iPhone: Settings, Camera, Formats, Most Compatible.',
   not_a_text_file: 'this file type is not supported. Use text, PDF, Word, PowerPoint, Excel, PNG or JPEG files.',
   ocr_not_installed: 'reading pictures is not installed. Run “npm install” where the server is, then try again.',
   too_many_uploads: 'three of your files are being sent already. Wait until one is done.',
@@ -934,7 +935,8 @@ async function loadFiles() {
       catch (error) { $('files-error').textContent = message(error); }
     };
     const label = element('span', '', file.name), {total, waiting, found} = file.scan ?? {};
-    if (total) label.append(element('small', 'hint', waiting ? t('Reading pictures of pages: {0} of {1} done. You can already ask about these.', total - waiting, total)
+    if (total) label.append(element('small', 'hint', waiting === total ? t('The text is being read from the picture. You can ask about it when that is done.')
+      : waiting ? t('Reading pictures of pages: {0} of {1} done. You can already ask about these.', total - waiting, total)
       : found === total ? t('Text was read from pictures. It can contain mistakes.')
         : t('{0} of {1} {1:picture|pictures} of pages gave no reliable text, so {0:it is|they are} not used.', total - found, total)));
     item.append(label);
@@ -980,18 +982,55 @@ $('open-account').onclick = () => { toggleMenu(false); $('elsewhere-state').text
 for (const button of document.querySelectorAll('[data-opens]')) button.onclick = () => $(button.dataset.opens).click();
 for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close();
 $('add-files').onclick = () => $('file-input').click();
+const isHeic = ({name, type}) => /\.hei[cf]$/i.test(name) || /^image\/hei[cf]/.test(type);
+const PHOTO_PIXELS = 8_000_000; // as many as are used for reading (server/ocr-worker.mjs)
+/** A photo no larger than its text needs, which also leaves out where it was taken. Other pictures that the browser can open become JPEG. */
+async function readyToSend(file) {
+  if (!/^image\//.test(file.type) || file.type === 'image/png') return file;
+  try {
+    const photo = await createImageBitmap(file), scale = Math.min(1, Math.sqrt(PHOTO_PIXELS / (photo.width * photo.height)));
+    if (scale === 1 && file.type === 'image/jpeg') return file;
+    const canvas = Object.assign(document.createElement('canvas'), {width: Math.round(photo.width * scale), height: Math.round(photo.height * scale)}), draw = canvas.getContext('2d');
+    draw.fillStyle = 'white'; // behind transparent pictures
+    draw.fillRect(0, 0, canvas.width, canvas.height);
+    draw.imageSmoothingQuality = 'high';
+    draw.drawImage(photo, 0, 0, canvas.width, canvas.height);
+    photo.close();
+    const smaller = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.8));
+    return smaller ? new File([smaller], file.name.replace(/(\.\w+)?$/, end => /^\.jpe?g$/i.test(end) ? end : '.jpg'), {type: 'image/jpeg'}) : file;
+  } catch { return file; } // the server says what is wrong with it
+}
+
+/** Sends a file again when the connection was lost. The server knows a file that did arrive. */
+async function sendUntilThere(file, project, say) {
+  for (let lost = 0; ; lost++) {
+    say(t('Sending “{0}”: {1}%', file.name, 0));
+    try {
+      return await api('POST', `/api/files?${new URLSearchParams({name: file.name, project})}`, file, undefined,
+        percent => say(percent < 100 ? t('Sending “{0}”: {1}%', file.name, percent) : t('Reading “{0}”…', file.name)));
+    } catch (error) {
+      if (lost && error.same) return {};
+      if (!unreachable(error) || lost === 2) throw error;
+    }
+    say(t('Connection lost. “{0}” is sent again as soon as you are connected.', file.name));
+    for (let away = true; away;) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      try { await api('GET', '/api/me'); away = false; } catch (error) { if (!unreachable(error)) throw error; }
+    }
+  }
+}
 $('file-input').onchange = async event => {
   const files = [...event.target.files], project = state.project ?? '';
   event.target.value = $('file-search').value = ''; // so that the new ones are seen
+  $('files-error').textContent = '';
   const failures = [];
   $('add-files').disabled = true;
-  for (const file of files) {
-    const megabytes = /\.(?:pdf|do[ct][xm]?|p[po][ts][xm]?|xl[st][xmb]?|png|jpe?g)$/i.test(file.name) ? 20 : 1;
+  for (const chosen of files) {
+    const file = await readyToSend(chosen), megabytes = /\.(?:pdf|do[ct][xm]?|p[po][ts][xm]?|xl[st][xmb]?|png|jpe?g)$/i.test(file.name) ? 20 : 1;
+    if (isHeic(file)) { failures.push(`${file.name}: ${message({code: 'heic_photo'})}`); continue; }
     if (file.size > megabytes * 1024 * 1024) { failures.push(`${file.name}: ${t('this file is larger than {0} MB.', megabytes)}`); continue; }
-    const progress = percent => { $('files-status').textContent = percent < 100 ? t('Sending “{0}”: {1}%', file.name, percent) : t('Reading “{0}”…', file.name); };
-    progress(0);
     try {
-      const {pages, unreadPages} = await api('POST', `/api/files?${new URLSearchParams({name: file.name, project})}`, file, undefined, progress);
+      const {pages, unreadPages} = await sendUntilThere(file, project, text => { $('files-status').textContent = text; });
       if (unreadPages && isSheets(file.name)) continue; // an empty sheet is normal
       if (unreadPages && isSlides(file.name)) failures.push(`${file.name}: ${t('added. {0} of {1} {1:slide|slides} {0:has|have} no text, for example only a picture.', unreadPages, pages)}`);
       else if (unreadPages) failures.push(`${file.name}: ${t('added, but {0} of {1} {1:page|pages} {0:has|have} no readable text, so {0:it|they} will not be used.', unreadPages, pages)}`);

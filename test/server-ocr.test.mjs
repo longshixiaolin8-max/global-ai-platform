@@ -132,3 +132,32 @@ test('upload of a photo and of a scanned PDF', installed, async t => {
   assert.deepEqual([passage.page, passage.scanned], [null, 1]);
   assert.equal(isPicture(Buffer.from('not a picture'.repeat(20))), false);
 });
+
+test('photos with the same name are kept apart, and one that is sent again is recognized', installed, async t => {
+  const db = openDatabase(), app = createApp({db, ai: new LocalAI({url: 'http://127.0.0.1:9'}), log: () => {}, plans: {free: {weeklyUnits: 3, monthlyUnits: 5, maxConcurrent: 2}}});
+  app.listen(0, '127.0.0.1');
+  await once(app, 'listening');
+  t.after(async () => { await app.stopJobs(); app.closeAllConnections(); app.close(); });
+  const origin = `http://127.0.0.1:${app.address().port}`;
+  const person = async email => {
+    const joined = await fetch(`${origin}/api/register`, {method: 'POST', body: JSON.stringify({email, password: 'correct horse battery'}), headers: {origin, 'content-type': 'application/json'}});
+    const cookie = joined.headers.get('set-cookie').split(';')[0];
+    const send = async (name, body) => { const r = await fetch(`${origin}/api/files?name=${encodeURIComponent(name)}`, {method: 'POST', body, headers: {origin, cookie}}), {id, error, same} = await r.json(); return {status: r.status, id, error, same}; };
+    return {send, names: async () => (await (await fetch(`${origin}/api/files`, {headers: {cookie}})).json()).files.map(f => f.name).sort(), remove: id => fetch(`${origin}/api/files/${id}`, {method: 'DELETE', headers: {origin, cookie}})};
+  };
+  const a = await person('a@example.com'), b = await person('b@example.com'), photo = file('scans/lease-photo.jpg'), other = n => Buffer.concat([photo, Buffer.from([n])]);
+  const first = await a.send('image.jpg', photo);
+  assert.equal(first.status, 201);
+  assert.deepEqual(await a.send('image.jpg', photo), {status: 409, id: undefined, error: 'file_exists', same: true});
+  assert.equal((await a.send('image.jpg', other(1))).status, 201);
+  assert.equal((await a.send('image.jpg', other(2))).status, 201);
+  assert.equal((await a.send('image.jpg', other(1))).same, true, 'it has another name here');
+  assert.deepEqual(await a.names(), ['image (2).jpg', 'image (3).jpg', 'image.jpg']);
+  assert.equal((await b.send('image.jpg', photo)).status, 201, 'what others have sent is not told');
+  await a.remove(first.id);
+  assert.equal((await a.send('image.jpg', photo)).status, 201, 'a deleted one can be added again');
+  // A text with the same name may be a new version of it, so the person decides.
+  assert.equal((await a.send('notes.md', 'Water the garden.')).status, 201);
+  assert.deepEqual(await a.send('notes.md', 'Water the garden daily.'), {status: 409, id: undefined, error: 'file_exists', same: false});
+  assert.equal((await a.send('notes.md', 'Water the garden.')).same, true);
+});

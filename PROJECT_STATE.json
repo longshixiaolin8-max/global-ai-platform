@@ -1,5 +1,5 @@
 {
-  "version": "0.116.0-alpha",
+  "version": "0.117.0-alpha",
   "updated": "2026-12-28",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
@@ -104,7 +104,7 @@
   "KnownDebt": "STATE.md",
   "Evaluation": {
     "unit_and_integration": {
-      "passed": 461,
+      "passed": 462,
       "failed": 0
     },
     "browser_steps": {

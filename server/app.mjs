@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto';
+import {createHash, randomUUID} from 'node:crypto';
 import {isIP, isIPv6} from 'node:net';
 import {createServer} from 'node:http';
 import {Readable} from 'node:stream';
@@ -388,13 +388,17 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     if (key === 'POST /api/files') {
       const name = searchParams.get('name');
       const bytes = await receiveFile(user, req, /\.pdf$/i.test(name ?? '') ? MAX_PDF_BYTES : /\.(?:do[ct][xm]?|p[po][ts][xm]?|xl[st][xmb]?|png|jpe?g)$/i.test(name ?? '') ? MAX_OFFICE_BYTES : MAX_FILE_BYTES);
+      const digest = createHash('sha256').update(`${name}\0`).update(bytes).digest('base64url');
+      const here = () => new HttpError(409, knowledge.list(user.id, project).some(f => f.name === name?.trim()) ? 'file_exists' : 'file_elsewhere', {same: knowledge.hasSent(user.id, digest)});
+      if (knowledge.hasSent(user.id, digest)) throw here();
       const result = isPdf(name, bytes) ? await addPdf(res, token, user, name, bytes) : isWord(name, bytes) ? addWord(user, name, bytes)
         : isSlides(name, bytes) ? addOffice(user, name, readSlides(bytes)) : isSheets(name, bytes) ? addOffice(user, name, readSheets(bytes))
-        : isPicture(bytes) ? store(user, name, [''], bytes)
+        : isPicture(bytes) ? store(user, name && knowledge.freeName(user.id, name), [''], bytes)
         : bytes.length > MAX_FILE_BYTES ? {ok: false, reason: 'not_a_text_file'} : knowledge.add(user.id, name, bytes);
       if (result.ok && project) projects.move(user.id, 'documents', result.id, project); // if it was deleted meanwhile, the file is in none
-      if (result.reason === 'file_exists' && !knowledge.list(user.id, project).some(f => f.name === name.trim())) result.reason = 'file_elsewhere';
-      if (!result.ok) throw new HttpError({file_exists: 409, file_elsewhere: 409, server_busy: 503, pdf_not_installed: 503, too_many_scans: 429}[result.reason] ?? 400, result.reason);
+      if (result.ok) knowledge.noteSent(result.id, digest);
+      if (result.reason === 'file_exists') throw here();
+      if (!result.ok) throw new HttpError({server_busy: 503, pdf_not_installed: 503, too_many_scans: 429}[result.reason] ?? 400, result.reason);
       embeddings.start();
       scans.start();
       return send(res, 201, result);

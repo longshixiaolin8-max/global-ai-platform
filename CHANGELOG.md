@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.117.0-alpha — 2026-12-29
+- **Photos from a phone** are made smaller and turned upright in the browser before they are sent: about a fifth of the size, without the place where they were taken. In a test with simulated photos the text in dim light was read much better.
+- Photos with the same name, as many phones make them, are kept as "image (2).jpg" and so on. Before, the second one was refused.
+- **When the line breaks**, a file is sent again by itself, up to three times, and never added twice.
+- A photo in the format HEIC gets an explanation, if the browser cannot open it. Formats that it can open, such as WebP, are sent as JPEG.
+- With many files, "Add files", the progress and the problems stay in sight. A photo that is still being read no longer says that it can be asked about.
+
 ## 0.116.0-alpha — 2026-12-29
 - **Opens faster on slow lines**: the program is sent packed (84 instead of 298 KB) and only once, until it changes. Long lists and chats are packed too.
 - **Large files over a slow line**: the server cut off everything that took longer than about a minute, so a photo from a phone could not be sent. A file may now take up to 20 minutes while more of it arrives; an account sends at most three at a time.
