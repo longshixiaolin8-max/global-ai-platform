@@ -88,6 +88,8 @@ node server/operator.mjs backup backups/$(date +%F).sqlite
 
 Try once to open a copy. A backup that was never opened is only a hope.
 
+What a person deletes stays in the older copies. So delete copies after a fixed time, for example 30 days, and name that time in the privacy policy.
+
 ## Checked
 `node server/e2e/proxy.mjs <path to caddy>` runs the block above with Caddy 2.6 on one computer: HTTPS, the cookie, answers that arrive bit
 by bit, stopping, and the sign-in limit. The nginx lines were not tried, nor was a real domain or a real certificate.

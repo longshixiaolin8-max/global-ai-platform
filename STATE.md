@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.105.0-alpha)
+# State — 2026-12-28 (0.106.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -95,7 +95,8 @@ Deep research, GitHub and coding agents, changing a picture, audio, video, web a
 
 ## Known debt
 - Tasks at a set time were never run with a real cloud model or over real days. No email tells of an answer or a pause. A page that stays open notices new answers within about three minutes.
-- Temporary chats: if the browser is killed, the chat stays on the server for up to a day. Deleted text of any chat can stay in SQLite's write-ahead file until that is written over. Leaving the page to pay or to change the language also ends the chat.
+- Temporary chats: if the browser is killed, the chat stays on the server for up to a day. Leaving the page to pay or to change the language also ends the chat.
+- Deleted texts leave the database files within about a minute (`emptyWriteAheadFile`), later only while another program is reading, such as the backup. They stay in older backups, with the provider of a cloud model as long as its rules say, and possibly in unused parts of the disk, which the app cannot reach.
 - Projects: no memory of their own, reports do not follow the instructions, a report cannot be moved to another project, a file is in one project only, and two files of one account cannot have the same name even in different projects.
 - **The client for Claude's Messages API was written after the documentation** and never met the real service. The first real call needs the owner's approval. Reports work only with models that can answer without thinking.
 - Who stops a cloud answer pays for all that the model writes, also after the stop, because the documentation does not say what a closed connection costs. The first real calls can show whether closing it is cheaper (`docs/PAID_AI.md`).

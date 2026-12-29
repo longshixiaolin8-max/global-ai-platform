@@ -239,9 +239,11 @@ export function askedBefore(db, table, userId, id) {
   return row ? row.user_id === userId ? {ok: true, id} : {ok: false, reason: 'invalid_request'} : null;
 }
 
+const BUSY_MS = 10_000;
+
 export function openDatabase(path = ':memory:') {
   const db = new DatabaseSync(path);
-  db.exec('PRAGMA busy_timeout=10000; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;');
+  db.exec(`PRAGMA busy_timeout=${BUSY_MS}; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;`);
   if (path !== ':memory:') {
     chmodSync(path, 0o600);
     db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');
@@ -255,6 +257,13 @@ export function openDatabase(path = ':memory:') {
     }
   });
   return db;
+}
+
+/** secure_delete clears the database file, but the write-ahead file keeps every text until it is emptied. While another program reads,
+ *  such as the backup, this does nothing: waiting would hold up everybody. True when the file is empty. */
+export function emptyWriteAheadFile(db) {
+  db.exec('PRAGMA busy_timeout=0');
+  try { return db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get().busy === 0; } finally { db.exec(`PRAGMA busy_timeout=${BUSY_MS}`); }
 }
 
 // Joins the current transaction when one is already open.

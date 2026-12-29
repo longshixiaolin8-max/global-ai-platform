@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.106.0-alpha — 2026-12-29
+- Deleted chats, files, notes and accounts are gone from the server's own files within about a minute. Before, their text stayed in the database's write-ahead file until that was written over, which could take long on a quiet server.
+
 ## 0.105.0-alpha — 2026-12-29
 - Who uses the app stays signed in for up to 30 days instead of 14. Two weeks without use still end it, and so do signing out and a new password. A page that is only left open does not count as use.
 

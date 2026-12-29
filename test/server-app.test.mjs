@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync, readFileSync} from 'node:fs';
+import {existsSync, mkdtempSync, readFileSync, statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -737,6 +737,48 @@ test('who was signed in before the update stays so, with the time that has passe
   const db = openDatabase(path);
   assert.deepEqual({...db.prepare('SELECT signed_in_at AS since, expires_at AS until FROM sessions').get()}, {since: 6 * DAY, until: 20 * DAY});
   db.close();
+});
+
+test('what is deleted is soon gone from every file on the disk', async t => {
+  const path = join(mkdtempSync(join(tmpdir(), 'gap-')), 'app.sqlite'), db = openDatabase(path), errors = [];
+  t.after(() => db.close());
+  const {client, behaviour} = await start(t, {db, eraseMs: 20, log: error => errors.push(error)}), c = client();
+  behaviour.reply = res => res.end(sse(delta('The replyword', 'stop'), {choices: [], usage: {prompt_tokens: 7, completion_tokens: 2}}, '[DONE]'));
+  const words = ['chatword', 'replyword', 'fileword', 'memoryword', 'person@example.com'];
+  const found = () => words.filter(word => ['', '-wal', '-shm'].some(end => existsSync(path + end) && readFileSync(path + end).toString('latin1').toLowerCase().includes(word)));
+  const emptied = () => statSync(`${path}-wal`).size === 0;
+  const fill = async () => {
+    const {id} = await c.json('POST', '/api/conversations');
+    await c.chat(id, 'A chatword');
+    await fetch(`${c.base}/api/files?name=a.txt`, {method: 'POST', body: 'A fileword to find', headers: {origin: c.base, cookie: c.cookie()}});
+    await c.json('POST', '/api/memories', {text: 'A memoryword'});
+    return id;
+  };
+  await c.signUp('person@example.com');
+  const chat = await fill();
+  assert.deepEqual(found(), words);
+  await c.json('DELETE', `/api/conversations/${chat}`);
+  await c.json('DELETE', `/api/files/${(await c.json('GET', '/api/files')).files[0].id}`);
+  await c.json('PUT', `/api/memories/${(await c.json('GET', '/api/memories')).memories[0].id}`, {text: 'Something else'});
+  await until(emptied);
+  assert.deepEqual(found(), ['person@example.com']);
+  // The backup or another program is reading: nobody waits for it, and it is made up for afterwards.
+  await fill();
+  await until(emptied);
+  const reader = new DatabaseSync(path);
+  reader.exec('BEGIN');
+  assert.equal(reader.prepare('SELECT count(*) AS n FROM users').get().n, 1);
+  assert.equal((await c.json('DELETE', '/api/me', {password: PASSWORD})).status, 200);
+  const before = performance.now();
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.ok(performance.now() - before < 2000, 'the server went on');
+  assert.deepEqual(found(), words);
+  assert.equal(db.prepare('PRAGMA busy_timeout').get().timeout, 10_000, 'a normal write still waits for its turn');
+  reader.exec('COMMIT');
+  reader.close();
+  await until(emptied);
+  assert.deepEqual(found(), []);
+  assert.deepEqual(errors, []);
 });
 
 test('login attempts are limited per account', async t => {

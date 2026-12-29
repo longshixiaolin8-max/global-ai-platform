@@ -4,7 +4,7 @@ import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
-import {tx} from './db.mjs';
+import {emptyWriteAheadFile, tx} from './db.mjs';
 import {Billing, freeTrial} from './billing.mjs';
 import {BYTES_PER_TOKEN} from './cloud-ai.mjs';
 import {paidCalls, reportLimit} from './paid-calls.mjs';
@@ -84,7 +84,7 @@ class HttpError extends Error {
  * images: ImageAI, for pictures.
  */
 export function createApp({db, ai, cloud = null, web = null, images = null, billing: billingOptions = null, trial: trialOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
-  requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, reportFindMs, choiceTimeoutMs = 15_000, temporaryMs = 24 * 3_600_000, scheduleMs = 30_000, cacheMs = 300_000, publicOrigin = null, authLimit = 30, log = console.error}) {
+  requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, reportFindMs, choiceTimeoutMs = 15_000, temporaryMs = 24 * 3_600_000, scheduleMs = 30_000, eraseMs = 60_000, cacheMs = 300_000, publicOrigin = null, authLimit = 30, log = console.error}) {
   const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db), modelPrices = new ModelPrices(db), projects = new Projects(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
   if (images && !billingOptions) throw new Error('Pictures need billing');
@@ -108,6 +108,8 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   const forget = () => chats.forget(Date.now() - temporaryMs, id => busy.has(id));
   forget(); // those that were left while the server was off
   const forgetting = setInterval(() => { try { forget(); } catch (error) { log(error); } }, Math.min(temporaryMs, 10 * 60_000)).unref();
+  // So deleted texts are gone from the disk within about a minute.
+  const erasing = setInterval(() => { try { emptyWriteAheadFile(db); } catch (error) { log(error); } }, eraseMs).unref();
   const limiter = createLimiter(15 * 60_000), trialLimiter = createLimiter(24 * 3_600_000);
   const inputTokens = contextTokens - maxAnswerTokens;
   if (inputTokens < 256) throw new Error('contextTokens must exceed maxAnswerTokens by at least 256');
@@ -1012,7 +1014,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   }
 
   const stopUnseen = () => Promise.all([...unseenAnswers].map(job => { job.stop(); return job.done; }));
-  server.on('close', () => { clearInterval(forgetting); schedules.stop(); });
+  server.on('close', () => { clearInterval(forgetting); clearInterval(erasing); schedules.stop(); });
   server.stopJobs = () => Promise.all([schedules.stop(), answers.close().then(stopUnseen), reports.stopAll(), pictures?.stopAll(), embeddings.stop(), scans.stop(), ...[...helping.keys()].map(stopHelp)]);
   return server;
 }
