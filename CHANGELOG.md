@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.121.0-alpha — 2026-12-29
+- **A web search that finds nothing is no dead end**: the message names the words that were searched for, which the model may have chosen, and "Answer without the web" gets an answer with one click.
+- **No search is paid for twice**: if the answer fails after the search, the same message can be sent again within ten minutes, also to another model, without a new search. The app says so.
+- When a cloud model breaks off, the message now says what to do next.
+
 ## 0.120.0-alpha — 2026-12-29
 - **Nobody pays for a search to say "thank you"**: for thanks, greetings and "shorter" or "in Spanish" about the last answer, neither the files nor the web are searched, also while the boxes are ticked. The answer begins sooner.
 - An answer written again in other words keeps the sources of the one before, so [1] still leads to the same place.

@@ -52,6 +52,7 @@ const MAX_BODY_BYTES = 128 * 1024;
 const LANGUAGE_TOKENS = 15;
 const STAYS_LOADED_MS = 4 * 60_000; // Ollama takes a model out of memory after five idle minutes
 const PASSAGE_PROMPT_TOKENS = 150; // wording and [n] labels added by questionWithPassages
+const SEARCH_KEPT_MS = 10 * 60_000;
 const FOUND_TOKENS = MAX_FOUND * (PASSAGE_TOKENS + 25); // room for the passages a cloud model finds in the files
 const REFUSED = {duplicate_request: 409, insufficient_credit: 402, paid_usage_disabled: 503, platform_limit: 503}; // others: 429
 const COOKIE = 'gap_session';
@@ -97,6 +98,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   const helping = new Map(), HELP_KEPT_MS = 10 * 60_000;
   const receiving = new Map(); // how many files an account is sending
   const busy = new Set(), suggesting = new Set(), lastUsed = new Map();
+  const searches = new Map(); // what the web search of a person found whose answer then failed: {key, results, at}
   const sent = new SentChats(cacheMs), sentFiles = new SentChats(cacheMs), finder = new PassageFinder(knowledge);
   const embeddings = new Embeddings({db, ai, log, busy: () => busy.size > 0});
   embeddings.start(); // files added before the search model was installed
@@ -795,7 +797,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     try {
       const results = await web.search(query, signal);
       known = 0;
-      return {results, error: results.length ? null : 'web_nothing', costMicroUsd: costMicroUsd + spent};
+      return {results, query, error: results.length ? null : 'web_nothing', costMicroUsd: costMicroUsd + spent};
     } catch (error) {
       if (!signal.aborted) log(error);
       if (error.refused) spent = 0;
@@ -949,9 +951,12 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     if (paid && calculator) maxCostMicroUsd = Math.max(maxCostMicroUsd, Math.min(money.balance(user.id).availableMicroUsd,
       maxCostMicroUsd + Math.ceil(MAX_RESULT_TOKENS * BYTES_PER_TOKEN * paid.inputUsdPerMillion)));
     const hold = money.reserve({accountId: user.id, requestId, maxCostMicroUsd, model: paid?.name, plan, ttlMs: requestTimeoutMs + 30_000});
+    // Whoever sends a message again because no answer came does not pay for the same search twice.
+    const searchKey = useWeb && createHash('sha256').update(JSON.stringify([content, project, last?.content ?? null])).digest('base64url');
+    const kept = searches.get(user.id), known = kept?.key === searchKey && Date.now() - kept.at < SEARCH_KEPT_MS ? kept.results : null;
     // The search is held before anything is sent, too: nobody pays for a search whose answer they cannot pay for, or the other way round.
-    const webId = `web-${requestId}:1`, webCost = useWeb ? web.costMicroUsd : 0;
-    const refusal = !hold.ok ? hold : useWeb ? money.reserve({accountId: user.id, requestId: webId, maxCostMicroUsd: webCost, plan: {...plan, maxConcurrent: plan.maxConcurrent + 1}, ttlMs: requestTimeoutMs + 30_000}) : hold;
+    const webId = `web-${requestId}:1`, webCost = useWeb && !known ? web.costMicroUsd : 0;
+    const refusal = !hold.ok ? hold : webCost ? money.reserve({accountId: user.id, requestId: webId, maxCostMicroUsd: webCost, plan: {...plan, maxConcurrent: plan.maxConcurrent + 1}, ttlMs: requestTimeoutMs + 30_000}) : hold;
     if (hold.ok && !refusal.ok) money.cancel(user.id, requestId);
     if (!refusal.ok) throw new HttpError(REFUSED[refusal.reason] ?? 429, refusal.reason,
       refusal.resetsAt ? {resetsAt: refusal.resetsAt} : refusal.reason === 'insufficient_credit' ? {maxCostMicroUsd: maxCostMicroUsd + webCost, balanceMicroUsd: money.balance(user.id).availableMicroUsd} : {});
@@ -1003,12 +1008,12 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
         ({passages, messages, rest} = fitted(null, FOUND_TOKENS));
       }
       if (useWeb) {
-        const looked = await lookUp({ledger: money, id: requestId, userId: user.id, webId, paid, plan, content, messages: conversation.messages, today, signal, limitMicroUsd: maxCostMicroUsd,
+        const looked = known ? {results: known, costMicroUsd: 0} : await lookUp({ledger: money, id: requestId, userId: user.id, webId, paid, plan, content, messages: conversation.messages, today, signal, limitMicroUsd: maxCostMicroUsd,
           onQuery: query => res.write(JSON.stringify({type: 'searching', query}) + '\n')});
         extraMicroUsd += looked.costMicroUsd;
         if (looked.error) {
           money.cancel(user.id, requestId);
-          return finish({type: 'error', error: looked.error === 'web_failed' && extraMicroUsd ? 'web_failed_charged' : looked.error});
+          return finish({type: 'error', error: looked.error === 'web_failed' && extraMicroUsd ? 'web_failed_charged' : looked.error, query: looked.query});
         }
         found = looked.results;
         ({passages, messages, rest} = fitted(null, webTokens + (searcher ? FOUND_TOKENS : 0)));
@@ -1071,9 +1076,14 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       const keep = !declined && text.trim() && (end || (signal.aborted && !replaceLast && text !== unfinished?.content));
       if (!keep) {
         if (!later && (costMicroUsd || !money.cancel(user.id, requestId).ok)) settle(costMicroUsd, end);
-        return finish({type: 'error', error: declined ? allMicroUsd ? 'cloud_declined_charged' : 'cloud_declined' : paid && end && allMicroUsd ? 'cloud_empty_charged' : paid && allMicroUsd && !costMicroUsd ? 'cloud_failed_prepared' : paid ? allMicroUsd ? 'cloud_failed_charged' : 'cloud_failed'
+        if (found.length && !known) {
+          for (const [id, {at}] of searches) if (Date.now() - at >= SEARCH_KEPT_MS) searches.delete(id);
+          searches.set(user.id, {key: searchKey, results: found, at: Date.now()});
+        }
+        return finish({type: 'error', ...(found.length && {searchKept: true}), error: declined ? allMicroUsd ? 'cloud_declined_charged' : 'cloud_declined' : paid && end && allMicroUsd ? 'cloud_empty_charged' : paid && allMicroUsd && !costMicroUsd ? 'cloud_failed_prepared' : paid ? allMicroUsd ? 'cloud_failed_charged' : 'cloud_failed'
           : timedOut ? 'timeout' : failure ? 'model_failed' : 'empty_answer'});
       }
+      if (known) searches.delete(user.id);
       const truncated = !end || end.finishReason === 'length';
       const saved = tx(db, () => {
         if (!later) settle(costMicroUsd, end);

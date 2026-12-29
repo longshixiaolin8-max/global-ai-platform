@@ -20,7 +20,9 @@ const folder = process.argv[2], SECRET = 'whsec_test';
 const listen = async s => { s.listen(0, '127.0.0.1'); await once(s, 'listening'); return `http://127.0.0.1:${s.address().port}`; };
 const events = (...e) => e.map(x => `data: ${typeof x === 'string' ? x : JSON.stringify(x)}\n\n`).join('');
 let calls = 0; // to the cloud model; suggestions for the memory go to the local one
+let down = false; // the stand-in for the cloud model
 const fake = createServer(async (req, res) => {
+  if (down) { res.statusCode = 503; return res.end(); }
   if (req.url === '/v1/models') return res.end('{"data":[{"id":"local-model"}]}');
   let body = '';
   for await (const part of req) body += part;
@@ -54,12 +56,14 @@ const fake = createServer(async (req, res) => {
     : /yes or no\.$/.test(prompt) ? 'Yes' : prompt.includes('Which language is') ? 'English' : prompt.includes('Report request:') ? 'Descale every 60 days. [1]' : 'An answer from the stand-in.';
   res.end(events({choices: [{delta: {content: answer}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: most < 2000 ? 100 : 900, completion_tokens: Math.min(400, most)}}, '[DONE]'));
 });
-let searched = null;
+let searched = null, searches = 0, empty = false;
 const search = createServer(async (req, res) => {
   let body = '';
   for await (const part of req) body += part;
   searched = JSON.parse(body).query;
+  searches++;
   await new Promise(resolve => setTimeout(resolve, 600)); // so that the search can be seen
+  if (empty) return res.end('{"results": []}');
   res.end(JSON.stringify({results: [{title: 'Opening hours of the museum', url: 'https://www.museum.example/visit/opening_hours', content: 'The museum opens at 10:00 on Sundays.'}, {title: 'City news', url: 'https://news.example/a', content: 'A new exhibition starts in January.'}]}));
 });
 let drawing = null, drawn = null; // the stand-in for the picture service sends a photo of a page
@@ -461,6 +465,62 @@ try {
   await page.locator('#use-web').uncheck();
   await page.locator('#use-files').check();
   console.log('ok - an answer from the web is asked for by the person, says its price before, and links its sources');
+
+  {
+    // A search that finds nothing is not the end: one button leads on, and what was paid for is not paid for twice.
+    const message = page.getByLabel('Message', {exact: true}), without = page.locator('#notice-web button'), said = page.locator('#notice'), answers = page.locator('#messages > li.assistant');
+    const count = await answers.count();
+    await page.locator('#use-web').check();
+    empty = true;
+    await message.fill('Is there a night at the museum?');
+    await page.keyboard.press('Enter');
+    await said.getByText('The web search for “An answer from the stand-in.” found nothing, so no answer was written.').waitFor(); // the words were written by the model
+    assert.deepEqual([await message.inputValue(), await answers.count()], ['Is there a night at the museum?', count]);
+    await shot('44a-web-nothing');
+    await without.click();
+    await page.waitForFunction(n => document.querySelectorAll('#messages > li.assistant .meta').length === n, count + 1);
+    assert.deepEqual([await page.locator('#use-web').isChecked(), await without.isVisible(), await said.textContent(), await message.inputValue()], [false, false, '', '']);
+    // The same for an answer that is made again: it takes the place of the old one.
+    await page.locator('#use-web').check();
+    await answers.last().getByRole('button', {name: 'Try again'}).click();
+    await without.waitFor();
+    assert.equal(await message.inputValue(), '');
+    await without.click();
+    await without.waitFor({state: 'hidden'});
+    await page.waitForFunction(n => document.querySelectorAll('#messages > li.assistant .meta').length === n, count + 1);
+    assert.equal(await page.locator('#messages > li.user').count(), count + 1);
+    // The answer fails after the search.
+    empty = false; down = true;
+    await page.locator('#use-web').check();
+    await message.fill('When does it open on Sunday?');
+    await page.keyboard.press('Enter');
+    await said.getByText('If you send the same message again within 10 minutes, the web search is not paid for twice.').waitFor();
+    assert.equal(await without.isVisible(), false);
+    down = false;
+    const before = searches;
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(n => document.querySelectorAll('#messages > li.assistant .meta').length === n, count + 2);
+    await answers.last().getByRole('link', {name: '[1] Opening hours of the museum, www.museum.example'}).waitFor();
+    assert.equal(searches, before);
+    // On a phone, in Japanese.
+    const phones = await browser.newContext({storageState: await page.context().storageState(), viewport: {width: 375, height: 740}}), phone = await phones.newPage();
+    phone.on('pageerror', e => problems.push(e.message));
+    await phone.addInitScript(() => localStorage.setItem('language', 'ja'));
+    await phone.goto(base);
+    await phone.locator('#model').selectOption({label: 'Example cloud model'});
+    await phone.locator('#use-web').check();
+    empty = true;
+    await phone.locator('#input').fill('美術館の夜間開館はありますか');
+    await phone.locator('#send').click();
+    await phone.getByRole('button', {name: 'Webを使わずに回答する'}).waitFor();
+    assert.match(await phone.locator('#notice').textContent(), /「美術館の夜間開館はありますか」をWebで調べましたが、何も見つからなかった/);
+    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    if (folder) await phone.screenshot({path: `${folder}/44b-web-nothing-ja-phone.png`});
+    await phones.close();
+    empty = false;
+    problems.splice(0, problems.length, ...problems.filter(p => !/503/.test(p)));
+    console.log('ok - a web search that finds nothing leads on with one button, and a failed answer does not pay for its search twice');
+  }
 
   assert.equal(await page.locator('#credit-low').isVisible(), false);
   const {id: user} = db.prepare('SELECT id FROM users').get();

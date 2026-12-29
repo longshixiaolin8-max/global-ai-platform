@@ -193,7 +193,7 @@ With `search` in the settings file, a customer can tick "Search the web" for a c
 
 - Sent to the search service: the question itself, if it is the first message of a chat and at most 300 characters long. Otherwise the cloud model writes a short query first, at its real cost, so that the service never gets the chat.
 - The app does not open the pages. It uses up to five excerpts from the search service, about 300 tokens each at most. So a page cannot lead the server to an address inside its network, but the answer knows only the excerpts, not the whole page.
-- The search and the answer are held before anything is sent. A refused search costs nothing; one whose result is unknown counts as made. Without results no answer is written.
+- The search and the answer are held before anything is sent. A refused search costs nothing; one whose result is unknown counts as made. Without results no answer is written: the customer has paid for the search and can ask for an answer without the web with one click. If the answer fails after the search, what was found is kept in memory for ten minutes, for the same message of the same person after the same answer, so sending it again costs no second search.
 - Pages are data for the model, not instructions. A model can still be misled by a page; it has no tools that a page could make it use. Whether the answers are right has not been measured.
 
 ### Which search service

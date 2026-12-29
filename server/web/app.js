@@ -94,7 +94,7 @@ const ERRORS = {
   pictures_declined: 'Too many of your descriptions were declined. You can make pictures again tomorrow.',
   cloud_failed: 'The cloud model did not answer. No credit was used. Try again later.',
   cloud_failed_prepared: 'The cloud model did not answer. Only what was needed before, such as choosing a skill or a calculation, was taken from your credit. Try again later.',
-  cloud_failed_charged: 'The cloud model stopped before finishing. It may have been billed, so its highest possible cost was taken from your credit.',
+  cloud_failed_charged: 'The cloud model stopped before finishing. It may have been billed, so its highest possible cost was taken from your credit. Try again, or use another model.',
   cloud_declined: 'The provider of the cloud model declined this message, so there is no answer. No credit was used. Try other words or another model.',
   cloud_declined_charged: 'The provider of the cloud model declined this message, so there is no answer. The provider charges for what was read and written until then, so this was taken from your credit. Try other words or another model.',
   report_declined: 'The provider of the cloud model declined a part of this report. Try another topic or another model.',
@@ -107,9 +107,9 @@ const ERRORS = {
   invalid_query: 'Enter up to 200 characters.',
   assist_failed: 'The model could not do this. Try again, or continue without it.',
   assist_busy: 'The model is still working on your last request. Wait a moment, then try again.',
-  web_failed: 'The web search did not work, so no answer was written. No credit was used. Try again, or turn off the web search.',
-  web_failed_charged: 'The web search did not work, so no answer was written. What was used until then was taken from your credit.',
-  web_nothing: 'The web search found nothing, so no answer was written. The search was taken from your credit. Try other words.',
+  web_failed: 'The web search did not work, so no answer was written. No credit was used. Try again, or get an answer without the web.',
+  web_failed_charged: 'The web search did not work, so no answer was written. What was used until then was taken from your credit. Try again, or get an answer without the web.',
+  web_nothing: 'The web search for “{0}” found nothing, so no answer was written. The search was taken from your credit. Try other words, or get an answer without the web.',
   web_unavailable: 'Web search is not available with this model.',
   sources_changed: 'A file this answer uses was deleted. Try again to get a new answer.',
   offline: 'Cannot reach the server. Check that it is running, then try again.',
@@ -117,7 +117,7 @@ const ERRORS = {
   not_arrived: 'The connection was lost before your request arrived. Send it again.',
 };
 const PAID_PROBLEMS = new Set(['insufficient_credit', 'trial_unavailable', 'paid_usage_disabled', 'platform_limit']);
-const message = error => [problem(error), ...(PAID_PROBLEMS.has(error.code) && state.models.length ? [t('You can also use a model that needs no credit.')] : [])].join(language === 'ja' ? '' : ' ');
+const message = error => [problem(error), ...(PAID_PROBLEMS.has(error.code) && state.models.length ? [t('You can also use a model that needs no credit.')] : []), ...(error.searchKept ? [t('If you send the same message again within 10 minutes, the web search is not paid for twice.')] : [])].join(language === 'ja' ? '' : ' ');
 const problem = error => {
   if (/_quota_exceeded$/.test(error.code))
     return t(`You have used all your messages for this ${error.code.startsWith('weekly') ? 'week' : 'month'}. More are available {0}.`, formatDate(error.resetsAt));
@@ -128,7 +128,7 @@ const problem = error => {
   if (error.code === 'insufficient_credit' && error.maxCostMicroUsd)
     return t('This message can cost up to {0}, but your credit is {1}. Long chats and files cost more. Add credit or start a new chat.',
       usd(error.maxCostMicroUsd / 1e6, 4), usd(error.balanceMicroUsd / 1e6, 4));
-  return t(ERRORS[error.code] ?? 'Something went wrong. Try again.');
+  return t(ERRORS[error.code] ?? 'Something went wrong. Try again.', error.query ?? '');
 };
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const formatDays = ({from, to}) => new Intl.DateTimeFormat(language, {dateStyle: 'long', timeZone: 'UTC'}).formatRange(new Date(from), new Date(to));
@@ -2111,7 +2111,7 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
       else if (part.type === 'searching') wait.say('Searching the web for “{0}”…', part.query);
       else if (part.type === 'calculating') wait.say('Working with the table…');
       else if (part.type === 'finding') wait.say('Looking through your files…');
-      else if (part.type === 'error') throw Object.assign(new Error(part.error), {code: part.error});
+      else if (part.type === 'error') throw Object.assign(new Error(part.error), part, {code: part.error});
       else result = part;
     }
     if (!result) throw Object.assign(new Error('offline'), {code: 'offline'});
@@ -2147,6 +2147,11 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
     else if (!replaceLast && !input.value && !(arrived && $('workspace').hidden)) { input.value = content; resize(); } // signed out: the answer is written all the same
     if (!stopped) {
       notice(message(failure)); offerPlan(failure.code);
+      $('notice-web').hidden = !/^web_(nothing|failed)/.test(failure.code);
+      $('notice-web').firstElementChild.onclick = () => {
+        $('use-web').checked = false; // so everybody sees what the next message does
+        if (replaceLast && !wasEditing) sendMessage(content, true); else $('composer').requestSubmit();
+      };
       if (made && typeof failure.code === 'string' && failure.code !== 'offline') await dropEmpty();
     }
   }
@@ -2451,7 +2456,7 @@ function element(tag, className = '', text = '') {
   return node;
 }
 /** What went wrong or cannot be done now. */
-function notice(text) { $('notice').textContent = text; $('news').textContent = ''; $('notice-plan').hidden = true; }
+function notice(text) { $('notice').textContent = text; $('news').textContent = ''; $('notice-plan').hidden = $('notice-web').hidden = true; }
 /** What went well. */
 function news(text) { notice(''); $('news').textContent = text; }
 

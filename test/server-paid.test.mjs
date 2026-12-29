@@ -1047,6 +1047,7 @@ test('a search that fails or finds nothing ends before the answer, and only what
   assert.deepEqual(await run(res => res.end(JSON.stringify({results: FOUND, more: 'x'.repeat(3_000_000)}))), ['web_failed_charged', 8000]);
   assert.deepEqual(await run(res => { res.write('{'); setTimeout(() => res.destroy(), 20); }), ['web_failed_charged', 8000]);
   assert.deepEqual(await run(res => res.end('{"results": []}')), ['web_nothing', 8000]);
+  assert.equal((await s.ask()).last.query, 'When does the museum open on Sunday?');
   // Links that are not public websites are left out.
   assert.deepEqual(await run(res => res.end(JSON.stringify({results: ['javascript:alert(1)', 'http://127.0.0.1/x', 'http://localhost/x', 'https://u:p@a.example/', 'http://[::1]/', 'file:///etc/passwd', 7]
     .map(url => ({title: 'x', url, content: 'y'}))}))), ['web_nothing', 8000]);
@@ -1056,6 +1057,44 @@ test('a search that fails or finds nothing ends before the answer, and only what
   s.behaviour.cloud = res => { res.statusCode = 503; res.end(); };
   const lost = await s.ask();
   assert.deepEqual([lost.last.error, lost.taken], ['cloud_failed_prepared', 8000]);
+});
+
+test('a message sent again because no answer came does not pay for the same search twice', async t => {
+  const s = await startWeb(t), works = s.behaviour.cloud, fails = res => { res.statusCode = 503; res.end(); };
+  await s.pay();
+  s.behaviour.cloud = fails;
+  const lost = await s.ask();
+  assert.deepEqual([lost.last.error, lost.last.searchKept, lost.taken, lost.searched.length], ['cloud_failed_prepared', true, 8000, 1]);
+  const again = await s.ask();
+  assert.deepEqual([again.last.error, again.last.searchKept, again.taken, again.searched.length], ['cloud_failed', true, 0, 0]);
+  // Not for other words, nor for another person.
+  assert.deepEqual([(await s.ask({content: 'When does the zoo open?'})).searched, (await s.ask()).searched.length], [['When does the zoo open?'], 1]);
+  s.behaviour.cloud = works;
+  const mine = s.cookie(), chat = s.conversation, other = await s.call('POST', '/api/register', {email: 'b@example.com', password: 'correct horse battery'});
+  assert.equal(other.status, 201);
+  const theirs = s.db.prepare("SELECT id FROM users WHERE email='b@example.com'").get().id;
+  s.ledger.credit(theirs, 'test:b', 1_000_000);
+  const {id} = await s.json('POST', '/api/conversations'), before = s.searches.length;
+  await (await s.call('POST', `/api/conversations/${id}/messages`, {requestId: randomUUID(), content: 'When does the museum open on Sunday?', model: 'cloud:big', useWeb: true})).text();
+  assert.equal(s.searches.length - before, 1);
+  // Credit that is enough for the answer alone is enough now. Then it is used up: whoever asks again wants to know what is new.
+  assert.equal((await s.call('POST', '/api/login', {email: 'a@example.com', password: 'correct horse battery'})).status, 200);
+  s.ledger.clawback(s.userId, 'test:low', s.balance() - 20_000);
+  assert.deepEqual((({status, last}) => [status, last.error])(await s.ask({content: 'When does the zoo close?'})), [402, 'insufficient_credit']);
+  const done = await s.ask();
+  s.ledger.credit(s.userId, 'test:more', 1_000_000);
+  assert.deepEqual([done.last.type, done.taken, done.searched.length, done.sources.length, done.last.searchKept], ['done', 300, 0, 2, undefined]);
+  assert.match(done.sent[0].messages.at(-1).content, /\[1\] Opening hours, museum\.example/);
+  assert.equal((await s.ask({replaceLast: true})).searched.length, 1);
+});
+
+test('what a search has found is not kept for long', async t => {
+  const s = await startWeb(t);
+  await s.pay();
+  s.behaviour.cloud = res => { res.statusCode = 503; res.end(); };
+  await s.ask();
+  t.mock.timers.enable({apis: ['Date'], now: Date.now() + 11 * 60_000});
+  assert.deepEqual([(await s.ask()).searched.length], [1]);
 });
 
 test('credit for the search is held before anything starts, and the balance never falls below zero', async t => {
