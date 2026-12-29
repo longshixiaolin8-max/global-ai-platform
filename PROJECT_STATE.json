@@ -1,5 +1,5 @@
 {
-  "version": "0.89.0-alpha",
+  "version": "0.90.0-alpha",
   "updated": "2026-12-28",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
@@ -195,7 +195,7 @@
     }
   },
   "NextActions": [
-    "Say why somebody is asked to sign in again, and keep what they wrote",
+    "Reports, pictures and \"Ask me first\" when the connection is lost",
     "Choice of a skill, \"Ask me first\" and memory suggestions without a local model",
     "Stripe test mode run (needs owner account)",
     "First measurement with a real cloud model (costs money, needs owner approval)"

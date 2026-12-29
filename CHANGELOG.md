@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.90.0-alpha — 2026-12-29
+- **Who is signed out while writing is told why and comes back to it.** After signing in again, the chat or report is open and the text is still there, also in a dialog. Before, the sign-in page appeared without a word.
+- **The next person at the same computer finds nothing of the one before.** After signing out, text that was not sent, the list of files and pictures and more stayed hidden in the page, and a message that was not sent even appeared for the next person. Now the page is loaded again.
+- A page that is looked at again asks who is signed in, so nobody writes into the account of somebody who signed in in another window.
+
 ## 0.89.0-alpha — 2026-12-29
 - **An answer survives a lost connection.** Before, an answer ended when the connection broke, for example when a phone was put away: the customer paid for the whole answer, kept only its beginning or nothing, and paid again after sending the message once more. Now it is written to its end, saved, and appears when the page is connected or opened again. Only the button Stop ends it.
 - A page notices a connection that is dead without saying so, as after a change of the network.

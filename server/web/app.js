@@ -135,7 +135,18 @@ async function request(method, path, body, signal) {
 const api = async (...args) => (await request(...args)).json();
 
 // ---- Sign in ----
+/** The page is loaded again, so nothing of this account can be left in it for the next person. */
+function leave(note = '') {
+  for (const form of document.forms) form.reset(); // some browsers fill them in again after loading
+  if (note) sessionStorage.setItem('auth-note', note);
+  location.reload();
+}
+
 function showAuth() {
+  if (!$('auth').hidden) return; // several requests can be refused at once
+  // Who is signed out in the middle of something comes back to it.
+  const back = state.email ? {conversation: state.conversation?.id, report: state.report?.id,
+    dialog: ['report-dialog', 'pictures', 'memory', 'skills'].find(id => $(id).open)} : null;
   state.abort?.abort();
   state.suggest?.abort();
   state.searching?.abort();
@@ -143,8 +154,7 @@ function showAuth() {
   clearTimeout(state.poll);
   $('search').value = '';
   $('search-status').hidden = true;
-  Object.assign(state, {found: null, conversation: null, conversations: [], reports: [], report: null});
-  // Nothing of this account may stay in the page for the next person.
+  Object.assign(state, {found: null, conversation: null, conversations: [], reports: [], report: null, back});
   for (const id of ['messages', 'report']) $(id).replaceChildren();
   $('title').textContent = '';
   renderConversations();
@@ -154,6 +164,13 @@ function showAuth() {
   $('auth').hidden = false;
   $('recovery-new').replaceChildren();
   setAuthMode('login');
+  if (back) {
+    $('auth-form').email.value = state.email;
+    $('auth-form').password.focus();
+  }
+  const note = back ? 'You have been signed out, because two weeks have passed or your password was changed. Sign in again to go on. What you wrote is still here.' : sessionStorage.getItem('auth-note');
+  sessionStorage.removeItem('auth-note');
+  if (note) $('auth-note').textContent = t(note);
 }
 
 function setAuthMode(mode) {
@@ -189,20 +206,34 @@ $('auth-form').onsubmit = async event => {
   $('auth-submit').disabled = false;
 };
 $('sign-out').onclick = async () => {
-  try { await api('POST', '/api/logout'); showAuth(); } catch (error) { notice(message(error)); }
+  try { await api('POST', '/api/logout'); leave(); } catch (error) { notice(message(error)); }
 };
+
+// Another person may have signed in meanwhile in another window of this browser, or this one was signed out: better known before writing.
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || $('workspace').hidden) return;
+  const me = await api('GET', '/api/me').catch(() => null);
+  if (me && me.email !== state.email) leave();
+});
 
 // ---- Workspace ----
 async function start() {
-  const me = await api('GET', '/api/me');
+  const me = await api('GET', '/api/me'), {back} = state;
+  if (state.email && state.email !== me.email) return leave();
+  Object.assign(state, {email: me.email, back: null});
+  const draft = state.editing ? input.value : '';
   $('email').textContent = me.email;
   showRecoveryState(me.hasRecoveryCode);
   $('auth').hidden = true;
   $('workspace').hidden = false;
   $('use-web').checked = false; // it costs more, so nobody inherits it from the last person
   open(null);
+  if (draft) input.value = draft;
+  resize(); // while it was hidden it had no height
   await Promise.all([loadBilling().then(loadModels), loadConversations(), loadUsage(), loadFiles(), loadReports(), loadSkills(), loadMemory(), loadPictures()]);
-  $('input').focus();
+  if (back?.report) await showReport(back.report);
+  else if (back?.conversation) await openById(back.conversation);
+  if (back?.dialog) $(back.dialog).showModal(); else input.focus();
 }
 
 async function loadModels() {
@@ -618,9 +649,7 @@ $('delete-account').onsubmit = async event => {
   const form = event.target;
   try {
     await api('DELETE', '/api/me', {password: form.password.value, subscriptionCancelled: form.cancelled.checked});
-    form.reset();
-    showAuth();
-    $('auth-note').textContent = t('Your account and everything in it were deleted.');
+    leave('Your account and everything in it were deleted.');
   } catch (error) {
     $('account-error').textContent = message(error);
     if (error.code === 'subscription_running') loadBilling().catch(() => {}); // shows the box to tick
@@ -1321,7 +1350,7 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
     question.remove(); reply.remove();
     $('messages').append(...replaced);
     if (wasEditing) setEditing(content);
-    else if (!replaceLast && !input.value) { input.value = content; resize(); }
+    else if (!replaceLast && !input.value && !(arrived && $('workspace').hidden)) { input.value = content; resize(); } // signed out: the answer is written all the same
     if (!stopped) { notice(message(failure)); offerPlan(failure.code); }
   }
   endAnswering(result ? 'Answer complete' : 'Stopped');

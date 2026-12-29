@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.89.0-alpha)
+# State — 2026-12-28 (0.90.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -8,7 +8,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 **Production runs on cloud models that customers pay for** (owner, 2026-12-28). Local models are for development, tests and people who run the app themselves. **The server should be a free one** (owner, 2026-12-28); when it becomes too small, the profit pays for a larger one. Candidates, and how many customers fit, are in `docs/PUBLISHING.md`.
 
 ## Works and was tested
-- Accounts: sign up, sign in, change password (signs out all other devices), one-time recovery code for a forgotten password, delete account.
+- Accounts: sign up, sign in, change password (signs out all other devices), one-time recovery code for a forgotten password, delete account. Who is signed out while writing is told why and finds the text again; another person at the same computer does not.
 - Chat with a local model: streaming, stop, try again, edit the newest question, history, search, rename, download one chat as Markdown, delete, export, weekly and monthly limits, desktop and mobile UI.
 - Answers with headings, lists, tables, quotes, code and safe links; no HTML and no pictures from a model.
 - Long chats: the user's own older messages and matching older answers stay available to the model.
@@ -131,6 +131,7 @@ Deep research, GitHub and coding agents, changing a picture, audio, video, web a
 - Without EmbeddingGemma, questions in other words often find nothing. If the model server can hold only one model at a time, each question about files makes it swap models, which took over 10 seconds here. Follow-ups like "tell me more" then search only their own words.
 - Follow-ups about files get at most the two passages that the last answer named. An answer that named none, or a follow-up in words too far from the passage, still finds only what its own words find.
 - `src/reservation-ledger.mjs`, `src/v15-usage-meter.js`, `src/model-router.mjs` and `src/v15-policy.js` overlap each other or `server/`. `scripts/*v14*` and `scripts/stage-reviewed-source.py` are obsolete. Remove them with the owner's agreement.
+- Everybody has to sign in again two weeks after the last time, also who uses the app every day.
 - Sign-in rate limits are in memory, per process, so a restart clears them. Behind a proxy they rely on its `X-Forwarded-For` (`docs/PUBLISHING.md`).
 - Sign up reveals whether an email is registered; fixing that needs email verification.
 - Local reasoning models are asked to answer without reasoning, because Qwen 3.5 spent its whole answer length on it. A model that cannot turn it off can still hit `MAX_ANSWER_TOKENS`. There is no setting yet for harder questions that would gain from it.

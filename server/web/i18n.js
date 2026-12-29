@@ -223,6 +223,7 @@ export const ja = {
   'The model took too long. No messages were counted. Try a smaller model.': '時間がかかりすぎました。利用枠は減っていません。小さいモデルをお試しください。',
   'This chat is still answering. Wait for it to finish.': '回答中です。完了するまでお待ちください。',
   'Two requests are already in progress. Wait for one to finish.': 'すでに2件を処理中です。どちらかが終わるまでお待ちください。',
+  'You have been signed out, because two weeks have passed or your password was changed. Sign in again to go on. What you wrote is still here.': 'ログインから2週間たったか、パスワードが変更されたため、ログアウトしました。もう一度ログインすると続けられます。書いた文は残っています。',
   'Cannot reach the server. Check that it is running, then try again.': 'サーバーに接続できません。起動しているか確認してください。',
   'Cannot reach the service. Check your internet connection, then try again.': 'サービスに接続できません。インターネット接続を確認して、もう一度お試しください。',
   'The connection was lost before your message arrived. Send it again.': 'メッセージが届く前に接続が切れました。もう一度送信してください。',

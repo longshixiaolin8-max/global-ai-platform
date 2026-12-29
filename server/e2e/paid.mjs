@@ -377,8 +377,9 @@ try {
   await form.locator('[name=writer]').selectOption(''); // the model on this computer needs no credit
   assert.equal(await formShort.isVisible(), false);
   await form.locator('[name=writer]').selectOption('cloud:m');
+  const asked = page.waitForResponse(r => r.url().endsWith('/api/billing')); // before the click, or a quick answer is missed
   await form.getByRole('button', {name: 'Start report'}).click();
-  await page.waitForResponse(r => r.url().endsWith('/api/billing'));
+  await asked;
   assert.deepEqual([await formShort.isVisible(), await page.locator('#report-error').textContent()], [true, '']); // said once
   await shot('64-report-short');
   await page.setViewportSize({width: 375, height: 420});

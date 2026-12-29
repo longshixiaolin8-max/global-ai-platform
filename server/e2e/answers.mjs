@@ -34,7 +34,7 @@ const ai = {models: async () => ['stand-in', ...(choice ? ['qwen3.5:4b'] : [])],
     for (let i = 0; i < text.length; i += 7) yield {text: text.slice(i, i + 7)};
     yield {done: true, finishReason: 'stop'};
   }};
-const app = createApp({db: openDatabase(), ai, plans: {free: {weeklyUnits: 50, monthlyUnits: 50, maxConcurrent: 2}}});
+const db = openDatabase(), app = createApp({db, ai, plans: {free: {weeklyUnits: 50, monthlyUnits: 50, maxConcurrent: 2}}});
 app.listen(0, '127.0.0.1');
 await once(app, 'listening');
 const browser = await chromium.launch(), shots = process.argv[2];
@@ -352,6 +352,62 @@ try {
   await phone.waitForFunction(() => !document.querySelector('#suggest-memory').checked);
   await phone.context().close();
   ok('memory switches belong to the account, on every device');
+
+  // Signed out in the middle of writing, for example because the password was changed on the phone.
+  await page.locator('#conversations button').first().click();
+  await page.locator('.assistant').first().waitFor();
+  const title = await page.locator('#title').innerText(), signOutAll = () => db.exec('DELETE FROM sessions');
+  await page.locator('#input').fill('Something I wrote for five minutes');
+  signOutAll();
+  await page.locator('#send').click();
+  await page.getByText('You have been signed out').waitFor();
+  assert.equal(await page.locator('[name=email]').inputValue(), 'a@example.com');
+  await shot('signed-out');
+  await page.locator('#auth-form [name=password]').fill('correct horse battery');
+  await page.locator('#auth-submit').click();
+  await page.locator('#title', {hasText: title}).waitFor();
+  assert.deepEqual([await page.locator('#input').inputValue(), await page.locator('.assistant').count() > 0], ['Something I wrote for five minutes', true]);
+  assert.ok(await page.locator('#input').evaluate(e => e.clientHeight >= 20 && e.scrollHeight <= e.clientHeight + 2), 'the text can be read');
+  // Also what was typed in a dialog. The page asks when it is looked at again, before more is written.
+  await page.locator('#open-memory').click();
+  await page.locator('#memory textarea').fill('I am allergic to nuts');
+  signOutAll();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.getByText('You have been signed out').waitFor();
+  await signIn('correct horse battery');
+  await page.locator('#memory[open]').waitFor();
+  assert.equal(await page.locator('#memory textarea').inputValue(), 'I am allergic to nuts');
+  await page.locator('#memory [data-close]').click();
+  ok('who is signed out while writing is told why and finds everything again');
+
+  // Another person at the same computer sees nothing of it, whether the first one was signed out or signed out by hand.
+  const leftovers = () => page.evaluate(() => document.body.textContent + [...document.querySelectorAll('input, textarea')].map(e => e.value).join());
+  await page.locator('#open-pictures').evaluate(() => { document.querySelector('#picture-form').prompt.value = 'five minutes of kite'; });
+  signOutAll();
+  await page.locator('#send').click();
+  await page.getByText('You have been signed out').waitFor();
+  await page.locator('[name=email]').fill('b@example.com');
+  await page.locator('#auth-form [name=password]').fill('correct horse battery');
+  await page.locator('#auth-submit').click();
+  await page.locator('#email', {hasText: 'b@example.com'}).waitFor();
+  assert.doesNotMatch(await leftovers(), /five minutes|allergic|a@example\.com/);
+  await page.locator('#input').fill('A secret of the second person');
+  await page.locator('#sign-out').click();
+  await page.locator('#auth-form').waitFor();
+  assert.doesNotMatch(await leftovers(), /secret of the second|b@example\.com|You have been signed out/);
+  await signIn('correct horse battery');
+  await page.locator('#email', {hasText: 'a@example.com'}).waitFor();
+  assert.doesNotMatch(await leftovers(), /secret of the second|b@example\.com/);
+  // In a second window of the same browser somebody else signs in.
+  await page.evaluate(() => fetch('/api/login', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({email: 'b@example.com', password: 'correct horse battery'})}));
+  await page.locator('#input').fill('five minutes');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.locator('#email', {hasText: 'b@example.com'}).waitFor();
+  assert.doesNotMatch(await leftovers(), /five minutes|a@example\.com/);
+  await page.locator('#sign-out').click();
+  await signIn('correct horse battery');
+  await page.locator('#email', {hasText: 'a@example.com'}).waitFor();
+  ok('the next person at the same computer finds nothing of the one before');
   await page.locator('#open-account').click();
   await page.locator('#recovery [name=password]').fill('correct horse battery');
   await page.locator('#recovery .actions button').click();
