@@ -313,6 +313,7 @@ $('use-files').onchange = renderEmpty;
 
 const usd = (value, digits = 2) => new Intl.NumberFormat(language, {style: 'currency', currency: 'USD', maximumFractionDigits: digits}).format(value);
 const roundedUp = microUsd => usd(Math.ceil(microUsd / 100) / 1e4, 4);
+const DAYS = 31; // of the longest month, so that nothing is promised that a month does not hold
 async function loadBilling() {
   const billing = state.billing = await api('GET', '/api/billing');
   $('open-billing').hidden = !billing.available;
@@ -331,16 +332,25 @@ async function loadBilling() {
   const card = (name, priceCents, messages, current, ...details) => {
     const item = element('li'), limits = element('p', 'free-models', t('Models without credit: {0} messages a week, {1} a month', many(messages.weekly), many(messages.monthly)));
     if (current) item.setAttribute('aria-current', 'true');
-    item.append(element('h3', '', current ? t('{0} (your plan)', name) : name), element('span', 'price', t('{0} a month', usd(priceCents / 100))), ...details, limits);
+    item.append(element('h3', '', current ? t('{0} (your plan)', name) : name), element('span', 'price', t('{0} a month', usd(priceCents / 100).replace('.00', ''))), ...details, limits);
     return item;
   };
+  // People know how much they write on a day, not in a month. The numbers are for the model they would use.
+  const chosen = models => models.find(m => m.id === $('model').value) ?? models[0], day = n => many(Math.floor(n / DAYS));
   const free = card(t('Free'), 0, billing.freeMessages, !billing.plan);
+  const opened = new Set([...document.querySelectorAll('#plans details[open]')].map(d => d.dataset.plan)); // this runs again while somebody reads
   free.classList.add('free-models'); // without a model that needs no credit it would be an empty promise
   $('plans').replaceChildren(free, ...billing.plans.map(({id, name, priceCents, creditMicroUsd, messages, paymentLink, enoughFor, pictures}) => {
-    const item = card(name, priceCents, messages, billing.plan?.id === id, element('p', '', t('{0} of credit for cloud models a month', usd(creditMicroUsd / 1e6))),
-      ...enoughFor.map(({name, short, longest, reports}) => element('p', 'hint', `${name}: ${[t('about {0} short messages', many(short)), longest && t('about {0} messages in very long chats', many(longest)),
+    const {short, longest} = chosen(enoughFor), daily = short < 2 * DAYS ? '' : !longest ? t('About {0} short messages a day', day(short)) : longest < 2 * DAYS
+      ? t('About {0} short messages a day, or {1} a month in very long chats', day(short), many(longest))
+      : t('About {0} short messages a day, or {1} in very long chats', day(short), day(longest));
+    const month = element('details', 'hint');
+    month.dataset.plan = id;
+    month.open = !daily || opened.has(id);
+    month.append(element('summary', '', t('{0} of credit for cloud models a month', usd(creditMicroUsd / 1e6))), ...enoughFor.map(({name, short, longest, reports}) => element('p', 'hint', `${name}: ${[t('about {0} short messages', many(short)), longest && t('about {0} messages in very long chats', many(longest)),
         reports && t('at least {0} reports', many(reports))].filter(Boolean).join(t(', or '))}`)),
       ...(pictures ? [element('p', 'hint', t('Pictures: at least {0}', many(pictures)))] : []));
+    const item = card(name, priceCents, messages, billing.plan?.id === id, element('p', '', daily), month);
     if (paymentLink) {
       const buy = element('a', 'button primary', t('Subscribe to {0}', name));
       Object.assign(buy, {href: paymentLink, target: '_blank', rel: 'noopener'});
@@ -348,6 +358,8 @@ async function loadBilling() {
     }
     return item;
   }));
+  $('plans-model').textContent = t('Messages a day: estimated for {0}.', chosen(billing.plans[0].enoughFor).name);
+  $('plans-model').hidden = !document.querySelector('#plans li > p:not(.free-models, :empty)');
   $('billing-change').hidden = !(billing.planChanges && running && paidUntil);
   $('billing-closed').hidden = canBuy || running || Boolean(paidUntil);
   $('billing-more').hidden = $('billing-topup').hidden = !topUp;

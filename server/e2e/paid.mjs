@@ -115,10 +115,42 @@ try {
   await dialog.getByText('You have the free plan.').waitFor();
   const cards = dialog.locator('#plans li');
   assert.deepEqual(await cards.locator('h3').allTextContents(), ['Free (your plan)', 'Light', 'Standard', 'Pro']);
-  assert.deepEqual(await cards.locator('.price').allTextContents(), ['$0.00 a month', '$10.00 a month', '$20.00 a month', '$50.00 a month']);
-  assert.deepEqual((await cards.nth(2).innerText()).split(/\n+/).slice(2), ['$8.60 of credit for cloud models a month',
-    'Example cloud model: about 2,400 short messages, or about 210 messages in very long chats, or at least 32 reports',
+  assert.deepEqual(await cards.locator('.price').allTextContents(), ['$0 a month', '$10 a month', '$20 a month', '$50 a month']);
+  // What a day holds is said at once, the rest on request.
+  assert.deepEqual((await cards.nth(2).innerText()).split(/\n+/).slice(2, 4), ['About 77 short messages a day, or 6 in very long chats', '$8.60 of credit for cloud models a month']);
+  await dialog.getByText('Messages a day: estimated for Example cloud model.').waitFor();
+  await cards.nth(2).locator('summary').click();
+  assert.deepEqual((await cards.nth(2).innerText()).split(/\n+/).slice(4), ['Example cloud model: about 2,400 short messages, or about 210 messages in very long chats, or at least 32 reports',
     'Small cloud model: about 24,000 short messages, or about 2,100 messages in very long chats', 'Pictures: at least 59', 'Models without credit: 500 messages a week, 2,000 a month', 'Subscribe to Standard']);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // such as back from another window: what was opened stays open
+  await page.waitForTimeout(500);
+  assert.equal(await cards.nth(2).locator('details').getAttribute('open'), '');
+  assert.equal(await cards.nth(1).locator('details').getAttribute('open'), null);
+  // The numbers follow the model that the person has chosen.
+  await close();
+  await model.selectOption({label: 'Small cloud model'});
+  await offer.click();
+  await cards.nth(2).getByText('About 774 short messages a day, or 67 in very long chats').waitFor();
+  await close();
+  await model.selectOption('local-model');
+  await offer.click();
+  await cards.nth(2).getByText('About 77 short messages a day').waitFor();
+  // Dear models: less than two a day is said for a month, and nothing is made up where a day holds nothing.
+  await cards.nth(2).locator('summary').click(); // closed again
+  for (const [short, longest, line, open] of [[620, 40, 'About 20 short messages a day, or 40 a month in very long chats', false], [620, 0, 'About 20 short messages a day', false], [30, 0, '', true]]) {
+    await close();
+    await page.route('**/api/billing', async route => {
+      const response = await route.fetch(), told = await response.json();
+      for (const p of told.plans) Object.assign(p.enoughFor[0], {short, longest});
+      await route.fulfill({response, json: told});
+    }, {times: 1});
+    await offer.click();
+    await dialog.locator('#billing-title').waitFor();
+    assert.deepEqual([await cards.nth(2).locator('p').first().textContent(), await cards.nth(2).locator('details').evaluate(d => d.open), await dialog.locator('#plans-model').isVisible()], [line, open, !open]);
+  }
+  await close();
+  await cards.nth(2).locator('details').evaluate(d => { d.open = false; });
+  await offer.click();
   assert.deepEqual(await dialog.locator('a.primary:visible').allTextContents(), ['Subscribe to Light', 'Subscribe to Standard', 'Subscribe to Pro']);
   await shot('21-free-plan-used-up');
   await close();

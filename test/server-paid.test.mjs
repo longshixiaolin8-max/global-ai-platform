@@ -94,7 +94,7 @@ test('cloud AI is called only after a customer has paid, and costs exactly what 
   await s.pay();
   const {canBuy, plan, plans} = await s.json('GET', '/api/billing'), {creditMicroUsd, enoughFor} = plans[1];
   assert.deepEqual(plan, {id: 'standard', name: 'Standard'});
-  assert.deepEqual(enoughFor, [{name: 'Big model', short: 1300, longest: 460, reports: 0}]);
+  assert.deepEqual(enoughFor, [{id: 'cloud:big', name: 'Big model', short: 1300, longest: 460, reports: 0}]);
   assert.equal(s.balance(), creditMicroUsd);
   assert.deepEqual([canBuy, ...plans.map(p => p.paymentLink)], [false, null, null, null]); // a second subscription by mistake is not possible
   // $20: 1.10 fees, 2.00 tax, 1.00 refunds, 1.00 hosting, 1.00 support and 6.00 profit leave 7.90.

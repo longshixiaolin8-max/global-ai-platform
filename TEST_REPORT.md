@@ -1,4 +1,4 @@
-# Test report — 2026-12-28 (0.94.0-alpha)
+# Test report — 2026-12-28 (0.95.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
@@ -26,6 +26,9 @@ On 2026-12-29, on a server without a local model and with stand-ins for Stripe, 
 
 ## Reports about long files
 With stand-ins: the search is made once, only for long files, only with a cloud model and a helper; its cost is part of the report and of its limit; nothing found, a refused search, a broken connection and a search that is too dear all still give a report. With a local model in place of the cloud models: 9 instead of 1 of 34 facts for the writer on new requests (`docs/EXPERIMENTS.md`). Not measured: any cloud model.
+
+## Comparing the plans
+Seen in Chromium in English and Japanese, 375 and 1280 pixels wide. At 1280 x 800 all three plans with their buttons are visible at once; before, the third was cut off. The messages a day are the estimate for a month divided by 31 and rounded down. They are calculated from prices, not measured with real customers. Five parts of the logic were changed one at a time, and all were noticed.
 
 ## The first page
 Seen in Chromium in English and Japanese, 375 and 1280 pixels wide: everything up to "I already have an account" fits on a phone of 375 x 740. Whether more visitors sign up because of it is not measured.

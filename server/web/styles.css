@@ -114,6 +114,9 @@ p code { background: var(--panel); padding: 2px 5px; border-radius: 4px; }
 #plans h3 { margin: 0; }
 #plans .price { text-align: end; }
 #plans p { grid-column: 1 / -1; margin: 0; }
+#plans p:empty { display: none; }
+#plans-model { margin-bottom: 0; }
+#plans details { grid-column: 1 / -1; margin: 0; }
 #plans .button { grid-column: 1 / -1; justify-self: start; margin-top: 8px; }
 .last-actions { display: contents; }
 #composer { margin-bottom: 18px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; width: calc(100% - 40px); }

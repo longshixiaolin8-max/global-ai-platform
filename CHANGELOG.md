@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.95.0-alpha — 2026-12-29
+- **The plans can be compared at a glance.** Each says how many messages a day it is about enough for, with the model the person has chosen, both in short and in very long chats. What a whole month holds with each model, in reports and in pictures opens on request. On a computer all three plans fit on one screen.
+
 ## 0.94.0-alpha — 2026-12-29
 - **A visitor learns what can be tried and what it costs before giving an address.** Before, the first page was a form to sign in, without a word about the free trial or a price. Now a browser that was never here is asked to create an account, and reads how many messages are free and where the plans start. A trial or a plan is named only while it can really be had.
 - **A subscription that was cancelled stays cancelled** when Stripe reports an earlier payment late. The time of the payment counts now, not the time at which the report arrived.
