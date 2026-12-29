@@ -514,13 +514,12 @@ test('stopping keeps the partial answer, cancels the model call and frees the ch
   let upstreamClosed;
   const closed = new Promise(resolve => { upstreamClosed = resolve; });
   behaviour.reply = res => { res.on('close', upstreamClosed); res.write(sse(delta('partial answer'))); };
-  const abort = new AbortController();
-  const response = await c.call('POST', `/api/conversations/${id}/messages`,
-    {requestId: randomUUID(), content: 'Long one', model: 'tiny'}, {signal: abort.signal});
+  const requestId = randomUUID();
+  const response = await c.call('POST', `/api/conversations/${id}/messages`, {requestId, content: 'Long one', model: 'tiny'});
   await response.body.getReader().read();
   assert.equal((await c.chat(id)).last.error, 'conversation_busy');
   assert.equal((await c.json('DELETE', `/api/conversations/${id}`)).status, 409);
-  abort.abort();
+  await c.call('DELETE', `/api/answers/${requestId}`);
   await closed;
   let saved;
   for (let i = 0; i < 50 && !saved?.messages.length; i++) {
@@ -637,10 +636,10 @@ test('the newest question and answer can be replaced, and stay when that fails',
   behaviour.reply = res => { res.write(sse(delta('Half'))); setTimeout(() => res.destroy(), 20); };
   assert.equal((await c.chat(id, 'Third try', {replaceLast: true})).last.type, 'error');
   behaviour.reply = res => { res.write(sse(delta('Half an answer'))); }; // the user stops it
-  const stop = new AbortController();
-  const response = await c.call('POST', `${path}/messages`, {requestId: randomUUID(), content: 'Fourth', model: 'tiny', replaceLast: true}, {signal: stop.signal});
+  const requestId = randomUUID();
+  const response = await c.call('POST', `${path}/messages`, {requestId, content: 'Fourth', model: 'tiny', replaceLast: true});
   await response.body.getReader().read();
-  stop.abort();
+  await c.call('DELETE', `/api/answers/${requestId}`);
   await new Promise(resolve => setTimeout(resolve, 150));
   assert.deepEqual(await saved(), ['Better first', 'Hello', 'Better second', 'Hello']);
   assert.equal((await c.json('GET', '/api/usage')).weekly.used, 4, 'failed and stopped tries are free');

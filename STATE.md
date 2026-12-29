@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.88.0-alpha)
+# State — 2026-12-28 (0.89.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -85,11 +85,13 @@ Deep research, GitHub and coding agents, changing a picture, audio, video, web a
 - **Unknown paid cost is charged at the ceiling**, never dropped. A charge above the ceiling is recorded and turns paid spending off.
 - **A report sentence needs two passes**: its figures must appear in the source (checked by code), then the model must answer yes to "does the text support this?". A one-word answer beat JSON, quoted evidence and examples in our comparison. A second question about only the closest sentences was tried and dropped: no better on the final set. The check reduces errors; it does not remove them.
 - **Report sections search by heading first**, then use the file parts the plan picked, then the plan's question. Mixing them gave a small model unrelated passages.
+- **A lost connection or a closed page does not end an answer.** It is written to its end, saved, and shown when the page is back (tried with stand-ins, not on a real phone).
 - **Failed answers do not use quota.** Stopped answers with text do.
 
 ## Known debt
 - **The client for Claude's Messages API was written after the documentation** and never met the real service. The first real call needs the owner's approval. Reports work only with models that can answer without thinking.
 - Who stops a cloud answer pays for all that the model writes, also after the stop, because the documentation does not say what a closed connection costs. The first real calls can show whether closing it is cheaper (`docs/PAID_AI.md`).
+- An answer that is being written when the server restarts is kept only as far as it was written. A page that waited for it says that the message was not answered if nothing was saved. "Ask me first" and suggestions for the memory still end with the connection.
 - A stop during a calculation, a search query or a report still takes the most that this one short call can have cost.
 - **Reports about long files still miss much**: the plan sees the headings and up to six found passages, and each section searches by words only, unless EmbeddingGemma is installed. The search for the whole request is made only with a cloud model.
 - **Without a local model** a question about more than 1,000 passages of which none shares a word with it finds nothing.

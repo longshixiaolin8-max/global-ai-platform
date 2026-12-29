@@ -276,12 +276,12 @@ test('failures: a refusal is free, an unknown cost is charged in full and report
 
 /** Sends a message to the cloud model and stops it, after the first words or while it is still silent. */
 async function stopped(s, {silent = false} = {}) {
-  const stop = new AbortController(), sent = s.calls.cloud.length;
-  const r = await s.call('POST', `/api/conversations/${s.conversation}/messages`, {requestId: randomUUID(), content: 'Hi', model: 'cloud:big'}, stop.signal);
+  const stop = new AbortController(), sent = s.calls.cloud.length, requestId = randomUUID();
+  const r = await s.call('POST', `/api/conversations/${s.conversation}/messages`, {requestId, content: 'Hi', model: 'cloud:big'}, stop.signal);
   if (!silent) await r.body.getReader().read();
   await until(() => s.calls.cloud.length > sent);
+  assert.equal((await s.call('DELETE', `/api/answers/${requestId}`)).status, 200);
   stop.abort();
-  await new Promise(resolve => setTimeout(resolve, 100)); // until the server has noticed
 }
 const until = async done => { for (let i = 0; i < 250 && !await done(); i++) await new Promise(resolve => setTimeout(resolve, 20)); assert.ok(await done()); };
 const lastEntry = async s => (({amountMicroUsd, highest}) => [-amountMicroUsd, highest])((await s.json('GET', '/api/billing/history')).entries[0]);
@@ -304,6 +304,74 @@ test('who stops an answer pays its real cost, which is read unseen, and can go o
   assert.deepEqual([before - s.balance(), await lastEntry(s)], [300 + 2100, [2100, false]]);
   const {messages} = await s.json('GET', `/api/conversations/${s.conversation}`);
   assert.deepEqual([messages.length, messages[1].content, messages[1].truncated], [4, 'partial', true], 'what came after the stop is not added');
+});
+
+test('a lost connection stops nothing: what is paid for is written to its end and can be fetched', async t => {
+  const s = await start(t), waiting = [];
+  s.enable(); await s.pay();
+  const before = s.balance(), lost = new AbortController(), requestId = randomUUID(), path = `/api/answers/${requestId}`;
+  s.behaviour.cloud = res => { res.write(sse(delta('The first half'))); waiting.push(res); };
+  const r = await s.call('POST', `/api/conversations/${s.conversation}/messages`, {requestId, content: 'Hi', model: 'cloud:big'}, lost.signal);
+  await r.body.getReader().read();
+  lost.abort();
+  await new Promise(resolve => setTimeout(resolve, 100)); // until the server has noticed
+  assert.deepEqual(await s.json('GET', path), {status: 200, type: 'running'});
+  const chat = () => s.json('GET', `/api/conversations/${s.conversation}`);
+  assert.deepEqual([(await chat()).messages.length, (await chat()).answering], [0, {requestId, question: 'Hi'}]);
+  assert.equal((await s.chat()).status, 409); // the same chat, sent once more
+  waiting[0].end(sse(delta(' and the second.', 'stop'), usage(100, 200), '[DONE]'));
+  await until(async () => (await s.json('GET', path)).type !== 'running');
+  const ended = await s.json('GET', path), {messages, answering} = await chat();
+  assert.deepEqual([ended.type, ended.truncated, ended.costMicroUsd, answering], ['done', false, 2100, undefined]);
+  assert.deepEqual(messages.map(m => [m.content, m.truncated]), [['Hi', false], ['The first half and the second.', false]]);
+  assert.equal(before - s.balance(), 2100);
+  // Sent again by accident, it is neither answered nor paid for twice, and how it ended stays known.
+  const again = await s.json('POST', `/api/conversations/${s.conversation}/messages`, {requestId, content: 'Hi', model: 'cloud:big'});
+  assert.deepEqual([again.error, (await s.json('GET', path)).type, s.calls.cloud.length], ['duplicate_request', 'done', 1]);
+
+  // A failure is told in the same way.
+  const lost2 = new AbortController(), failing = randomUUID();
+  s.behaviour.cloud = res => waiting.push(res);
+  s.call('POST', `/api/conversations/${s.conversation}/messages`, {requestId: failing, content: 'Hi', model: 'cloud:big'}, lost2.signal).catch(() => {});
+  await until(() => waiting.length === 2);
+  lost2.abort(); waiting[1].writeHead(529); waiting[1].end();
+  await until(async () => (await s.json('GET', `/api/answers/${failing}`)).type === 'error');
+  assert.equal((await s.json('GET', `/api/answers/${failing}`)).error, 'cloud_failed');
+
+  // Nobody else learns of it or stops it.
+  const owner = s.cookie(), third = randomUUID();
+  s.behaviour.cloud = res => { res.write(sse(delta('mine'))); waiting.push(res); };
+  await (await s.call('POST', `/api/conversations/${s.conversation}/messages`, {requestId: third, content: 'Hi', model: 'cloud:big'})).body.getReader().read();
+  await s.call('POST', '/api/logout');
+  await s.json('POST', '/api/register', {email: 'b@example.com', password: 'correct horse battery'});
+  assert.deepEqual([(await s.call('GET', `/api/answers/${third}`)).status, (await s.call('DELETE', `/api/answers/${third}`)).status], [404, 200]);
+  await s.call('POST', '/api/logout');
+  assert.equal((await fetch(`${s.base}/api/answers/${third}`, {headers: {cookie: owner}})).status, 401);
+  await s.json('POST', '/api/login', {email: 'a@example.com', password: 'correct horse battery'});
+  assert.equal((await s.json('GET', `/api/answers/${third}`)).type, 'running');
+  waiting[2].end(sse(delta('.', 'stop'), usage(100, 20), '[DONE]'));
+  await until(async () => (await s.json('GET', `/api/answers/${third}`)).type === 'done');
+});
+
+test('a stop that arrives before its message prevents the call', async t => {
+  const s = await start(t), requestId = randomUUID();
+  s.enable(); await s.pay();
+  const before = s.balance();
+  await s.call('DELETE', `/api/answers/${requestId}`);
+  await s.chat({requestId});
+  assert.deepEqual([s.calls.cloud.length, before - s.balance(), s.ledger.balance(s.userId).heldMicroUsd], [0, 0, 0]);
+  assert.equal((await s.chat()).last.type, 'done'); // the next one is written
+});
+
+test('when the server stops, an answer without a connection is ended, kept and settled first', async t => {
+  const s = await start(t), lost = new AbortController();
+  s.enable(); await s.pay();
+  s.behaviour.cloud = res => res.write(sse(delta('partial')));
+  await (await s.call('POST', `/api/conversations/${s.conversation}/messages`, {requestId: randomUUID(), content: 'Hi', model: 'cloud:big'}, lost.signal)).body.getReader().read();
+  lost.abort();
+  await new Promise(resolve => setTimeout(resolve, 100));
+  await s.app.stopJobs();
+  assert.deepEqual([(await newest(s)).content, (await newest(s)).truncated, s.ledger.balance(s.userId).heldMicroUsd], ['partial', true, 0]);
 });
 
 test('a stop before the first word costs what the model wrote, or nothing if the provider refused', async t => {
@@ -1465,9 +1533,9 @@ test('a stop while the skill is chosen ends there', async t => {
   await s.pay();
   s.choose = () => {}; // silent
   const before = s.balance();
-  const stop = new AbortController(), asked = s.chat({content: 'Say hello in German', skill: 'auto'}, stop.signal).catch(() => {});
+  const requestId = randomUUID(), asked = s.chat({content: 'Say hello in German', skill: 'auto', requestId});
   await until(() => s.calls.cloud.length === 1);
-  stop.abort(); await asked;
+  await s.call('DELETE', `/api/answers/${requestId}`); await asked;
   await until(() => !s.ledger.balance(s.userId).heldMicroUsd);
   assert.equal(s.calls.cloud.length, 1);
   assert.ok(before - s.balance() < 1000);

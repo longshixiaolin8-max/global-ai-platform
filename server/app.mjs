@@ -21,6 +21,7 @@ import {isSlides, readSlides} from './slides.mjs';
 import {hasTables, isSheets, readSheets, rowsOf} from './sheets.mjs';
 import {chatWithResults} from './calculator.mjs';
 import {untilStopped} from './stopped.mjs';
+import {RunningAnswers} from './running-answers.mjs';
 import {onlyRest, restMessages, restTokens, writeRest} from './rest.mjs';
 import {MAX_FOUND, PassageFinder} from './passage-finder.mjs';
 import {SentChats} from './sent-chats.mjs';
@@ -91,6 +92,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     if (percent > 10) log(`${name}: one message can hold up to $${(highest / 1e6).toFixed(2)} of credit, ${percent}% of what the smallest plan brings a month. Set a lower contextTokens for it.`);
   }
   const unseenAnswers = new Set(); // stopped cloud answers whose real cost is not known yet: {stop, done}
+  const answers = new RunningAnswers();
   const busy = new Set(), suggesting = new Set(), assisting = new Set(), lastUsed = new Map();
   const sent = new SentChats(cacheMs), sentFiles = new SentChats(cacheMs), finder = new PassageFinder(knowledge);
   const embeddings = new Embeddings({db, ai, log, busy: () => busy.size > 0});
@@ -379,12 +381,26 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       return send(res, 200, {ok: true});
     }
 
+    // For a page that lost its connection: how its answer ended. An answer is only stopped by asking for it.
+    const asked = /^\/api\/answers\/([\w-]{8,100})$/.exec(pathname);
+    if (asked && req.method === 'GET') {
+      const state = answers.state(user.id, asked[1]);
+      if (!state) throw new HttpError(404, 'not_found');
+      return send(res, 200, state);
+    }
+    if (asked && req.method === 'DELETE') {
+      if (!limiter(`stop:${user.id}`, 600)) throw new HttpError(429, 'too_many_attempts');
+      answers.stop(user.id, asked[1]);
+      return send(res, 200, {ok: true});
+    }
+
     const match = /^\/api\/conversations\/([0-9a-f-]{36})(\/messages)?$/.exec(pathname);
     if (match) {
       const conversation = chats.get(user.id, match[1]);
       if (!conversation) throw new HttpError(404, 'not_found');
       if (match[2] && req.method === 'POST') return answer(req, res, user, plan, conversation.id);
-      if (!match[2] && req.method === 'GET') return send(res, 200, {...conversation,
+      const answering = answers.inChat(user.id, conversation.id);
+      if (!match[2] && req.method === 'GET') return send(res, 200, {...conversation, ...(answering && {answering}),
         messages: conversation.messages.map(m => m.role === 'assistant' ? {...m, weekdays: wrongWeekdays(m.content, todayIn('UTC', m.createdAt))} : m)});
       if (!match[2] && req.method === 'PUT') {
         const {title} = await readJson(req);
@@ -585,11 +601,21 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   }
 
   async function answer(req, res, user, plan, conversationId) {
-    const {requestId, content: written, model, useFiles: filesWanted = false, useWeb: webWanted = false, skill: wanted = null, replaceLast = false, goOn = false, timeZone = 'UTC'} = await readJson(req);
+    const body = await readJson(req), {requestId} = body;
+    if (typeof requestId !== 'string' || !/^[\w-]{8,100}$/.test(requestId)) throw new HttpError(400, 'invalid_request_id');
+    const running = answers.begin(user.id, requestId, conversationId, res);
+    if (!running) throw new HttpError(409, 'duplicate_request');
+    try { await writeAnswer(req, res, user, plan, conversationId, body, running); }
+    catch (error) { running.end({type: 'error', error: error.reason ?? 'internal_error', ...error.extra}); throw error; }
+    finally { running.end({type: 'error', error: 'internal_error'}); } // only if nothing else was said
+  }
+
+  async function writeAnswer(req, res, user, plan, conversationId, body, running) {
+    const finish = event => { running.end(event); if (!res.destroyed) res.end(JSON.stringify(event) + '\n'); };
+    const {requestId, content: written, model, useFiles: filesWanted = false, useWeb: webWanted = false, skill: wanted = null, replaceLast = false, goOn = false, timeZone = 'UTC'} = body;
     // goOn: write the rest of the newest answer, which was cut off. Its question, files and skill stay the same.
     const [asking, unfinished] = goOn === true ? chats.get(user.id, conversationId)?.messages.slice(-2) ?? [] : [];
     const content = goOn === true ? asking?.content : written, useFiles = goOn === true ? false : filesWanted;
-    if (typeof requestId !== 'string' || !/^[\w-]{8,100}$/.test(requestId)) throw new HttpError(400, 'invalid_request_id');
     if (goOn && (replaceLast || !unfinished?.truncated)) throw new HttpError(400, 'invalid_request');
     if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
     if ([useFiles, webWanted, replaceLast, goOn].some(v => typeof v !== 'boolean')) throw new HttpError(400, 'invalid_request');
@@ -694,12 +720,12 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       refusal.resetsAt ? {resetsAt: refusal.resetsAt} : refusal.reason === 'insufficient_credit' ? {maxCostMicroUsd: maxCostMicroUsd + webCost, balanceMicroUsd: ledger.balance(user.id).availableMicroUsd} : {});
 
     busy.add(conversationId);
+    running.question = replaceLast || goOn ? null : content;
+    running.asked = true;
     // One plain controller: AbortSignal.any() and timeout() can be garbage collected before they fire.
-    const stop = new AbortController(), {signal} = stop;
+    const {stop} = running, {signal} = stop;
     const provider = new AbortController(); // goes on after a stop, until the real cost is known
     let timedOut = false;
-    const onClose = () => stop.abort();
-    res.on('close', onClose);
     const timer = setTimeout(() => { timedOut = true; stop.abort(); provider.abort(); }, requestTimeoutMs);
     let unseen = null; // the rest of a stopped cloud answer
     let extraMicroUsd = 0, text = goOn ? unfinished.content : '', end = null, failure = null, sources = goOn ? unfinished.sources : null;
@@ -744,7 +770,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
         extraMicroUsd += looked.costMicroUsd;
         if (looked.error) {
           ledger.cancel(user.id, requestId);
-          return finish(res, {type: 'error', error: looked.error === 'web_failed' && extraMicroUsd ? 'web_failed_charged' : looked.error});
+          return finish({type: 'error', error: looked.error === 'web_failed' && extraMicroUsd ? 'web_failed_charged' : looked.error});
         }
         found = looked.results;
         ({passages, messages, rest} = fitted(null, webTokens + (searcher ? FOUND_TOKENS : 0)));
@@ -807,7 +833,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       const keep = !declined && text.trim() && (end || (signal.aborted && !replaceLast && text !== unfinished?.content));
       if (!keep) {
         if (!later && (costMicroUsd || !ledger.cancel(user.id, requestId).ok)) settle(costMicroUsd, end);
-        return finish(res, {type: 'error', error: declined ? allMicroUsd ? 'cloud_declined_charged' : 'cloud_declined' : paid && end && allMicroUsd ? 'cloud_empty_charged' : paid && allMicroUsd && !costMicroUsd ? 'cloud_failed_prepared' : paid ? allMicroUsd ? 'cloud_failed_charged' : 'cloud_failed'
+        return finish({type: 'error', error: declined ? allMicroUsd ? 'cloud_declined_charged' : 'cloud_declined' : paid && end && allMicroUsd ? 'cloud_empty_charged' : paid && allMicroUsd && !costMicroUsd ? 'cloud_failed_prepared' : paid ? allMicroUsd ? 'cloud_failed_charged' : 'cloud_failed'
           : timedOut ? 'timeout' : failure ? 'model_failed' : 'empty_answer'});
       }
       const truncated = !end || end.finishReason === 'length';
@@ -817,14 +843,13 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
           skill: goOn ? unfinished.skill : skill?.name ?? null, replaceLast: replaceLast || goOn});
       });
       const weekdays = wrongWeekdays(text, today);
-      return finish(res, {type: 'done', truncated, title: saved?.title, ...(weekdays.length && {weekdays}), ...(messages.length < conversation.messages.length + 2 && {shortened: true}), ...(paid && {costMicroUsd: allMicroUsd})});
+      return finish({type: 'done', truncated, title: saved?.title, ...(weekdays.length && {weekdays}), ...(messages.length < conversation.messages.length + 2 && {shortened: true}), ...(paid && {costMicroUsd: allMicroUsd})});
     } catch (error) {
       ledger.cancel(user.id, requestId);
       if (useWeb) ledger.cancel(user.id, webId);
       throw error;
     } finally {
       if (!unseen) clearTimeout(timer); // otherwise it ends the unseen rest
-      res.off('close', onClose);
       busy.delete(conversationId);
       if (!paid) lastUsed.set(model, Date.now());
     }
@@ -851,7 +876,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   }
 
   const stopUnseen = () => Promise.all([...unseenAnswers].map(job => { job.stop(); return job.done; }));
-  server.stopJobs = () => Promise.all([stopUnseen(), reports.stopAll(), pictures?.stopAll(), embeddings.stop(), scans.stop()]);
+  server.stopJobs = () => Promise.all([answers.close().then(stopUnseen), reports.stopAll(), pictures?.stopAll(), embeddings.stop(), scans.stop()]);
   return server;
 }
 
@@ -871,10 +896,6 @@ function endOf(text, maxTokens) {
 }
 
 const writers = (before, now) => before.split(' + ').includes(now) ? before : `${before} + ${now}`;
-
-function finish(res, event) {
-  if (!res.destroyed) res.end(JSON.stringify(event) + '\n');
-}
 
 async function readBody(req, limit) {
   const parts = [];

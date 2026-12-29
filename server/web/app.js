@@ -96,6 +96,7 @@ const ERRORS = {
   web_unavailable: 'Web search is not available with this model.',
   sources_changed: 'A file this answer uses was deleted. Try again to get a new answer.',
   offline: 'Cannot reach the server. Check that it is running, then try again.',
+  not_answered: 'The connection was lost before your message arrived. Send it again.',
 };
 const PAID_PROBLEMS = new Set(['insufficient_credit', 'trial_unavailable', 'paid_usage_disabled', 'platform_limit']);
 const message = error => [problem(error), ...(PAID_PROBLEMS.has(error.code) && state.models.length ? [t('You can also use a model that needs no credit.')] : [])].join(language === 'ja' ? '' : ' ');
@@ -428,6 +429,7 @@ function open(conversation) {
   renderReports();
   toggleMenu(false);
   $('scroll').scrollTop = $('scroll').scrollHeight;
+  if (conversation?.answering) waitForAnswer(conversation).catch(error => notice(message(error)));
 }
 
 function renderEmpty() {
@@ -1140,7 +1142,11 @@ input.onkeydown = event => {
   // isComposing: Enter confirms an IME candidate (Japanese, Chinese, Korean) and must not send.
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); $('composer').requestSubmit(); }
 };
-$('stop').onclick = () => state.abort?.abort();
+// A lost connection stops nothing on the server, so it has to be told.
+$('stop').onclick = () => {
+  if (state.requestId) state.stopping = api('DELETE', `/api/answers/${state.requestId}`).catch(() => {});
+  state.abort?.abort();
+};
 
 // The model asks for what is missing, so nobody has to know how to write a good prompt.
 $('ask-first').onclick = async () => {
@@ -1229,16 +1235,13 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
   const requestId = crypto.randomUUID(), model = $('model').value, modelName = $('model').selectedOptions[0]?.text;
   if (!content || state.abort || !model) return;
   state.suggest?.abort();
-  const abort = state.abort = new AbortController();
   notice('');
+  const abort = startAnswering(requestId);
   const wasEditing = state.editing, replaced = replaceLast ? [...$('messages').children].slice(-2) : [];
   if (wasEditing) setEditing(null);
   else if (!replaceLast) { input.value = ''; resize(); }
   showLastActions();
-  $('send').hidden = true; $('stop').hidden = false;
   if (isCloud() && !localStorage.getItem('cloud-note')) { localStorage.setItem('cloud-note', 'read'); $('cloud-note').open = false; }
-  $('status').textContent = t('Answering');
-
   const question = element('li', 'user', content);
   const reply = element('li', 'assistant');
   const body = element('div', 'answer-text'), wait = waitingLine();
@@ -1248,20 +1251,33 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
   }
   body.append(wait.line);
   reply.prepend(body);
+  const before = $('messages').children.length;
   for (const old of replaced) old.remove();
   $('messages').append(question, reply);
   renderEmpty();
   $('scroll').scrollTop = $('scroll').scrollHeight;
 
-  let text = unfinished?.content ?? '', answered = null, sources = unfinished?.sources ?? null, skill = unfinished?.skill ?? null, result = null, failure = null;
+  let text = unfinished?.content ?? '', answered = null, sources = unfinished?.sources ?? null, skill = unfinished?.skill ?? null, result = null, failure = null, sent = false, arrived = false, watch = null;
+  const connection = new AbortController();
+  abort.signal.addEventListener('abort', () => connection.abort());
   try {
     if (!state.conversation) {
       state.conversation = await api('POST', '/api/conversations');
       $('delete-chat').hidden = $('rename-chat').hidden = $('save-chat').hidden = false;
     }
+    sent = true;
+    let heard = Date.now();
+    // A phone that changes its network is not told that the old connection is dead.
+    watch = setInterval(async () => {
+      if (Date.now() - heard < 15_000) return;
+      const end = await api('GET', `/api/answers/${requestId}`).catch(error => error);
+      if (end.type !== 'running' && Date.now() - heard >= 15_000) connection.abort();
+    }, 5000);
     const response = await request('POST', `/api/conversations/${state.conversation.id}/messages`,
-      {requestId, model, ...(unfinished ? {goOn: true} : {content, useFiles: $('use-files').checked, useWeb: !$('use-web-label').hidden && $('use-web').checked, skill: $('skill').value || null, replaceLast: Boolean(replaceLast)}), timeZone: timeZone()}, abort.signal);
+      {requestId, model, ...(unfinished ? {goOn: true} : {content, useFiles: $('use-files').checked, useWeb: !$('use-web-label').hidden && $('use-web').checked, skill: $('skill').value || null, replaceLast: Boolean(replaceLast)}), timeZone: timeZone()}, connection.signal);
+    arrived = true;
     for await (const part of ndjson(response.body)) {
+      heard = Date.now();
       if (part.type === 'delta') { wait.stop(); text += part.text; follow(() => renderAnswer(body, text)); }
       else if (part.type === 'skill') { skill = part.name; $('status').textContent = t('Using skill: {0}', t(skill)); }
       else if (part.type === 'sources') {
@@ -1278,7 +1294,22 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
     }
     if (!result) throw Object.assign(new Error('offline'), {code: 'offline'});
   } catch (error) { failure = error; }
+  clearInterval(watch);
   wait.stop();
+  // Nothing was refused: the connection broke, and the answer is written to its end without it.
+  if (sent && failure && (typeof failure.code !== 'string' || failure.code === 'offline') && !abort.signal.aborted) { // a DOMException has a number
+    const again = waitingLine();
+    follow(() => { renderAnswer(body, text); body.append(again.line); });
+    try {
+      const {end, messages} = await howItEnded(requestId, state.conversation.id, abort.signal, again, arrived), last = messages?.at(-1);
+      if (end?.type === 'done' || (!end && last && !replaceLast && messages.length > before)) {
+        ({content: text, sources, skill} = last);
+        result = end ?? last;
+        failure = null;
+      } else failure = {...end, code: end?.error ?? 'not_answered'};
+    } catch (error) { failure = error; }
+    again.stop();
+  }
 
   const stopped = abort.signal.aborted;
   if (result || (stopped && (unfinished ? text !== unfinished.content : text.trim() && !replaceLast))) {
@@ -1293,15 +1324,13 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
     else if (!replaceLast && !input.value) { input.value = content; resize(); }
     if (!stopped) { notice(message(failure)); offerPlan(failure.code); }
   }
-  state.abort = null;
-  $('send').hidden = false; $('stop').hidden = true;
+  endAnswering(result ? 'Answer complete' : 'Stopped');
   showLastActions();
-  $('status').textContent = t(result ? 'Answer complete' : 'Stopped');
   renderEmpty();
   if (!$('workspace').hidden) {
     input.focus();
-    // After a stop the server saves the partial answer once it notices the disconnect.
-    if (stopped) await new Promise(resolve => setTimeout(resolve, 300));
+    // After a stop the server saves the partial answer.
+    if (stopped) { await state.stopping; await new Promise(resolve => setTimeout(resolve, 300)); }
     await Promise.all([loadConversations(), loadUsage(), state.billing.available && loadBilling()]).catch(() => {});
     const current = state.conversations.find(c => c.id === state.conversation?.id);
     if (current) $('title').textContent = state.conversation.title = current.title;
@@ -1309,6 +1338,62 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
     if (result && !state.abort && (!replaceLast || wasEditing)) suggestMemory(content, answered, requestId);
     if (stopped) creditAfterStop();
   }
+}
+
+function startAnswering(requestId) {
+  Object.assign(state, {abort: new AbortController(), requestId, stopping: null});
+  $('send').hidden = true; $('stop').hidden = false;
+  $('status').textContent = t('Answering');
+  return state.abort;
+}
+function endAnswering(status) {
+  Object.assign(state, {abort: null, requestId: null});
+  $('send').hidden = false; $('stop').hidden = true;
+  $('status').textContent = t(status);
+}
+
+/** Waits, however long there is no connection, until the server knows how an answer ended: {end, messages}. end is null if it knows nothing of it. */
+async function howItEnded(requestId, conversationId, signal, wait, arrived = true) {
+  const say = text => { wait.say(text); $('status').textContent = t(text); };
+  while (!signal.aborted) {
+    try {
+      const end = await api('GET', `/api/answers/${requestId}`, undefined, signal).catch(error => { if (error.code === 'not_found') return null; throw error; });
+      if (end?.type !== 'running') return {end, ...await api('GET', `/api/conversations/${conversationId}`, undefined, signal)};
+      arrived = true;
+      say('The answer is still being written. It will appear here.');
+    } catch (error) {
+      if (['unauthenticated', 'not_found'].includes(error.code)) throw error;
+      if (!signal.aborted) say(arrived ? 'Connection lost. The answer goes on without it and appears here once you are connected again.'
+        : 'Connection lost. If your message arrived, its answer appears here once you are connected again.');
+    }
+    await new Promise(resolve => {
+      const done = () => { clearTimeout(timer); signal.removeEventListener('abort', done); window.removeEventListener('online', done); resolve(); };
+      const timer = setTimeout(done, 2000);
+      signal.addEventListener('abort', done); window.addEventListener('online', done);
+    });
+  }
+  return {end: null};
+}
+
+/** For a chat that is opened while its answer is being written, such as after the page was closed. */
+async function waitForAnswer({id, answering: {requestId, question}}) {
+  const abort = startAnswering(requestId), reply = element('li', 'assistant'), wait = waitingLine();
+  reply.append(wait.line);
+  $('messages').append(...(question === null ? [] : [element('li', 'user', question)]), reply);
+  showLastActions();
+  renderEmpty();
+  $('scroll').scrollTop = $('scroll').scrollHeight;
+  let end = null;
+  try { ({end} = await howItEnded(requestId, id, abort.signal, wait)); }
+  finally { wait.stop(); endAnswering(end?.type === 'done' ? 'Answer complete' : 'Stopped'); }
+  if ($('workspace').hidden || state.conversation?.id !== id) return;
+  if (abort.signal.aborted) { await state.stopping; await new Promise(resolve => setTimeout(resolve, 300)); }
+  await openById(id);
+  if (end?.type === 'error') {
+    if (question !== null && !input.value) { input.value = question; resize(); }
+    notice(message({...end, code: end.error}));
+  }
+  await Promise.all([loadConversations(), loadUsage(), state.billing.available && loadBilling()]).catch(() => {});
 }
 
 /** The real cost of a stopped cloud answer is known when the model has finished it; until then its highest one is held. */

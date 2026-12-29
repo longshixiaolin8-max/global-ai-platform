@@ -238,6 +238,62 @@ try {
   await close();
   console.log('ok - a stopped answer costs what the model really used, and the credit shown follows by itself');
 
+  // The connection is lost in the middle of an answer, as on a phone that is put away.
+  const input = page.getByLabel('Message', {exact: true}), paidBefore = ledger.balance(db.prepare('SELECT id FROM users').get().id).availableMicroUsd;
+  const said = page.locator('#messages');
+  await page.getByRole('button', {name: 'New chat'}).click();
+  await input.fill('Tell me a long story');
+  await page.keyboard.press('Enter');
+  await page.getByText('Once upon a time there was').waitFor();
+  await page.context().setOffline(true);
+  app.closeAllConnections();
+  await said.getByText('Connection lost. The answer goes on').waitFor();
+  assert.equal(await page.getByText('Once upon a time there was').count(), 1, 'what was written stays on the screen');
+  await shot('36-connection-lost');
+  await page.context().setOffline(false);
+  await page.getByText('Once upon a time there was a dragon.').waitFor();
+  await page.getByRole('button', {name: 'Try again'}).waitFor();
+  assert.deepEqual([await page.locator('.user').count(), await input.inputValue(), await said.getByText('Connection lost').count()], [1, '', 0]);
+  // The page is closed and opened again.
+  await page.getByRole('button', {name: 'New chat'}).click();
+  await input.fill('Tell me about the sea');
+  await page.keyboard.press('Enter');
+  await page.getByText('Once upon a time there was').waitFor();
+  await page.reload();
+  await page.locator('#conversations').getByText('New chat').first().click();
+  await page.locator('.user', {hasText: 'Tell me about the sea'}).waitFor();
+  await said.getByText('The answer is still being written').waitFor();
+  await shot('37-still-writing');
+  await page.getByText('Once upon a time there was a dragon.').waitFor();
+  assert.deepEqual([await page.locator('.user').count(), await page.locator('.assistant').count(), await page.locator('#title').innerText()], [1, 1, 'Tell me about the sea']);
+  // A connection that is dead without anybody saying so, as after a change of the network.
+  let streaming; const watch = (req, res) => { if (req.url.endsWith('/messages')) streaming = res; };
+  app.prependListener('request', watch);
+  await page.clock.install();
+  await page.reload();
+  await input.fill('Tell me about the hills');
+  await page.keyboard.press('Enter');
+  await page.getByText('Once upon a time there was').waitFor();
+  streaming.write = () => true; streaming.end = () => streaming;
+  await new Promise(resolve => setTimeout(resolve, 2700)); // the answer is finished, and the page knows nothing of it
+  assert.equal(await page.getByText('dragon').count(), 0);
+  await page.clock.fastForward(21_000);
+  await page.getByText('Once upon a time there was a dragon.').waitFor();
+  app.off('request', watch);
+  await page.clock.resume();
+  assert.equal(paidBefore - ledger.balance(db.prepare('SELECT id FROM users').get().id).availableMicroUsd, 3 * 1100, 'each is paid for once');
+  // A message that never arrived is given back.
+  await page.context().setOffline(true);
+  await input.fill('Never sent');
+  await page.keyboard.press('Enter');
+  await said.getByText('Connection lost. If your message arrived').waitFor();
+  await page.context().setOffline(false);
+  await page.getByText('The connection was lost before your message arrived.').waitFor();
+  assert.equal(await input.inputValue(), 'Never sent');
+  await input.fill('');
+  problems.splice(0, problems.length, ...problems.filter(p => !/ERR_INTERNET_DISCONNECTED|ERR_INCOMPLETE_CHUNKED_ENCODING|404/.test(p)));
+  console.log('ok - an answer survives a lost connection and a closed page, and is paid for once');
+
   await page.getByRole('button', {name: 'Files', exact: true}).click();
   await page.locator('#files input[type=file]').setInputFiles({name: 'orders.csv', mimeType: 'text/csv', buffer: Buffer.from(`Order,Price\n${Array.from({length: 40}, (_, i) => `${i + 1},${i + 0.5}`).join('\n')}\n`)});
   await page.locator('#files').getByText('orders.csv').first().waitFor();

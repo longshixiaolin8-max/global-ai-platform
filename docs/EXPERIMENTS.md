@@ -465,6 +465,9 @@ Seen in a screenshot of a report by Llama 3.2 3B: the same fact in four sections
 | | Quote first, then answer | Llama 11 of 16, unchanged | No |
 
 
+## 0.89.0 (2026-12-29): sections about files that have nothing to do with the request
+Idea: when passages were found for a request, show the plan of a report only the headings, or only the first line, of the short files without any. **Not decided, not adopted.** The comparison was stopped after one request, because Qwen 3.5 4B on this computer needed 94 seconds for the search and 95 for each plan, and it would have tuned the app for a small local model. That one plan had no such section. Look at it again with the first cloud model.
+
 ## 0.85.0 (2026-12-29): what a report about long files misses
 Of long files the planner sees only headings, and of those without headings little more than the first line. How many of the facts a request needs get into the passages that the writer reads first? Qwen 3.5 4B in place of the cloud model, 2,000 tokens for the outline, one run each. "Headings": 23 files, 121 passages. "Plain": two long files without headings and two short ones, 62 passages. The requests avoid the words of the files.
 

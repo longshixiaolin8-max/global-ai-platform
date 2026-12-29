@@ -281,9 +281,10 @@ Search by meaning needs a local model. Without one only words were compared, and
 ## What a stopped or broken answer costs
 Providers report the use at the end of an answer. In the documentation of Anthropic on [streaming](https://platform.claude.com/docs/en/build-with-claude/streaming), [errors](https://platform.claude.com/docs/en/api/errors) and [prices](https://platform.claude.com/docs/en/about-claude/pricing) nothing was found (2026-12-28, not every page was read in full) on what a connection costs that the app closes early, or whether the model then stops. So the app does not guess in anybody's favour:
 
-- **The customer presses Stop, or loses the connection:** the answer ends at once and is kept as far as it was written. The app reads the rest unseen, stores none of it, and takes the real cost. Until then the highest possible cost is held, and the answer counts as one of the two messages at the same time. A model that wrote on for long costs more than the words the customer saw; the Plan page says so.
+- **The connection is lost, or the page is closed:** nothing stops. The customer pays for the whole answer, so it is written to its end and saved, and the page shows it when it is back. `server/running-answers.mjs` remembers for ten minutes how each answer ended. The same message sent twice with one id is answered and paid for once.
+- **The customer presses Stop:** the answer ends at once and is kept as far as it was written. The app reads the rest unseen, stores none of it, and takes the real cost. Until then the highest possible cost is held, and the answer counts as one of the two messages at the same time. A model that wrote on for long costs more than the words the customer saw; the Plan page says so.
 - **The answer breaks off, or takes longer than five minutes:** nobody reports the real cost, so the most it can have cost is taken. With the Messages API the real input is known from the start, and only the output is counted at its limit. With the other interface it is everything that was held.
-- **The server is shut down in the meantime:** the same, before the database closes. After a crash the hold is taken in full.
+- **The server is shut down in the meantime:** an answer that nobody is connected to is ended and kept as far as it was written, and the cost is settled as above, before the database closes. After a crash the hold is taken in full.
 
 The list of what the credit was used for marks every amount that is not the real one.
 

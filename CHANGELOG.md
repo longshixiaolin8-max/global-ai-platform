@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.89.0-alpha — 2026-12-29
+- **An answer survives a lost connection.** Before, an answer ended when the connection broke, for example when a phone was put away: the customer paid for the whole answer, kept only its beginning or nothing, and paid again after sending the message once more. Now it is written to its end, saved, and appears when the page is connected or opened again. Only the button Stop ends it.
+- A page notices a connection that is dead without saying so, as after a change of the network.
+- A message that never arrived is put back, and the page says that it did not arrive.
+- Customers are asked to check their internet connection, no longer whether the server is running.
+
 ## 0.88.0-alpha — 2026-12-29
 - All pictures of an account can be downloaded as one ZIP file, under Pictures and next to the export under Account. Before, somebody who left had to save them one by one. The files carry their number, the start of the description and the day.
 - The text about deleting the account now names pictures, too.
