@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.116.0-alpha — 2026-12-29
+- **Opens faster on slow lines**: the program is sent packed (84 instead of 298 KB) and only once, until it changes. Long lists and chats are packed too.
+- **Large files over a slow line**: the server cut off everything that took longer than about a minute, so a photo from a phone could not be sent. A file may now take up to 20 minutes while more of it arrives; an account sends at most three at a time.
+- While a file is sent, the page says how much has left. While the page itself loads, it says so instead of staying white.
+
 ## 0.115.0-alpha — 2026-12-29
 - **Working without a mouse**: when a window closes, a line is deleted or the phone menu goes away, the keyboard keeps its place. Before, it often went back to the top of the page. "Skip the list" leads past a long list of chats.
 - **Enlarged pages and low screens**: at 200% and 400%, and on a phone on its side, the list of chats is no longer pressed to nothing, and everything can be reached by scrolling.

@@ -76,8 +76,11 @@ ai.example.com {
 ```
 
 Another proxy works too, if it keeps the `Host` header, adds the visitor's address at the **end** of `X-Forwarded-For`, and does not collect
-answers before passing them on. With nginx: `proxy_set_header Host $host;`, `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` and `proxy_buffering off;`.
+answers before passing them on. With nginx: `proxy_set_header Host $host;`, `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, `client_max_body_size 25m;` and `proxy_buffering off;`.
 If a service such as a CDN stands in front of your proxy, the address at the end is that service's, and all visitors share one limit again.
+
+The app packs what it sends and tells browsers what they may keep, so the proxy needs no compression of its own. A customer on a slow line may need
+several minutes for a file: leave the time that the proxy allows for a request at 20 minutes or more (Caddy sets no limit; nginx only looks at pauses).
 
 ## 3. Backups
 Run this every day, for example with cron, and keep copies on another computer:

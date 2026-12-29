@@ -1281,3 +1281,57 @@ test('a search finds reports by their request, title, headings and sentences, an
   const [reports, more] = await search('heron');
   assert.deepEqual([reports.length, reports[0][0], more], [50, 'Heron 50', true]);
 });
+
+test('the files of the page are sent packed, and once for as long as they do not change', async t => {
+  const {base} = await start(t), get = (path, encoding) => fetch(base + path, {headers: {'accept-encoding': encoding}});
+  const page = await get('/', 'gzip, deflate, br'), html = await page.text();
+  assert.deepEqual([page.headers.get('content-encoding'), page.headers.get('cache-control')], ['br', 'no-store'], 'the page itself is always asked for');
+  const named = [...new Set([...html.matchAll(/(?:href|src)="(\/[^"]+\.(?:js|css|svg)[^"]*)"/g)].map(m => m[1]))], version = named[0].split('?v=')[1];
+  assert.equal(named.length, 7);
+  let sent = Number(page.headers.get('content-length'));
+  for (const path of named) {
+    assert.ok(path.endsWith(`?v=${version}`), path);
+    const packed = await get(path, 'gzip, deflate, br'), plain = await get(path, 'identity'), older = await get(path, 'gzip'), text = await packed.text();
+    assert.deepEqual([packed.status, packed.headers.get('cache-control'), packed.headers.get('vary'), packed.headers.get('x-content-type-options')], [200, 'public, max-age=31536000, immutable', 'accept-encoding', 'nosniff'], path);
+    assert.deepEqual([packed, older, plain].map(r => r.headers.get('content-encoding')), ['br', 'gzip', null]);
+    assert.ok(text === await plain.text() && text === await older.text(), path);
+    for (const [, from] of text.matchAll(/^import .* from '\.(.+?)'/gm)) assert.ok(named.includes(from), `${path} loads ${from}, which is another file for the browser`);
+    sent += Number(packed.headers.get('content-length'));
+  }
+  assert.ok(sent < 90_000, `${sent} bytes`);
+  // A page from before an update must not fix the new files under the old name.
+  assert.equal((await get('/app.js?v=older', 'br')).headers.get('cache-control'), 'no-store');
+  assert.equal((await get('/app.js', 'br')).headers.get('cache-control'), 'no-store');
+});
+
+test('a long list is sent packed, and never kept by the browser', async t => {
+  const {client} = await start(t), user = client();
+  await user.signUp('packed@example.com');
+  for (let i = 0; i < 20; i++) await user.json('POST', '/api/conversations', {});
+  const list = await user.call('GET', '/api/conversations', undefined, {headers: {'accept-encoding': 'gzip'}});
+  assert.deepEqual([list.headers.get('content-encoding'), list.headers.get('cache-control'), (await list.json()).conversations.length], ['gzip', 'no-store', 20]);
+  assert.equal((await user.call('GET', '/api/conversations', undefined, {headers: {'accept-encoding': 'identity'}})).headers.get('content-encoding'), null);
+});
+
+test('a file may take long over a slow line while more of it arrives, and nothing else may', async t => {
+  const {client, base} = await start(t, {bodyTimeoutMs: 200}), user = client();
+  await user.signUp('slow@example.com');
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const send = (path, size, parts, pause, type = 'text/plain') => new Promise(resolve => {
+    const asked = Date.now(), req = httpRequest(base + path, {method: 'POST', headers: {origin: base, cookie: user.cookie(), 'content-type': type, 'content-length': size}}, async res => { let text = ''; for await (const part of res) text += part; resolve({status: res.statusCode, text}); });
+    req.on('error', () => resolve({status: 'closed', ms: Date.now() - asked}));
+    (async () => { for (const part of parts) { if (req.destroyed) return; req.write(part); await sleep(pause); } if (parts.join('').length === size) req.end(); })();
+  });
+  const parts = Array(12).fill('water\n');
+  assert.equal((await send('/api/files?name=slow.md', 72, parts, 60)).status, 201, 'it took 0.7 seconds');
+  assert.equal((await send('/api/files?name=stopped.md', 72, parts.slice(0, 3), 10)).status, 'closed');
+  const words = JSON.stringify({query: 'x'.repeat(58)});
+  assert.equal((await send('/api/conversations/search', words.length, [...words].slice(0, -1), 20, 'application/json')).status, 'closed');
+  // Each file is held in memory until it is there.
+  const three = [1, 2, 3].map(i => send(`/api/files?name=many${i}.md`, 72, parts, 60));
+  await sleep(100);
+  const fourth = await send('/api/files?name=many4.md', 6, ['water\n'], 0);
+  assert.deepEqual([fourth.status, JSON.parse(fourth.text).error], [429, 'too_many_uploads']);
+  assert.deepEqual((await Promise.all(three)).map(r => r.status), [201, 201, 201]);
+  assert.equal((await send('/api/files?name=many5.md', 6, ['water\n'], 0)).status, 201);
+});

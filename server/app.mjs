@@ -1,7 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {isIP, isIPv6} from 'node:net';
 import {createServer} from 'node:http';
-import {readFileSync} from 'node:fs';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {emptyWriteAheadFile, tx} from './db.mjs';
@@ -46,6 +45,7 @@ import {Schedules, within} from './schedules.mjs';
 import {MAX_MEMORY_TOKENS, Memories, suggestMemory, longestSuggestion} from './memories.mjs';
 import {estimateTokens} from './local-ai.mjs';
 import {citedSources} from './web/markdown.js';
+import {sendJson, sendWebFile} from './web-files.mjs';
 
 const MAX_BODY_BYTES = 128 * 1024;
 const LANGUAGE_TOKENS = 15;
@@ -61,11 +61,6 @@ const MIN_PAID_INPUT = 3000; // tokens; about what the models on the server's co
 // selected until the user picks one.
 const MEASURED_MODELS = ['qwen3.5:4b', 'gemma3:4b', 'llama3.2:3b'];
 const localChooser = localModels => MEASURED_MODELS.find(id => localModels.includes(id)) ?? null;
-const STATIC = Object.fromEntries([
-  ['/', 'index.html', 'text/html'], ['/app.js', 'app.js', 'text/javascript'],
-  ['/i18n.js', 'i18n.js', 'text/javascript'], ['/markdown.js', 'markdown.js', 'text/javascript'], ['/arithmetic.js', 'arithmetic.js', 'text/javascript'], ['/focus.js', 'focus.js', 'text/javascript'], ['/styles.css', 'styles.css', 'text/css'], ['/icon.svg', 'icon.svg', 'image/svg+xml'],
-].map(([path, file, type]) => [path, {type: `${type}; charset=utf-8`,
-  body: readFileSync(new URL(`./web/${file}`, import.meta.url))}]));
 const SECURITY_HEADERS = {
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; " +
     "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -85,7 +80,7 @@ class HttpError extends Error {
  * images: ImageAI, for pictures.
  */
 export function createApp({db, ai, cloud = null, web = null, images = null, billing: billingOptions = null, trial: trialOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
-  requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, reportFindMs, choiceTimeoutMs = 15_000, temporaryMs = 24 * 3_600_000, scheduleMs = 30_000, eraseMs = 60_000, cacheMs = 300_000, publicOrigin = null, authLimit = 30, log = console.error}) {
+  requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, reportFindMs, choiceTimeoutMs = 15_000, temporaryMs = 24 * 3_600_000, scheduleMs = 30_000, bodyTimeoutMs = 30_000, eraseMs = 60_000, cacheMs = 300_000, publicOrigin = null, authLimit = 30, log = console.error}) {
   const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db), modelPrices = new ModelPrices(db), projects = new Projects(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
   if (images && !billingOptions) throw new Error('Pictures need billing');
@@ -99,6 +94,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   const answers = new RunningAnswers();
   // The last help before a message of each account: {id, at, stop, ended, outcome}. It is kept for a while, for a page that lost the connection.
   const helping = new Map(), HELP_KEPT_MS = 10 * 60_000;
+  const receiving = new Map(); // how many files an account is sending
   const busy = new Set(), suggesting = new Set(), lastUsed = new Map();
   const sent = new SentChats(cacheMs), sentFiles = new SentChats(cacheMs), finder = new PassageFinder(knowledge);
   const embeddings = new Embeddings({db, ai, log, busy: () => busy.size > 0});
@@ -122,6 +118,11 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
 
   const server = createServer(async (req, res) => {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
+    // Nobody may keep the server waiting for the rest of a request. Only a file may take long, and only while more of it arrives.
+    let waiting;
+    req.expectWithin = ms => { clearTimeout(waiting); waiting = setTimeout(() => { if (!req.complete) req.destroy(); }, ms); };
+    req.expectWithin(bodyTimeoutMs);
+    req.on('close', () => clearTimeout(waiting));
     try {
       await route(req, res);
     } catch (error) {
@@ -131,7 +132,20 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       else send(res, known.status, {error: known.reason, ...known.extra});
     }
   });
-  server.requestTimeout = 30_000;
+  server.requestTimeout = 20 * 60_000; // the largest file over a slow line; for all else see expectWithin
+
+  /** A file may take minutes over a slow line. Each is held in memory, so an account sends only a few at a time. */
+  async function receiveFile(user, req, limit) {
+    const now = receiving.get(user.id) ?? 0;
+    if (now >= 3) throw new HttpError(429, 'too_many_uploads');
+    receiving.set(user.id, now + 1);
+    const more = () => req.expectWithin(2 * bodyTimeoutMs);
+    req.on('data', more);
+    try { return await readBody(req, limit); }
+    finally {
+      if (receiving.get(user.id) > 1) receiving.set(user.id, receiving.get(user.id) - 1); else receiving.delete(user.id);
+    }
+  }
 
   function planOf(user) {
     const plan = plans[billing?.plan(user.id)?.id] ?? plans[user.plan];
@@ -150,10 +164,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     if (!allowed.some(o => new URL(o).host === req.headers.host)) throw new HttpError(421, 'unknown_host');
     const {pathname, searchParams} = new URL(req.url, 'http://internal');
     const key = `${req.method} ${pathname}`;
-    if (req.method === 'GET' && Object.hasOwn(STATIC, pathname)) {
-      res.writeHead(200, {'content-type': STATIC[pathname].type});
-      return res.end(STATIC[pathname].body);
-    }
+    if (sendWebFile(req, res, pathname, searchParams.get('v'))) return;
     if (key === 'GET /healthz') return send(res, 200, {ok: true});
     if (billing && key === 'POST /api/webhooks/stripe') { // proven by its signature, not by an origin or session
       const status = billing.receive(req.headers['stripe-signature'], await readBody(req, 512 * 1024));
@@ -376,7 +387,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     }
     if (key === 'POST /api/files') {
       const name = searchParams.get('name');
-      const bytes = await readBody(req, /\.pdf$/i.test(name ?? '') ? MAX_PDF_BYTES : /\.(?:do[ct][xm]?|p[po][ts][xm]?|xl[st][xmb]?|png|jpe?g)$/i.test(name ?? '') ? MAX_OFFICE_BYTES : MAX_FILE_BYTES);
+      const bytes = await receiveFile(user, req, /\.pdf$/i.test(name ?? '') ? MAX_PDF_BYTES : /\.(?:do[ct][xm]?|p[po][ts][xm]?|xl[st][xmb]?|png|jpe?g)$/i.test(name ?? '') ? MAX_OFFICE_BYTES : MAX_FILE_BYTES);
       const result = isPdf(name, bytes) ? await addPdf(res, token, user, name, bytes) : isWord(name, bytes) ? addWord(user, name, bytes)
         : isSlides(name, bytes) ? addOffice(user, name, readSlides(bytes)) : isSheets(name, bytes) ? addOffice(user, name, readSheets(bytes))
         : isPicture(bytes) ? store(user, name, [''], bytes)
@@ -1095,8 +1106,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
 }
 
 function send(res, status, body) {
-  res.writeHead(status, {'content-type': 'application/json; charset=utf-8'});
-  res.end(JSON.stringify(body));
+  sendJson(res.req, res, status, body);
 }
 
 /** The end of an unfinished answer that fits, from the start of a line if possible. */
@@ -1114,11 +1124,13 @@ const writers = (before, now) => before.split(' + ').includes(now) ? before : `$
 async function readBody(req, limit) {
   const parts = [];
   let size = 0;
-  for await (const part of req) {
-    size += part.length;
-    if (size > limit) throw new HttpError(413, 'body_too_large');
-    parts.push(part);
-  }
+  try {
+    for await (const part of req) {
+      size += part.length;
+      if (size > limit) throw new HttpError(413, 'body_too_large');
+      parts.push(part);
+    }
+  } catch (error) { throw error.code === 'ECONNRESET' || error.code === 'ERR_STREAM_PREMATURE_CLOSE' ? new HttpError(408, 'incomplete_request') : error; } // the line broke or was too slow
   return Buffer.concat(parts);
 }
 

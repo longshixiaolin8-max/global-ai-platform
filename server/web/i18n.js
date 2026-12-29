@@ -246,6 +246,8 @@ export const ja = {
   '{0} of {1} {1:picture|pictures} of pages gave no reliable text, so {0:it is|they are} not used.': '画像のページ{1}ページ中{0}ページは、確かな文字を読み取れなかったため使いません。',
   'reading pictures is not installed. Run “npm install” where the server is, then try again.': '画像の文字認識が未導入です。サーバー側で「npm install」を実行してからお試しください。',
   'ten of your files are still being read. Wait until some are done.': '読み取り中のファイルが10件あります。終わるまでお待ちください。',
+  'Sending “{0}”: {1}%': '「{0}」を送っています：{1}%', 'three of your files are being sent already. Wait until one is done.': 'ほかの3つのファイルを送っている途中です。どれかが終わるまでお待ちください。',
+  'Opening…': '開いています…', 'This takes longer than usual. If nothing appears, load the page again.': 'いつもより時間がかかっています。何も表示されないときは、ページをもう一度読み込んでください。',
   'Reading “{0}”…': '「{0}」を読み込んでいます…', 'page {0}': '{0}ページ', 'slide {0}': 'スライド{0}', 'sheet {0}': 'シート{0}', 'rows {0}–{1}': '{0}〜{1}行目', table: '表', 'This report saw only some rows of a longer table. Do not rely on its sums, counts or comparisons.': 'このレポートは、長い表の一部の行だけを見ています。合計、件数、比較は信用せず、元のファイルで確かめてください。', 'sheet {0}, rows {1}–{2}': 'シート{0}、{1}〜{2}行目',
   'Working with the table…': '表を調べています…', '{0}: sum': '「{0}」の合計', '{0}: average': '「{0}」の平均', '{0}: highest': '「{0}」の最大', '{0}: lowest': '「{0}」の最小', 'Number of rows': '行の数', 'for each “{0}”': '「{0}」ごと', 'Calculated by the app over the whole table, not by the AI': 'AIではなく、アプリが表全体から計算しました', 'and {0} more': 'ほか{0}件', '{0} of {1} rows': '{1}行のうち{0}行', '{0} rows without a value': '値のない行：{0}',
   'This answer saw only some rows of a longer table. Do not rely on its sums, counts or comparisons.': 'この答えは、長い表の一部の行だけを見ています。合計、件数、比較は信用せず、元のファイルで確かめてください。',

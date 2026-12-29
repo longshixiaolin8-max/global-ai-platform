@@ -24,6 +24,7 @@ const ERRORS = {
   file_exists: 'a file with this name is already here. Delete it first to replace it.',
   not_a_text_file: 'this file type is not supported. Use text, PDF, Word, PowerPoint, Excel, PNG or JPEG files.',
   ocr_not_installed: 'reading pictures is not installed. Run “npm install” where the server is, then try again.',
+  too_many_uploads: 'three of your files are being sent already. Wait until one is done.',
   too_many_scans: 'ten of your files are still being read. Wait until some are done.',
   word_password: 'this Word file needs a password. Save a copy without one, then add that.',
   word_old_format: 'this is an old Word format. Open it in a word processor, save it as .docx, then add that.',
@@ -134,11 +135,22 @@ const fullDay = date => new Intl.DateTimeFormat(language, {dateStyle: 'full', ti
 const formatDay = iso => new Intl.DateTimeFormat(language, {dateStyle: 'medium'}).format(new Date(iso));
 const formatDate = iso => new Intl.DateTimeFormat(language, {dateStyle: 'medium', timeStyle: 'short'}).format(new Date(iso));
 
-async function request(method, path, body, signal) {
+/** Sends a file and says how much of it has left, in steps of a tenth. fetch() cannot say that. */
+const sendFile = (path, file, progress) => new Promise((resolve, reject) => {
+  const sending = new XMLHttpRequest();
+  let tenths = 0;
+  sending.open('POST', path);
+  sending.upload.onprogress = ({loaded, total}) => { const now = Math.floor(10 * loaded / total); if (now > tenths) progress((tenths = now) * 10); };
+  sending.onload = () => resolve(new Response(sending.responseText, {status: sending.status}));
+  sending.onerror = () => reject(new Error('offline'));
+  sending.send(file);
+});
+
+async function request(method, path, body, signal, progress) {
   let response;
   try {
-    response = await fetch(path, {method, signal, headers: body && !(body instanceof Blob) ? {'content-type': 'application/json'} : {},
-      body: body instanceof Blob ? body : body && JSON.stringify(body)});
+    response = body instanceof Blob ? await sendFile(path, body, progress)
+      : await fetch(path, {method, signal, headers: body ? {'content-type': 'application/json'} : {}, body: body && JSON.stringify(body)});
   } catch (cause) {
     if (cause.name === 'AbortError') throw cause;
     throw Object.assign(new Error('offline'), {code: 'offline'});
@@ -976,9 +988,10 @@ $('file-input').onchange = async event => {
   for (const file of files) {
     const megabytes = /\.(?:pdf|do[ct][xm]?|p[po][ts][xm]?|xl[st][xmb]?|png|jpe?g)$/i.test(file.name) ? 20 : 1;
     if (file.size > megabytes * 1024 * 1024) { failures.push(`${file.name}: ${t('this file is larger than {0} MB.', megabytes)}`); continue; }
-    $('files-status').textContent = t('Reading “{0}”…', file.name);
+    const progress = percent => { $('files-status').textContent = percent < 100 ? t('Sending “{0}”: {1}%', file.name, percent) : t('Reading “{0}”…', file.name); };
+    progress(0);
     try {
-      const {pages, unreadPages} = await api('POST', `/api/files?${new URLSearchParams({name: file.name, project})}`, file);
+      const {pages, unreadPages} = await api('POST', `/api/files?${new URLSearchParams({name: file.name, project})}`, file, undefined, progress);
       if (unreadPages && isSheets(file.name)) continue; // an empty sheet is normal
       if (unreadPages && isSlides(file.name)) failures.push(`${file.name}: ${t('added. {0} of {1} {1:slide|slides} {0:has|have} no text, for example only a picture.', unreadPages, pages)}`);
       else if (unreadPages) failures.push(`${file.name}: ${t('added, but {0} of {1} {1:page|pages} {0:has|have} no readable text, so {0:it|they} will not be used.', unreadPages, pages)}`);

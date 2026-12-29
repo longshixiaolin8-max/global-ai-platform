@@ -1429,6 +1429,38 @@ try {
     await page.setViewportSize({width: 1280, height: 800});
     console.log('ok - enlarged, on a low screen and with large letters, everything can be reached');
   }
+  {
+    // A phone on a slow line: something is seen at once, the program is loaded only once, and a file says how far it is.
+    const phones = await browser.newContext({storageState: await page.context().storageState(), viewport: {width: 375, height: 740}}), phone = await phones.newPage(), line = await phones.newCDPSession(phone);
+    phone.on('pageerror', e => problems.push(e.message));
+    let answer;
+    const held = new Promise(resolve => { answer = resolve; });
+    await phone.route('**/api/me', async route => { await held; await route.continue(); });
+    await phone.goto(base);
+    await phone.getByText('Opening…').waitFor();
+    assert.equal(await phone.getByText('This takes longer than usual.').isVisible(), false, 'not at once');
+    if (folder) await phone.screenshot({path: `${folder}/68-opening.png`});
+    answer();
+    await phone.locator('#input').waitFor();
+    assert.equal(await phone.getByText('Opening…').isVisible(), false);
+    await phone.unroute('**/api/me');
+    await phone.goto(base);
+    await phone.goto(base);
+    await phone.locator('#input').waitFor();
+    const loaded = await phone.evaluate(() => performance.getEntriesByType('resource').filter(e => /\.(js|css)\?v=/.test(e.name)).map(e => e.transferSize));
+    assert.deepEqual(loaded, [0, 0, 0, 0, 0, 0], 'the program comes from the memory of the browser');
+    await line.send('Network.enable');
+    await line.send('Network.emulateNetworkConditions', {offline: false, latency: 100, downloadThroughput: 200_000, uploadThroughput: 200_000});
+    await phone.locator('#menu').click();
+    await phone.locator('#open-files').click();
+    await phone.locator('#file-input').setInputFiles({name: 'Long.md', mimeType: 'text/markdown', buffer: Buffer.from('The river is wide.\n'.repeat(40_000))});
+    await phone.getByText(/^Sending “Long\.md”: [3-9]0%$/).waitFor();
+    if (folder) await phone.screenshot({path: `${folder}/69-sending.png`});
+    await phone.locator('#file-list').getByText('Long.md').waitFor();
+    assert.equal(await phone.locator('#files-status').textContent(), '');
+    await phone.close();
+    console.log('ok - on a slow line the page says that it opens, is loaded once, and a file says how far it is');
+  }
   assert.deepEqual(problems, []);
   console.log('ok - Japanese, 375px, no browser errors');
 } finally {
