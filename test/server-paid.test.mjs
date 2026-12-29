@@ -1149,6 +1149,24 @@ test('a long chat with an expensive model can use up the credit instead of being
   assert.match(said.join('\n'), /Large model: one message can hold up to \$4\.02 of credit, 144% of what the smallest plan brings a month\. Set a lower contextTokens/);
 });
 
+test('a payment counts for its customer once it has brought credit', async t => {
+  const s = await start(t), payments = async () => (await s.json('GET', '/api/billing')).payments;
+  s.enable();
+  assert.equal(await payments(), 0);
+  await s.hook(charge()); // Stripe may report the money before it says whose it is
+  assert.deepEqual([await payments(), s.balance()], [0, 0]);
+  await s.hook(checkout(s.userId));
+  assert.equal(await payments(), 1);
+  assert.ok(s.balance() > 0);
+  await s.hook(charge()); // reported twice
+  const other = await fetch(`${s.base}/api/register`, {method: 'POST', headers: {'content-type': 'application/json', origin: s.base}, body: JSON.stringify({email: 'other@example.com', password: 'correct horse battery'})});
+  assert.equal(other.status, 201);
+  await s.hook(checkout(s.db.prepare("SELECT id FROM users WHERE email='other@example.com'").get().id, {customer: 'cus_other'}));
+  await s.hook(charge({id: 'ch_other', customer: 'cus_other'}));
+  assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM payments').get().n, 2);
+  assert.equal(await payments(), 1);
+});
+
 test('a cancelled subscription is shown as such, and running ones cannot be forgotten', async t => {
   const s = await start(t), now = Math.floor(Date.now() / 1000), day = 86_400;
   const told = async (type, fields, created = now) => s.hook(JSON.stringify({type: `customer.subscription.${type}`, livemode: false, created,

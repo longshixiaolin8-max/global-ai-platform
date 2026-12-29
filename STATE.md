@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.91.0-alpha)
+# State — 2026-12-28 (0.92.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -48,7 +48,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - Answers from the web with linked sources, at the real cost of the search and the answer. Request format and terms of the search service are not confirmed, answers not measured.
 - Exact totals over tables prepared by the customer's cloud model where no suitable local one runs. Whether a real cloud model chooses the right column and conditions is not measured.
 - Reports by a cloud model, paid from the customer's credit call by call, with a limit shown before and the cost after.
-- Cloud models for paying customers: signed Stripe events → credit after costs and profit → held maximum cost → real cost. Off by default. No real payment or cloud call has been made. See `docs/PAID_AI.md`.
+- Cloud models for paying customers: signed Stripe events → credit after costs and profit → held maximum cost → real cost. Off by default. Who comes back from Stripe's page is told whether the payment has arrived. No real payment or cloud call has been made. See `docs/PAID_AI.md`.
 
 ## Built, but not connected to anything
 - The routing and benchmark modules in `src/`.

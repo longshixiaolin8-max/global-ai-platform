@@ -163,6 +163,7 @@ async function startOnce(path, body, line) {
 /** The page is loaded again, so nothing of this account can be left in it for the next person. */
 function leave(note = '') {
   for (const form of document.forms) form.reset(); // some browsers fill them in again after loading
+  sessionStorage.removeItem('paying');
   if (note) sessionStorage.setItem('auth-note', note);
   location.reload();
 }
@@ -259,6 +260,7 @@ async function start() {
   if (back?.report) await showReport(back.report);
   else if (back?.conversation) await openById(back.conversation);
   if (back?.dialog) $(back.dialog).showModal(); else input.focus();
+  followPayment();
 }
 
 async function loadModels() {
@@ -384,8 +386,41 @@ function offerPlan(code) {
 }
 $('open-billing').onclick = $('plan-open').onclick = $('empty-plan').onclick = $('credit-low').lastElementChild.onclick = $('notice-plan').firstElementChild.onclick = async () => {
   toggleMenu(false);
-  try { await loadBilling(); $('billing-history').open = false; $('billing').showModal(); } catch (error) { notice(message(error)); }
+  try { await loadBilling(); $('billing-paying').hidden = !paying() || !$('billing-paying').textContent; $('billing-history').open = false; $('billing').showModal(); } catch (error) { notice(message(error)); }
 };
+
+/** From the click on a link to Stripe until the payment arrives here, at most an hour: {payments, at}, otherwise null. */
+function paying() {
+  const started = JSON.parse(sessionStorage.getItem('paying')); // a phone may load the page again meanwhile
+  return started && Date.now() - started.at < 3_600_000 ? started : null;
+}
+for (const event of ['click', 'auxclick']) $('billing').addEventListener(event, ({target}) => {
+  if (!target.closest('#plans a, #billing-more')) return;
+  sessionStorage.setItem('paying', JSON.stringify({payments: state.billing.payments, at: Date.now()}));
+  $('billing-paying').hidden = true; // of an earlier payment
+  $('billing-paying').textContent = '';
+});
+let payingTimer = null;
+/** Stripe reports a payment some moments after it was made. Whoever still sees the old plan then might pay again. */
+async function followPayment() {
+  if (!paying() || document.hidden || $('workspace').hidden) return;
+  const line = $('billing-paying'), {payments} = await api('GET', '/api/billing').catch(() => state.billing), started = paying();
+  clearTimeout(payingTimer);
+  if (!started) return;
+  const arrived = payments > started.payments;
+  if (arrived) {
+    sessionStorage.removeItem('paying');
+    await Promise.all([loadBilling(), loadUsage(), $('billing-history').open && loadHistory()]).catch(() => {});
+  } else payingTimer = setTimeout(followPayment, 3000);
+  const text = arrived ? t('Your payment has arrived. Your credit is now {0}.', usd(state.billing.balanceMicroUsd / 1e6, 4))
+    : t('Stripe has not reported a payment yet. If you have paid, your credit appears here by itself; please do not pay a second time. If you have not paid, nothing was taken.');
+  if (arrived) notice($('billing').open ? '' : text);
+  if (line.textContent === text && !line.hidden) return;
+  line.hidden = false;
+  line.textContent = text;
+  if ($('billing').open) line.scrollIntoView({block: 'nearest'}); // on a phone it may be above
+}
+document.addEventListener('visibilitychange', followPayment);
 // Back from Stripe's page: show the new balance without a reload.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ['billing', 'report-dialog', 'pictures'].some(id => $(id).open)) Promise.all([loadBilling(), loadUsage(), $('billing-history').open && loadHistory()]).catch(() => {}); });
 $('retry-models').onclick = () => loadModels().catch(error => notice(message(error)));

@@ -449,7 +449,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
         const settings = cloud.model(id);
         return {name, ...cloud.messagesFor(settings, creditMicroUsd), reports: settings.reports === true ? Math.floor(creditMicroUsd / reportLimit(settings)) : 0};
       })}));
-    return {available: true, portalLink, planChanges, plan: plan && {id: plan.id, name: plan.name}, plans: paidPlans, canBuy: paidPlans.some(p => p.paymentLink), balanceMicroUsd, heldMicroUsd, isCustomer, trial: isCustomer ? null : trialState(userId, balanceMicroUsd), creditLow: isCustomer && balanceMicroUsd < (plan ?? billing.plans[0]).creditMicroUsd / 10,
+    return {available: true, portalLink, planChanges, plan: plan && {id: plan.id, name: plan.name}, plans: paidPlans, canBuy: paidPlans.some(p => p.paymentLink), balanceMicroUsd, heldMicroUsd, isCustomer, payments: billing.payments(userId), trial: isCustomer ? null : trialState(userId, balanceMicroUsd), creditLow: isCustomer && balanceMicroUsd < (plan ?? billing.plans[0]).creditMicroUsd / 10,
       subscription, paidUntil: paidUntil && new Date(paidUntil).toISOString(),
       freeMessages: messages(plans.free),
       topUp: paidUntil && topUp && free >= topUp.creditMicroUsd ? topUp : null};

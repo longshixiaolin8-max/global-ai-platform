@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.92.0-alpha — 2026-12-29
+- **Who comes back from Stripe's page sees whether the payment has arrived.** The page asked only once. If Stripe reported the payment a moment later, it went on showing the free plan and the buttons to subscribe, so that somebody could pay twice. Now it says that no payment is reported yet and not to pay again, looks every three seconds while it is open, and then says that the payment has arrived and what the credit is. This also works if a phone loads the page again meanwhile, and the next person at the same computer sees nothing of it.
+
 ## 0.91.0-alpha — 2026-12-29
 - **A picture or a report is made and paid for once, however the connection breaks.** Before, whoever lost the connection just after asking saw "Cannot reach the server", asked again and paid twice. Now the page waits until it is connected again, finds out whether the request arrived, and shows the result or gives the request back. The browser chooses the id, so asking twice for the same thing starts it once.
 - A picture that was finished while the connection was lost no longer stays "Being made…" for ever. A report that is being written is followed again also after a proxy answered in place of the app.

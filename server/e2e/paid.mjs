@@ -144,6 +144,20 @@ try {
   await offer.click();
   const link = new URL(await page.getByRole('link', {name: 'Subscribe to Standard'}).getAttribute('href'));
   await shot('23-credit');
+  // To Stripe's page and back, before Stripe has reported anything; the phone has loaded the page again meanwhile.
+  await page.context().route('https://buy.example/**', route => route.fulfill({contentType: 'text/html', body: 'A stand-in for the page of Stripe'}));
+  const reported = dialog.getByText('Stripe has not reported a payment yet.'), seen = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await seen();
+  await page.waitForTimeout(300);
+  assert.equal(await dialog.locator('#billing-paying').isVisible(), false); // nobody went to pay
+  const [stripePage] = await Promise.all([page.context().waitForEvent('page'), page.getByRole('link', {name: 'Subscribe to Standard'}).click()]);
+  await stripePage.close();
+  await seen();
+  await reported.waitFor();
+  await shot('68-payment-awaited');
+  await page.reload();
+  await page.locator('#plan-open').click();
+  await reported.waitFor();
   const stripe = async (type, object, created = Math.floor(Date.now() / 1000)) => {
     const body = JSON.stringify({type, livemode: false, created, data: {object}}), time = Math.floor(Date.now() / 1000);
     const {status} = await fetch(`${base}/api/webhooks/stripe`, {method: 'POST', body,
@@ -155,7 +169,39 @@ try {
     ['checkout.session.completed', {client_reference_id: link.searchParams.get('client_reference_id'), customer: 'cus_1', mode: 'subscription'}]]) {
     await stripe(...event);
   }
+  await dialog.getByText('Your payment has arrived. Your credit is now $8.60.').waitFor();
+  assert.deepEqual([await dialog.locator('#plans a').count(), await reported.count(), await page.locator('#notice').textContent()], [0, 0, '']);
+  await shot('69-payment-arrived');
   await close();
+  await page.locator('#open-billing').click();
+  await dialog.getByText('You have the Standard plan').waitFor();
+  assert.equal(await dialog.locator('#billing-paying').isVisible(), false); // said once
+  await close();
+  // The next person at the same computer is not told of it.
+  const shared = await (await browser.newContext()).newPage();
+  await shared.context().route('https://buy.example/**', route => route.fulfill({contentType: 'text/html', body: 'A stand-in for the page of Stripe'}));
+  for (const email of ['one@example.com', 'two@example.com']) {
+    if (email.startsWith('one')) await shared.goto(base);
+    await shared.locator('#auth-switch').click();
+    await shared.getByLabel('Email').fill(email);
+    await shared.locator('#auth-form [name=password]').fill('correct horse battery');
+    await shared.locator('#auth-submit').click();
+    await shared.locator('#plan-open').click();
+    if (email.startsWith('one')) {
+      const [paid] = await Promise.all([shared.context().waitForEvent('page'), shared.locator('#plans a').first().click()]);
+      await paid.close();
+      await shared.locator('#billing [data-close]').click();
+      await shared.locator('#sign-out').click();
+      await shared.locator('#auth-form').waitFor();
+    } else {
+      await shared.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await shared.waitForTimeout(500);
+      assert.equal(await shared.locator('#billing-paying').isVisible(), false);
+    }
+  }
+  await shared.context().close();
+  db.prepare("DELETE FROM users WHERE email IN ('one@example.com','two@example.com')").run(); // the checks below expect one account
+  console.log('ok - who comes back from Stripe is told that no payment is reported yet, and then that it has arrived');
   await ask();
   await page.locator('.meta').getByText('Example cloud model').waitFor();
   assert.equal(calls, 1);

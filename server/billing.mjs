@@ -127,6 +127,11 @@ export class Billing {
 
   subscription(userId) { return subscriptionState(this.#db, userId); }
 
+  /** How many payments have brought this account credit. */
+  payments(userId) {
+    return this.#db.prepare('SELECT COUNT(*) AS n FROM payments JOIN payment_customers USING (customer_id) WHERE user_id=?').get(userId).n;
+  }
+
   /** Whether this account ever paid, so that it can be sent to Stripe's page for its contract. */
   isCustomer(userId) { return Boolean(this.#db.prepare('SELECT 1 FROM payment_customers WHERE user_id=?').get(userId)); }
 
