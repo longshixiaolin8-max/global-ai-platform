@@ -269,6 +269,14 @@ With "Automatic" as the skill, a model reads the message with the names and desc
 - It is one or two calls, and one more if the answer has a broken format. By our own estimate that is about $0.0001 for a short request with the everyday model of the example. The most it can cost is for the longest request ($0.0047); it is shown before, and no call goes above it. The real cost is shown after, also when it failed.
 - It costs only when the button is pressed, counts as no message and is one line of its own in the customer's list. Closing the window early takes what was used until then, at most the highest cost of the call that was running.
 
+## Checking an answer with another model
+"Check with another model" below the newest answer sends the question, the answer, all passages it was given and up to four earlier messages (1,000 characters of each) to a model that did not write it. The customer picks the model.
+
+- Why another model: in [one study](https://arxiv.org/html/2604.17112) the disagreement of other models was strongest where a model was wrong and sure of itself, which asking the same model again does not show; [another](https://arxiv.org/pdf/2502.15845) reports that even a weaker model helps to check. Both were read as search excerpts only, and measure something else than a written list of objections. **How well this works here is not measured.** So the app calls it an opinion and never says that an answer is right.
+- The highest cost is shown before, with the longest reply the model can give. The real cost is shown after, also when it failed. It counts as no message and is a line of its own in the customer's list.
+- Models without room for the whole answer and all its passages are not offered: a shortened text would bring false objections.
+- The next answer is not told the opinion. Who agrees with it can write so.
+
 ## Suggestions for the memory
 After an answer the app can offer to remember a sentence of the message. With a local model that is free and on from the start. On a server without any, the model with `"helper": true` reads the message, and only for customers who have switched that on under Memory: a cost after every message must be somebody's own choice.
 

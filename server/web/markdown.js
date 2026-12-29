@@ -180,6 +180,8 @@ export const SAW_PART = 'This answer saw only some rows of a longer table. Do no
 
 export const WRONG_DAYS = 'Weekdays in this answer do not fit their dates. Check which day is meant. The calendar says:';
 export const WRONG_SUM = 'This answer contains a wrong calculation. Checked by the app: {0} = {1}, not {2}.';
+export const CHECKED_BY = 'Checked by another model: {0}';
+export const ONLY_AN_OPINION = 'This is the opinion of another AI. It can be wrong too.';
 export const FILE_SUM = 'There seems to be a mistake in your file here. Checked by the app: {0} = {1}, not {2}.';
 export const FILE_DAY = 'There seems to be a mistake in your file here. It says “{0}”, but in the calendar that day is {1}.';
 
@@ -195,6 +197,7 @@ export function chatMarkdown({title, messages}, {t, placeOf, fullDay}) {
       : sawPartOfTable(m.sources ?? []) ? [t(SAW_PART)] : [];
     if (m.weekdays?.length) note.push(t(WRONG_DAYS), m.weekdays.map(w => `- ${literal(`${w.written} → ${fullDay(w.date)}`)}`).join('\n'));
     note.push(...wrongSums(m.content).map(w => literal(t(WRONG_SUM, w.sum, w.right, w.wrong))));
+    if (m.checked) note.push(`**${literal(t(CHECKED_BY, m.checked.model))}**`, closeCode(m.checked.text), literal(`${m.checked.truncated ? `${t('Incomplete answer')}. ` : ''}${t(ONLY_AN_OPINION)}`));
     text += `\n${closeCode(m.content.trim())}\n\n${note.filter(Boolean).map(part => `${part}\n\n`).join('')}*${literal(about.filter(Boolean).join(' · '))}*\n`;
   }
   return text;

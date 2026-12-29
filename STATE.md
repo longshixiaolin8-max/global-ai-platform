@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.107.0-alpha)
+# State — 2026-12-28 (0.108.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -23,6 +23,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - File search by words and by meaning, across languages, with the optional model EmbeddingGemma, or without a local model by the cheap cloud model (`server/passage-finder.mjs`; tried with a stand-in and measured with Qwen 3.5 4B only).
 - Projects: chats, files and reports of one piece of work together; answers and reports use only the files of their project. Instructions of up to 500 characters are in every answer of a project, after the memory and before a skill; they are never left out unnoticed, so a message that does not fit next to them is refused. Memory and skills are the same everywhere (`server/projects.mjs`).
 - Temporary chats: in no list, search, export or backup, without the memory, deleted when they are left and at the latest a day after the last message (`ChatStore.forget`). Files and the instructions of a project work in them.
+- Check with another model (`server/second-opinion.mjs`): a model that did not write the newest answer looks for mistakes in it, with the same passages; free with a local model, at its real cost with a cloud one.
 - Tasks at a set time (`schedules.mjs`, rules in `docs/SCHEDULES.md`): daily or on chosen days in the person's time zone, an unread chat as the result, a limit for each run that is shown before saving. Paid plans only.
 - Reports from files: runs in the background, checks each sentence, quotes the file when the model's own wording is not confirmed, lists what was left out, warns when the files may not cover the request, Markdown download. Reports know today's date; words such as "last month" limit them to exact days (`server/periods.mjs`: English, German, French, Spanish, Portuguese, Italian, Dutch, Japanese, Chinese, Korean). Uses 10 messages; failed or cancelled reports use none.
 - Skills: five built in and the user's own, chosen by hand or automatically, `SKILL.md` import and download, name and description suggested from the user's instructions. Only the one in use is sent.
@@ -94,6 +95,7 @@ Deep research, GitHub and coding agents, changing a picture, audio, video, web a
 - **Failed answers do not use quota.** Stopped answers with text do.
 
 ## Known debt
+- Checking an answer with another model was tried with stand-ins only. How many mistakes it finds, and how often it objects to a right answer, is not measured.
 - Tasks at a set time were never run with a real cloud model or over real days. No email tells of an answer or a pause. A page that stays open notices new answers within about three minutes.
 - Temporary chats: if the browser is killed, the chat stays on the server for up to a day. Leaving the page to pay or to change the language also ends the chat.
 - Deleted texts leave the database files within about a minute (`emptyWriteAheadFile`), later only while another program is reading, such as the backup. They stay in older backups, with the provider of a cloud model as long as its rules say, and possibly in unused parts of the disk, which the app cannot reach.

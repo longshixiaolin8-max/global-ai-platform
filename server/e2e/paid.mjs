@@ -26,6 +26,10 @@ const fake = createServer(async (req, res) => {
   for await (const part of req) body += part;
   const {model, messages, max_tokens: most} = JSON.parse(body), prompt = messages[0].content;
   assert.ok(['m', 'small', 'local-model'].includes(model));
+  if (model === 'small' && prompt.startsWith('Check an answer')) {
+    await new Promise(resolve => setTimeout(resolve, 1200)); // so that the waiting can be seen
+    return res.end(events({choices: [{delta: {content: '- The answer says **Monday**, but the shop is closed on Mondays.\n- Not sure: the price may be from last year.'}, finish_reason: 'stop'}]}, {choices: [], usage: {prompt_tokens: 300, completion_tokens: 30}}, '[DONE]'));
+  }
   if (model === 'small') {
     if (prompt.includes('slow') || prompt.includes('snake')) await new Promise(resolve => setTimeout(resolve, 2500));
     const text = prompt.startsWith('A person asks') ? JSON.stringify({questions: [{question: 'Who is the card for?', replies: ['A friend', 'My boss']}, {question: 'How should it sound?', replies: ['Warm', 'Funny', 'Formal']}]})
@@ -718,6 +722,47 @@ try {
   await say('I am vegan. What is tofu?');
   await first.waitForTimeout(500);
   assert.equal(await first.locator('.suggestion').count(), 0); // nobody has asked for it
+  {
+    // Another model looks for mistakes in an answer: its highest cost is named before, and its opinion stays with the answer.
+    const dialog = first.locator('#check'), had = hostedCredit().availableMicroUsd;
+    await first.getByRole('button', {name: 'Check with another model'}).click();
+    await dialog.getByText(/^This check costs at most \$0\.00\d+ of your credit\.$/).waitFor();
+    assert.deepEqual(await dialog.getByRole('option').allInnerTexts(), ['Small cloud model']); // not the one that wrote it
+    if (folder) await first.screenshot({path: `${folder}/90-check.png`});
+    await dialog.getByRole('button', {name: 'Check the answer'}).click();
+    await dialog.getByText('The other model is reading the answer…').waitFor();
+    const box = first.locator('.assistant .checked');
+    await box.getByText('but the shop is closed on Mondays.').waitFor();
+    await box.getByText('This took $0.000045 of your credit.').waitFor();
+    assert.deepEqual([await dialog.isVisible(), had - hostedCredit().availableMicroUsd], [false, 45]);
+    if (folder) await first.screenshot({path: `${folder}/91-checked.png`});
+    await first.evaluate(() => localStorage.setItem('language', 'ja'));
+    await first.setViewportSize({width: 375, height: 740});
+    await first.reload();
+    await first.locator('#menu').click();
+    await first.locator('#conversations button').first().click();
+    await box.getByText('別のモデルによる確認：Small cloud model').waitFor();
+    await box.scrollIntoViewIfNeeded();
+    await first.waitForTimeout(400); // the list slides away
+    assert.equal(await first.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    if (folder) await first.screenshot({path: `${folder}/92-checked-ja-mobile.png`});
+    await first.getByRole('button', {name: '別のAIに確かめてもらう'}).click();
+    await dialog.getByText('この確認に使うクレジットは最大').waitFor();
+    if (folder) await first.screenshot({path: `${folder}/93-check-ja-mobile.png`});
+    // Closed while the other model reads: nothing changes on the page, and what was used is paid.
+    const before = hostedCredit().availableMicroUsd;
+    await dialog.getByRole('button', {name: '答えを確かめる'}).click();
+    await first.waitForTimeout(300);
+    await dialog.getByRole('button', {name: '閉じる'}).click();
+    await first.waitForTimeout(1500);
+    assert.equal(await box.locator('.hint').count(), 2); // no third line with a cost: the new opinion was not put there
+    assert.deepEqual([await box.count(), hostedCredit().heldMicroUsd, hostedCredit().availableMicroUsd < before], [1, 0, true]);
+    await first.evaluate(() => localStorage.setItem('language', 'en'));
+    await first.setViewportSize({width: 1280, height: 800});
+    await first.reload();
+    await first.locator('#model').waitFor();
+    console.log('ok - another model checks an answer: the highest cost is named before, the real one after, and the opinion stays with the answer');
+  }
   await first.getByRole('button', {name: 'Memory', exact: true}).click();
   const chosen = first.getByLabel(/After an answer, a small cloud model suggests what to remember\. This costs at most \$0\.00\d+ each time\./);
   assert.deepEqual([await chosen.isChecked(), await first.locator('#suggest-memory').isVisible()], [false, false]);

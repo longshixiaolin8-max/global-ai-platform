@@ -1,6 +1,6 @@
 import {hosted, language, setLanguage, t, translatePage} from './i18n.js';
 import {wrongSums} from './arithmetic.js';
-import {CALCULATED, calculationText, chatMarkdown, citedSources, FILE_DAY, FILE_SUM, fileName, parseInline, parseMarkdown, readable, SAW_PART, sawPartOfTable, WRONG_DAYS, WRONG_SUM} from './markdown.js';
+import {CALCULATED, calculationText, chatMarkdown, CHECKED_BY, citedSources, FILE_DAY, FILE_SUM, fileName, parseInline, parseMarkdown, readable, ONLY_AN_OPINION, SAW_PART, sawPartOfTable, WRONG_DAYS, WRONG_SUM} from './markdown.js';
 
 translatePage();
 const $ = id => document.getElementById(id);
@@ -1803,9 +1803,57 @@ function showLastActions() {
   const action = (label, run) => { const button = element('button', 'link', t(label)); button.onclick = run; box.append(button); };
   if (answer.saved.truncated) action('Write the rest', () => { setEditing(null); sendMessage(content, true, answer.saved); });
   action('Try again', () => { setEditing(null); sendMessage(content, true); });
+  if (state.models.length + state.cloud.length > 1) action('Check with another model', () => openCheck(answer));
   action('Edit question', () => { setEditing(content); input.focus(); });
   meta.append(box);
 }
+
+/** Another model looks for mistakes in the newest answer; what it says stays below that answer. */
+async function openCheck(answer) {
+  const form = $('check-form'), {model} = form.elements, button = form.querySelector('.primary');
+  for (const id of ['check-cost', 'check-status', 'check-error']) $(id).textContent = '';
+  model.replaceChildren();
+  button.disabled = true;
+  $('check').answer = answer;
+  $('check').showModal();
+  try {
+    const {models} = await api('GET', `/api/conversations/${state.conversation.id}/check`);
+    model.replaceChildren(...models.map(m => new Option(m.name, m.id)));
+    model.onchange = () => {
+      const most = models.find(m => m.id === model.value)?.mostMicroUsd;
+      $('check-cost').textContent = most ? t('This check costs at most {0} of your credit.', roundedUp(most)) : models.length ? t('This check is free.') : '';
+    };
+    model.onchange();
+    if (!models.length) $('check-error').textContent = t('No other model has room for this answer and what it was written from.');
+    button.disabled = !models.length;
+  } catch (error) { $('check-error').textContent = message(error); }
+}
+$('check-form').onsubmit = async event => {
+  event.preventDefault();
+  const form = $('check-form'), button = form.querySelector('.primary'), {answer} = $('check'), model = form.elements.model.value;
+  const abort = state.check = new AbortController(), {id} = state.conversation;
+  button.disabled = true;
+  $('check-error').textContent = '';
+  $('check-status').textContent = t('The other model is reading the answer…');
+  try {
+    const {checked, costMicroUsd} = await helpOnce(`/api/conversations/${id}/check`, {model}, abort.signal, $('check-status'));
+    const cost = helpCost(costMicroUsd);
+    if (abort.signal.aborted || !answer.isConnected) return;
+    const item = answerItem({...answer.saved, checked});
+    answer.replaceWith(item);
+    $('check').close();
+    showLastActions();
+    $('status').textContent = t('The check is below the answer.');
+    const box = item.querySelector('.checked');
+    if (cost) box.append(element('p', 'hint', cost));
+    box.scrollIntoView({block: 'nearest'});
+  } catch (error) {
+    if (abort.signal.aborted) { if (state.cloud.includes(model)) loadBilling().then(creditAfterStop).catch(() => {}); return; }
+    $('check-status').textContent = helpCost(error.costMicroUsd);
+    $('check-error').textContent = message(error);
+  } finally { button.disabled = false; }
+};
+$('check').addEventListener('close', () => state.check?.abort());
 
 /** replaceLast: in place of the newest question and answer, which stay if this fails. unfinished: the answer to go on with. */
 async function sendMessage(content, replaceLast = false, unfinished = null) {
@@ -2020,9 +2068,9 @@ function follow(update) {
   if (pinned) box.scrollTop = box.scrollHeight;
 }
 
-function answerItem({content, model, truncated, sources, skill, shortened, weekdays = []}) {
+function answerItem({content, model, truncated, sources, skill, shortened, weekdays = [], checked = null}) {
   const item = element('li', 'assistant');
-  item.saved = {content, model, truncated, sources, skill};
+  item.saved = {content, model, truncated, sources, skill, shortened, weekdays};
   renderAnswer(item, content);
   for (const {sum, right, wrong} of wrongSums(content)) item.append(element('p', 'warning', t(WRONG_SUM, sum, right, wrong)));
   if (weekdays.length) {
@@ -2035,11 +2083,21 @@ function answerItem({content, model, truncated, sources, skill, shortened, weekd
   if (calculated) item.append(calculationBox(calculated));
   if (sources) item.append(sourceList(content, sources));
   if (sources && !calculated && sawPartOfTable(sources)) item.append(element('p', 'warning', t(SAW_PART)));
+  if (checked) item.append(checkBox(checked));
   const meta = element('div', 'meta', [model, skill && t('Skill: {0}', t(skill)), truncated && t('Incomplete answer'),
     shortened && t('Long chat: some older answers were left out')].filter(Boolean).join(' · '));
   meta.append(copyButton(content));
   item.append(meta);
   return item;
+}
+
+/** What another model said about the answer. */
+function checkBox({model, text, truncated}) {
+  const box = element('section', 'checked'), said = element('div', 'answer-text');
+  box.setAttribute('aria-label', t(CHECKED_BY, model));
+  renderAnswer(said, text);
+  box.append(element('p', 'hint', t(CHECKED_BY, model)), said, element('p', 'hint', `${truncated ? `${t('Incomplete answer')}. ` : ''}${t(ONLY_AN_OPINION)}`));
+  return box;
 }
 
 /** The exact result and how it came about, so that a wrong choice by the AI can be seen. */

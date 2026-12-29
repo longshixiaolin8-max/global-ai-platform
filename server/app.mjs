@@ -39,6 +39,7 @@ import {storedZip, zipSize} from './stored-zip.mjs';
 import {chooseSkill, formatSkill, parseSkill, Skills, CHOICE_TOKENS, longestChoice} from './skills.mjs';
 import {buildContext, ChatMemory} from './chat-memory.mjs';
 import {askBack, assistLimit, describeSkill} from './assist.mjs';
+import {checkPrompt} from './second-opinion.mjs';
 import {ModelPrices} from './model-prices.mjs';
 import {projectPrompt, Projects} from './projects.mjs';
 import {Schedules, within} from './schedules.mjs';
@@ -481,6 +482,10 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       return send(res, 200, {ok: true});
     }
 
+    const check = /^\/api\/conversations\/([0-9a-f-]{36})\/check$/.exec(pathname);
+    if (check && req.method === 'GET') return send(res, 200, {models: await checkers(user.id, check[1])});
+    if (check && req.method === 'POST') return secondOpinion(req, res, user, plan, check[1]);
+
     const match = /^\/api\/conversations\/([0-9a-f-]{36})(\/messages)?$/.exec(pathname);
     if (match) {
       const conversation = chats.get(user.id, match[1]);
@@ -638,7 +643,16 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     if ([content, ...notes].reduce((sum, text) => sum + estimateTokens(text), ASSIST_TOKENS) > contextTokens) throw new HttpError(413, 'message_too_long');
     const localModels = await ai.models(), helper = helperFor(localModels, model);
     if (!helper && !localModels.includes(model)) throw new HttpError(503, 'model_unavailable');
-    // Asked for again, by a browser on its own or by a page that is connected again: it is done and paid for once.
+    return helpOnce(res, user, requestId, stop => {
+      if (helper) startTrial(req, user.id);
+      const costs = helper && paidCalls({cloud, ledger, accountId: user.id, id: `help-${randomUUID()}`, model: helper, plan, limitMicroUsd: assistMost(helper), pausesMs: []});
+      const by = {ai: costs ?? ai, model: helper ?? model, signal: stop.signal};
+      return help(stop, costs, 120_000, async () => forSkill ? describeSkill({...by, instructions: content}) : {questions: await askBack({...by, request: content, notes})});
+    });
+  }
+
+  /** Asked for again, by a browser on its own or by a page that is connected again: it is done and paid for once. */
+  async function helpOnce(res, user, requestId, run) {
     let job = helping.get(user.id);
     if (!requestId || job?.id !== requestId) {
       if (job && !job.ended) throw new HttpError(409, 'assist_busy');
@@ -647,7 +661,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       const started = job = {id: requestId, at: Date.now(), stop: new AbortController(), ended: false};
       if (!requestId) res.on('close', () => started.stop.abort()); // nobody could ask for it again
       helping.set(user.id, job);
-      job.outcome = help(req, user, plan, {helper, model, content, notes, forSkill, stop: job.stop}).then(result => ({result}), error => ({error}))
+      job.outcome = (async () => run(started.stop))().then(result => ({result}), error => ({error}))
         .finally(() => Object.assign(started, {ended: true, at: Date.now()}));
     }
     const {result, error} = await job.outcome;
@@ -663,17 +677,13 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     helping.delete(userId);
   }
 
-  async function help(req, user, plan, {helper, model, content, notes, forSkill, stop}) {
-    const timer = setTimeout(() => stop.abort(), 120_000);
-    let costs = null;
+  /** The result of run() with what it cost, also when it fails. costs: of paidCalls(), or null for a local model. */
+  async function help(stop, costs, mostMs, run) {
+    const timer = setTimeout(() => stop.abort(), mostMs);
     try {
-      if (helper) startTrial(req, user.id);
-      if (helper) costs = paidCalls({cloud, ledger, accountId: user.id, id: `help-${randomUUID()}`, model: helper, plan, limitMicroUsd: assistMost(helper), pausesMs: []});
-      const by = {ai: costs ?? ai, model: helper ?? model, signal: stop.signal};
-      const result = forSkill ? await describeSkill({...by, instructions: content}) : {questions: await askBack({...by, request: content, notes})};
+      const result = await run();
       return {...result, ...(costs && {costMicroUsd: costs.costMicroUsd})};
     } catch (error) {
-      if (error instanceof HttpError) throw error;
       const cost = costs && {costMicroUsd: costs.costMicroUsd};
       if (REFUSED[error.code] || error.code === 'too_many_active_requests') throw new HttpError(REFUSED[error.code] ?? 429, error.code, cost ?? {});
       if (!stop.signal.aborted) log(error);
@@ -681,6 +691,53 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /** What the passages of an answer said, in the same order, so that [1] keeps its meaning. */
+  function sourceTexts(userId, sources) {
+    return (sources ?? []).map(s => {
+      if (s.web) return s;
+      const passage = knowledge.passage(userId, s.documentId, s.position);
+      if (!passage) throw new HttpError(409, 'sources_changed');
+      return s.calculation ? {...s, content: resultText({name: s.name, columns: []}, {...s.calculation, listed: []})} : {...s, content: passage.content};
+    });
+  }
+
+  /** The newest answer of a chat and what another model is asked about it. */
+  function toCheck(userId, conversationId) {
+    const {messages} = chats.get(userId, conversationId) ?? {}, answer = messages?.at(-1);
+    if (!answer) throw new HttpError(404, 'not_found');
+    const prompt = checkPrompt({question: messages.at(-2).content, answer: answer.content, earlier: messages.slice(0, -2),
+      passages: sourceTexts(userId, answer.sources), today: todayIn('UTC')});
+    return {prompt, id: chats.history(userId, conversationId).at(-1).id, writers: answer.model.split(' + ')};
+  }
+
+  /** The models that did not write the newest answer and have room to check it, and the most that costs. */
+  async function checkers(userId, conversationId) {
+    const {prompt, writers} = toCheck(userId, conversationId), tokens = estimateTokens(prompt);
+    const paid = cloud && ledger.spendControl().paidEnabled ? cloud.models().map(({id}) => ({id, model: cloud.model(id)})) : [];
+    return [...(tokens <= inputTokens ? await ai.models() : []).map(id => ({id, name: id, mostMicroUsd: 0})),
+      ...paid.filter(({model}) => tokens <= model.contextTokens - model.maxAnswerTokens).map(({id, model}) => ({id, name: model.name, mostMicroUsd: cloud.maxCost(model, [{content: prompt}])}))]
+      .filter(m => !writers.includes(m.name));
+  }
+
+  async function secondOpinion(req, res, user, plan, conversationId) {
+    const {model, requestId} = await readJson(req);
+    if (typeof requestId !== 'string' || !/^[\w-]{8,100}$/.test(requestId)) throw new HttpError(400, 'invalid_request');
+    return helpOnce(res, user, requestId, async stop => {
+      if (busy.has(conversationId)) throw new HttpError(409, 'conversation_busy');
+      const chosen = (await checkers(user.id, conversationId)).find(m => m.id === model), {prompt, id} = toCheck(user.id, conversationId), paid = cloud?.model(model) ?? null;
+      if (!chosen) throw new HttpError(503, 'model_unavailable');
+      if (paid) startTrial(req, user.id);
+      const costs = paid && paidCalls({cloud, ledger, accountId: user.id, id: `check-${randomUUID()}`, model: paid, plan, limitMicroUsd: Infinity, pausesMs: []});
+      if (paid) modelPrices.used(user.id, model, paid);
+      return help(stop, costs, 240_000, async () => {
+        const {text, complete} = await createCaller(costs ?? ai, paid ?? model, stop.signal).call(prompt, {maxTokens: paid?.maxAnswerTokens ?? 600});
+        if (!text) throw new Error('The model wrote nothing about the answer');
+        const checked = {model: chosen.name, text, truncated: !complete};
+        return {checked, saved: chats.addCheck(user.id, conversationId, id, checked)};
+      });
+    });
   }
 
   /** One web search, already held as webId, with a query of the customer's cloud model where the question alone is not enough. */
@@ -691,7 +748,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       try {
         const earlier = messages.slice(-4).map(m => `${m.role === 'user' ? 'Person' : 'Assistant'}: ${m.content.slice(0, 500)}`).join('\n');
         const {text} = await createCaller(calls, paid, signal).call(`Write one web search query, of at most 12 words, that finds what the last message asks for. Use the language of the message. Leave out names and details of private persons. ` +
-          `Today is ${today}. Answer with the query only.\n\n${earlier && `<earlier>\n${earlier}\n</earlier>\n\n`}<message>\n${query.slice(0, 2000)}\n</message>`, {maxTokens: 60});
+          `Today is ${today.toISOString().slice(0, 10)}. Answer with the query only.\n\n${earlier && `<earlier>\n${earlier}\n</earlier>\n\n`}<message>\n${query.slice(0, 2000)}\n</message>`, {maxTokens: 60});
         query = text.split('\n').find(line => line.trim())?.trim().replace(/^["“「']+|["”」']+$/g, '') || query;
       } catch (error) { if (!signal.aborted && error.code !== 'insufficient_credit') log(error); } // the question itself can be searched for as well
       costMicroUsd = calls.costMicroUsd;
@@ -805,12 +862,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     const said = [base.slice(about.length), ...conversation.messages.filter(m => m.role === 'user').map(m => m.content)];
     const notes = dateNotes(content, today), dateTokens = estimateTokens(withDates('', notes));
     // The same passages in the same order, so that [1] keeps its meaning.
-    const given = goOn ? (unfinished.sources ?? []).map(s => {
-      if (s.web) return s;
-      const passage = knowledge.passage(user.id, s.documentId, s.position);
-      if (!passage) throw new HttpError(409, 'sources_changed');
-      return s.calculation ? {...s, content: resultText({name: s.name, columns: []}, {...s.calculation, listed: []})} : {...s, content: passage.content};
-    }) : [];
+    const given = goOn ? sourceTexts(user.id, unfinished.sources) : [];
     let found = []; // on the web
     let chosen = []; // by the operator's cheap cloud model, in the files
     const searcher = paid && useFiles && knowledge.countPassages(user.id, project) ? helperFor(localModels, model) : null;

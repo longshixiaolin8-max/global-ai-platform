@@ -30,9 +30,9 @@ export class ChatStore {
       WHERE id=? AND user_id=?`).get(conversationId, userId);
     if (!found) return null;
     const {temporary, ...conversation} = found;
-    return {...conversation, ...(temporary && {temporary: true}), messages: this.#db.prepare(`SELECT role, content, model, truncated, sources, skill,
+    return {...conversation, ...(temporary && {temporary: true}), messages: this.#db.prepare(`SELECT role, content, model, truncated, sources, skill, checked,
       created_at AS createdAt FROM messages WHERE conversation_id=? ORDER BY seq`).all(conversationId)
-      .map(m => ({...m, truncated: m.truncated === 1, sources: m.sources && JSON.parse(m.sources)}))};
+      .map(({checked, ...m}) => ({...m, truncated: m.truncated === 1, sources: m.sources && JSON.parse(m.sources), ...(checked && {checked: JSON.parse(checked)})}))};
   }
 
   /** The messages as the model needs them, for a conversation that belongs to the user. */
@@ -106,6 +106,12 @@ export class ChatStore {
       this.#db.prepare('UPDATE conversations SET title=?, updated_at=? WHERE id=?').run(title, now, conversationId);
       return {title};
     });
+  }
+
+  /** What another model said about one answer: {model, text, truncated}. False if the answer is gone or was written anew. */
+  addCheck(userId, conversationId, messageId, check) {
+    return this.#db.prepare(`UPDATE messages SET checked=? WHERE seq=? AND role='assistant' AND conversation_id=
+      (SELECT id FROM conversations WHERE id=? AND user_id=?)`).run(JSON.stringify(check), messageId, conversationId, userId).changes === 1;
   }
 
   export(userId) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.108.0-alpha — 2026-12-29
+- **Check with another model.** Below the newest answer, another AI can be asked to look for mistakes in it. It gets the question, the passages and the answer. The highest cost is shown before, the real one after. Its opinion stays below the answer, also in the download and the export, and is marked as an opinion.
+- The query for a web search is written with a short date instead of a long technical one.
+
 ## 0.107.0-alpha — 2026-12-29
 - **Sign out on all other devices.** The account window says on how many other devices or browsers you are signed in, and signs them out with one button, without a new password.
 - A task that was being written is still there after signing in again, as with notes, skills, reports and pictures.

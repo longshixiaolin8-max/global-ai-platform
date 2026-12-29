@@ -133,6 +133,19 @@
   </form>
 </dialog>
 
+<dialog id="check" aria-labelledby="check-title">
+  <h2 id="check-title">Check with another model</h2>
+  <p class="hint">Another AI looks for mistakes in the newest answer. It can be wrong too, and if it finds nothing, that does not prove the answer right.</p>
+  <form id="check-form">
+    <label>Model <select name="model" required></select></label>
+    <p id="check-cost" class="hint"></p>
+    <p class="hint">The question, the answer, the passages it was given and the last few messages are sent to this model.</p>
+    <p id="check-status" class="hint" role="status"></p>
+    <p id="check-error" class="error" role="alert"></p>
+    <div class="actions"><button class="primary">Check the answer</button><button type="button" data-close>Close</button></div>
+  </form>
+</dialog>
+
 <dialog id="rename" aria-labelledby="rename-title">
   <h2 id="rename-title">Rename chat</h2>
   <form id="rename-form">

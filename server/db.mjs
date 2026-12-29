@@ -229,6 +229,9 @@ export const MIGRATIONS = [`
 `, `
   ALTER TABLE sessions ADD COLUMN signed_in_at INTEGER NOT NULL DEFAULT 0;
   UPDATE sessions SET signed_in_at=expires_at-1209600000;
+`, `
+  -- What another model said about an answer (second-opinion.mjs). JSON: {model, text, truncated}
+  ALTER TABLE messages ADD COLUMN checked TEXT;
 `];
 
 /** For work that costs money: the browser chooses the id, so that asking twice, after a lost connection, does not start it twice.

@@ -92,3 +92,11 @@ test('an answer that saw only part of a table is recognised', () => {
   assert.equal(sawPartOfTable([part(4, 12), part(13, 20, {page: 2})]), true); // two tables
   assert.equal(sawPartOfTable([{documentId: 'a', page: 1}, {documentId: 'b', startLine: 1, endLine: 2}]), false);
 });
+
+test('a downloaded chat has what another model said about an answer', () => {
+  const chat = checked => chatMarkdown({title: 'x', messages: [{role: 'user', content: 'q'}, {role: 'assistant', content: 'A.', model: 'm', sources: null, checked}]},
+    {t: (key, ...values) => key.replace(/\{(\d)\}/g, (_, i) => values[i]), placeOf: () => '', fullDay: date => date});
+  assert.doesNotMatch(chat(undefined), /another/);
+  const text = chat({model: 'Big_model', text: '- Not right.\n```\ncode', truncated: true});
+  assert.match(text, /A\.\n\n\*\*Checked by another model: Big\\_model\*\*\n\n- Not right\.\n```\ncode\n```\n\nIncomplete answer\. This is the opinion/); // cut off code does not swallow the rest
+});

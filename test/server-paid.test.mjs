@@ -1726,6 +1726,104 @@ test('a free trial pays for questions too; a local model or no helper keeps them
   assert.equal((await s.help({model: 'cloud:other'})).status, 503);
 });
 
+test('another model checks the newest answer, at its real cost', async t => {
+  const OPINION = '- The shop opens at 9:00, not at 8:00.';
+  const s = await start(t, {localModels: [], moreModels: [HELPER]});
+  s.behaviour.cloud = (res, body) => res.end(body.model === 'small' ? sse(delta(OPINION, 'stop'), usage(400, 20), '[DONE]') : sse(delta('It opens at 8:00. [1]', 'stop'), usage(100, 20), '[DONE]')); // 50
+  s.enable(); await s.pay();
+  const chat = (await s.json('POST', '/api/conversations')).id, path = `/api/conversations/${chat}/check`;
+  assert.equal((await s.json('GET', path)).status, 404); // no answer yet
+  await s.call('POST', `/api/conversations/${chat}/messages`, {requestId: randomUUID(), content: 'When does the shop open?', model: 'cloud:big'}).then(r => r.text());
+  // Only models that did not write it, with the most it can cost.
+  const {models} = await s.json('GET', path);
+  assert.deepEqual(models.map(m => [m.id, m.name]), [['cloud:small', 'Small model']]);
+  const check = async (body = {}) => {
+    const before = s.balance(), from = s.calls.cloud.length;
+    return {...await s.json('POST', path, {model: 'cloud:small', requestId: randomUUID(), ...body}), sent: s.calls.cloud.slice(from).map(c => c.body), taken: before - s.balance()};
+  };
+  const done = await check(), checked = {model: 'Small model', text: OPINION, truncated: false};
+  assert.deepEqual([done.status, done.checked, done.saved, done.costMicroUsd, done.taken], [200, checked, true, 50, 50]);
+  assert.ok(done.taken <= models[0].mostMicroUsd);
+  const prompt = done.sent[0].messages[0].content;
+  for (const part of ['<question>\nWhen does the shop open?\n</question>', '<answer>\nIt opens at 8:00. [1]\n</answer>']) assert.ok(prompt.includes(part), part);
+  // It is kept with the answer, exported, and a line of its own in the list of costs.
+  assert.deepEqual((await s.json('GET', `/api/conversations/${chat}`)).messages.map(m => m.checked), [undefined, checked]);
+  assert.deepEqual((await s.json('GET', '/api/export')).conversations.find(c => c.id === chat).messages[1].checked, checked);
+  assert.deepEqual((await s.json('GET', '/api/billing/history')).entries.slice(0, 2).map(e => [e.kind, e.model, e.amountMicroUsd])[0], ['chat', 'Small model', -50]);
+  // Asked for again with the same id: done and paid for once.
+  const requestId = randomUUID(), twice = [await check({requestId}), await check({requestId})];
+  assert.deepEqual(twice.map(r => [r.status, r.sent.length, r.taken]), [[200, 1, 50], [200, 0, 0]]);
+  for (const [body, status, error] of [[{model: 'cloud:big'}, 503, 'model_unavailable'], [{model: 'cloud:none'}, 503, 'model_unavailable'], [{requestId: 'x'}, 400, 'invalid_request'], [{requestId: undefined}, 400, 'invalid_request']]) {
+    const refused = await check(body);
+    assert.deepEqual([refused.status, refused.error, refused.sent.length], [status, error, 0]);
+  }
+  // Nothing written, or a refusal of the provider: an error with its cost, and the earlier opinion stays.
+  s.behaviour.cloud = res => res.end(sse(delta('', 'stop'), usage(400, 20), '[DONE]'));
+  const empty = await check();
+  assert.deepEqual([empty.status, empty.error, empty.costMicroUsd, empty.taken], [502, 'assist_failed', 50, 50]);
+  assert.deepEqual((await s.json('GET', `/api/conversations/${chat}`)).messages[1].checked, checked);
+  s.ledger.clawback(s.userId, randomUUID(), s.balance() - 5);
+  const poor = await check();
+  assert.deepEqual([poor.status, poor.error, poor.sent.length], [402, 'insufficient_credit', 0]);
+});
+
+test('a model that checks an answer gets its passages; one without room for them is not offered, a local one is free', async t => {
+  const s = await start(t, {localModels: ['tiny'], moreModels: [HELPER, {...MODEL, id: 'narrow', name: 'Narrow model', contextTokens: 1256, maxAnswerTokens: 1000}]});
+  s.behaviour.cloud = res => res.end(sse(delta('It opens at 8:00. [1]', 'stop'), usage(100, 20), '[DONE]'));
+  s.enable(); await s.pay();
+  assert.equal((await fetch(`${s.base}/api/files?name=shop.md`, {method: 'POST', body: '# Shop\nThe shop opens at 9:00 every day.\n', headers: {origin: s.base, cookie: s.cookie()}})).status, 201);
+  assert.equal((await s.chat({content: `When does the shop open? ${'I would like to come early. '.repeat(30)}`, useFiles: true})).last.type, 'done');
+  const path = `/api/conversations/${s.conversation}/check`, before = s.balance(), {models} = await s.json('GET', path);
+  assert.deepEqual(models.map(m => [m.id, m.mostMicroUsd > 0]), [['tiny', false], ['cloud:small', true]]);
+  assert.equal((await s.json('POST', path, {model: 'cloud:narrow', requestId: randomUUID()})).status, 503);
+  const free = await s.json('POST', path, {model: 'tiny', requestId: randomUUID()});
+  assert.deepEqual([free.checked, free.costMicroUsd, s.balance()], [{model: 'tiny', text: 'local', truncated: false}, undefined, before]);
+  await s.json('POST', path, {model: 'cloud:small', requestId: randomUUID()});
+  assert.match(s.calls.cloud.at(-1).body.messages[0].content, /<passages>\n\[1\] shop\.md\n[^]*opens at 9:00 every day\.\n<\/passages>/);
+  // Without the passages every [1] would look invented.
+  const [{id: file}] = (await s.json('GET', '/api/files')).files, calls = s.calls.cloud.length;
+  await s.json('DELETE', `/api/files/${file}`);
+  const gone = await s.json('POST', path, {model: 'cloud:small', requestId: randomUUID()});
+  assert.deepEqual([gone.status, gone.error, s.calls.cloud.length], [409, 'sources_changed', calls]);
+});
+
+test('an opinion belongs to the answer it is about, and to its owner', async t => {
+  let release;
+  const s = await start(t, {localModels: [], moreModels: [HELPER]});
+  const answer = (res, text) => res.end(sse(delta(text, 'stop'), usage(100, 20), '[DONE]'));
+  s.behaviour.cloud = (res, body) => { if (body.model === 'small') release = () => answer(res, 'Wrong.'); else answer(res, 'It opens at 8:00.'); };
+  s.enable(); await s.pay();
+  const chat = (await s.json('POST', '/api/conversations')).id, path = `/api/conversations/${chat}`;
+  const ask = body => s.call('POST', `${path}/messages`, {requestId: randomUUID(), content: 'When does the shop open?', model: 'cloud:big', ...body}).then(r => r.text());
+  await ask();
+  const waiting = s.json('POST', `${path}/check`, {model: 'cloud:small', requestId: randomUUID()});
+  await until(() => release);
+  await ask({replaceLast: true}); // written anew in another window
+  release();
+  assert.deepEqual([(await waiting).saved, (await s.json('GET', path)).messages[1].checked], [false, undefined]);
+  // The next question is not told the opinion.
+  release = null;
+  const next = s.json('POST', `${path}/check`, {model: 'cloud:small', requestId: randomUUID()});
+  await until(() => release); release();
+  assert.equal((await next).saved, true);
+  await ask({content: 'And on Sundays?'});
+  assert.doesNotMatch(JSON.stringify(s.calls.cloud.at(-1).body), /Wrong\./);
+  // Not while an answer is being written: it might replace the one that is checked.
+  let finish;
+  const usual = s.behaviour.cloud;
+  s.behaviour.cloud = res => { finish = () => answer(res, 'Closed.'); };
+  const writing = ask({content: 'And on Mondays?'});
+  await until(() => finish);
+  assert.equal((await s.json('POST', `${path}/check`, {model: 'cloud:small', requestId: randomUUID()})).error, 'conversation_busy');
+  finish(); await writing;
+  s.behaviour.cloud = usual;
+  // Only the owner sees or starts one.
+  s.db.prepare("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES ('stranger','s@example.com','x','free',0)").run();
+  s.db.prepare("UPDATE conversations SET user_id='stranger' WHERE id=?").run(chat);
+  const calls = s.calls.cloud.length;
+  assert.deepEqual([(await s.json('GET', `${path}/check`)).status, (await s.json('POST', `${path}/check`, {model: 'cloud:small', requestId: randomUUID()})).status, s.calls.cloud.length - calls], [404, 404, 0]);
+});
+
 test('a cloud model suggests what to remember only for who chose that, at its real cost', async t => {
   const s = await startHelp(t, {reply: (res, body) => res.end(body.model === 'small' ? sse(delta('1', 'stop'), usage(200, 1), '[DONE]') : sse(delta('Hallo', 'stop'), usage(100, 20), '[DONE]'))}); // 21 and 300
   s.enable();

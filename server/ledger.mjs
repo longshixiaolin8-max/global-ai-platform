@@ -17,8 +17,8 @@ const MONTH_MS = 30 * 86_400_000;
 const PAID_OUT_MS = 14 * 86_400_000;
 const WINDOWS = {weekly: 'calendar_week', monthly: 'calendar_month'};
 
-// What an answer needed besides itself, and help before a message ("help-"), which has no answer and is a line of its own. Reports have ids made of digits and a to f.
-const OF_ANSWER = "(e.reference LIKE 'table-%:%' OR e.reference LIKE 'query-%:%' OR e.reference LIKE 'web-%:%' OR e.reference LIKE 'skill-%:%' OR e.reference LIKE 'memory-%:%' OR e.reference LIKE 'find-%:%' OR e.reference LIKE 'help-%:%')";
+// What an answer needed besides itself, and help before a message ("help-") or a second opinion ("check-"), which are lines of their own. Reports have ids made of digits and a to f.
+const OF_ANSWER = "(e.reference LIKE 'table-%:%' OR e.reference LIKE 'query-%:%' OR e.reference LIKE 'web-%:%' OR e.reference LIKE 'skill-%:%' OR e.reference LIKE 'memory-%:%' OR e.reference LIKE 'find-%:%' OR e.reference LIKE 'help-%:%' OR e.reference LIKE 'check-%:%')";
 
 export class Ledger {
   #db;
