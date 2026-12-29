@@ -278,6 +278,8 @@ async function loadBilling() {
   $('credit-low').firstElementChild.textContent = t('Your credit is low: {0}.', credit);
   $('credit-low').lastElementChild.textContent = t(topUp ? 'Add credit' : 'See the paid plans');
   $('credit-low').lastElementChild.hidden = !topUp && !canBuy;
+  if ($('report-dialog').open) showReportShort();
+  if ($('pictures').open && state.pictures) showPictureCost();
   renderEmpty();
 }
 const CHANGES = {chat: 'Chat', report: 'Report', picture: 'Picture', trial: 'Free trial', credit: 'Credit from a payment', refund: 'Refunded or disputed payment'};
@@ -302,6 +304,20 @@ $('billing-history').ontoggle = event => { if (event.target.open) loadHistory().
   $('history-empty').hidden = false;
 }); };
 
+/** Says in a form that the credit is too small for this, before somebody has filled it in, and leads to more. True when it is. */
+function showShort(id, costMicroUsd, text) {
+  const {available, trial, balanceMicroUsd, paidUntil, canBuy, topUp} = state.billing, left = trial && !trial.started ? trial.creditMicroUsd : balanceMicroUsd;
+  const short = available && costMicroUsd > left, [words, button] = $(id).children;
+  $(id).hidden = !short;
+  if (!short) return false;
+  words.textContent = left || paidUntil ? text(usd(left / 1e6, 4), Boolean(trial)) : t('Cloud models are part of the paid plans.');
+  button.hidden = !canBuy && !topUp;
+  button.textContent = t(canBuy ? 'See the paid plans' : 'Add credit');
+  return true;
+}
+// The plans open above the form, so what was written stays.
+for (const id of ['report-short', 'picture-short']) $(id).lastElementChild.onclick = () => $('open-billing').click();
+
 /** An error that a paid plan or more credit would solve gets a button that leads there. */
 function offerPlan(code) {
   const {available, canBuy, topUp} = state.billing, credit = ['insufficient_credit', 'trial_unavailable'].includes(code);
@@ -314,7 +330,7 @@ $('open-billing').onclick = $('plan-open').onclick = $('empty-plan').onclick = $
   try { await loadBilling(); $('billing-history').open = false; $('billing').showModal(); } catch (error) { notice(message(error)); }
 };
 // Back from Stripe's page: show the new balance without a reload.
-document.addEventListener('visibilitychange', () => { if (!document.hidden && $('billing').open) Promise.all([loadBilling(), loadUsage(), $('billing-history').open && loadHistory()]).catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ['billing', 'report-dialog', 'pictures'].some(id => $(id).open)) Promise.all([loadBilling(), loadUsage(), $('billing-history').open && loadHistory()]).catch(() => {}); });
 $('retry-models').onclick = () => loadModels().catch(error => notice(message(error)));
 
 async function loadConversations() {
@@ -839,8 +855,10 @@ async function loadPictures() {
 }
 function showPictureCost() {
   const {perPictureMicroUsd, perByteMicroUsd} = state.pictures, bytes = new TextEncoder().encode($('picture-form').prompt.value.trim()).length;
+  const cost = perPictureMicroUsd + Math.ceil(bytes * perByteMicroUsd);
+  $('picture-cost').hidden = showShort('picture-short', $('make-picture').disabled ? 0 : cost, left => t('This picture can cost up to {0}, but your credit is {1}.', roundedUp(cost), left));
   $('picture-cost').textContent = $('make-picture').disabled ? t('Your picture is being made. This can take two minutes. You can close this page meanwhile.')
-    : t('Costs at most {0} of your credit. Only the real cost is taken.', roundedUp(perPictureMicroUsd + Math.ceil(bytes * perByteMicroUsd)));
+    : t('Costs at most {0} of your credit. Only the real cost is taken.', roundedUp(cost));
 }
 function pictureItem({id, prompt, state: progress, error, costMicroUsd, createdAt, model}) {
   const item = element('li'), text = element('p', '', prompt), actions = element('div', 'actions');
@@ -889,8 +907,12 @@ $('picture-form').onsubmit = async event => {
   $('make-picture').disabled = true;
   $('picture-error').textContent = '';
   try { await api('POST', '/api/pictures', {prompt: form.prompt.value, shape: form.shape.value}); form.prompt.value = ''; }
-  catch (error) { $('picture-error').textContent = pictureProblem(error); }
+  catch (error) {
+    $('picture-error').textContent = pictureProblem(error);
+    if (error.code === 'insufficient_credit') await loadBilling().catch(() => {});
+  }
   await loadPictures().catch(() => { $('make-picture').disabled = false; });
+  if (!$('picture-short').hidden) $('picture-error').textContent = ''; // said there, with a way on
 };
 const pictureProblem = error => error.code === 'insufficient_credit' ? t('This picture can cost up to {0}, but your credit is {1}.', usd(error.maxCostMicroUsd / 1e6, 4), usd(error.balanceMicroUsd / 1e6, 4)) : problem(error);
 
@@ -937,13 +959,18 @@ function renderReports() {
   }));
 }
 
+const reportCost = writer => usd(Math.ceil(writer.reportLimitMicroUsd / 1e4) / 100);
+function showReportShort() {
+  const writer = state.writers.find(m => m.id === $('report-form').writer.value);
+  return showShort('report-short', writer?.reportLimitMicroUsd ?? 0, (left, trial) => t(trial ? 'This report can cost up to {0}, but your free trial has {1} left.' : 'This report can cost up to {0}, but your credit is {1}.', reportCost(writer), left));
+}
 $('new-report').onclick = () => {
   toggleMenu(false);
   if (!state.files.length) { $('open-files').click(); $('files-error').textContent = t(ERRORS.no_files); return; }
   $('report-error').textContent = '';
   const {writer} = $('report-form');
   writer.replaceChildren(...(state.models.length ? [new Option(t('{0} (counts as {1} messages)', localModel(), 10), '')] : []),
-    ...state.writers.map(m => new Option(t('{0} (cloud, at most {1} of credit)', m.name, usd(Math.ceil(m.reportLimitMicroUsd / 1e4) / 100)), m.id)));
+    ...state.writers.map(m => new Option(t('{0} (cloud, at most {1} of credit)', m.name, reportCost(m)), m.id)));
   if (state.writers.some(m => m.id === $('model').value)) writer.value = $('model').value;
   $('report-writer').hidden = !state.writers.length;
   writer.onchange();
@@ -953,6 +980,8 @@ $('report-form').writer.onchange = () => {
   const cloud = Boolean($('report-form').writer.value);
   $('report-cloud-note').hidden = !cloud;
   $('report-units').hidden = cloud;
+  $('report-error').textContent = '';
+  showReportShort();
 };
 $('report-form').onsubmit = async event => {
   event.preventDefault();
@@ -963,7 +992,12 @@ $('report-form').onsubmit = async event => {
     $('report-dialog').close();
     await Promise.all([loadReports(), loadUsage()]);
     await showReport(id);
-  } catch (error) { $('report-error').textContent = message(error); }
+  } catch (error) {
+    // Said once: by the line with the button if it knows, otherwise here.
+    if (error.code === 'insufficient_credit') await loadBilling().catch(() => {});
+    if (error.code === 'insufficient_credit' && showReportShort()) $('report-short').scrollIntoView({block: 'nearest'}); // on a phone it may be above
+    else $('report-error').textContent = message(error);
+  }
 };
 
 async function showReport(id) {

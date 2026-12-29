@@ -25,6 +25,8 @@ export const ja = {
   'Your picture is being made. This can take two minutes. You can close this page meanwhile.': '画像を作成中です。2分ほどかかることがあります。この間、ページを閉じてもかまいません。',
   'Costs at most {0} of your credit. Only the real cost is taken.': '費用は最大{0}です。実際にかかった分だけをクレジットから引きます。',
   'This picture can cost up to {0}, but your credit is {1}.': 'この画像には最大{0}かかりますが、残高は{1}です。',
+  'This report can cost up to {0}, but your credit is {1}.': 'このレポートには最大{0}かかりますが、残高は{1}です。',
+  'This report can cost up to {0}, but your free trial has {1} left.': 'このレポートには最大{0}かかりますが、無料のお試しの残りは{1}です。',
   Memory: '記憶', 'Use memory in my chats': 'チャットで記憶を使う', 'After an answer, suggest what to remember': '回答の後に、覚える内容を提案する',
   'Things the AI should know in every chat. Only what you save here is remembered. Deleting a note does not change earlier chats.': 'どのチャットでもAIに知っておいてほしいことです。ここに保存した内容だけを覚えます。削除しても、過去のチャットは変わりません。',
   '{0}% of the space is used. All notes are sent with each message.': '容量の{0}%を使用中です。すべてのメモを、メッセージごとにAIへ渡します。',

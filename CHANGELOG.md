@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.87.0-alpha — 2026-12-29
+- A report or a picture that the credit or the free trial is too small for: the form says so when it opens, with both amounts and a button to the plans or to more credit. Before, a report was refused after the request had been written, without a way on. The plans open above the form, so what was written stays, and the message goes away by itself once more credit is there.
+
 ## 0.86.0-alpha — 2026-12-29
 - The text about cloud models above the message field took seven lines of a phone all the time. It is now shown in full until the first message, then as one line that opens again. That line still says that messages go to the provider, that they use credit, and what each option that is switched on costs more.
 - That text no longer shows below a report.

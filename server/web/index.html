@@ -168,6 +168,7 @@
     <label>Describe the picture <textarea name="prompt" dir="auto" rows="3" required maxlength="1000"></textarea></label>
     <label>Shape <select name="shape"><option value="square">Square</option><option value="wide">Wide</option><option value="tall">Tall</option></select></label>
     <p id="picture-cost" class="hint" role="status"></p>
+    <div id="picture-short" class="short" role="status" hidden><span></span> <button type="button" class="link"></button></div>
     <p id="picture-error" class="error" role="alert"></p>
     <div class="actions"><button id="make-picture" class="primary">Make the picture</button><button type="button" data-close>Close</button></div>
   </form>
@@ -197,6 +198,7 @@
   <h2 id="report-dialog-title">New report</h2>
   <form id="report-form">
     <p class="hint">The report uses all your files. Every sentence is checked against them, and unconfirmed sentences are left out.</p>
+    <div id="report-short" class="short" role="status" hidden><span></span> <button type="button" class="link"></button></div>
     <label>What should the report cover? <textarea name="topic" dir="auto" rows="4" required maxlength="2000"></textarea></label>
     <label id="report-writer" hidden>Written and checked by <select name="writer"></select></label>
     <p id="report-cloud-note" class="hint" hidden>Your request, the headings of your files and the passages the report needs are sent to the provider of this model. Only the actual AI cost is taken from your credit, also when a report fails or is cancelled.</p>

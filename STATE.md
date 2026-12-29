@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.86.0-alpha)
+# State — 2026-12-28 (0.87.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -88,7 +88,6 @@ Deep research, GitHub and coding agents, changing a picture, audio, video, web a
 - **Failed answers do not use quota.** Stopped answers with text do.
 
 ## Known debt
-- **A report that the credit is too small for** is refused only after the request was written, and the form has no button to the plans. Found by using the app as a new customer (0.86).
 - **The client for Claude's Messages API was written after the documentation** and never met the real service. The first real call needs the owner's approval. Reports work only with models that can answer without thinking.
 - Who stops a cloud answer pays for all that the model writes, also after the stop, because the documentation does not say what a closed connection costs. The first real calls can show whether closing it is cheaper (`docs/PAID_AI.md`).
 - A stop during a calculation, a search query or a report still takes the most that this one short call can have cost.

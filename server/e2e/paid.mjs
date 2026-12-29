@@ -128,7 +128,7 @@ try {
   await page.getByText('are sent to the provider of this model. Each message uses credit.').waitFor(); // in full before the first message
   await ask();
   await page.locator('#cloud-note:not([open])').waitFor();
-  await page.getByText('Cloud models are part of the paid plans').waitFor();
+  await page.locator('#notice').getByText('Cloud models are part of the paid plans').waitFor();
   assert.equal(calls, 0);
   await shot('22-no-credit');
   await page.locator('#open-pictures').click();
@@ -181,6 +181,7 @@ try {
   assert.equal(await form.locator('[name=writer]').inputValue(), 'cloud:m'); // the model chosen for the chat
   await form.getByText('are sent to the provider').waitFor();
   assert.equal(await page.locator('#report-units').isVisible(), false);
+  assert.equal(await page.locator('#report-short').isVisible(), false);
   await shot('27-cloud-report-start');
   await form.getByRole('button', {name: 'Start report'}).click();
   await page.locator('#report').getByText('Descale every 60 days.').waitFor();
@@ -312,7 +313,45 @@ try {
   await page.locator('#notice').getByText(/This message can cost up to \$0\.01\d*, but your credit is \$0\.005\./).waitFor();
   assert.equal(await page.getByRole('button', {name: 'Add credit'}).count(), 1);
   await shot('32-too-little-credit');
-  console.log('ok - low credit is said in time, and a refused message names its highest cost');
+  const formShort = page.locator('#report-short'), pictureShort = page.locator('#picture-short');
+  await page.getByRole('button', {name: 'New report'}).click();
+  await formShort.getByText(/^This report can cost up to \$0\.27, but your credit is \$0\.005\.$/).waitFor();
+  await form.locator('[name=topic]').fill('What I have already written');
+  await form.locator('[name=writer]').selectOption(''); // the model on this computer needs no credit
+  assert.equal(await formShort.isVisible(), false);
+  await form.locator('[name=writer]').selectOption('cloud:m');
+  await form.getByRole('button', {name: 'Start report'}).click();
+  await page.waitForResponse(r => r.url().endsWith('/api/billing'));
+  assert.deepEqual([await formShort.isVisible(), await page.locator('#report-error').textContent()], [true, '']); // said once
+  await shot('64-report-short');
+  await page.setViewportSize({width: 375, height: 420});
+  await page.evaluate(() => { document.querySelector('#report-dialog').scrollTop = 9999; });
+  assert.equal(await formShort.evaluate(e => e.getBoundingClientRect().bottom < e.closest('dialog').getBoundingClientRect().top), true); // out of sight
+  await form.getByRole('button', {name: 'Start report'}).click();
+  await page.waitForFunction(() => { const e = document.querySelector('#report-short'); return e.getBoundingClientRect().top >= e.closest('dialog').getBoundingClientRect().top; });
+  await page.setViewportSize({width: 1280, height: 800});
+  await formShort.getByRole('button', {name: 'Add credit'}).click();
+  await dialog.getByRole('link', {name: 'Add credit'}).waitFor();
+  // Paid on Stripe's page meanwhile; coming back is enough.
+  ledger.credit(user, 'test:more', 1_000_000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await formShort.waitFor({state: 'hidden'});
+  await close();
+  assert.equal(await form.locator('[name=topic]').inputValue(), 'What I have already written');
+  ledger.clawback(user, 'test:again', ledger.balance(user).availableMicroUsd - 5_000);
+  await page.locator('#report-dialog').getByRole('button', {name: 'Close'}).click();
+  await page.locator('#open-pictures').click();
+  await page.locator('#pictures textarea').fill('A red kite');
+  assert.equal(await pictureShort.isVisible(), false); // the page still believes in the credit from before
+  await page.locator('#make-picture').click();
+  await pictureShort.getByText(/^This picture can cost up to \$0\.12\d+, but your credit is \$0\.005\.$/).waitFor();
+  assert.deepEqual([await page.locator('#picture-error').textContent(), await page.locator('#picture-cost').isVisible(), await page.locator('#pictures textarea').inputValue()], ['', false, 'A red kite']);
+  await shot('65-picture-short');
+  await pictureShort.getByRole('button', {name: 'Add credit'}).click();
+  await dialog.getByRole('link', {name: 'Add credit'}).waitFor();
+  await close();
+  await page.locator('#pictures').getByRole('button', {name: 'Close'}).first().click();
+  console.log('ok - low credit is said in time, also before a report or a picture is asked for, and what was written stays');
 
   await page.getByRole('button', {name: 'Account', exact: true}).click();
   const account = page.locator('#delete-account'), cancelled = account.getByLabel('I have cancelled my subscription');
@@ -429,7 +468,7 @@ try {
   if (folder) await first.screenshot({path: `${folder}/35-hosted-free.png`});
   await first.getByLabel('Message', {exact: true}).fill('Hello');
   await first.keyboard.press('Enter');
-  await first.getByText('Cloud models are part of the paid plans.', {exact: true}).waitFor();
+  await first.locator('#notice').getByText('Cloud models are part of the paid plans.', {exact: true}).waitFor();
   await first.locator('#empty-plan').click();
   await first.locator('#billing').getByText('$2.80 of credit for cloud models a month').waitFor();
   assert.equal(await first.locator('#billing').getByText('Models without credit').first().isVisible(), false);
@@ -559,6 +598,16 @@ try {
   await plan.getByText('You can try the cloud models free, once, with $0.02 of credit.').waitFor();
   await look('39-trial-plan');
   await plan.getByRole('button', {name: 'Close'}).click();
+  await visitor.locator('#file-input').setInputFiles({name: 'coffee.md', mimeType: 'text/markdown', buffer: Buffer.from('# Coffee\nDescale every 60 days.\n')});
+  await visitor.locator('#use-files-label').waitFor();
+  await visitor.locator('#new-report').click();
+  await visitor.locator('#report-short').getByText(/^This report can cost up to \$0\.\d\d, but your free trial has \$0\.02 left\.$/).waitFor(); // before a word is written
+  await look('38b-trial-report');
+  await visitor.locator('#report-short').getByRole('button', {name: 'See the paid plans'}).click();
+  await plan.getByRole('link', {name: 'Subscribe to Light'}).waitFor();
+  await plan.getByRole('button', {name: 'Close'}).click();
+  await visitor.locator('#report-dialog').getByRole('button', {name: 'Close'}).click();
+  await visitor.locator('#use-files').uncheck();
   await visitor.getByLabel('Message', {exact: true}).fill('Please have this declined');
   await visitor.keyboard.press('Enter');
   await visitor.getByText('declined this message, so there is no answer. No credit was used.').waitFor();

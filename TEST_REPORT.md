@@ -1,4 +1,4 @@
-# Test report — 2026-12-28 (0.86.0-alpha)
+# Test report — 2026-12-28 (0.87.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
@@ -22,7 +22,7 @@ Tested with stand-ins only, no real payment: limits before and after a payment, 
 Calculated with the code of the app, without any AI: a model for $5 and $25 per million tokens with 200,000 tokens of context held up to $2.03 for one message in a Japanese chat of 50 messages, of $7.90 credit a month. Since 0.54 the request is fitted to the credit: in 45 combinations of language, length and credit the held amount never exceeded the credit (at most 89% of it).
 
 ## The app as a new customer uses it
-On 2026-12-29, on a server without a local model and with stand-ins for Stripe, the cloud models and the picture service: visit, a password that is too short, account, free trial, files, a question, a refused report, plans, payment, answer, report, picture, deleting the account with a wrong and the right password. English and Japanese, 1280 and 375 pixels: all four went through, nothing was wider than the screen, no errors of the page. Looked at by the developer, not by a customer. Not tried: a real phone, a screen reader.
+On 2026-12-29, on a server without a local model and with stand-ins for Stripe, the cloud models and the picture service: visit, a password that is too short, account, free trial, files, a question, a refused report, plans, payment, answer, report, picture, deleting the account with a wrong and the right password. English and Japanese, 1280 and 375 pixels: all four went through, nothing was wider than the screen, no errors of the page. Looked at by the developer, not by a customer. Since 0.87 the refused report says before it is written that the trial is too small, with a button to the plans; so does a picture. Not tried: a real phone, a screen reader.
 
 ## Reports about long files
 With stand-ins: the search is made once, only for long files, only with a cloud model and a helper; its cost is part of the report and of its limit; nothing found, a refused search, a broken connection and a search that is too dear all still give a report. With a local model in place of the cloud models: 9 instead of 1 of 34 facts for the writer on new requests (`docs/EXPERIMENTS.md`). Not measured: any cloud model.
