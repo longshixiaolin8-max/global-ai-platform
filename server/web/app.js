@@ -1,8 +1,10 @@
 import {hosted, language, setLanguage, t, translatePage} from './i18n.js';
 import {wrongSums} from './arithmetic.js';
+import {keepFocus} from './focus.js';
 import {CALCULATED, calculationText, chatMarkdown, CHECKED_BY, citedSources, FILE_DAY, FILE_SUM, fileName, parseInline, parseMarkdown, readable, ONLY_AN_OPINION, SAW_PART, sawPartOfTable, WRONG_DAYS, WRONG_SUM} from './markdown.js';
 
 translatePage();
+keepFocus();
 const $ = id => document.getElementById(id);
 const FEW = {chatCount: 200, reportCount: 3}; // reports stand above the chats, so only a few are shown at first
 const state = {...FEW, tasks: [], project: null, projects: [], conversation: null, temporary: false, conversations: [], models: [], files: [], skills: [], reports: [], cloud: [], writers: [], billing: {available: false}, report: null, poll: null, abort: null, registering: false, asked: {}};
@@ -637,6 +639,7 @@ function renderConversations() {
   const {found} = state, shown = found?.conversations ?? state.conversations;
   $('search').hidden = !state.conversations.length && !state.reports.length && !state.projects.length && !found;
   $('chats-group').hidden = !shown.length;
+  $('skip-list').hidden = shown.length <= 10;
   $('more-chats').hidden = !state.moreChats || Boolean(found);
   $('conversations').replaceChildren(...shown.map(({id, title, excerpt, project, unread}) => {
     const [, date, request] = /^(\d{4}-\d\d-\d\d) (.+)$/s.exec(title) ?? []; // an answer of a task: the date would take the place of the words
@@ -660,6 +663,7 @@ async function showMore(list, load) {
   try { await load(); } catch (error) { return notice(message(error)); }
   $(list).children[before]?.firstElementChild.focus();
 }
+$('skip-list').onclick = () => { [$('plan-open'), $('open-projects')].find(b => b.checkVisibility()).focus(); };
 $('more-chats').onclick = () => { state.chatCount += 200; showMore('conversations', loadConversations); };
 $('more-reports').onclick = () => {
   if (state.found) return showMore('reports', () => { state.found.all = true; renderReports(); });
@@ -2299,8 +2303,8 @@ function copyButton(text) {
   const copy = element('button', 'link', t('Copy'));
   copy.type = 'button';
   copy.onclick = async () => {
-    try { await navigator.clipboard.writeText(text); copy.textContent = t('Copied'); }
-    catch { copy.textContent = t('Copy failed'); }
+    try { await navigator.clipboard.writeText(text); copy.textContent = $('status').textContent = t('Copied'); }
+    catch { copy.textContent = $('status').textContent = t('Copy failed'); }
   };
   return copy;
 }

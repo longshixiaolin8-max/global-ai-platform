@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.115.0-alpha — 2026-12-29
+- **Working without a mouse**: when a window closes, a line is deleted or the phone menu goes away, the keyboard keeps its place. Before, it often went back to the top of the page. "Skip the list" leads past a long list of chats.
+- **Enlarged pages and low screens**: at 200% and 400%, and on a phone on its side, the list of chats is no longer pressed to nothing, and everything can be reached by scrolling.
+- The size of letters that is set in the browser is used; the app had fixed it at 16 pixels.
+- Copying an answer is announced to screen readers.
+
 ## 0.114.0-alpha — 2026-12-29
 - **The search finds reports as well**, by their request, title, headings and sentences, in all projects. Sentences that were left out of a report are not found.
 - With more than ten files, the Files window has a search by name.

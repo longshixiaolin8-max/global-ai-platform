@@ -491,7 +491,8 @@ try {
   await page.setViewportSize({width: 375, height: 420});
   await page.evaluate(() => { document.querySelector('#report-dialog').scrollTop = 9999; });
   assert.equal(await formShort.evaluate(e => e.getBoundingClientRect().bottom < e.closest('dialog').getBoundingClientRect().top), true); // out of sight
-  await form.getByRole('button', {name: 'Start report'}).click();
+  await form.getByRole('button', {name: 'Start report'}).press('Enter'); // the keys return to the button, but the reason stays in sight
+  await page.waitForFunction(() => !document.querySelector('#report-form .primary').disabled);
   await page.waitForFunction(() => { const e = document.querySelector('#report-short'); return e.getBoundingClientRect().top >= e.closest('dialog').getBoundingClientRect().top; });
   await page.setViewportSize({width: 1280, height: 800});
   await formShort.getByRole('button', {name: 'Add credit'}).click();
@@ -1327,6 +1328,106 @@ try {
     await page.locator('#file-list').getByText('New one.md').waitFor();
     assert.deepEqual([await wanted.inputValue(), await names.count()], ['', had + 13], 'an added file is not hidden');
     console.log('ok - reports are found by what they say, and files by their name');
+  }
+  {
+    // Somebody who works with the keys keeps the place when a window, a line or the menu goes away.
+    const at = () => page.evaluate(() => { const a = document.activeElement; return a.id || a.textContent.trim(); }), press = key => page.keyboard.press(key);
+    const tabTo = async (selector, key = 'Tab') => {
+      for (let i = 0; i < 90; i++) { if (await page.evaluate(s => document.activeElement.matches(s), selector)) return; await press(key); }
+      assert.fail(`the keys do not reach ${selector}, they are at ${await at()}`);
+    };
+    const settled = async (wanted, why) => { await page.waitForFunction(w => { const a = document.activeElement; return (a.id || a.textContent.trim()) === w; }, wanted, {timeout: 3000}).catch(async () => assert.equal(await at(), wanted, why)); };
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.reload();
+    await page.locator('#conversations li').nth(20).waitFor();
+    await page.locator('#new-chat').focus();
+    await tabTo('#skip-list');
+    await shot('67-skip-list');
+    await press('Enter'); // not through 200 chats
+    await tabTo('#open-files');
+    await press('Enter');
+    const lines = page.locator('#file-list li'), last = lines.last(), all = await lines.first().waitFor().then(() => lines.count());
+    await tabTo('#file-list li:nth-child(2) button:last-of-type');
+    const label = await at(), next = await lines.nth(2).getByRole('button').last().textContent();
+    assert.match(label, /^Delete/);
+    page.once('dialog', dialog => dialog.accept());
+    await press('Enter');
+    await lines.nth(all - 1).waitFor({state: 'detached'});
+    await settled(next, 'the same button of the line that has taken the place');
+    await press('Escape');
+    await settled('open-files');
+    await page.locator('#conversations button').first().focus();
+    await press('Enter');
+    await page.locator('#delete-chat').waitFor();
+    await tabTo('#delete-chat', 'Shift+Tab');
+    page.once('dialog', dialog => dialog.accept());
+    await press('Enter');
+    await settled('input', 'a deleted chat');
+    // With a mouse nothing is moved: on a phone it would open the keyboard.
+    await page.locator('#conversations button').first().click();
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#delete-chat').click();
+    await page.locator('#delete-chat').waitFor({state: 'hidden'});
+    await page.setViewportSize({width: 375, height: 740});
+    await page.locator('#menu').click();
+    await page.locator('#open-memory').click();
+    await page.locator('#memory').getByRole('button', {name: 'Close'}).click();
+    assert.notEqual(await at(), 'menu', 'not after a tap');
+    await page.locator('#menu').focus();
+    for (const id of ['open-files', 'open-account', 'open-projects']) {
+      await press('Enter');
+      await tabTo('#skip-list');
+      await press('Enter');
+      await tabTo(`#${id}`);
+      await press('Enter');
+      await page.locator('dialog[open]').waitFor();
+      await press('Escape');
+      await settled('menu', `after ${id} on a phone`);
+    }
+    console.log('ok - the keys keep their place when a window closes or a line is deleted');
+
+    // Enlarged to 200% or 400%, on a phone on its side, or with large letters set in the browser, everything can still be reached.
+    const usable = async (page, name) => {
+      const narrow = await page.locator('#menu').isVisible();
+      if (narrow) { await page.locator('#menu').click(); await page.waitForTimeout(300); }
+      const list = await page.locator('#sidebar nav').boundingBox();
+      assert.ok(list.height >= 100, `${name}: the list of chats is ${list.height} px high`);
+      const [height, wanted] = await page.locator('#search').evaluate(e => [e.offsetHeight, parseFloat(getComputedStyle(e).fontSize) * 1.9]);
+      assert.ok(height >= wanted, `${name}: the search is ${height} px high`);
+      for (const start of ['#new-chat', '#conversations button']) {
+        if (await page.locator('#menu').isVisible() && !await page.locator('#new-chat').isVisible()) await page.locator('#menu').click();
+        await page.locator(start).first().click({timeout: 3000});
+        await page.waitForTimeout(300);
+        const seen = await page.evaluate(() => {
+          const box = id => document.getElementById(id).getBoundingClientRect(), chat = document.getElementById('chat');
+          chat.scrollTop = chat.scrollHeight;
+          const row = box('send'), field = box('input');
+          return {messages: box('scroll').height, below: Math.round(row.bottom - innerHeight), covered: Math.round(field.bottom - row.top), cut: ['composer', 'cloud-note'].some(id => document.getElementById(id).scrollHeight > document.getElementById(id).clientHeight + 1), wide: document.documentElement.scrollWidth - innerWidth};
+        });
+        assert.ok(seen.messages >= 100 && seen.below <= 0 && seen.covered <= 0 && !seen.cut && seen.wide <= 0, `${name}: ${JSON.stringify(seen)}`);
+      }
+      if (folder) await page.screenshot({path: `${folder}/67-${name}.png`});
+    };
+    for (const [name, width, height] of [['zoom-200', 640, 360], ['zoom-400', 320, 256], ['phone-on-its-side', 844, 390]]) {
+      await page.setViewportSize({width, height});
+      await page.reload();
+      await page.locator('#input').waitFor();
+      await usable(page, name);
+    }
+    const large = await chromium.launch({args: ['--blink-settings=defaultFontSize=32']});
+    try {
+      const reader = await (await large.newContext({storageState: await page.context().storageState()})).newPage();
+      for (const [name, width, height] of [['large-letters', 1280, 800], ['large-letters-phone', 375, 740]]) {
+        await reader.setViewportSize({width, height});
+        await reader.goto(base);
+        await reader.locator('#input').waitFor();
+        assert.equal(await reader.evaluate(() => getComputedStyle(document.body).fontSize), '32px', 'the size that the browser is set to');
+        assert.equal(await reader.locator('#menu').isVisible(), true, 'the lines are too narrow next to the menu');
+        await usable(reader, name);
+      }
+    } finally { await large.close(); }
+    await page.setViewportSize({width: 1280, height: 800});
+    console.log('ok - enlarged, on a low screen and with large letters, everything can be reached');
   }
   assert.deepEqual(problems, []);
   console.log('ok - Japanese, 375px, no browser errors');
