@@ -172,7 +172,7 @@ test('answers use the user\'s files, record sources, and say when nothing matche
   assert.equal((await c.json('GET', `/api/files/${file.id}/passages/0`)).content, 'The launch code is walnut.');
   for (const [method, path] of [['GET', `/api/files/${file.id}/passages/0`], ['DELETE', `/api/files/${file.id}`]])
     assert.equal((await other.json(method, path)).status, 404);
-  assert.deepEqual((await c.json('GET', '/api/export')).files, [{name: '計画.md', content: 'The launch code is walnut.'}]);
+  assert.deepEqual((await c.json('GET', '/api/export')).files, [{name: '計画.md', project: null, content: 'The launch code is walnut.'}]);
   assert.equal((await c.json('DELETE', `/api/files/${file.id}`)).status, 200);
   assert.equal((await c.json('GET', `/api/files/${file.id}/passages/0`)).status, 404);
 });
@@ -307,6 +307,102 @@ test('a total over a table is worked out by the program, and shown with how it c
   }
   assert.equal((await c.json('DELETE', `/api/files/${(await upload.json()).id}`)).status, 200);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sheet_tables').get().n, 0);
+});
+
+test('projects: answers and reports see only the files of their project, and nothing is lost when one is deleted', async t => {
+  const {client, behaviour, db} = await start(t, {plans: {free: {weeklyUnits: 90, monthlyUnits: 90, maxConcurrent: 2}}});
+  behaviour.vector = () => [1, 0]; // every passage has the meaning of every question
+  const c = client(), other = client();
+  await c.signUp(); await other.signUp();
+  const upload = async (who, name, text, project = '') => {
+    const r = await fetch(`${who.base}/api/files?name=${name}&project=${project}`, {method: 'POST', body: text, headers: {origin: who.base, cookie: who.cookie()}});
+    return {status: r.status, ...await r.json()};
+  };
+  const make = (name, who = c) => who.json('POST', '/api/projects', {name});
+  const a = await make(' Launch   2027 '), b = await make('Garden');
+  assert.deepEqual([a.status, a.name], [201, 'Launch 2027']);
+  for (const [name, error] of [['Garden', 'project_exists'], [' ', 'invalid_project_name'], ['x'.repeat(61), 'invalid_project_name'], [5, 'invalid_project_name']]) assert.equal((await make(name)).error, error);
+  assert.deepEqual((await c.json('GET', '/api/projects')).projects.map(p => p.name), ['Garden', 'Launch 2027']);
+
+  const nuts = {[a.id]: 'walnut', [b.id]: 'hazelnut', '': 'pecan'}, files = {}, chats = {};
+  for (const [project, nut] of Object.entries(nuts)) {
+    files[project] = await upload(c, `${nut}.txt`, `The secret code is ${nut}.`, project);
+    assert.equal(files[project].status, 201);
+    chats[project] = await c.json('POST', `/api/conversations?project=${project}`);
+    assert.equal(chats[project].project, project || null);
+  }
+  assert.equal((await upload(c, 'walnut.txt', 'x', a.id)).error, 'file_exists');
+  assert.equal((await upload(c, 'walnut.txt', 'x', b.id)).error, 'file_elsewhere');
+  while ((await c.json('GET', '/api/files')).meaning.pending) await new Promise(r => setTimeout(r, 10));
+  const list = async (what, project) => (await c.json('GET', `/api/${what}?project=${project}`))[what];
+  const sees = async (chat, question = 'What is the secret code?') => {
+    const {lines} = await c.chat(chat.id, question, {useFiles: true});
+    return [lines[0].sources.map(s => s.name), Object.values(nuts).filter(nut => behaviour.requests.at(-1).messages.at(-1).content.includes(nut))];
+  };
+  for (const [project, nut] of Object.entries(nuts)) {
+    assert.deepEqual(await sees(chats[project]), [[`${nut}.txt`], [nut]]);
+    assert.deepEqual(await sees(chats[project], 'Something in other words?'), [[`${nut}.txt`], [nut]], 'by meaning');
+    assert.deepEqual((await list('files', project)).map(f => f.name), [`${nut}.txt`]);
+    assert.deepEqual((await list('conversations', project)).map(f => f.id), [chats[project].id]);
+  }
+  assert.equal((await c.json('POST', '/api/conversations/search', {query: 'secret'})).conversations.length, 3, 'all chats are searched');
+
+  // A chat and a file can change their place.
+  const chat = chats[''];
+  assert.equal((await c.json('PUT', `/api/conversations/${chat.id}`, {title: 'Moved', project: b.id})).title, 'Moved');
+  assert.deepEqual(await sees(chat), [['hazelnut.txt'], ['hazelnut']]);
+  assert.equal((await c.json('PUT', `/api/conversations/${chat.id}`, {title: 'Again'})).status, 200);
+  assert.equal((await c.json('GET', `/api/conversations/${chat.id}`)).project, b.id, 'a new name does not move it');
+  assert.equal((await c.json('PUT', `/api/files/${files[''].id}`, {project: a.id})).status, 200);
+  assert.deepEqual((await list('files', a.id)).map(f => f.name).sort(), ['pecan.txt', 'walnut.txt']);
+  assert.equal((await c.json('PUT', `/api/files/${files[''].id}`, {project: null})).status, 200);
+  for (const project of [undefined, 5]) assert.equal((await c.json('PUT', `/api/files/${files[''].id}`, {project})).status, 400);
+
+  // Nobody reaches the projects of somebody else, nor puts anything into them.
+  const theirs = await upload(other, 'theirs.txt', 'Their code is almond.');
+  const theirChat = await other.json('POST', '/api/conversations');
+  for (const [method, path, body] of [['GET', `/api/files?project=${a.id}`], ['GET', `/api/conversations?project=${a.id}`], ['GET', `/api/reports?project=${a.id}`],
+    ['POST', `/api/conversations?project=${a.id}`], ['PUT', `/api/projects/${a.id}`, {name: 'Mine'}], ['DELETE', `/api/projects/${a.id}`],
+    ['PUT', `/api/files/${theirs.id}`, {project: a.id}], ['PUT', `/api/conversations/${theirChat.id}`, {title: 'T', project: a.id}]])
+    assert.deepEqual(await other.json(method, path, body).then(r => [r.status, r.error]), [404, 'project_not_found'], `${method} ${path}`);
+  assert.equal((await other.json('PUT', `/api/files/${files[a.id].id}`, {project: null})).status, 404);
+  assert.equal((await upload(other, 'x.txt', 'x', a.id)).status, 404);
+  assert.deepEqual((await other.json('GET', '/api/projects')).projects, []);
+  assert.equal((await list('files', a.id)).length, 1);
+
+  // A report reads only the files of its project, and the project stays until it is written.
+  let go;
+  let written = 0;
+  const held = new Promise(resolve => { go = resolve; }), read = [];
+  behaviour.reply = async (res, {messages: [{content}]}) => {
+    read.push(content);
+    await held;
+    res.end(sse(delta(content.startsWith('Plan a') ? JSON.stringify({title: 'Code', sections: [{heading: 'Code', materials: [1], question: 'secret code'}]})
+      : content.startsWith('Text:') ? 'Yes' : !content.includes('Section: ') || written++ ? 'The secret code is hazelnut [1].' : 'NONE', 'stop'), '[DONE]'));
+  };
+  const {id} = await c.json('POST', `/api/reports?project=${b.id}`, {topic: 'Secret code', model: 'tiny'});
+  assert.equal((await c.json('DELETE', `/api/projects/${b.id}`)).error, 'project_busy');
+  go();
+  let report;
+  do { await new Promise(r => setTimeout(r, 10)); report = await c.json('GET', `/api/reports/${id}`); } while (report.state === 'running');
+  assert.deepEqual([report.project, report.result.sources.map(s => s.name)], [b.id, ['hazelnut.txt']]);
+  assert.ok(written >= 2, 'the passages of the plan and those of the search were used');
+  assert.ok(read.every(text => !/walnut|pecan/.test(text)));
+  assert.deepEqual([(await list('reports', b.id)).length, (await list('reports', '')).length], [1, 0]);
+
+  assert.equal((await c.json('PUT', `/api/projects/${b.id}`, {name: 'Garden'})).status, 200, 'the same name again');
+  assert.equal((await c.json('PUT', `/api/projects/${b.id}`, {name: 'Yard'})).name, 'Yard');
+  const saved = await c.json('GET', '/api/export');
+  assert.deepEqual([saved.projects.map(p => p.name), saved.files.length, saved.conversations.length, saved.reports[0].project], [['Launch 2027', 'Yard'], 3, 3, b.id]);
+  assert.equal((await c.json('DELETE', `/api/projects/${b.id}`)).status, 200);
+  assert.equal((await c.json('GET', `/api/files?project=${b.id}`)).error, 'project_not_found');
+  assert.deepEqual((await list('files', '')).map(f => f.name).sort(), ['hazelnut.txt', 'pecan.txt']);
+  assert.deepEqual([(await list('conversations', '')).length, (await list('reports', '')).length], [2, 1]);
+  assert.equal((await c.json('GET', `/api/conversations/${chats[b.id].id}`)).messages.length, 4);
+  for (let i = 2; i <= 50; i++) assert.equal((await make(`P${i}`)).status, 201);
+  assert.equal((await make('One more')).error, 'too_many_projects');
+  assert.equal((await c.json('DELETE', '/api/me', {password: PASSWORD})).status, 200);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM projects').get().n, 0);
 });
 
 test('skills over HTTP: chosen, automatic, private, and only the used one reaches the model', async t => {
@@ -589,7 +685,7 @@ test('search finds words in any chat and script, and only in the user\'s own', a
   const user = db.prepare('SELECT user_id AS id FROM sessions ORDER BY rowid LIMIT 1').get().id;
   const add = (title, content, at) => {
     const id = randomUUID();
-    db.prepare('INSERT INTO conversations VALUES (?,?,?,?,?)').run(id, user, title, at, at);
+    db.prepare('INSERT INTO conversations (id,user_id,title,created_at,updated_at) VALUES (?,?,?,?,?)').run(id, user, title, at, at);
     db.prepare("INSERT INTO messages (conversation_id,role,content,created_at) VALUES (?,'user',?,?)").run(id, content, at);
     return id;
   };

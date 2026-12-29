@@ -5,6 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {askedBefore, tx} from './db.mjs';
 import {paidCalls, reportInputTokens, reportLimit} from './paid-calls.mjs';
 import {MAX_FOUND} from './passage-finder.mjs';
+import {EVERYWHERE, inScope, scope} from './projects.mjs';
 import {createCaller, reportMarkdown, writeReport} from './report.mjs';
 
 export const REPORT_UNITS = 10;
@@ -23,26 +24,26 @@ export class ReportJobs {
   }
 
   /** paid: the settings of a cloud model that writes the report instead of `model`. helper: a cheap one that looks for the passages first. */
-  start(user, plan, {topic, model, paid = null, helper = null, today = null, id = randomUUID()}) {
+  start(user, plan, {topic, model, paid = null, helper = null, today = null, id = randomUUID(), project = null}) {
     const before = askedBefore(this.#db, 'reports', user.id, id);
     if (before) return before;
     if (this.#running.has(user.id)) return {ok: false, reason: 'report_running'};
-    const files = this.#knowledge.export(user.id);
+    const files = this.#knowledge.export(user.id, project);
     if (!files.length) return {ok: false, reason: 'no_files'};
     const hold = this.#ledger.reserve({accountId: user.id, requestId: id, units: REPORT_UNITS, maxCostMicroUsd: paid ? reportLimit(paid) : 0,
       plan, ttlMs: this.#timeoutMs + 60_000});
     if (!hold.ok) return hold;
     // For a cloud model this only made sure that the credit covers the most it can cost; the calls are held one by one.
     if (paid) this.#ledger.cancel(user.id, id); else this.#ledger.markDispatched(user.id, id);
-    this.#db.prepare("INSERT INTO reports (id,user_id,topic,model,cloud,state,created_at) VALUES (?,?,?,?,?,'running',?)")
-      .run(id, user.id, topic, paid?.name ?? model, paid ? 1 : 0, Date.now());
+    this.#db.prepare("INSERT INTO reports (id,user_id,topic,model,cloud,state,created_at,project_id) VALUES (?,?,?,?,?,'running',?,?)")
+      .run(id, user.id, topic, paid?.name ?? model, paid ? 1 : 0, Date.now(), project);
     const job = {id, controller: new AbortController()};
     this.#running.set(user.id, job);
-    job.finished = this.#run(user.id, job, {topic, model, paid, helper, plan, today, files}).finally(() => this.#running.delete(user.id));
+    job.finished = this.#run(user.id, job, {topic, model, paid, helper, plan, today, files, project}).finally(() => this.#running.delete(user.id));
     return {ok: true, id};
   }
 
-  async #run(userId, {id, controller}, {topic, model, paid, helper, plan, today, files}) {
+  async #run(userId, {id, controller}, {topic, model, paid, helper, plan, today, files, project}) {
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; controller.abort(); }, this.#timeoutMs);
     try {
@@ -50,9 +51,9 @@ export class ReportJobs {
       const looking = paid && helper ? paidCalls({cloud: this.#cloud, ledger: this.#ledger, accountId: userId, id: `${id}:find`, model: helper, plan, limitMicroUsd: reportLimit(paid) / 2, pausesMs: []}) : null;
       const find = looking && (async question => {
         let chosen = [];
-        try { chosen = await this.#finder.find({ai: looking, model: helper, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(this.#findMs)]), userId, question}); }
+        try { chosen = await this.#finder.find({ai: looking, model: helper, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(this.#findMs)]), userId, question, project}); }
         catch (error) { if (!controller.signal.aborted && !PAID_STOPS.has(error.code)) this.#log(error); } // the headings are enough for a report
-        return chosen.length ? this.#knowledge.search(userId, '', {limit: MAX_FOUND, chosen}) : [];
+        return chosen.length ? this.#knowledge.search(userId, '', {limit: MAX_FOUND, chosen, project}) : [];
       });
       const ai = paid ? paidCalls({cloud: this.#cloud, ledger: this.#ledger, accountId: userId, id, model: paid, plan, limitMicroUsd: () => reportLimit(paid) - (looking?.costMicroUsd ?? 0)}) : this.#ai;
       const caller = createCaller(ai, model, controller.signal), tokens = Math.floor((paid ? reportInputTokens(paid) : this.#maxInputTokens) / 2);
@@ -60,7 +61,7 @@ export class ReportJobs {
       const result = await writeReport({caller, topic,
         today, files, maxOutlineTokens: tokens, maxPassageTokens: tokens,
         search: async (question, options) => this.#knowledge.search(userId, question,
-          {...options, vector: await this.#embeddings?.query(question, controller.signal)}),
+          {...options, project, vector: await this.#embeddings?.query(question, controller.signal)}),
         locate: ({name, line}) => this.#knowledge.passageAtLine(userId, name, line),
         find, onProgress: progress => saveProgress.run(JSON.stringify(progress), id)});
       if (!timedOut) controller.signal.throwIfAborted(); // what came back in spite of the time limit is complete
@@ -85,14 +86,14 @@ export class ReportJobs {
     });
   }
 
-  list(userId) {
-    return this.#db.prepare(`SELECT id, topic, state, created_at AS createdAt FROM reports
-      WHERE user_id=? ORDER BY created_at DESC, id LIMIT 100`).all(userId);
+  list(userId, project = null) {
+    return this.#db.prepare(`SELECT id, topic, state, created_at AS createdAt, project_id AS project FROM reports
+      WHERE user_id=? AND ${inScope()} ORDER BY created_at DESC, id LIMIT 100`).all(userId, ...scope(project));
   }
 
   get(userId, id) {
     const row = this.#db.prepare(`SELECT id, topic, model, cloud, state, progress, result, error, created_at AS createdAt,
-      finished_at AS finishedAt FROM reports WHERE id=? AND user_id=?`).get(id, userId);
+      finished_at AS finishedAt, project_id AS project FROM reports WHERE id=? AND user_id=?`).get(id, userId);
     return row ? {...row, cloud: row.cloud === 1, ...(row.cloud && {costMicroUsd: this.#ledger.costOf(userId, id)}), ...(row.state === 'running' && {seconds: Math.round((Date.now() - row.createdAt) / 1000)}), progress: row.progress && JSON.parse(row.progress), result: row.result && JSON.parse(row.result)} : null;
   }
 
@@ -102,7 +103,7 @@ export class ReportJobs {
   }
 
   export(userId) {
-    return this.list(userId).filter(r => r.state === 'done').map(({id, topic}) => ({topic, markdown: this.markdown(userId, id)}));
+    return this.list(userId, EVERYWHERE).filter(r => r.state === 'done').map(({id, topic, project}) => ({topic, project, markdown: this.markdown(userId, id)}));
   }
 
   /** Stops a running report, or deletes a finished one. */

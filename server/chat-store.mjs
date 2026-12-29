@@ -2,6 +2,7 @@
 import {randomUUID} from 'node:crypto';
 import {setImmediate} from 'node:timers/promises';
 import {tx} from './db.mjs';
+import {inScope, scope} from './projects.mjs';
 
 const MAX_RESULTS = 50, AT_ONCE = 20;
 export const MAX_TITLE = 200;
@@ -10,20 +11,20 @@ export class ChatStore {
   #db;
   constructor(db) { this.#db = db; }
 
-  list(userId) {
-    return this.#db.prepare(`SELECT id, title, updated_at AS updatedAt FROM conversations
-      WHERE user_id=? ORDER BY updated_at DESC, id LIMIT 200`).all(userId);
+  list(userId, project = null) {
+    return this.#db.prepare(`SELECT id, title, updated_at AS updatedAt, project_id AS project FROM conversations
+      WHERE user_id=? AND ${inScope()} ORDER BY updated_at DESC, id LIMIT 200`).all(userId, ...scope(project));
   }
 
-  create(userId, now = Date.now()) {
-    const conversation = {id: randomUUID(), title: 'New chat', updatedAt: now};
-    this.#db.prepare('INSERT INTO conversations VALUES (?,?,?,?,?)')
-      .run(conversation.id, userId, conversation.title, now, now);
+  create(userId, {project = null, now = Date.now()} = {}) {
+    const conversation = {id: randomUUID(), title: 'New chat', updatedAt: now, project};
+    this.#db.prepare('INSERT INTO conversations (id,user_id,title,created_at,updated_at,project_id) VALUES (?,?,?,?,?,?)')
+      .run(conversation.id, userId, conversation.title, now, now, project);
     return conversation;
   }
 
   get(userId, conversationId) {
-    const conversation = this.#db.prepare(`SELECT id, title, updated_at AS updatedAt FROM conversations
+    const conversation = this.#db.prepare(`SELECT id, title, updated_at AS updatedAt, project_id AS project FROM conversations
       WHERE id=? AND user_id=?`).get(conversationId, userId);
     if (!conversation) return null;
     return {...conversation, messages: this.#db.prepare(`SELECT role, content, model, truncated, sources, skill,
@@ -45,7 +46,7 @@ export class ChatStore {
     const words = [...new Set(plain(query).toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 10), results = [];
     if (!words.length) return results;
     const has = text => { const lower = text.toLowerCase(); return words.every(w => lower.includes(w)); };
-    const all = this.#db.prepare('SELECT id, title, updated_at AS updatedAt FROM conversations WHERE user_id=? ORDER BY updated_at DESC, id').all(userId);
+    const all = this.#db.prepare('SELECT id, title, updated_at AS updatedAt, project_id AS project FROM conversations WHERE user_id=? ORDER BY updated_at DESC, id').all(userId);
     const messages = this.#db.prepare('SELECT content FROM messages WHERE conversation_id=? ORDER BY seq');
     for (const [i, chat] of all.entries()) {
       if (i % AT_ONCE === AT_ONCE - 1) await setImmediate(); // lets other people's requests in between

@@ -1,16 +1,16 @@
-# Test report — 2026-12-28 (0.98.0-alpha)
+# Test report — 2026-12-28 (0.99.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 422 passed, 0 failed |
+| `npm test` | 423 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.68.0-alpha. A run before it was stopped by its time limit of 280 s after 15 steps, while `npm run check` ran at the same time. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 26 of 26 steps: back from Stripe's page before and after the payment is reported, a picture and a report asked for while the connection breaks, a lost connection and a closed page, three plans to choose from, pictures, a change to a larger plan, a passage found by a small cloud model, memory suggestions only after switching them on, questions first by a small cloud model, a skill chosen by a small cloud model, a stopped answer at its real cost, an answer from the web, a declined message, an exact total prepared by the cloud model, the free trial from its offer to its end, a server without a local model, the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
 | axe-core (WCAG 2.2 A and AA, and best practices), 11 screens and dialogs, light on desktop and dark on a phone | 0 violations. Automatic checks find only some problems; nobody has tested with a screen reader |
-| `node server/e2e/answers.mjs`, a stand-in for the model | 25 of 25 steps: signed out while writing, the next person at the same computer, wrong weekdays named below an answer, a wrong total corrected, the first screen on a phone, a report about this year, deleting the account, writing the rest of an answer, PowerPoint, Excel and CSV files with calculated totals, menu, skills and reports without files on a phone, chat download, memory switches on two devices, passages shown while waiting, recovery code, try again and edit, chat search and rename, layout, phone width, right-to-left, hostile links, scripts and pictures |
+| `node server/e2e/answers.mjs`, a stand-in for the model | 26 of 26 steps: signed out while writing, the next person at the same computer, wrong weekdays named below an answer, a wrong total corrected, the first screen on a phone, a report about this year, deleting the account, writing the rest of an answer, PowerPoint, Excel and CSV files with calculated totals, menu, skills and reports without files on a phone, chat download, memory switches on two devices, passages shown while waiting, recovery code, try again and edit, chat search and rename, layout, phone width, right-to-left, hostile links, scripts and pictures |
 | `node server/e2e/load.mjs <folder>`, the app on one processor core, a stand-in for the cloud model | 50, 150 and 400 answers at the same time: all 600 stored and charged exactly once; first words within 1.6 s for 95% at 400; memory at most 174 MB. Not measured on ARM or on a free server |
 | Ledger race: 4 processes, 160 attempts for 10 available holds (measured on 0.17) | exactly 10 approved |
 | Ledger reserve + settle on disk, account with 5,000 requests (measured on 0.16) | median 1.5 ms, p95 2.8 ms |
@@ -26,6 +26,9 @@ On 2026-12-29, on a server without a local model and with stand-ins for Stripe, 
 
 ## Reports about long files
 With stand-ins: the search is made once, only for long files, only with a cloud model and a helper; its cost is part of the report and of its limit; nothing found, a refused search, a broken connection and a search that is too dear all still give a report. With a local model in place of the cloud models: 9 instead of 1 of 34 facts for the writer on new requests (`docs/EXPERIMENTS.md`). Not measured: any cloud model.
+
+## Projects
+A file with another secret in each of two projects and outside: answers, by words and by meaning, reports and the search by a cloud model (stand-in) saw only their own. Another account reached none of it in ten kinds of request. In a browser: made, filled, a chat and a file moved, deleted in another window, deleted. Eighteen parts of the logic were taken out one at a time. Seventeen were noticed at once; the search inside a report only after the test was made stricter. Not tried with a real model.
 
 ## A model that has become dearer
 Tried by changing the price a customer knows, with a page that stays open, in English at 1280 and Japanese at 375 pixels. Eight parts of the logic were taken out one at a time; each was noticed.

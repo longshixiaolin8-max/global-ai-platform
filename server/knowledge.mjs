@@ -7,6 +7,7 @@ import {isCsvName, readCsv} from './csv.mjs';
 import {tx} from './db.mjs';
 import {MIN_SIMILARITY, similarity, UNRELATED} from './embeddings.mjs';
 import {estimateTokens} from './local-ai.mjs';
+import {EVERYWHERE, inScope, scope} from './projects.mjs';
 
 export const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_FILES = 100;
@@ -97,9 +98,10 @@ export class Knowledge {
   #db;
   constructor(db) { this.#db = db; }
 
-  list(userId) {
-    return this.#db.prepare(`SELECT id, name, characters, created_at AS createdAt FROM documents
-      WHERE user_id=? ORDER BY created_at DESC, id`).all(userId);
+  // Everything below that takes a project sees only its files, and without one only those that are in none.
+  list(userId, project = null) {
+    return this.#db.prepare(`SELECT id, name, characters, created_at AS createdAt, project_id AS project FROM documents
+      WHERE user_id=? AND ${inScope()} ORDER BY created_at DESC, id`).all(userId, ...scope(project));
   }
 
   add(userId, name, bytes, now = Date.now()) {
@@ -172,7 +174,7 @@ export class Knowledge {
       if (total.files >= MAX_FILES || total.characters + characters > MAX_TOTAL_CHARS)
         return {ok: false, reason: 'file_storage_full'};
       const id = randomUUID();
-      const inserted = this.#db.prepare(`INSERT INTO documents VALUES (?,?,?,?,?)
+      const inserted = this.#db.prepare(`INSERT INTO documents (id,user_id,name,characters,created_at) VALUES (?,?,?,?,?)
         ON CONFLICT(user_id, name) DO NOTHING`).run(id, userId, name.trim(), characters, now);
       if (!inserted.changes) return {ok: false, reason: 'file_exists'};
       this.#insert(id, name, passages);
@@ -211,11 +213,11 @@ export class Knowledge {
    * before: the passages the last answer named. A message such as "and how do I fix that?" is still about them.
    * chosen: ids of passages that a model found (passage-finder.mjs), which come first.
    */
-  search(userId, question, {limit = 4, maxTokens = Infinity, vector = null, before = [], chosen = []} = {}) {
+  search(userId, question, {limit = 4, maxTokens = Infinity, vector = null, before = [], chosen = [], project = null} = {}) {
     // The scores of the two searches cannot be compared, so their ranks are added instead.
     const merged = new Map();
-    const {near, unrelated, continued} = vector ? this.#byMeaning(userId, vector, before) : {near: [], unrelated: new Set(), continued: []};
-    for (const found of [this.#byWords(userId, question).filter(row => !unrelated.has(row.id)), near])
+    const {near, unrelated, continued} = vector ? this.#byMeaning(userId, vector, before, project) : {near: [], unrelated: new Set(), continued: []};
+    for (const found of [this.#byWords(userId, question, project).filter(row => !unrelated.has(row.id)), near])
       found.slice(0, vector ? CANDIDATES : undefined).forEach((row, rank) => {
         const entry = merged.get(row.id) ?? {row, score: 0};
         entry.score += 1 / (RANK_OFFSET + rank);
@@ -235,11 +237,11 @@ export class Knowledge {
     return result;
   }
 
-  #byMeaning(userId, vector, before) {
+  #byMeaning(userId, vector, before, project) {
     const near = [], unrelated = new Set(), scores = new Map();
     let best = 0;
     for (const {id, stored} of this.#db.prepare(`SELECT v.passage_id AS id, v.vector AS stored FROM documents d
-        JOIN passages p ON p.document_id=d.id JOIN passage_vectors v ON v.passage_id=p.id WHERE d.user_id=?`).iterate(userId)) {
+        JOIN passages p ON p.document_id=d.id JOIN passage_vectors v ON v.passage_id=p.id WHERE d.user_id=? AND ${inScope('d')}`).iterate(userId, ...scope(project))) {
       const score = similarity(vector, new Int8Array(stored.buffer, stored.byteOffset, stored.length));
       scores.set(id, score);
       best = Math.max(best, score);
@@ -257,27 +259,27 @@ export class Knowledge {
       p.end_line AS endLine, p.content, p.page FROM passages p JOIN documents d ON d.id=p.document_id WHERE d.user_id=? AND p.id=?`).get(userId, id);
   }
 
-  countPassages(userId) {
-    return this.#db.prepare('SELECT COUNT(*) AS n FROM passages p JOIN documents d ON d.id=p.document_id WHERE d.user_id=?').get(userId).n;
+  countPassages(userId, project = null) {
+    return this.#db.prepare(`SELECT COUNT(*) AS n FROM passages p JOIN documents d ON d.id=p.document_id WHERE d.user_id=? AND ${inScope('d')}`).get(userId, ...scope(project)).n;
   }
 
   /** Passages file by file, the oldest file first. question: only those that share a word with it, the best if there are more. */
-  passages(userId, {limit, question = null}) {
+  passages(userId, {limit, question = null, project = null}) {
     const wanted = question === null ? null : [...new Set(terms(question))].slice(0, MAX_QUERY_TERMS);
     if (wanted && !wanted.length) return [];
     return this.#db.prepare(`SELECT p.id, d.name, p.content FROM passages p JOIN documents d ON d.id=p.document_id
-      WHERE d.user_id=? ${wanted ? 'AND p.id IN (SELECT i.rowid FROM passage_index i JOIN passages q ON q.id=i.rowid JOIN documents e ON e.id=q.document_id WHERE passage_index MATCH ? AND e.user_id=d.user_id ORDER BY bm25(passage_index) LIMIT ?)' : ''}
-      ORDER BY d.created_at, d.id, p.position LIMIT ?`).all(userId, ...(wanted ? [wanted.map(t => `"${t}"`).join(' OR '), limit] : []), limit);
+      WHERE d.user_id=? AND ${inScope('d')} ${wanted ? 'AND p.id IN (SELECT i.rowid FROM passage_index i JOIN passages q ON q.id=i.rowid JOIN documents e ON e.id=q.document_id WHERE passage_index MATCH ? AND e.user_id=d.user_id AND e.project_id IS d.project_id ORDER BY bm25(passage_index) LIMIT ?)' : ''}
+      ORDER BY d.created_at, d.id, p.position LIMIT ?`).all(userId, ...scope(project), ...(wanted ? [wanted.map(t => `"${t}"`).join(' OR '), limit] : []), limit);
   }
 
-  #byWords(userId, question) {
+  #byWords(userId, question, project) {
     const wanted = [...new Set(terms(question))].slice(0, MAX_QUERY_TERMS);
     if (!wanted.length) return [];
     const rows = this.#db.prepare(`SELECT p.id, d.id AS documentId, d.name, p.position, p.start_line AS startLine,
         p.end_line AS endLine, p.content, p.page, passage_index.terms
       FROM passage_index JOIN passages p ON p.id=passage_index.rowid JOIN documents d ON d.id=p.document_id
-      WHERE passage_index MATCH ? AND d.user_id=? ORDER BY bm25(passage_index), p.id LIMIT 40`)
-      .all(wanted.map(t => `"${t}"`).join(' OR '), userId);
+      WHERE passage_index MATCH ? AND d.user_id=? AND ${inScope('d')} ORDER BY bm25(passage_index), p.id LIMIT 40`)
+      .all(wanted.map(t => `"${t}"`).join(' OR '), userId, ...scope(project));
     // Pairs like "京の" help ranking but say little about the topic, so they do not count here.
     const topical = wanted.filter(t => !/\p{Script=Hiragana}/u.test(t));
     const required = topical.length ? topical : wanted;
@@ -287,8 +289,8 @@ export class Knowledge {
     }).map(({terms: _, ...row}) => row);
   }
 
-  export(userId) {
-    return this.list(userId).map(({id, name}) => ({name, content: this.#db.prepare(
+  export(userId, project = EVERYWHERE) {
+    return this.list(userId, project).map(({id, name, project}) => ({name, project, content: this.#db.prepare(
       'SELECT content FROM passages WHERE document_id=? ORDER BY position').all(id).map(p => p.content).join('')}));
   }
 }

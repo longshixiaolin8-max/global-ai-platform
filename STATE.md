@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.98.0-alpha)
+# State — 2026-12-28 (0.99.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -21,6 +21,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - While the model reads, the chat shows the passages found, which can be opened at once, and the seconds passed.
 - Scanned PDF pages, PNG and JPEG: read in the background on this computer, marked as read from a picture, unreliable pages left out.
 - File search by words and by meaning, across languages, with the optional model EmbeddingGemma, or without a local model by the cheap cloud model (`server/passage-finder.mjs`; tried with a stand-in and measured with Qwen 3.5 4B only).
+- Projects: chats, files and reports of one piece of work together; answers and reports use only the files of their project. Memory and skills are the same everywhere (`server/projects.mjs`).
 - Reports from files: runs in the background, checks each sentence, quotes the file when the model's own wording is not confirmed, lists what was left out, warns when the files may not cover the request, Markdown download. Reports know today's date; words such as "last month" limit them to exact days (`server/periods.mjs`: English, German, French, Spanish, Portuguese, Italian, Dutch, Japanese, Chinese, Korean). Uses 10 messages; failed or cancelled reports use none.
 - Skills: five built in and the user's own, chosen by hand or automatically, `SKILL.md` import and download, name and description suggested from the user's instructions. Only the one in use is sent.
 - Backup command for operators, checked by opening the copy and reading a chat from it.
@@ -91,6 +92,7 @@ Deep research, GitHub and coding agents, changing a picture, audio, video, web a
 - **Failed answers do not use quota.** Stopped answers with text do.
 
 ## Known debt
+- Projects: no instructions or memory of their own yet, a report cannot be moved to another project, a file is in one project only, and two files of one account cannot have the same name even in different projects.
 - **The client for Claude's Messages API was written after the documentation** and never met the real service. The first real call needs the owner's approval. Reports work only with models that can answer without thinking.
 - Who stops a cloud answer pays for all that the model writes, also after the stop, because the documentation does not say what a closed connection costs. The first real calls can show whether closing it is cheaper (`docs/PAID_AI.md`).
 - An answer that is being written when the server restarts is kept only as far as it was written. A page that waited for it says that the message was not answered if nothing was saved. Suggestions for the memory still end with the connection. The questions of "Ask me first" are kept for ten minutes for a page that lost the connection, but not over a restart.

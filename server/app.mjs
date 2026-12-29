@@ -40,6 +40,7 @@ import {chooseSkill, formatSkill, parseSkill, Skills, CHOICE_TOKENS, longestChoi
 import {buildContext, ChatMemory} from './chat-memory.mjs';
 import {askBack, assistLimit, describeSkill} from './assist.mjs';
 import {ModelPrices} from './model-prices.mjs';
+import {Projects} from './projects.mjs';
 import {MAX_MEMORY_TOKENS, Memories, suggestMemory, longestSuggestion} from './memories.mjs';
 import {estimateTokens} from './local-ai.mjs';
 import {citedSources} from './web/markdown.js';
@@ -83,7 +84,7 @@ class HttpError extends Error {
  */
 export function createApp({db, ai, cloud = null, web = null, images = null, billing: billingOptions = null, trial: trialOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
   requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, reportFindMs, choiceTimeoutMs = 15_000, cacheMs = 300_000, publicOrigin = null, authLimit = 30, log = console.error}) {
-  const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db), modelPrices = new ModelPrices(db);
+  const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db), modelPrices = new ModelPrices(db), projects = new Projects(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
   if (images && !billingOptions) throw new Error('Pictures need billing');
   const billing = billingOptions && new Billing({db, ledger, log, ...billingOptions});
@@ -233,12 +234,27 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     }
     if (key === 'GET /api/export') {
       res.setHeader('content-disposition', 'attachment; filename="global-ai-platform-export.json"');
-      return send(res, 200, {exportedAt: new Date().toISOString(), email: user.email, conversations: chats.export(user.id),
+      return send(res, 200, {exportedAt: new Date().toISOString(), email: user.email, projects: projects.list(user.id), conversations: chats.export(user.id),
         files: knowledge.export(user.id), reports: reports.export(user.id), skills: skills.export(user.id), memories: memories.export(user.id),
         memorySettings: memories.settings(user.id), ...(pictures && {pictures: pictures.list(user.id).pictures}), credit: ledger.history(user.id)});
     }
-    if (key === 'GET /api/conversations') return send(res, 200, {conversations: chats.list(user.id)});
-    if (key === 'POST /api/conversations') return send(res, 201, chats.create(user.id));
+    // Chats, files and reports are asked for and added by project: ?project=<id>, or none.
+    const project = searchParams.get('project') || null;
+    if (project && !projects.has(user.id, project)) throw new HttpError(404, 'project_not_found');
+    if (key === 'GET /api/projects') return send(res, 200, {projects: projects.list(user.id)});
+    const named = /^\/api\/projects\/([0-9a-f-]{36})$/.exec(pathname);
+    if (key === 'POST /api/projects' || (named && ['PUT', 'DELETE'].includes(req.method))) {
+      const result = req.method === 'DELETE' ? projects.remove(user.id, named[1]) : projects.save(user.id, (await readJson(req)).name, named?.[1]);
+      if (!result.ok) throw new HttpError({project_not_found: 404, project_exists: 409, project_busy: 409, too_many_projects: 409}[result.reason] ?? 400, result.reason);
+      return send(res, named ? 200 : 201, result);
+    }
+    const moveTo = (kind, id, to) => {
+      if (to !== null && typeof to !== 'string') throw new HttpError(400, 'invalid_request');
+      if (!projects.move(user.id, kind, id, to)) throw new HttpError(404, to && !projects.has(user.id, to) ? 'project_not_found' : 'not_found');
+    };
+
+    if (key === 'GET /api/conversations') return send(res, 200, {conversations: chats.list(user.id, project)});
+    if (key === 'POST /api/conversations') return send(res, 201, chats.create(user.id, {project}));
     // POST keeps the words out of addresses, which servers and browsers like to log.
     if (key === 'POST /api/conversations/search') {
       const {query} = await readJson(req);
@@ -301,8 +317,8 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
 
     if (key === 'GET /api/files') {
       const helper = helperOn() && !(await ai.models()).length ? cloud.helper() : null;
-      return send(res, 200, {files: withScans(user.id), meaning: await embeddings.status(user.id),
-        findMicroUsd: helper && finder.most(user.id, (messages, maxTokens) => cloud.maxCost(helper, cloud.asksForCache(helper) ? messages : messages.map(({cache, ...m}) => m), maxTokens))});
+      return send(res, 200, {files: withScans(user.id, project), meaning: await embeddings.status(user.id),
+        findMicroUsd: helper && finder.most(user.id, (messages, maxTokens) => cloud.maxCost(helper, cloud.asksForCache(helper) ? messages : messages.map(({cache, ...m}) => m), maxTokens), project)});
     }
     if (key === 'POST /api/files') {
       const name = searchParams.get('name');
@@ -311,7 +327,9 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
         : isSlides(name, bytes) ? addOffice(user, name, readSlides(bytes)) : isSheets(name, bytes) ? addOffice(user, name, readSheets(bytes))
         : isPicture(bytes) ? store(user, name, [''], bytes)
         : bytes.length > MAX_FILE_BYTES ? {ok: false, reason: 'not_a_text_file'} : knowledge.add(user.id, name, bytes);
-      if (!result.ok) throw new HttpError({file_exists: 409, server_busy: 503, pdf_not_installed: 503, too_many_scans: 429}[result.reason] ?? 400, result.reason);
+      if (result.ok && project) projects.move(user.id, 'documents', result.id, project); // if it was deleted meanwhile, the file is in none
+      if (result.reason === 'file_exists' && !knowledge.list(user.id, project).some(f => f.name === name.trim())) result.reason = 'file_elsewhere';
+      if (!result.ok) throw new HttpError({file_exists: 409, file_elsewhere: 409, server_busy: 503, pdf_not_installed: 503, too_many_scans: 429}[result.reason] ?? 400, result.reason);
       embeddings.start();
       scans.start();
       return send(res, 201, result);
@@ -321,6 +339,10 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       const passage = knowledge.passage(user.id, file[1], Number(file[2]));
       if (!passage) throw new HttpError(404, 'not_found');
       return send(res, 200, passage);
+    }
+    if (file && !file[2] && req.method === 'PUT') {
+      moveTo('documents', file[1], (await readJson(req)).project);
+      return send(res, 200, {ok: true});
     }
     if (file && !file[2] && req.method === 'DELETE') {
       if (!knowledge.remove(user.id, file[1])) throw new HttpError(404, 'not_found');
@@ -340,7 +362,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       modelPrices.read(user.id, model, settings);
       return send(res, 200, {ok: true});
     }
-    if (key === 'GET /api/reports') return send(res, 200, {reports: reports.list(user.id)});
+    if (key === 'GET /api/reports') return send(res, 200, {reports: reports.list(user.id, project)});
     if (key === 'POST /api/reports') {
       const {topic, model, timeZone = 'UTC', id} = await readJson(req);
       if (typeof timeZone !== 'string' || timeZone.length > 100) throw new HttpError(400, 'invalid_request');
@@ -349,7 +371,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       const paid = cloud?.model(model) ?? null;
       if (paid ? paid.reports !== true : !(await ai.models()).includes(model)) throw new HttpError(503, 'model_unavailable');
       if (paid) startTrial(req, user.id);
-      const started = reports.start(user, plan, {topic: topic.trim(), model, paid, helper: paid && helperFor(await ai.models(), model), today: todayIn(timeZone), id});
+      const started = reports.start(user, plan, {topic: topic.trim(), model, paid, helper: paid && helperFor(await ai.models(), model), today: todayIn(timeZone), id, project});
       if (!started.ok) throw new HttpError(['no_files', 'invalid_request'].includes(started.reason) ? 400 : started.reason === 'report_running' ? 409 : REFUSED[started.reason] ?? 429,
         started.reason, started.resetsAt ? {resetsAt: started.resetsAt} : {});
       return send(res, 201, started);
@@ -424,9 +446,10 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       if (!match[2] && req.method === 'GET') return send(res, 200, {...conversation, ...(answering && {answering}),
         messages: conversation.messages.map(m => m.role === 'assistant' ? {...m, weekdays: wrongWeekdays(m.content, todayIn('UTC', m.createdAt))} : m)});
       if (!match[2] && req.method === 'PUT') {
-        const {title} = await readJson(req);
+        const {title, project: to} = await readJson(req);
         const clean = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim() : '';
         if (!clean || clean.length > MAX_TITLE) throw new HttpError(400, 'invalid_title');
+        if (to !== undefined) moveTo('conversations', conversation.id, to);
         chats.rename(user.id, conversation.id, clean);
         return send(res, 200, {title: clean});
       }
@@ -521,9 +544,9 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     })().catch(error => { lastUsed.delete(model); log(error); });
   }
 
-  function withScans(userId) {
+  function withScans(userId, project) {
     const status = scans.status(userId);
-    return knowledge.list(userId).map(f => status.has(f.id) ? {...f, scan: status.get(f.id)} : f);
+    return knowledge.list(userId, project).map(f => status.has(f.id) ? {...f, scan: status.get(f.id)} : f);
   }
 
   const helperOn = () => Boolean(cloud?.helper()) && ledger.spendControl().paidEnabled;
@@ -681,9 +704,9 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     if (!paid && !localModels.includes(model)) throw new HttpError(503, 'model_unavailable');
     // To replace the newest question and answer, the model must not see them. To go on, they are added at the end.
     const before = messages => replaceLast || goOn ? messages.slice(0, -2) : messages;
-    const history = before(chats.history(user.id, conversationId));
+    const history = before(chats.history(user.id, conversationId)), {project = null} = chats.get(user.id, conversationId) ?? {}; // its files, and no others
     const isLong = history.reduce((sum, m) => sum + estimateTokens(m.content), estimateTokens(content)) > maxQuestion;
-    const vector = isLong || (useFiles && knowledge.list(user.id).length) ? await embeddings.query(content) : null;
+    const vector = isLong || (useFiles && knowledge.list(user.id, project).length) ? await embeddings.query(content) : null;
     const recall = isLong ? await memory.recall({messages: history, question: content, vector, maxTokens: maxInput}) : [];
     if (busy.has(conversationId)) throw new HttpError(409, 'conversation_busy');
     // Read after the awaits above so the context cannot miss a turn that just finished.
@@ -715,11 +738,11 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     }) : [];
     let found = []; // on the web
     let chosen = []; // by the operator's cheap cloud model, in the files
-    const searcher = paid && useFiles && knowledge.countPassages(user.id) ? helperFor(localModels, model) : null;
+    const searcher = paid && useFiles && knowledge.countPassages(user.id, project) ? helperFor(localModels, model) : null;
     const context = (s, result = null, mostTokens = maxInput) => {
       const system = withSkill(s), dates = estimateTokens(system) + estimateTokens(content) + dateTokens <= maxInput ? notes : '';
       // Files may fill at most half the input, and never push the question itself out.
-      let passages = useFiles ? knowledge.search(user.id, content, {vector, ...(chosen.length && {chosen, limit: MAX_FOUND}), before: named.filter(s => !s.web),
+      let passages = useFiles ? knowledge.search(user.id, content, {project, vector, ...(chosen.length && {chosen, limit: MAX_FOUND}), before: named.filter(s => !s.web),
         maxTokens: Math.min(maxInput / 2, maxInput - estimateTokens(system) - estimateTokens(content) - (dates && dateTokens) - PASSAGE_PROMPT_TOKENS - LANGUAGE_TOKENS) - webTokens -
           (result ? estimateTokens(result.content) + estimateTokens(result.name) : 0)}) : given;
       if (result) passages = withResult(passages, result);
@@ -803,7 +826,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
           sentFiles.add(user.id, searcher.id, asked);
           return kept;
         };
-        try { chosen = await finder.find({ai: costs, model: searcher, signal: AbortSignal.any([signal, soon]), userId: user.id, question: content, earlier: conversation.messages.at(-2)?.content, keep}); }
+        try { chosen = await finder.find({ai: costs, model: searcher, signal: AbortSignal.any([signal, soon]), userId: user.id, project, question: content, earlier: conversation.messages.at(-2)?.content, keep}); }
         catch (error) { if (!signal.aborted && error.code !== 'insufficient_credit') log(error); } // the words of the question are searched for in any case
         extraMicroUsd += costs.costMicroUsd;
         ({passages, messages, rest} = fitted(null, FOUND_TOKENS));

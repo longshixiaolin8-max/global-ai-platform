@@ -6,7 +6,7 @@ import {terms} from './knowledge.mjs';
 const MAX_BYTES = 80_000; // with the question less than 100,000: what is held stays below the higher price for long prompts
 const MAX_PASSAGES = 1000, WORDS = 30;
 const MAX_NAMED = 4, ANSWER_TOKENS = 120, QUESTION = 2000, EARLIER = 500;
-const KEPT = 20; // shortened files of this many people stay in memory
+const KEPT = 20; // shortened files of this many people or projects stay in memory
 const HIRAGANA = /^\p{Script=Hiragana}+$/u; // mostly particles and verb endings
 const segmenter = new Intl.Segmenter(undefined, {granularity: 'word'});
 
@@ -40,13 +40,13 @@ export class PassageFinder {
   constructor(knowledge) { this.#knowledge = knowledge; }
 
   /** {files, text}: the ids of the passages of each file by its name, and what the model reads. Null without files. */
-  #list(userId, question) {
-    const count = this.#knowledge.countPassages(userId); // text read from scanned pages is added to a file later
+  #list(userId, question, project) {
+    const count = this.#knowledge.countPassages(userId, project); // text read from scanned pages is added to a file later
     if (!count) return null;
     // Of very many passages only those are read that share a word with the question.
-    const whole = count <= MAX_PASSAGES, key = `${count}:${this.#knowledge.list(userId).map(f => f.id)}`, known = whole && this.#lists.get(userId);
-    if (known && known.key === key) { this.#lists.delete(userId); this.#lists.set(userId, known); return known; }
-    const passages = this.#knowledge.passages(userId, {limit: MAX_PASSAGES, question: whole ? null : question});
+    const whole = count <= MAX_PASSAGES, key = `${count}:${this.#knowledge.list(userId, project).map(f => f.id)}`, owner = `${userId} ${project}`, known = whole && this.#lists.get(owner);
+    if (known && known.key === key) { this.#lists.delete(owner); this.#lists.set(owner, known); return known; }
+    const passages = this.#knowledge.passages(userId, {limit: MAX_PASSAGES, question: whole ? null : question, project});
     if (!passages.length) return null;
     const names = passages.reduce((n, p, i) => n + (p.name === passages[i - 1]?.name ? 0 : Buffer.byteLength(p.name) + 8), 0);
     const short = shorten(passages.map(p => p.content), Math.floor((MAX_BYTES - names) / passages.length) - 8);
@@ -58,7 +58,7 @@ export class PassageFinder {
     }
     const list = {key, text, files};
     if (whole) {
-      this.#lists.set(userId, list);
+      this.#lists.set(owner, list);
       if (this.#lists.size > KEPT) this.#lists.delete(this.#lists.keys().next().value);
     }
     return list;
@@ -75,14 +75,14 @@ export class PassageFinder {
   }
 
   /** The highest cost of one search in these files, or null without files. maxCost: of the model, for messages and tokens. */
-  most(userId, maxCost) {
-    const list = this.#list(userId, '');
+  most(userId, maxCost, project = null) {
+    const list = this.#list(userId, '', project);
     return list && maxCost(this.#messages(list, '語'.repeat(QUESTION), '語'.repeat(EARLIER), () => true), ANSWER_TOKENS);
   }
 
   /** Ids of at most MAX_FOUND passages, best first; empty if none is about the question. */
-  async find({ai, model, signal, userId, question, earlier = '', keep = () => false}) {
-    const list = this.#list(userId, question);
+  async find({ai, model, signal, userId, question, earlier = '', keep = () => false, project = null}) {
+    const list = this.#list(userId, question, project);
     if (!list) return [];
     let text = '';
     for await (const part of ai.chat({model, signal, maxTokens: ANSWER_TOKENS, thinking: false, temperature: 0, messages: this.#messages(list, question, earlier, keep)})) text += part.text ?? '';

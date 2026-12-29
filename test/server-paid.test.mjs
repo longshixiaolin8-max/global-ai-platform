@@ -1938,6 +1938,17 @@ test('without a local model a cheap cloud model finds the passage that shares no
   await s.upload('long.md', [1, 2, 3, 4, 5, 6, 7].map(n => `# Part ${n}\n${`w${n} `.repeat(400)}\n`).join('\n'));
   s.find = res => res.end(sse(delta('long.md [4]\nlong.md [1]\nlong.md [7]', 'stop'), usage(200, 9), '[DONE]'));
   assert.equal((await s.ask({content: 'Something'})).files.length, 5, 'more than the four that words alone may find');
+  // A project is a world of its own, also for this search and for its price.
+  const {id: project} = await s.json('POST', '/api/projects', {name: 'Gym'}), most = async () => (await s.json('GET', `/api/files?project=${project}`)).findMicroUsd;
+  assert.equal(await most(), null);
+  const {files: all} = await s.json('GET', '/api/files');
+  await s.json('PUT', `/api/files/${all.find(f => f.name === 'gym.md').id}`, {project});
+  assert.ok(await most() > 0 && await most() < await s.most());
+  await s.json('PUT', `/api/conversations/${s.db.prepare('SELECT id FROM conversations').get().id}`, {title: 'T', project});
+  s.find = res => res.end(sse(delta('lease.md [1]\ngym.md [1]', 'stop'), usage(200, 9), '[DONE]'));
+  const inside = await s.ask({content: 'Can I keep a snake?'});
+  assert.deepEqual(inside.files, ['gym.md']);
+  assert.doesNotMatch(JSON.stringify(inside.sent), /lease\.md|long\.md/);
   const other = await s.call('POST', '/api/register', {email: 'b@example.com', password: 'correct horse battery'});
   assert.equal(other.status, 201);
   assert.equal(await s.most(), null);

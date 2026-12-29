@@ -25,7 +25,7 @@ Plain chat is free elsewhere, and $8 is below our smallest plan. So the reasons 
 |---|---|---|---|
 | 1 | Say on which day the next payment is taken and how much, and remind before it | Poe | Done in 0.97, inside the app. By email only if the operator switches on Stripe's own reminder |
 | 2 | Say so when a model becomes dearer, before the next message | Poe | Done in 0.98 for the model that answers |
-| 3 | Projects: chats, files and instructions that belong together | ChatGPT, Claude | Files, memory and skills apply to the whole account |
+| 3 | Projects: chats, files and instructions that belong together | ChatGPT, Claude | Chats, files and reports since 0.99. Instructions and memory of a project are missing |
 | 4 | A chat that is not kept and does not use the memory | general practice, not checked | Missing |
 | 5 | Tasks that run at a set time | ChatGPT | Missing. Uses credit while nobody looks, so it needs a limit |
 

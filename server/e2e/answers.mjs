@@ -485,6 +485,120 @@ try {
   writing = null;
   ok('a report names mistakes of the file and quotes it where the model wrote another weekday');
 
+  {
+    // Projects: made, filled, looked into and deleted. Before the first one nothing but a link in the menu shows that they exist.
+    const place = page.locator('#project'), dialog = page.locator('#projects'), files = page.locator('#files'), list = page.locator('#conversations');
+    const heading = text => page.locator('#title', {hasText: text}).waitFor();
+    await page.locator('#new-chat').click();
+    assert.equal(await place.isVisible(), false);
+    const before = await list.locator('li').count(), make = async name => {
+      await page.locator('#open-projects').click();
+      await dialog.locator('[name=name]').fill(name);
+      await dialog.locator('#save-project').click();
+    };
+    await make('Garden');
+    await page.locator('#notice', {hasText: 'You are now in “Garden”.'}).waitFor();
+    assert.equal(await dialog.isVisible(), false);
+    assert.equal(await place.locator('option:checked').innerText(), 'Garden');
+    assert.equal(await list.locator('li').count(), 0);
+    assert.equal(await page.locator('#use-files-label').isVisible(), false, 'the files outside are not offered');
+    await page.getByText('Project: Garden').waitFor();
+    await page.locator('#open-files').click();
+    await files.getByText('No files in this project yet.').waitFor();
+    await page.locator('#file-input').setInputFiles({name: 'garden.md', mimeType: 'text/markdown', buffer: Buffer.from('The garden gate code is 4711.')});
+    await files.locator('li', {hasText: 'garden.md'}).waitFor();
+    await files.locator('[data-close]').click();
+    await ask('What is the garden code?');
+    await page.locator('.assistant .sources, .assistant details', {hasText: 'garden.md'}).first().waitFor();
+    assert.equal(await list.locator('li').count(), 1);
+    // The page is loaded again: still the same project.
+    await page.reload();
+    await list.locator('button').click();
+    await heading('What is the garden code?');
+    assert.equal(await place.locator('option:checked').innerText(), 'Garden');
+    await shot('project');
+    // A file that was there before is brought in.
+    await place.selectOption({label: 'No project'});
+    await page.waitForFunction(n => document.querySelectorAll('#conversations li').length === n, before);
+    await heading('New chat');
+    await page.locator('#open-files').click();
+    await files.getByText('These files are in no project.').waitFor();
+    await shot('project-files');
+    await files.getByLabel('Project of club.md').selectOption({label: 'Garden'});
+    await files.getByText('“club.md” is now in: Garden').waitFor();
+    assert.equal(await files.locator('li', {hasText: 'club.md'}).count(), 0);
+    await files.locator('[data-close]').click();
+    // The search finds the chat, says where it is, and opens it there.
+    await page.locator('#search').fill('garden');
+    await list.locator('button', {hasText: 'What is the garden code?'}).filter({hasText: 'Garden'}).click();
+    await heading('What is the garden code?');
+    assert.equal(await place.locator('option:checked').innerText(), 'Garden');
+    await page.locator('#search').fill('');
+    // It moves to another project, and the page follows.
+    await make('House');
+    await page.locator('#notice', {hasText: 'You are now in “House”.'}).waitFor();
+    await place.selectOption({label: 'Garden'});
+    await list.locator('button').first().click();
+    await heading('What is the garden code?');
+    await page.locator('#rename-chat').click();
+    await page.locator('#rename [name=project]').selectOption({label: 'House'});
+    await page.locator('#rename .primary').click();
+    await page.waitForFunction(() => document.querySelector('#project').selectedOptions[0].text === 'House');
+    await list.locator('button[aria-current]', {hasText: 'What is the garden code?'}).waitFor();
+    // A project that was deleted in another window: said, and the page goes on without it.
+    const {id: house} = db.prepare("SELECT id FROM projects WHERE name='House'").get();
+    db.prepare('DELETE FROM projects WHERE id=?').run(house);
+    await page.locator('#open-files').click();
+    await page.waitForFunction(() => document.querySelector('#project').value === '' && document.querySelectorAll('#project option').length === 2);
+    await files.locator('[data-close]').click();
+    await list.locator('button', {hasText: 'What is the garden code?'}).waitFor();
+    assert.ok(problems.splice(0).every(text => text.includes('404')));
+    // Deleting one keeps what was in it.
+    await page.setViewportSize({width: 375, height: 740});
+    await page.evaluate(() => localStorage.setItem('language', 'ja'));
+    await page.reload();
+    await page.locator('#menu').click();
+    await page.waitForTimeout(400);
+    await shot('project-menu-ja-phone');
+    await page.locator('#open-files').click();
+    await files.waitFor();
+    await page.locator('#files [data-close]').click();
+    await page.locator('#menu').click();
+    await place.selectOption({label: 'Garden'});
+    assert.equal(await page.locator('body.menu-open').count(), 1, 'the menu stays and shows the chats of the project');
+    await page.locator('#open-files').click();
+    await files.locator('li', {hasText: 'club.md'}).waitFor();
+    await page.waitForTimeout(400);
+    assert.ok(await fits());
+    await shot('project-files-ja-phone');
+    await page.locator('#files [data-close]').click();
+    await page.locator('#menu').click();
+    await page.locator('#open-projects').click();
+    await page.waitForTimeout(400);
+    await shot('projects-ja-phone');
+    await dialog.locator('[data-close]').click();
+    await page.waitForTimeout(400);
+    await shot('project-empty-ja-phone');
+    await page.locator('#menu').click();
+    await page.waitForTimeout(400);
+    await shot('project-menu-ja-phone');
+    await page.locator('#open-projects').click();
+    const asked = page.waitForEvent('dialog').then(d => { const text = d.message(); return d.accept().then(() => text); });
+    await dialog.locator('li', {hasText: 'Garden'}).getByRole('button', {name: '削除'}).click();
+    assert.match(await asked, /消えません/);
+    await dialog.getByText('プロジェクトはまだありません。').waitFor();
+    await dialog.locator('[data-close]').click();
+    await page.evaluate(() => localStorage.setItem('language', 'en'));
+    await page.setViewportSize({width: 1100, height: 800});
+    await page.reload();
+    await page.locator('#open-files').click();
+    for (const name of ['club.md', 'garden.md']) await files.locator('li', {hasText: name}).waitFor();
+    assert.equal(await files.locator('select').count(), 0);
+    await files.locator('[data-close]').click();
+    assert.equal(await place.isVisible(), false);
+  }
+  ok('projects keep chats and files apart, and deleting one deletes nothing in it');
+
   await page.locator('#open-account').click();
   await page.locator('#delete-account [name=password]').fill('a different password');
   await page.locator('#delete-account .danger').click();

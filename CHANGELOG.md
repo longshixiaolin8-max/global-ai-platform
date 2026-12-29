@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.99.0-alpha — 2026-12-29
+- **Projects.** The chats, files and reports of one piece of work stay together, and answers and reports in a project use only its files. Files and chats that exist already can be moved into one. Deleting a project deletes nothing that was in it.
+- Who uses no projects sees one more link in the menu, and nothing else changes.
+- The search still looks through all chats and says in which project one is. The export names the projects.
+
 ## 0.98.0-alpha — 2026-12-29
 - **A model that has become dearer says so before the next message.** The chat names the model and by how many percent a message can cost more than when the customer last used it, until they have read it. Lower prices are no news.
 - Credit, the next payment and prices are looked up again when somebody comes back to an open page.

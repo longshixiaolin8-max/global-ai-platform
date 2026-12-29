@@ -191,6 +191,18 @@ export const MIGRATIONS = [`
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, model TEXT NOT NULL,
     input REAL NOT NULL, output REAL NOT NULL, long_input REAL NOT NULL, long_output REAL NOT NULL, PRIMARY KEY (user_id, model)
   ) STRICT;
+`, `
+  -- What belongs together (projects.mjs). Deleting a project deletes nothing that was in it.
+  CREATE TABLE projects (
+    id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL, created_at INTEGER NOT NULL, UNIQUE (user_id, name)
+  ) STRICT;
+  ALTER TABLE conversations ADD COLUMN project_id TEXT REFERENCES projects(id) ON DELETE SET NULL;
+  ALTER TABLE documents ADD COLUMN project_id TEXT REFERENCES projects(id) ON DELETE SET NULL;
+  ALTER TABLE reports ADD COLUMN project_id TEXT REFERENCES projects(id) ON DELETE SET NULL;
+  CREATE INDEX conversations_by_project ON conversations(project_id) WHERE project_id IS NOT NULL;
+  CREATE INDEX documents_by_project ON documents(project_id) WHERE project_id IS NOT NULL;
+  CREATE INDEX reports_by_project ON reports(project_id) WHERE project_id IS NOT NULL;
 `];
 
 /** For work that costs money: the browser chooses the id, so that asking twice, after a lost connection, does not start it twice.

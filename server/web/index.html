@@ -30,6 +30,7 @@
 
 <div id="workspace" hidden>
   <aside id="sidebar" aria-label="Conversations">
+    <label id="project-label" hidden>Project <select id="project"></select></label>
     <button id="new-chat" class="primary">New chat</button>
     <button id="new-report">New report</button>
     <input id="search" type="search" placeholder="Search chats" aria-label="Search chats" maxlength="200" autocomplete="off" hidden>
@@ -48,6 +49,7 @@
     </section>
     <footer>
       <span id="email"></span>
+      <button id="open-projects" class="link">Projects</button>
       <button id="open-files" class="link">Files</button>
       <button id="open-memory" class="link">Memory</button>
       <button id="open-skills" class="link">Skills</button>
@@ -72,6 +74,7 @@
     </header>
     <div id="scroll" tabindex="0" aria-label="Messages">
       <div id="empty">
+        <p id="empty-project" class="hint" hidden></p>
         <h2 id="empty-title"></h2>
         <p id="empty-text"></p>
         <pre id="empty-command" hidden><code>ollama pull qwen3.5:4b</code></pre>
@@ -129,6 +132,7 @@
   <h2 id="rename-title">Rename chat</h2>
   <form id="rename-form">
     <label>Name <input name="title" required maxlength="200" dir="auto" autocomplete="off"></label>
+    <label id="rename-project" hidden>Project <select name="project"></select></label>
     <p id="rename-error" class="error" role="alert"></p>
     <div class="actions"><button class="primary">Save</button><button type="button" data-close>Close</button></div>
   </form>
@@ -137,6 +141,7 @@
 <dialog id="files" aria-labelledby="files-title">
   <h2 id="files-title">Files</h2>
   <p class="hint">Add documents, tables or photos of pages, then ask questions about them.</p>
+  <p id="files-project" class="hint" hidden></p>
   <details class="hint">
     <summary>Which files, and what happens to them</summary>
     <p>PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx), PNG and JPEG up to 20 MB. Text files such as .txt, .md, .csv or code up to 1 MB.</p>
@@ -150,6 +155,17 @@
   <p id="files-error" class="error" role="alert"></p>
   <input type="file" id="file-input" multiple hidden aria-label="Choose files">
   <div class="actions"><button id="add-files" class="primary">Add files</button><button data-close>Close</button></div>
+</dialog>
+
+<dialog id="projects" aria-labelledby="projects-title">
+  <h2 id="projects-title">Projects</h2>
+  <p class="hint">A project keeps the chats, files and reports of one piece of work together. Chats and reports in it use only its files. Memory and skills are the same in every project.</p>
+  <ul id="project-list"></ul>
+  <p id="projects-error" class="error" role="alert"></p>
+  <form id="project-form">
+    <label><span id="project-form-label">Name of a new project</span> <input name="name" dir="auto" required maxlength="60" autocomplete="off"></label>
+    <div class="actions"><button class="primary" id="save-project">Create project</button><button type="button" id="cancel-project" hidden>Cancel</button><button type="button" data-close>Close</button></div>
+  </form>
 </dialog>
 
 <dialog id="memory" aria-labelledby="memory-title">
@@ -204,7 +220,7 @@
 <dialog id="report-dialog" aria-labelledby="report-dialog-title">
   <h2 id="report-dialog-title">New report</h2>
   <form id="report-form">
-    <p class="hint">The report uses all your files. Every sentence is checked against them, and unconfirmed sentences are left out.</p>
+    <p class="hint"><span id="report-files"></span> <span>Every sentence is checked against them, and unconfirmed sentences are left out.</span></p>
     <div id="report-short" class="short" role="status" hidden><span></span> <button type="button" class="link"></button></div>
     <label>What should the report cover? <textarea name="topic" dir="auto" rows="4" required maxlength="2000"></textarea></label>
     <label id="report-writer" hidden>Written and checked by <select name="writer"></select></label>

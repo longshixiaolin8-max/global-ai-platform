@@ -4,7 +4,7 @@ import {CALCULATED, calculationText, chatMarkdown, citedSources, FILE_DAY, FILE_
 
 translatePage();
 const $ = id => document.getElementById(id);
-const state = {conversation: null, conversations: [], models: [], files: [], skills: [], reports: [], cloud: [], writers: [], billing: {available: false}, report: null, poll: null, abort: null, registering: false, asked: {}};
+const state = {project: null, projects: [], conversation: null, conversations: [], models: [], files: [], skills: [], reports: [], cloud: [], writers: [], billing: {available: false}, report: null, poll: null, abort: null, registering: false, asked: {}};
 
 const ERRORS = {
   invalid_email: 'Enter a valid email address.',
@@ -17,6 +17,7 @@ const ERRORS = {
   model_unavailable: 'That model is not running. Start your local model server, then send again.',
   model_failed: 'The model stopped before finishing. Nothing was counted. Send again to retry.',
   empty_answer: 'The model returned an empty answer. Nothing was counted. Try rephrasing your message.',
+  file_elsewhere: 'you already have a file with this name outside this project. Move that one here, or give this one another name.',
   file_exists: 'a file with this name is already here. Delete it first to replace it.',
   not_a_text_file: 'this file type is not supported. Use text, PDF, Word, PowerPoint, Excel, PNG or JPEG files.',
   ocr_not_installed: 'reading pictures is not installed. Run “npm install” where the server is, then try again.',
@@ -53,6 +54,11 @@ const ERRORS = {
   conversation_busy: 'This chat is still answering. Wait for it to finish.',
   too_many_active_requests: 'Two requests are already in progress. Wait for one to finish.',
   report_running: 'A report is already being written. Wait for it to finish or cancel it.',
+  invalid_project_name: 'Enter a name of up to 60 characters.',
+  project_exists: 'You already have a project with this name.',
+  project_not_found: 'This project has been deleted.',
+  project_busy: 'A report is still being written in this project. Wait for it to finish or cancel it.',
+  too_many_projects: 'You have 50 projects. Delete one first.',
   skill_exists: 'A skill with this name already exists.',
   skill_incomplete: 'A skill needs a name, a description and instructions.',
   skill_invalid: 'The name or description is too long or contains line breaks.',
@@ -131,6 +137,7 @@ async function request(method, path, body, signal) {
   if (response.ok) return response;
   const detail = await response.json().catch(() => ({}));
   if (detail.error === 'unauthenticated') showAuth();
+  if (detail.error === 'project_not_found') loadProjects().catch(() => {}); // deleted in another window
   throw Object.assign(new Error(detail.error), {...detail, code: detail.error});
 }
 const api = async (...args) => (await request(...args)).json();
@@ -142,7 +149,7 @@ const unreachable = error => !error.code || error.code === 'offline';
 async function startOnce(path, body, line) {
   const key = JSON.stringify(body);
   if (state.asked[path]?.key !== key) state.asked[path] = {key, id: crypto.randomUUID()};
-  const {id} = state.asked[path], list = path.split('/').pop();
+  const {id} = state.asked[path], list = path.split('?')[0].split('/').pop();
   try { await api('POST', path, {...body, id}); }
   catch (error) {
     if (!unreachable(error)) throw error;
@@ -195,7 +202,7 @@ function showAuth() {
   clearTimeout(state.poll);
   $('search').value = '';
   $('search-status').hidden = true;
-  Object.assign(state, {found: null, conversation: null, conversations: [], reports: [], report: null, back});
+  Object.assign(state, {found: null, project: null, projects: [], conversation: null, conversations: [], reports: [], report: null, back});
   for (const id of ['messages', 'report']) $(id).replaceChildren();
   $('title').textContent = '';
   renderConversations();
@@ -285,8 +292,10 @@ async function start() {
   open(null);
   if (draft) input.value = draft;
   resize(); // while it was hidden it had no height
-  state.starting = loadBilling().then(loadModels);
-  await Promise.all([state.starting, loadConversations(), loadUsage(), loadFiles(), loadReports(), loadSkills(), loadMemory(), loadPictures()]);
+  // Also the project is known before the first message, or its chat would end up outside.
+  const inProject = loadProjects(localStorage.getItem('project'));
+  state.starting = Promise.all([inProject, loadBilling().then(loadModels)]);
+  await Promise.all([state.starting, inProject.then(loadContents), loadUsage(), loadSkills(), loadMemory(), loadPictures()]);
   if (back?.report) await showReport(back.report);
   else if (back?.conversation) await openById(back.conversation);
   if (back?.dialog) $(back.dialog).showModal(); else input.focus();
@@ -472,8 +481,115 @@ document.addEventListener('visibilitychange', followPayment);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('workspace').hidden && (state.billing.available || ['billing', 'report-dialog', 'pictures'].some(id => $(id).open))) Promise.all([loadBilling(), loadUsage(), $('billing-history').open && loadHistory()]).catch(() => {}); });
 $('retry-models').onclick = () => loadModels().catch(error => notice(message(error)));
 
+// ---- Projects ----
+/** The same path for the project that is open. */
+const here = path => state.project ? `${path}?project=${state.project}` : path;
+const projectName = (id = state.project) => state.projects.find(p => p.id === id)?.name ?? t('No project');
+const projectOptions = () => [new Option(t('No project'), ''), ...state.projects.map(p => new Option(p.name, p.id))];
+const loadContents = () => Promise.all([loadConversations(), loadReports(), loadFiles()]);
+
+/** wanted: the project to open; if it is gone, none. */
+async function loadProjects(wanted = state.project) {
+  state.projects = (await api('GET', '/api/projects')).projects;
+  const before = state.project;
+  state.project = state.projects.some(p => p.id === wanted) ? wanted : null;
+  $('project').replaceChildren(...projectOptions());
+  $('project-label').hidden = !state.projects.length;
+  $('rename-chat').textContent = t(state.projects.length ? 'Rename or move' : 'Rename');
+  showProject();
+  drawProjects();
+  if (before && before !== state.project) await loadContents();
+}
+function showProject() {
+  const some = state.projects.length > 0;
+  $('project').value = state.project ?? '';
+  $('files-project').hidden = !some;
+  $('files-project').textContent = state.project ? t('These files belong to “{0}”. Chats and reports outside this project do not use them.', projectName())
+    : t('These files are in no project. Chats and reports in a project do not use them.');
+  $('report-files').textContent = state.project ? t('The report uses the files of “{0}”.', projectName()) : t(some ? 'The report uses the files that are in no project.' : 'The report uses all your files.');
+}
+async function openProject(id) {
+  if (id === state.project) return;
+  state.project = id;
+  if (id) localStorage.setItem('project', id); else localStorage.removeItem('project');
+  showProject();
+  await loadContents();
+}
+/** A chat or a report was opened that may be in another project. */
+async function followProject(id) {
+  if (id && !state.projects.some(p => p.id === id)) await loadProjects();
+  await openProject(id);
+}
+$('project').onchange = async () => {
+  if (state.abort) { showProject(); return notice(t(ERRORS.conversation_busy)); }
+  const id = $('project').value || null, onPhone = document.body.classList.contains('menu-open');
+  open(null);
+  toggleMenu(onPhone); // stays, to show the chats of this project
+  try { await openProject(id); } catch (error) { notice(message(error)); }
+};
+
+let editingProject = null;
+function editProject(name = '', id = null) {
+  editingProject = id;
+  $('project-form').elements.name.value = name;
+  $('project-form-label').textContent = t(id ? 'New name of the project' : 'Name of a new project');
+  $('save-project').textContent = t(id ? 'Save' : 'Create project');
+  $('cancel-project').hidden = !id;
+  $('projects-error').textContent = '';
+  if (id) $('project-form').elements.name.select();
+}
+function drawProjects() {
+  $('project-list').replaceChildren(...(state.projects.length ? state.projects.map(({id, name}) => {
+    const item = element('li'), text = element('span', '', name);
+    text.dir = 'auto';
+    const action = (label, run) => {
+      const button = element('button', 'link', t(label));
+      button.setAttribute('aria-label', `${t(label)} ${name}`);
+      button.onclick = run;
+      return button;
+    };
+    item.append(text, action('Rename', () => editProject(name, id)), action('Delete', async () => {
+      if (!confirm(t('Delete the project “{0}”? Its chats, files and reports are kept. You find them under “No project”.', name))) return;
+      try {
+        await api('DELETE', `/api/projects/${id}`);
+        editProject();
+        await loadProjects();
+        if (!state.project) await loadContents(); // what was in it is here now
+      } catch (error) { $('projects-error').textContent = message(error); }
+    }));
+    return item;
+  }) : [element('li', 'hint', t('No projects yet.'))]));
+}
+$('open-projects').onclick = () => {
+  toggleMenu(false);
+  editProject();
+  $('projects').showModal();
+  loadProjects().catch(error => { $('projects-error').textContent = message(error); });
+};
+$('cancel-project').onclick = () => editProject();
+$('project-form').onsubmit = async event => {
+  event.preventDefault();
+  const renamed = editingProject;
+  $('save-project').disabled = true;
+  try {
+    const {id, name} = await api(renamed ? 'PUT' : 'POST', renamed ? `/api/projects/${renamed}` : '/api/projects', {name: event.target.elements.name.value});
+    editProject();
+    await loadProjects();
+    if (!renamed && !state.abort) {
+      open(null);
+      await openProject(id);
+      $('projects').close();
+      notice(t('You are now in “{0}”. New chats, files and reports belong to it.', name));
+      input.focus();
+    }
+  } catch (error) { $('projects-error').textContent = message(error); }
+  $('save-project').disabled = false;
+};
+
 async function loadConversations() {
-  state.conversations = (await api('GET', '/api/conversations')).conversations;
+  const {project} = state, {conversations} = await api('GET', here('/api/conversations'));
+  if (project !== state.project) return; // another one was opened meanwhile
+  state.conversations = conversations;
   renderConversations();
 }
 
@@ -490,12 +606,13 @@ async function loadUsage() {
 
 function renderConversations() {
   const {found} = state, shown = found ?? state.conversations;
-  $('search').hidden = !state.conversations.length && !found;
+  $('search').hidden = !state.conversations.length && !state.projects.length && !found;
   $('reports-group').classList.toggle('searching', Boolean(found));
   $('chats-group').hidden = !shown.length;
-  $('conversations').replaceChildren(...shown.map(({id, title, excerpt}) => {
+  $('conversations').replaceChildren(...shown.map(({id, title, excerpt, project}) => {
     const button = element('button', '', title === 'New chat' ? t(title) : title);
     if (excerpt) button.append(element('span', 'excerpt', excerpt));
+    if (found && project !== state.project) button.append(element('span', 'excerpt', projectName(project))); // all chats are searched
     if (id === state.conversation?.id) button.setAttribute('aria-current', 'true');
     button.onclick = () => openById(id);
     const item = element('li');
@@ -529,25 +646,35 @@ $('chat-actions').addEventListener('click', () => { if ($('chat-actions').matche
 $('rename-chat').onclick = () => {
   $('rename-error').textContent = '';
   $('rename-form').elements.title.value = state.conversation.title === 'New chat' ? '' : state.conversation.title;
+  $('rename-project').hidden = !state.projects.length;
+  $('rename-form').elements.project.replaceChildren(...projectOptions());
+  $('rename-form').elements.project.value = state.conversation.project ?? '';
   $('rename').showModal();
   $('rename-form').elements.title.select();
 };
 $('rename-form').onsubmit = async event => {
   event.preventDefault();
-  const {conversation} = state;
+  const {conversation} = state, project = event.target.elements.project.value || null;
   try {
-    const {title} = await api('PUT', `/api/conversations/${conversation.id}`, {title: event.target.elements.title.value});
+    const {title} = await api('PUT', `/api/conversations/${conversation.id}`, {title: event.target.elements.title.value, ...(project !== conversation.project && {project})});
     conversation.title = title;
     for (const list of [state.conversations, state.found ?? []]) for (const c of list) if (c.id === conversation.id) c.title = title;
     if (state.conversation === conversation) $('title').textContent = title;
     renderConversations();
     $('rename').close();
+    if (project === conversation.project) return;
+    conversation.project = project;
+    if (state.conversation === conversation) await followProject(project); else await loadConversations();
   } catch (error) { $('rename-error').textContent = message(error); }
 };
 
 async function openById(id) {
   if (state.abort) return notice(t(ERRORS.conversation_busy));
-  try { open(await api('GET', `/api/conversations/${id}`)); } catch (error) { notice(message(error)); }
+  try {
+    const conversation = await api('GET', `/api/conversations/${id}`);
+    await followProject(conversation.project);
+    open(conversation);
+  } catch (error) { notice(message(error)); }
 }
 
 function open(conversation) {
@@ -595,6 +722,8 @@ function renderEmpty() {
   $('skill-note').hidden = !(isCloud() && state.choiceMicroUsd && choosing && !state.report);
   $('skill-note').textContent = t('A small cloud model chooses the skill first. That costs at most {0} more.', roundedUp(state.choiceMicroUsd ?? 0));
   $('empty').hidden = Boolean(state.report) || $('messages').children.length > 0;
+  $('empty-project').hidden = !state.project; // on a phone the menu that names it is closed
+  $('empty-project').textContent = t('Project: {0}', projectName());
   $('empty-title').textContent = t(ready ? 'What are you working on?' : 'Connect a local model');
   $('empty-text').textContent = t(isCloud() ? 'Answers come from a cloud model.' : ready
     ? 'Answers come from a model on the computer that runs this app. Your messages stay there.'
@@ -683,9 +812,9 @@ document.addEventListener('keydown', event => {
 
 // ---- Files and account ----
 async function loadFiles() {
-  const had = state.files.length > 0;
   clearTimeout(state.meaningPoll);
-  const {files, meaning, findMicroUsd} = await api('GET', '/api/files');
+  const {project} = state, {files, meaning, findMicroUsd} = await api('GET', here('/api/files')), had = state.files.length > 0;
+  if (project !== state.project) return;
   Object.assign(state, {files, findMicroUsd});
   $('meaning-command').hidden = meaning.available || hosted || Boolean(findMicroUsd);
   $('meaning').textContent = findMicroUsd || (hosted && state.assistMicroUsd) ? t('Files are searched by their words and, with a cloud model, by meaning and across languages.') : !meaning.available ? t('Search finds files by their words. To also find them by meaning and across languages, download this free model:')
@@ -710,17 +839,35 @@ async function loadFiles() {
     if (total) label.append(element('small', 'hint', waiting ? t('Reading pictures of pages: {0} of {1} done. You can already ask about these.', total - waiting, total)
       : found === total ? t('Text was read from pictures. It can contain mistakes.')
         : t('{0} of {1} pictures of pages gave no reliable text, so they are not used.', total - found, total)));
-    item.append(label, remove);
+    item.append(label);
+    if (state.projects.length) {
+      const place = element('select');
+      place.setAttribute('aria-label', t('Project of {0}', file.name));
+      place.append(...projectOptions());
+      place.value = file.project ?? '';
+      place.onchange = async () => {
+        const to = place.value || null;
+        $('files-error').textContent = '';
+        try {
+          await api('PUT', `/api/files/${file.id}`, {project: to});
+          $('files-status').textContent = t('“{0}” is now in: {1}', file.name, projectName(to));
+        } catch (error) { $('files-error').textContent = message(error); }
+        await loadFiles().catch(() => {});
+        $('add-files').focus(); // the line with the choice is gone
+      };
+      item.append(place);
+    }
+    item.append(remove);
     return item;
-  }) : [element('li', 'hint', t('No files yet. Add some, then ask questions about them.'))]));
+  }) : [element('li', 'hint', t(state.project ? 'No files in this project yet. To bring in files that you already have, choose “No project” in the menu, open Files and choose this project there.' : 'No files yet. Add some, then ask questions about them.'))]));
 }
-$('open-files').onclick = () => { toggleMenu(false); $('files-error').textContent = ''; $('files').showModal(); loadFiles().catch(() => {}); };
+$('open-files').onclick = () => { toggleMenu(false); $('files-status').textContent = $('files-error').textContent = ''; $('files').showModal(); loadFiles().catch(() => {}); };
 $('open-account').onclick = () => { toggleMenu(false); $('change-password').reset(); $('account-error').textContent = $('password-error').textContent = $('password-status').textContent = $('recovery-error').textContent = ''; $('recovery').reset(); $('recovery-new').replaceChildren(); $('account').showModal(); };
 for (const button of document.querySelectorAll('[data-opens]')) button.onclick = () => $(button.dataset.opens).click();
 for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close();
 $('add-files').onclick = () => $('file-input').click();
 $('file-input').onchange = async event => {
-  const files = [...event.target.files];
+  const files = [...event.target.files], project = state.project ?? '';
   event.target.value = '';
   const failures = [];
   $('add-files').disabled = true;
@@ -729,7 +876,7 @@ $('file-input').onchange = async event => {
     if (file.size > megabytes * 1024 * 1024) { failures.push(`${file.name}: ${t('this file is larger than {0} MB.', megabytes)}`); continue; }
     $('files-status').textContent = t('Reading “{0}”…', file.name);
     try {
-      const {pages, unreadPages} = await api('POST', `/api/files?name=${encodeURIComponent(file.name)}`, file);
+      const {pages, unreadPages} = await api('POST', `/api/files?${new URLSearchParams({name: file.name, project})}`, file);
       if (unreadPages && isSheets(file.name)) continue; // an empty sheet is normal
       if (unreadPages && isSlides(file.name)) failures.push(`${file.name}: ${t('added. {0} of {1} slides have no text, for example only a picture.', unreadPages, pages)}`);
       else if (unreadPages) failures.push(`${file.name}: ${t('added, but {0} of {1} pages have no readable text, so they will not be used.', unreadPages, pages)}`);
@@ -1121,7 +1268,9 @@ async function suggestMemory(content, item, requestId) {
 const reportTitle = r => r.result?.title ?? r.topic;
 
 async function loadReports() {
-  state.reports = (await api('GET', '/api/reports')).reports;
+  const {project} = state, {reports} = await api('GET', here('/api/reports'));
+  if (project !== state.project) return;
+  state.reports = reports;
   renderReports();
 }
 
@@ -1167,7 +1316,7 @@ $('report-form').onsubmit = async event => {
   if (button.disabled) return;
   button.disabled = true;
   try {
-    const id = await startOnce('/api/reports', {topic: form.topic.value, model: form.writer.value || localModel(), timeZone: timeZone()}, $('report-error'));
+    const id = await startOnce(here('/api/reports'), {topic: form.topic.value, model: form.writer.value || localModel(), timeZone: timeZone()}, $('report-error'));
     const waiting = $('report-dialog').open; // whoever closed it meanwhile does something else
     form.reset();
     $('report-error').textContent = '';
@@ -1187,6 +1336,7 @@ async function showReport(id) {
   if (state.abort) return notice(t(ERRORS.conversation_busy));
   try {
     const report = await api('GET', `/api/reports/${id}`);
+    await followProject(report.project);
     open(null);
     state.report = report;
     drawReport();
@@ -1448,7 +1598,7 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
   abort.signal.addEventListener('abort', () => connection.abort());
   try {
     if (!state.conversation) {
-      state.conversation = await api('POST', '/api/conversations');
+      state.conversation = await api('POST', here('/api/conversations'));
       $('delete-chat').hidden = $('rename-chat').hidden = $('save-chat').hidden = false;
     }
     sent = true;
