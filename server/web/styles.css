@@ -185,7 +185,7 @@ dialog .choices label { display: flex; align-items: center; gap: 8px; margin: 0;
 :is(#file-list, #skill-list, #memory-list, #project-list) span { min-width: 0; overflow-wrap: anywhere; }
 #billing-history :is(th, td) { min-width: 0; padding: 5px 8px; font-size: .85rem; }
 #billing-history td:last-child { white-space: nowrap; }
-:is(#file-list, #billing-history) small { display: block; margin: 0; }
+:is(#file-list, #project-list, #billing-history) small { display: block; margin: 0; }
 
 @media (max-width: 760px) {
   #empty { padding-top: 0; }

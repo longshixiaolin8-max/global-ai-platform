@@ -86,7 +86,7 @@ test('cloud AI is called only after a customer has paid, and costs exactly what 
   assert.equal((await s.chat()).last.error, 'paid_usage_disabled');
   assert.deepEqual((await s.json('GET', '/api/models')).cloud, []);
   s.enable();
-  assert.deepEqual((await s.json('GET', '/api/models')).cloud, [{id: 'cloud:big', name: 'Big model'}]);
+  assert.deepEqual((await s.json('GET', '/api/models')).cloud, [{id: 'cloud:big', name: 'Big model', inputUsdPerMillion: 1}]);
   const refused = await s.chat();
   assert.deepEqual([refused.status, refused.last.error], [402, 'insufficient_credit']);
   assert.equal(s.calls.cloud.length, 0);
@@ -1998,6 +1998,22 @@ test('what a cloud model reads follows the files, and its cache is used when que
   assert.ok(read.includes('Frogs') && !read.includes('Gimnasio'));
   assert.deepEqual([provider.bills.at(-1).read, provider.bills.at(-1).write], [0, 0]);
   assert.deepEqual(s.logged, []);
+});
+
+test('the instructions of a project are part of the highest price of a message, and stay when little credit is left', async t => {
+  const s = await start(t);
+  s.enable();
+  await s.pay();
+  const held = async () => { assert.equal((await s.chat()).status, 200); return s.db.prepare("SELECT max_cost_micro_usd AS most FROM reservations WHERE account_id=? ORDER BY rowid DESC").get(s.userId).most; };
+  const system = () => s.calls.cloud.at(-1).body.messages[0].content;
+  await s.json('POST', '/api/memories', {text: 'I live in Oslo.'});
+  const {id} = await s.json('POST', '/api/projects', {name: 'P', instructions: 'x'.repeat(500)});
+  const {title} = await s.json('GET', `/api/conversations/${s.conversation}`), before = await held();
+  await s.json('PUT', `/api/conversations/${s.conversation}`, {title, project: id});
+  s.db.prepare('DELETE FROM messages').run(); // the same chat again, now in the project
+  const after = await held();
+  assert.ok(after - before >= 500 * MODEL.inputUsdPerMillion, `${before} ${after}`); // 500 bytes can be 500 tokens
+  assert.match(system(), /Oslo[^]*x{500}$/);
 });
 
 test('a model that has become dearer is named until the customer has read it', async t => {

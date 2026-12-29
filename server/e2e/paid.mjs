@@ -823,6 +823,45 @@ try {
     await first.locator('#model').waitFor();
     assert.equal(await dearer.isVisible(), false);
   }
+  {
+    // Instructions of a project: what they cost is said while they are written, and then they are in every answer.
+    const dialog = first.locator('#projects'), cost = first.locator('#project-cost');
+    await first.locator('#model').selectOption({label: 'Example cloud model'});
+    await first.locator('#open-projects').click();
+    await dialog.getByLabel('Name of a new project').fill('Letters');
+    assert.equal(await cost.innerText(), '');
+    await dialog.getByLabel('Instructions for every answer (optional)').fill('Be polite and begin with the result. '.repeat(13).trim());
+    await cost.getByText('Sent with every message in this project. With Example cloud model that adds about $0.0002 to each.').waitFor(); // 480 letters, $1/M
+    if (folder) await first.screenshot({path: `${folder}/78-instructions.png`});
+    await dialog.getByRole('button', {name: 'Create project'}).click();
+    await first.getByText('Project: Letters. Its instructions apply to every answer.').waitFor();
+    if (folder) await first.screenshot({path: `${folder}/79-instructions-chat.png`});
+    await first.evaluate(() => localStorage.setItem('language', 'ja'));
+    await first.setViewportSize({width: 375, height: 740});
+    await first.reload();
+    await first.getByText('プロジェクト：Letters（すべての回答に、その指示が効きます）').waitFor();
+    await first.locator('#menu').click();
+    await first.locator('#open-projects').click();
+    await dialog.getByRole('button', {name: '編集 Letters'}).click();
+    assert.match(await dialog.locator('[name=instructions]').inputValue(), /^Be polite/);
+    await dialog.locator('[name=instructions]').fill('敬語で、結論から書いてください。');
+    await cost.getByText('Example cloud modelでは、1回につき約').waitFor();
+    assert.equal(await first.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#projects').scrollWidth <= document.querySelector('#projects').clientWidth), true);
+    if (folder) await first.waitForTimeout(400);
+    if (folder) await first.screenshot({path: `${folder}/80-instructions-ja-mobile.png`});
+    await dialog.getByRole('button', {name: '保存', exact: true}).click();
+    await dialog.locator('li small', {hasText: '敬語で、結論から'}).waitFor();
+    assert.equal(await cost.innerText(), '');
+    assert.equal(hostedDb.prepare('SELECT instructions FROM projects').get().instructions, '敬語で、結論から書いてください。');
+    await dialog.locator('[data-close]').click();
+    await first.evaluate(() => localStorage.setItem('language', 'en'));
+    await first.setViewportSize({width: 1280, height: 800});
+    await first.reload();
+    await first.locator('#project').selectOption({label: 'No project'});
+    await first.getByText('Project: Letters').waitFor({state: 'hidden'});
+    await first.locator('#model').selectOption({label: 'Small cloud model'});
+  }
+  console.log('ok - the instructions of a project say what they cost, and can be changed');
   console.log('ok - a model that has become dearer says so before the next message, until it was read');
   console.log('ok - without a local model a small cloud model finds a passage that shares no word with the question');
   const visitor = await (await browser.newContext({viewport: {width: 1280, height: 800}})).newPage(), before = calls;

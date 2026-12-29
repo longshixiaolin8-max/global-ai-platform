@@ -40,7 +40,7 @@ import {chooseSkill, formatSkill, parseSkill, Skills, CHOICE_TOKENS, longestChoi
 import {buildContext, ChatMemory} from './chat-memory.mjs';
 import {askBack, assistLimit, describeSkill} from './assist.mjs';
 import {ModelPrices} from './model-prices.mjs';
-import {Projects} from './projects.mjs';
+import {projectPrompt, Projects} from './projects.mjs';
 import {MAX_MEMORY_TOKENS, Memories, suggestMemory, longestSuggestion} from './memories.mjs';
 import {estimateTokens} from './local-ai.mjs';
 import {citedSources} from './web/markdown.js';
@@ -221,7 +221,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       return send(res, 200, {models, preferred: MEASURED_MODELS.find(id => models.includes(id)) ?? null,
         cloud: cloud && ledger.spendControl().paidEnabled ? cloud.models().map(m => {
           const settings = cloud.model(m.id);
-          return {...m, ...(settings.reports === true && {reportLimitMicroUsd: reportLimit(settings)})};
+          return {...m, inputUsdPerMillion: settings.inputUsdPerMillion, ...(settings.reports === true && {reportLimitMicroUsd: reportLimit(settings)})};
         }) : [], webSearch: cloud && web && {costMicroUsd: web.costMicroUsd},
         // The most that questions before the work, or a name for a skill, cost without a local model; null: not possible.
         assistMicroUsd: helperOn() ? assistMost(cloud.helper()) : null,
@@ -244,7 +244,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     if (key === 'GET /api/projects') return send(res, 200, {projects: projects.list(user.id)});
     const named = /^\/api\/projects\/([0-9a-f-]{36})$/.exec(pathname);
     if (key === 'POST /api/projects' || (named && ['PUT', 'DELETE'].includes(req.method))) {
-      const result = req.method === 'DELETE' ? projects.remove(user.id, named[1]) : projects.save(user.id, (await readJson(req)).name, named?.[1]);
+      const result = req.method === 'DELETE' ? projects.remove(user.id, named[1]) : projects.save(user.id, await readJson(req), named?.[1]);
       if (!result.ok) throw new HttpError({project_not_found: 404, project_exists: 409, project_busy: 409, too_many_projects: 409}[result.reason] ?? 400, result.reason);
       return send(res, named ? 200 : 201, result);
     }
@@ -288,7 +288,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       return send(res, 200, {ok: true});
     }
 
-    if (key === 'POST /api/assist/questions' || key === 'POST /api/assist/skill') return assist(req, res, user, plan, pathname.endsWith('/skill'));
+    if (key === 'POST /api/assist/questions' || key === 'POST /api/assist/skill') return assist(req, res, user, plan, project, pathname.endsWith('/skill'));
     const help = /^\/api\/assist\/([\w-]{8,100})$/.exec(pathname);
     if (help && req.method === 'DELETE') {
       const job = helping.get(user.id);
@@ -583,11 +583,12 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
 
   // Help before the real work: free by a local model. Without any, the operator's cheap cloud model does it at the customer's cost.
   // The caller decides what to use of it.
-  async function assist(req, res, user, plan, forSkill) {
+  async function assist(req, res, user, plan, project, forSkill) {
     const {content, model, requestId = null} = await readJson(req);
     if (typeof content !== 'string' || !content.trim()) throw new HttpError(400, 'empty_message');
     if (requestId !== null && (typeof requestId !== 'string' || !/^[\w-]{8,100}$/.test(requestId))) throw new HttpError(400, 'invalid_request');
-    const notes = memories.settings(user.id).use && !forSkill ? memories.list(user.id).map(m => m.text) : [];
+    const notes = memories.settings(user.id).use && !forSkill ? memories.list(user.id).map(m => m.text) : [], wishes = forSkill ? '' : projects.instructions(user.id, project);
+    if (wishes) notes.push(wishes.replace(/\s+/g, ' ')); // so that nothing is asked that they say already
     if ([content, ...notes].reduce((sum, text) => sum + estimateTokens(text), ASSIST_TOKENS) > contextTokens) throw new HttpError(413, 'message_too_long');
     const localModels = await ai.models(), helper = helperFor(localModels, model);
     if (!helper && !localModels.includes(model)) throw new HttpError(503, 'model_unavailable');
@@ -691,20 +692,21 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     const useWeb = webWanted && !goOn, webTokens = useWeb ? WEB_TOKENS : 0;
     if (useWeb && !(web && paid)) throw new HttpError(400, 'web_unavailable');
     if (paid) startTrial(req, user.id);
-    const today = todayIn(timeZone), about = SYSTEM_PROMPT + todayLine(today);
+    const today = todayIn(timeZone), about = SYSTEM_PROMPT + todayLine(today), {project = null} = chats.get(user.id, conversationId) ?? {}; // its files, and no others
+    const rules = projectPrompt(projects.instructions(user.id, project)), always = estimateTokens(about + rules); // never left out: a message that does not fit next to them is refused
     // With little credit left, a long chat is shortened to what the credit covers, but not so far that the answer suffers.
-    const maxInput = paid ? Math.min(paid.contextTokens - paid.maxAnswerTokens, Math.max(MIN_PAID_INPUT, estimateTokens(about) + estimateTokens(content) + 1000 + webTokens,
+    const maxInput = paid ? Math.min(paid.contextTokens - paid.maxAnswerTokens, Math.max(MIN_PAID_INPUT, always + estimateTokens(content) + 1000 + webTokens,
       cloud.affordableInput(paid, ledger.balance(user.id).availableMicroUsd))) : inputTokens;
     // Notes never push out the question itself.
     const base = about + memories.prompt(user.id, Math.min(MAX_MEMORY_TOKENS + 60, maxInput / 5,
-      maxInput - estimateTokens(about) - estimateTokens(content)));
+      maxInput - always - estimateTokens(content))) + rules;
     const maxQuestion = maxInput - estimateTokens(base);
     if (estimateTokens(content) + (webTokens && webTokens + PASSAGE_PROMPT_TOKENS + LANGUAGE_TOKENS) > maxQuestion) throw new HttpError(413, 'message_too_long');
     const localModels = await ai.models();
     if (!paid && !localModels.includes(model)) throw new HttpError(503, 'model_unavailable');
     // To replace the newest question and answer, the model must not see them. To go on, they are added at the end.
     const before = messages => replaceLast || goOn ? messages.slice(0, -2) : messages;
-    const history = before(chats.history(user.id, conversationId)), {project = null} = chats.get(user.id, conversationId) ?? {}; // its files, and no others
+    const history = before(chats.history(user.id, conversationId));
     const isLong = history.reduce((sum, m) => sum + estimateTokens(m.content), estimateTokens(content)) > maxQuestion;
     const vector = isLong || (useFiles && knowledge.list(user.id, project).length) ? await embeddings.query(content) : null;
     const recall = isLong ? await memory.recall({messages: history, question: content, vector, maxTokens: maxInput}) : [];

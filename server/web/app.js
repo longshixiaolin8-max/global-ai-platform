@@ -55,6 +55,7 @@ const ERRORS = {
   too_many_active_requests: 'Two requests are already in progress. Wait for one to finish.',
   report_running: 'A report is already being written. Wait for it to finish or cancel it.',
   invalid_project_name: 'Enter a name of up to 60 characters.',
+  project_instructions_too_long: 'The instructions are too long. Use at most 500 characters.',
   project_exists: 'You already have a project with this name.',
   project_not_found: 'This project has been deleted.',
   project_busy: 'A report is still being written in this project. Wait for it to finish or cancel it.',
@@ -304,7 +305,7 @@ async function start() {
 
 async function loadModels() {
   const {models, preferred, cloud, webSearch, assistMicroUsd, suggestMicroUsd} = await api('GET', '/api/models');
-  Object.assign(state, {models, webSearch, assistMicroUsd, suggestMicroUsd, preferred: preferred ?? models[0], cloud: cloud.map(m => m.id), writers: cloud.filter(m => m.reportLimitMicroUsd)});
+  Object.assign(state, {models, cloudModels: cloud, webSearch, assistMicroUsd, suggestMicroUsd, preferred: preferred ?? models[0], cloud: cloud.map(m => m.id), writers: cloud.filter(m => m.reportLimitMicroUsd)});
   const previous = [$('model').value, localStorage.getItem('model'), preferred].find(id => id && [...models, ...state.cloud].includes(id));
   const local = models.map(id => new Option(id, id));
   if (cloud.length) {
@@ -529,26 +530,37 @@ $('project').onchange = async () => {
 };
 
 let editingProject = null;
-function editProject(name = '', id = null) {
+/** What the instructions add to a message with the model that is chosen. An estimate, like all counts of tokens here. */
+function showProjectCost() {
+  const model = state.cloudModels?.find(m => m.id === $('model').value), text = $('project-form').elements.instructions.value.trim();
+  const tokens = [...text].reduce((sum, c) => sum + (c.codePointAt(0) < 128 ? 0.25 : 1), 0);
+  $('project-cost').textContent = !text ? '' : model ? t('Sent with every message in this project. With {0} that adds about {1} to each.', model.name, roundedUp(tokens * model.inputUsdPerMillion))
+    : t('Sent with every message in this project.');
+}
+$('project-form').elements.instructions.oninput = showProjectCost;
+function editProject({name = '', instructions = '', id = null} = {}) {
   editingProject = id;
   $('project-form').elements.name.value = name;
-  $('project-form-label').textContent = t(id ? 'New name of the project' : 'Name of a new project');
+  $('project-form').elements.instructions.value = instructions;
+  showProjectCost();
+  $('project-form-label').textContent = t(id ? 'Name of the project' : 'Name of a new project');
   $('save-project').textContent = t(id ? 'Save' : 'Create project');
   $('cancel-project').hidden = !id;
   $('projects-error').textContent = '';
   if (id) $('project-form').elements.name.select();
 }
 function drawProjects() {
-  $('project-list').replaceChildren(...(state.projects.length ? state.projects.map(({id, name}) => {
-    const item = element('li'), text = element('span', '', name);
+  $('project-list').replaceChildren(...(state.projects.length ? state.projects.map(project => {
+    const {id, name, instructions} = project, item = element('li'), text = element('span', '', name);
     text.dir = 'auto';
+    if (instructions) text.append(element('small', 'hint', instructions.length > 100 ? `${instructions.slice(0, 99).toWellFormed()}…` : instructions));
     const action = (label, run) => {
       const button = element('button', 'link', t(label));
       button.setAttribute('aria-label', `${t(label)} ${name}`);
       button.onclick = run;
       return button;
     };
-    item.append(text, action('Rename', () => editProject(name, id)), action('Delete', async () => {
+    item.append(text, action('Edit', () => editProject(project)), action('Delete', async () => {
       if (!confirm(t('Delete the project “{0}”? Its chats, files and reports are kept. You find them under “No project”.', name))) return;
       try {
         await api('DELETE', `/api/projects/${id}`);
@@ -572,9 +584,10 @@ $('project-form').onsubmit = async event => {
   const renamed = editingProject;
   $('save-project').disabled = true;
   try {
-    const {id, name} = await api(renamed ? 'PUT' : 'POST', renamed ? `/api/projects/${renamed}` : '/api/projects', {name: event.target.elements.name.value});
+    const {id, name} = await api(renamed ? 'PUT' : 'POST', renamed ? `/api/projects/${renamed}` : '/api/projects', {name: event.target.elements.name.value, instructions: event.target.elements.instructions.value});
     editProject();
     await loadProjects();
+    renderEmpty();
     if (!renamed && !state.abort) {
       open(null);
       await openProject(id);
@@ -723,7 +736,7 @@ function renderEmpty() {
   $('skill-note').textContent = t('A small cloud model chooses the skill first. That costs at most {0} more.', roundedUp(state.choiceMicroUsd ?? 0));
   $('empty').hidden = Boolean(state.report) || $('messages').children.length > 0;
   $('empty-project').hidden = !state.project; // on a phone the menu that names it is closed
-  $('empty-project').textContent = t('Project: {0}', projectName());
+  $('empty-project').textContent = state.projects.find(p => p.id === state.project)?.instructions ? t('Project: {0}. Its instructions apply to every answer.', projectName()) : t('Project: {0}', projectName());
   $('empty-title').textContent = t(ready ? 'What are you working on?' : 'Connect a local model');
   $('empty-text').textContent = t(isCloud() ? 'Answers come from a cloud model.' : ready
     ? 'Answers come from a model on the computer that runs this app. Your messages stay there.'
@@ -1493,7 +1506,7 @@ $('ask-first').onclick = async () => {
   $('ask-status').textContent = t('Reading your request…');
   $('ask').showModal();
   try {
-    const {questions, costMicroUsd} = await helpOnce('/api/assist/questions', {content, model: helpModel()}, abort.signal, $('ask-status'));
+    const {questions, costMicroUsd} = await helpOnce(here('/api/assist/questions'), {content, model: helpModel()}, abort.signal, $('ask-status'));
     const cost = helpCost(costMicroUsd);
     if (abort.signal.aborted) return;
     $('ask-status').textContent = `${t(questions.length ? 'Pick or write what fits, and leave the rest empty.' : 'Your request is clear. There is nothing to ask.')} ${cost}`;

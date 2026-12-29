@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {tx} from './db.mjs';
 
 const MAX_PROJECTS = 50, MAX_NAME = 60;
+const MAX_INSTRUCTIONS = 500; // characters, because they are sent with every message
 /** For an export: everything, whatever project it is in. */
 export const EVERYWHERE = Symbol('everywhere');
 /** A condition on the column project_id, and its two values. */
@@ -14,13 +15,17 @@ export class Projects {
   #db;
   constructor(db) { this.#db = db; }
 
-  list(userId) { return this.#db.prepare('SELECT id, name FROM projects WHERE user_id=? ORDER BY name COLLATE NOCASE, id').all(userId); }
+  list(userId) { return this.#db.prepare('SELECT id, name, instructions FROM projects WHERE user_id=? ORDER BY name COLLATE NOCASE, id').all(userId); }
 
   has(userId, id) { return Boolean(this.#db.prepare('SELECT 1 FROM projects WHERE id=? AND user_id=?').get(id, userId)); }
 
-  /** A new project, or a new name for one. */
-  save(userId, given, id = null) {
+  /** What the user wants in every answer of this project, or ''. */
+  instructions(userId, id) { return this.#db.prepare('SELECT instructions FROM projects WHERE id=? AND user_id=?').get(id, userId)?.instructions ?? ''; }
+
+  /** A new project, or a change of one. Without instructions those it has stay. */
+  save(userId, {name: given, instructions: wanted = null}, id = null) {
     const name = typeof given === 'string' ? given.replace(/\s+/g, ' ').trim() : '';
+    if (wanted !== null && (typeof wanted !== 'string' || wanted.trim().length > MAX_INSTRUCTIONS)) return {ok: false, reason: 'project_instructions_too_long'};
     if (!name || name.length > MAX_NAME || /\p{Cc}/u.test(name)) return {ok: false, reason: 'invalid_project_name'};
     return tx(this.#db, () => {
       if (id && !this.has(userId, id)) return {ok: false, reason: 'project_not_found'};
@@ -29,6 +34,7 @@ export class Projects {
       if (id) this.#db.prepare('UPDATE projects SET name=? WHERE id=?').run(name, id);
       else if (all.length >= MAX_PROJECTS) return {ok: false, reason: 'too_many_projects'};
       else this.#db.prepare('INSERT INTO projects (id,user_id,name,created_at) VALUES (?,?,?,?)').run(id = randomUUID(), userId, name, Date.now());
+      if (wanted !== null) this.#db.prepare('UPDATE projects SET instructions=? WHERE id=?').run(wanted.trim(), id);
       return {ok: true, id, name};
     });
   }
@@ -50,3 +56,6 @@ export class Projects {
       this.#db.prepare(`UPDATE ${kind} SET project_id=? WHERE id=? AND user_id=?`).run(project, id, userId).changes === 1);
   }
 }
+
+/** The part of the system prompt with the instructions of a project. */
+export const projectPrompt = instructions => instructions && `\n\nThe user wants this in every answer of this project:\n${instructions}`;

@@ -159,11 +159,13 @@
 
 <dialog id="projects" aria-labelledby="projects-title">
   <h2 id="projects-title">Projects</h2>
-  <p class="hint">A project keeps the chats, files and reports of one piece of work together. Chats and reports in it use only its files. Memory and skills are the same in every project.</p>
+  <p class="hint">A project keeps the chats, files and reports of one piece of work together. Chats and reports in it use only its files. Its instructions apply to every answer, but not to reports. Memory and skills are the same in every project.</p>
   <ul id="project-list"></ul>
   <p id="projects-error" class="error" role="alert"></p>
   <form id="project-form">
     <label><span id="project-form-label">Name of a new project</span> <input name="name" dir="auto" required maxlength="60" autocomplete="off"></label>
+    <label>Instructions for every answer (optional) <textarea name="instructions" dir="auto" rows="3" maxlength="500" placeholder="For example: Be polite and begin with the result."></textarea></label>
+    <p id="project-cost" class="hint" role="status"></p>
     <div class="actions"><button class="primary" id="save-project">Create project</button><button type="button" id="cancel-project" hidden>Cancel</button><button type="button" data-close>Close</button></div>
   </form>
 </dialog>

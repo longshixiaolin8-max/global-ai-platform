@@ -203,6 +203,8 @@ export const MIGRATIONS = [`
   CREATE INDEX conversations_by_project ON conversations(project_id) WHERE project_id IS NOT NULL;
   CREATE INDEX documents_by_project ON documents(project_id) WHERE project_id IS NOT NULL;
   CREATE INDEX reports_by_project ON reports(project_id) WHERE project_id IS NOT NULL;
+`, `
+  ALTER TABLE projects ADD COLUMN instructions TEXT NOT NULL DEFAULT '';
 `];
 
 /** For work that costs money: the browser chooses the id, so that asking twice, after a lost connection, does not start it twice.

@@ -405,6 +405,52 @@ test('projects: answers and reports see only the files of their project, and not
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM projects').get().n, 0);
 });
 
+test('the instructions of a project are in every answer of it, and nowhere else', async t => {
+  const {client, behaviour} = await start(t, {plans: {free: {weeklyUnits: 90, monthlyUnits: 90, maxConcurrent: 2}}});
+  const c = client(), other = client();
+  await c.signUp(); await other.signUp();
+  const {id: project} = await c.json('POST', '/api/projects', {name: 'Letters', instructions: '  Be polite.\nBegin with ZEBRA-5.  '});
+  const all = async () => (await c.json('GET', '/api/projects')).projects;
+  assert.deepEqual(await all(), [{id: project, name: 'Letters', instructions: 'Be polite.\nBegin with ZEBRA-5.'}]);
+  const inside = await c.json('POST', `/api/conversations?project=${project}`), outside = await c.json('POST', '/api/conversations');
+  const system = async (chat, content = 'Hi', extra = {}) => { assert.equal((await c.chat(chat.id, content, extra)).last.type, 'done'); return behaviour.requests.at(-1).messages[0].content; };
+  await c.json('POST', '/api/memories', {text: 'I live in Oslo.'});
+  assert.match(await system(inside, 'Hi', {skill: 'translate'}), /Oslo[^]*in every answer of this project:\nBe polite\.\nBegin with ZEBRA-5\.\n\nFollow these instructions for this task/);
+  assert.doesNotMatch(await system(outside), /ZEBRA|project/);
+
+  // A new name keeps them; they can be changed and removed, and count from the next message on.
+  await c.json('PUT', `/api/projects/${project}`, {name: 'Post'});
+  assert.match(await system(inside), /ZEBRA-5/);
+  for (const instructions of ['x'.repeat(501), 5]) assert.equal((await c.json('PUT', `/api/projects/${project}`, {name: 'Post', instructions})).error, 'project_instructions_too_long');
+  assert.equal((await c.json('PUT', `/api/projects/${project}`, {name: 'Post', instructions: `${'語'.repeat(495)}END-7`})).status, 200);
+  // A question that does not fit next to them is refused, instead of leaving them out unnoticed. The notes give way.
+  await c.json('POST', '/api/memories', {text: '記'.repeat(300)});
+  const limit = 3072, long = n => '長'.repeat(n);
+  let most = 2000;
+  while ((await c.chat(inside.id, long(most + 100))).last.type === 'done') most += 100;
+  const {messages} = behaviour.requests.at(-1);
+  assert.match(messages[0].content, /END-7/);
+  assert.doesNotMatch(messages[0].content, /記|Oslo/);
+  assert.ok(messages.at(-1).content.includes(long(most)));
+  assert.ok(messages.reduce((n, m) => n + estimateTokens(m.content), 0) <= limit);
+  assert.equal((await c.chat(inside.id, long(most + 100))).last.error, 'message_too_long');
+  assert.equal((await c.chat(outside.id, long(most + 100))).last.type, 'done');
+
+  // The questions before the work know them too.
+  behaviour.reply = (res, {messages: [{content}]}) => res.end(sse(delta(content.includes('A person asks for this') ? '{"questions": []}' : 'English', 'stop'), '[DONE]'));
+  const asked = async query => { assert.equal((await c.json('POST', `/api/assist/questions${query}`, {content: 'Write a card', model: 'tiny'})).status, 200); return behaviour.requests.at(-1).messages[0].content; };
+  assert.match(await asked(`?project=${project}`), /END-7/);
+  assert.doesNotMatch(await asked(''), /END-7/);
+
+  assert.match((await c.json('GET', '/api/export')).projects[0].instructions, /END-7$/);
+  assert.equal((await other.json('PUT', `/api/projects/${project}`, {name: 'Post', instructions: 'Theirs'})).status, 404);
+  assert.equal((await other.json('POST', `/api/assist/questions?project=${project}`, {content: 'Hi', model: 'tiny'})).status, 404);
+  await c.json('PUT', `/api/projects/${project}`, {name: 'Post', instructions: ''});
+  assert.equal((await all())[0].instructions, '');
+  behaviour.reply = res => res.end(sse(delta('ok', 'stop'), '[DONE]'));
+  assert.doesNotMatch(await system(inside), /every answer of this project/);
+});
+
 test('skills over HTTP: chosen, automatic, private, and only the used one reaches the model', async t => {
   const {client, behaviour} = await start(t, {plans: {free: {weeklyUnits: 50, monthlyUnits: 50, maxConcurrent: 2}}});
   const c = client(), other = client();

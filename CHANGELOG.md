@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.100.0-alpha — 2026-12-29
+- **Instructions of a project.** Up to 500 characters, such as "Be polite and begin with the result", are in every answer of the project. While they are written, the app says about how much they add to each message with the chosen cloud model.
+- "Ask me first" knows them too. Reports do not follow them, and the app says so.
+
 ## 0.99.0-alpha — 2026-12-29
 - **Projects.** The chats, files and reports of one piece of work stay together, and answers and reports in a project use only its files. Files and chats that exist already can be moved into one. Deleting a project deletes nothing that was in it.
 - Who uses no projects sees one more link in the menu, and nothing else changes.
