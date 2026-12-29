@@ -2,6 +2,7 @@
 // Nothing is paid and no cloud service is contacted. Usage: node server/e2e/paid.mjs [screenshot folder]
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {createRequire} from 'node:module';
@@ -431,6 +432,12 @@ try {
     await shot(`61-picture-made-${language}`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('#pictures').scrollWidth <= document.querySelector('#pictures').clientWidth), true);
   }
+  const download = page.waitForEvent('download');
+  await pictures.getByRole('link', {name: 'すべての画像をダウンロード（.zip）'}).click();
+  const saved = await download, zip = readFileSync(await saved.path());
+  assert.deepEqual([saved.suggestedFilename(), zip.subarray(0, 2).toString(), zip.includes('002 緑の草原の上を飛ぶ赤い凧.jpg'), zip.includes(drawing)], ['global-ai-platform-pictures.zip', 'PK', true, true]);
+  await pictures.locator('#pictures-save').scrollIntoViewIfNeeded();
+  await shot('66-pictures-save-ja');
   await pictures.locator('textarea').fill('forbidden');
   await pictures.locator('#make-picture').click();
   await pictures.getByText('提供元がこの説明文を断りました。クレジットは使っていません。').waitFor();
@@ -442,7 +449,7 @@ try {
   await pictures.getByRole('button', {name: '閉じる'}).first().click();
   await page.locator('#menu').click();
   await page.getByRole('button', {name: 'プラン', exact: true}).click();
-  console.log('ok - a picture says before what it costs at most, appears when it is made, and a declined one is free');
+  console.log('ok - a picture says before what it costs at most, appears when it is made, a declined one is free, and all can be downloaded');
 
   await stripe('customer.subscription.updated', {id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: true}, time + 1);
   await dialog.getByRole('button', {name: '閉じる'}).click();

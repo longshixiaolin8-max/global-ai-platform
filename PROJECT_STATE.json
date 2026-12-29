@@ -1,5 +1,5 @@
 {
-  "version": "0.87.0-alpha",
+  "version": "0.88.0-alpha",
   "updated": "2026-12-28",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
@@ -104,7 +104,7 @@
   "KnownDebt": "STATE.md",
   "Evaluation": {
     "unit_and_integration": {
-      "passed": 411,
+      "passed": 413,
       "failed": 0
     },
     "browser_steps": {
@@ -195,7 +195,6 @@
     }
   },
   "NextActions": [
-    "Pictures that were made are part of the export of the account",
     "Reports: no sections about files that have nothing to do with the request",
     "Choice of a skill, \"Ask me first\" and memory suggestions without a local model",
     "Stripe test mode run (needs owner account)",

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.88.0-alpha — 2026-12-29
+- All pictures of an account can be downloaded as one ZIP file, under Pictures and next to the export under Account. Before, somebody who left had to save them one by one. The files carry their number, the start of the description and the day.
+- The text about deleting the account now names pictures, too.
+
 ## 0.87.0-alpha — 2026-12-29
 - A report or a picture that the credit or the free trial is too small for: the form says so when it opens, with both amounts and a button to the plans or to more credit. Before, a report was refused after the request had been written, without a way on. The plans open above the form, so what was written stays, and the message goes away by itself once more credit is there.
 

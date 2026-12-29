@@ -8,6 +8,10 @@ export const MAX_SPACE = 50 * 1024 * 1024; // for each account; about 150 pictur
 // The provider can shut out the whole service because of a few who keep asking for what is not allowed.
 const MAX_DECLINED = 5, DECLINED_MS = 24 * 3_600_000;
 
+const ENDING = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'};
+/** Starts with a number, so it is never a path or a name that Windows keeps for itself, and none comes twice. */
+const fileName = (prompt, type, n) => `${String(n).padStart(3, '0')} ${[...prompt.replace(/[\p{C}\s\\/:*?"<>|]+/gu, ' ')].slice(0, 60).join('').trim()}`.trim() + `.${ENDING[type]}`;
+
 export class Pictures {
   #db; #images; #ledger; #log; #timeoutMs;
   #running = new Map(); // user id -> {id, controller, finished}
@@ -71,6 +75,12 @@ export class Pictures {
   /** {type, data} or null. */
   get(userId, id) {
     return this.#db.prepare("SELECT type, data FROM pictures WHERE user_id=? AND id=? AND state='done'").get(userId, id) ?? null;
+  }
+
+  /** All that are finished, oldest first, as entries for a ZIP file: [{name, size, at, id}]. */
+  files(userId) {
+    return this.#db.prepare("SELECT id, prompt, type, size, created_at AS at FROM pictures WHERE user_id=? AND state='done' ORDER BY created_at, id").all(userId)
+      .map(({id, prompt, type, size, at}, i) => ({id, size, at, name: fileName(prompt, type, i + 1)}));
   }
 
   /** Null: not found. False: still being made. */

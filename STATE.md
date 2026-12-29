@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.87.0-alpha)
+# State — 2026-12-28 (0.88.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -44,7 +44,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - Automatic choice of a skill by a cheap cloud model where there is no local one, at its real cost and only if the customer selects it. How well a cloud model chooses is not measured.
 - A stopped cloud answer at its real cost, read unseen until the provider reports it (`server/stopped.mjs`).
 - Claude models through the Messages API of Anthropic (`server/anthropic.mjs`), tried with a stand-in only: declined requests, thinking, and higher prices for long inputs. The settings choose the interface.
-- Pictures from a description, at the real cost, for customers only. Written after the library of OpenAI and tried with a stand-in; prices, limits of the hold and quality are not confirmed.
+- Pictures from a description, at the real cost, for customers only. Written after the library of OpenAI and tried with a stand-in; prices, limits of the hold and quality are not confirmed. All of them can be downloaded as one ZIP file.
 - Answers from the web with linked sources, at the real cost of the search and the answer. Request format and terms of the search service are not confirmed, answers not measured.
 - Exact totals over tables prepared by the customer's cloud model where no suitable local one runs. Whether a real cloud model chooses the right column and conditions is not measured.
 - Reports by a cloud model, paid from the customer's credit call by call, with a limit shown before and the cost after.
@@ -94,7 +94,7 @@ Deep research, GitHub and coding agents, changing a picture, audio, video, web a
 - **Reports about long files still miss much**: the plan sees the headings and up to six found passages, and each section searches by words only, unless EmbeddingGemma is installed. The search for the whole request is made only with a cloud model.
 - **Without a local model** a question about more than 1,000 passages of which none shares a word with it finds nothing.
 - The search by the cheap cloud model runs for every message while "Use my files" is ticked, also for one that needs no file.
-- Pictures fill the database and its backups, up to 50 MB for each account, and are not in the export, which lists only their descriptions.
+- Pictures fill the database and its backups, up to 50 MB for each account.
 - The free trial can be used up by one person with many accounts, because email addresses are not verified. It never costs more than its share of the profit, but others then get no trial.
 - Changing the plan needs exact settings of Stripe's customer portal (`docs/PAID_AI.md`), which were never tried with Stripe. With others a customer can pay and get almost no credit. So it is off until the operator switches it on.
 - Plans: without verified email addresses, one person can open several free accounts.

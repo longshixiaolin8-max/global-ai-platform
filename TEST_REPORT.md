@@ -1,11 +1,11 @@
-# Test report — 2026-12-28 (0.87.0-alpha)
+# Test report — 2026-12-28 (0.88.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 411 passed, 0 failed |
+| `npm test` | 413 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.68.0-alpha. A run before it was stopped by its time limit of 280 s after 15 steps, while `npm run check` ran at the same time. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 21 of 21 steps: three plans to choose from, pictures, a change to a larger plan, a passage found by a small cloud model, memory suggestions only after switching them on, questions first by a small cloud model, a skill chosen by a small cloud model, a stopped answer at its real cost, an answer from the web, a declined message, an exact total prepared by the cloud model, the free trial from its offer to its end, a server without a local model, the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
@@ -29,6 +29,8 @@ With stand-ins: the search is made once, only for long files, only with a cloud 
 
 ## Pictures
 With a stand-in for the service: who may ask, the held and the real cost, ten ways in which the service can answer (no picture, no usage, wrong usage, a program in place of a picture, a lost connection), another account, a signed-out browser that still has the picture, full space, five declined descriptions, a restart, a deleted account and the time limit. In the browser in English at 1280 px and in Japanese at 375 px. Twenty-two protections were taken out one at a time in a copy; 21 made a test fail, and without the time limit the test never ended, so it has a limit of its own now. The tests found one mistake before release: when the text of an error could not be read, a picture that was never made was charged at its highest cost. Not tested: any real service, its prices, how it words a declined description, and the quality of pictures.
+
+The ZIP file with all pictures: opened with Python and `unzip`, names that look like paths, very long and invisible ones, another account, signed out, pictures that failed, a picture deleted during the download, somebody who does not take the data. Measured once on the development computer, 170 pictures of 300 KB: 0.13 seconds, about 5 MB more memory, the server busy for at most 0.09 seconds. Not tried: Windows, a phone, the free server.
 
 ## Changing the plan
 With signed events made by the test: news and payment in four orders, repeated events, a change on the first day whose amount is exactly the smaller plan's price, a full and a partial refund before and after, a failed card, a payment two days late, a smaller plan, a discount, an ended subscription, another customer's change, prices the app does not know, and prices changed later. Credit and profit are the same in every order. Seventeen protections were taken out one at a time in a copy; a test noticed 13 at once and the other four after more checks. While building, reading the own code found that a lower price set later would have added credit to old payments at a refund; that has a test now. Not tested: Stripe itself, its portal, and real amounts.

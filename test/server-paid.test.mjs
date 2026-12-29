@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHmac, randomUUID} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import {createHash, createHmac, randomUUID} from 'node:crypto';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {readFileSync} from 'node:fs';
@@ -2033,6 +2034,56 @@ test('a picture is made only for a customer, costs what was used, and only its o
   assert.equal((await s.call('DELETE', `/api/pictures/${id}`)).status, 200);
   assert.deepEqual([(await s.call('GET', `/api/pictures/${id}`)).status, (await s.list()).usedBytes], [404, 0]);
   assert.equal((await mine('GET')).status, 401);
+  assert.deepEqual(s.logged, []);
+});
+
+test('all pictures of an account can be taken away as one ZIP file', async t => {
+  const s = await withPictures(t), png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(300_000, 7)]);
+  s.enable(); await s.pay();
+  assert.equal((await s.call('GET', '/api/pictures.zip')).status, 404);
+  const prompts = ['../../A <red> kite: "up"?', '赤い凧'.repeat(40), '\u202e / '];
+  for (const [i, prompt] of prompts.entries()) {
+    if (i === 1) s.painter.reply = res => res.end(JSON.stringify(drawn({data: [{b64_json: png.toString('base64')}]})));
+    await s.draw({prompt}); await s.finished();
+  }
+  s.painter.reply = res => { res.statusCode = 500; res.end(); };
+  await s.draw(); await s.finished(); // was never made
+  s.db.exec("UPDATE pictures SET created_at=created_at+(CASE type WHEN 'image/jpeg' THEN 0 ELSE 5000 END)");
+  const saved = await s.call('GET', '/api/pictures.zip'), bytes = Buffer.from(await saved.arrayBuffer());
+  assert.deepEqual([saved.status, saved.headers.get('content-type'), Number(saved.headers.get('content-length')), saved.headers.get('cache-control')], [200, 'application/zip', bytes.length, 'no-store']);
+  assert.match(saved.headers.get('content-disposition'), /^attachment; filename="[\w-]+\.zip"$/);
+  // Read by another program, which also checks the sums. Where there is no Python, this part is left out.
+  const {stdout, error} = spawnSync('python3', ['-I', '-c', `import sys,io,zipfile,json,hashlib
+z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); assert z.testzip() is None
+print(json.dumps([[i.filename,i.file_size,hashlib.sha256(z.read(i)).hexdigest(),i.date_time[0]] for i in z.infolist()]))`], {input: bytes});
+  const sum = data => createHash('sha256').update(data).digest('hex'), year = new Date().getUTCFullYear();
+  if (error) t.diagnostic('python3 is missing: the ZIP file was not opened'); else assert.deepEqual(JSON.parse(stdout), [['001 .. .. A red kite up.jpg', JPEG.length, sum(JPEG), year], [`002 ${'赤い凧'.repeat(20)}.png`, png.length, sum(png), year], ['003.png', png.length, sum(png), year]]);
+
+  const owner = s.cookie(), zipOf = cookie => fetch(`${s.base}/api/pictures.zip`, {headers: {cookie}});
+  await s.call('POST', '/api/logout');
+  assert.equal((await zipOf(owner)).status, 401);
+  await s.json('POST', '/api/register', {email: 'b@example.com', password: 'correct horse battery'});
+  assert.equal((await zipOf(s.cookie())).status, 404);
+});
+
+test('a ZIP file is read only as fast as it is taken, and one that cannot be finished is not passed off as whole', async t => {
+  const s = await withPictures(t), {get} = Pictures.prototype;
+  s.enable(); await s.pay();
+  await s.draw(); await s.finished();
+  const {id} = s.db.prepare('SELECT id FROM pictures').get(), big = Buffer.alloc(8_000_000, 1);
+  s.db.prepare('UPDATE pictures SET data=?, size=?').run(big, big.length);
+  for (let i = 1; i < 10; i++) s.db.prepare(`INSERT INTO pictures SELECT ?,user_id,prompt,shape,model,state,error,type,size,cost_micro_usd,created_at+${i},finished_at,data FROM pictures WHERE id=?`).run(`${id.slice(0, -1)}${i}x`, id);
+  let read = 0;
+  t.after(() => { Pictures.prototype.get = get; });
+  Pictures.prototype.get = function (...args) { read++; return get.apply(this, args); };
+  const slow = await s.call('GET', '/api/pictures.zip');
+  await new Promise(r => setTimeout(r, 400));
+  assert.ok(read <= 4, `${read} pictures were read for somebody who takes none`);
+  s.db.exec('DELETE FROM pictures WHERE created_at=(SELECT MAX(created_at) FROM pictures)');
+  await assert.rejects(slow.arrayBuffer());
+  assert.equal((await s.call('GET', '/api/pictures')).status, 200); // the server goes on
+  const left = await s.call('GET', '/api/pictures.zip');
+  assert.equal((await left.arrayBuffer()).byteLength, Number(left.headers.get('content-length')));
   assert.deepEqual(s.logged, []);
 });
 

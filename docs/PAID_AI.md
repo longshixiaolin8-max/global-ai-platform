@@ -95,7 +95,7 @@ Customers describe a picture and pay its real cost from their credit. It needs `
 - **When it fails.** An answer of 400 or more counts as free, as for chats. A lost connection, a time limit of three minutes or a stopped server counts as the most it can cost.
 - **Who.** Only accounts that have paid, never the free trial: anybody can open an account, and a provider can shut out the whole service because of a few people. After five declined descriptions an account has to wait a day.
 - **What is sent.** The description and a code made from the account's number, which OpenAI [recommends](https://developers.openai.com/api/docs/guides/safety-best-practices) so that it can tell apart who misuses it. No address and no chat.
-- **Where they are.** In the database, 50 MB for each account, seen only by the account and deleted with it. 600 accounts that use all of it fill 30 GB, and backups grow by the same, so watch the disk. The export lists the descriptions; pictures are downloaded one by one.
+- **Where they are.** In the database, 50 MB for each account, seen only by the account and deleted with it. 600 accounts that use all of it fill 30 GB, and backups grow by the same, so watch the disk. The export lists the descriptions; the pictures are downloaded one by one or all in one ZIP file, which is written while it is sent, with one picture in memory at a time.
 
 | Price on 2026-12-28 | For a picture of about 1024x1024 | From |
 | --- | --- | --- |

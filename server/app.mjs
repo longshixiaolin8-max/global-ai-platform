@@ -2,6 +2,8 @@ import {randomUUID} from 'node:crypto';
 import {isIP, isIPv6} from 'node:net';
 import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
+import {Readable} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
 import {tx} from './db.mjs';
 import {Billing, freeTrial} from './billing.mjs';
 import {BYTES_PER_TOKEN} from './cloud-ai.mjs';
@@ -32,6 +34,7 @@ import {wrongWeekdays} from './weekdays.mjs';
 import {OcrJobs} from './ocr-jobs.mjs';
 import {ReportJobs} from './report-jobs.mjs';
 import {Pictures} from './pictures.mjs';
+import {storedZip, zipSize} from './stored-zip.mjs';
 import {chooseSkill, formatSkill, parseSkill, Skills, CHOICE_TOKENS, longestChoice} from './skills.mjs';
 import {buildContext, ChatMemory} from './chat-memory.mjs';
 import {askBack, assistLimit, describeSkill} from './assist.mjs';
@@ -351,6 +354,14 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       if (!ok) throw new HttpError({empty_message: 400, invalid_request: 400, picture_running: 409, pictures_full: 409}[reason] ?? REFUSED[reason] ?? 429, reason,
         reason === 'insufficient_credit' ? {maxCostMicroUsd, balanceMicroUsd: ledger.balance(user.id).availableMicroUsd} : {});
       return send(res, 201, {id});
+    }
+    if (pictures && key === 'GET /api/pictures.zip') {
+      const files = pictures.files(user.id);
+      if (!files.length) throw new HttpError(404, 'not_found');
+      if (!limiter(`zip:${user.id}`, 20)) throw new HttpError(429, 'too_many_attempts');
+      res.writeHead(200, {'content-type': 'application/zip', 'content-length': zipSize(files), 'content-disposition': 'attachment; filename="global-ai-platform-pictures.zip"'});
+      // One picture after the other, as fast as they are taken. If one is deleted meanwhile, the connection ends and the browser reports it.
+      return pipeline(Readable.from(storedZip(files, ({id}) => pictures.get(user.id, id)?.data), {highWaterMark: 1}), res).catch(() => {});
     }
     const picture = pictures && /^\/api\/pictures\/([0-9a-f-]{36})$/.exec(pathname);
     if (picture && req.method === 'GET') {

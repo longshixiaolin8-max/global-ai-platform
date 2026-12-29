@@ -850,6 +850,7 @@ async function loadPictures() {
   showPictureCost();
   $('picture-list').replaceChildren(...pictures.map(pictureItem));
   $('pictures-space').hidden = !pictures.length;
+  $('pictures-save').hidden = $('account-pictures').hidden = !pictures.some(p => p.state === 'done');
   $('pictures-space').textContent = t('{0}% of your space for pictures is used.', Math.min(100, Math.ceil(data.usedBytes / data.maxBytes * 100)));
   if (making) picturesTimer = setTimeout(() => loadPictures().then(() => state.pictures.pictures.some(p => p.state === 'making') || loadBilling()).catch(() => {}), 2000);
 }
