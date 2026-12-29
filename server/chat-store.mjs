@@ -1,10 +1,9 @@
 // Every query is scoped by user id: a foreign conversation id behaves like a missing one.
 import {randomUUID} from 'node:crypto';
-import {setImmediate} from 'node:timers/promises';
 import {askedBefore, tx} from './db.mjs';
 import {inScope, scope} from './projects.mjs';
+import {findWords, plain} from './word-search.mjs';
 
-const MAX_RESULTS = 50, AT_ONCE = 20;
 export const MAX_TITLE = 200;
 
 export class ChatStore {
@@ -64,28 +63,18 @@ export class ChatStore {
       WHERE c.id=? AND c.user_id=? ORDER BY m.seq`).all(conversationId, userId);
   }
 
-  /**
-   * The newest chats in which one message, or the title, has every word, and whether there are more. All chats
-   * are searched, not only the listed ones. Plain reading instead of an index: it finds parts of words in every script.
-   */
+  /** The newest chats in which one message, or the title, has every word. All chats are searched, not only the listed ones. */
   async search(userId, query) {
-    const words = [...new Set(plain(query).toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 10), results = [];
-    if (!words.length) return {conversations: results, more: false};
-    const has = text => { const lower = text.toLowerCase(); return words.every(w => lower.includes(w)); };
     const all = this.#db.prepare('SELECT id, title, updated_at AS updatedAt, project_id AS project FROM conversations WHERE user_id=? AND temporary=0 ORDER BY updated_at DESC, id').all(userId);
     const messages = this.#db.prepare('SELECT content FROM messages WHERE conversation_id=? ORDER BY seq');
-    for (const [i, chat] of all.entries()) {
-      if (i % AT_ONCE === AT_ONCE - 1) await setImmediate(); // lets other people's requests in between
-      let found = null;
-      for (const {content} of messages.iterate(chat.id)) {
+    const {found, more} = await findWords(query, all, ({id, title}, has) => {
+      for (const {content} of messages.iterate(id)) {
         const text = plain(content);
-        if (has(text)) { found = excerpt(text, words); break; }
+        if (has(text)) return text;
       }
-      if (found === null && !has(plain(chat.title))) continue;
-      if (results.length === MAX_RESULTS) return {conversations: results, more: true};
-      results.push({...chat, excerpt: found});
-    }
-    return {conversations: results, more: false};
+      return has(plain(title)) ? null : undefined;
+    });
+    return {conversations: found, more};
   }
 
   rename(userId, conversationId, title) {
@@ -141,15 +130,6 @@ export class ChatStore {
     return this.#db.prepare('SELECT id FROM conversations WHERE user_id=? AND temporary=0 ORDER BY created_at').all(userId)
       .map(({id}) => this.get(userId, id));
   }
-}
-
-// Full-width letters and digits count as the ordinary ones.
-const plain = text => text.normalize('NFKC');
-
-function excerpt(text, words) {
-  const at = Math.max(0, Math.min(...words.map(w => text.toLowerCase().indexOf(w)).filter(i => i >= 0)));
-  const start = Math.max(0, at - 30), cut = text.slice(start, start + 120).toWellFormed().replaceAll('\uFFFD', '').replace(/[#*`|]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return `${start ? '…' : ''}${cut}${start + 120 < text.length ? '…' : ''}`;
 }
 
 function titleFrom(text) {

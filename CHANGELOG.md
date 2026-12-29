@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.114.0-alpha — 2026-12-29
+- **The search finds reports as well**, by their request, title, headings and sentences, in all projects. Sentences that were left out of a report are not found.
+- With more than ten files, the Files window has a search by name.
+- A search shows its results from the top, also if the list was scrolled down before.
+- On a phone "New chat" and "New report" stand side by side, so the list below has more room.
+
 ## 0.113.0-alpha — 2026-12-29
 Found by using the app like somebody who has 300 chats and 60 reports.
 - **The saved copy of all data holds every report.** It left out all but the newest 100 without a word.

@@ -1278,9 +1278,55 @@ try {
     await reports.getByText('Old report 1', {exact: true}).waitFor();
     assert.equal(await page.locator('#more-reports').isVisible(), false);
     await page.locator('#search').fill('heron');
-    await page.locator('#search-status').getByText('50').waitFor();
-    assert.equal(await page.locator('#search-status').textContent(), 'Only the newest 50 chats shown. Add a word to find older ones.');
+    await page.locator('#search-status').getByText('Only the newest').waitFor();
+    assert.equal(await page.locator('#search-status').textContent(), 'Only the newest are shown. Add a word to find older ones.');
     console.log('ok - every chat and report can be reached after years of use');
+
+    // The search finds reports as well, by what they say.
+    const say = text => JSON.stringify({title: 'Garden', sections: [{heading: 'Trees', claims: [{text, sources: [1]}], rejected: [], replaced: []}], sources: [{name: 'a.md', startLine: 1, endLine: 2}], stats: {modelCalls: 1}});
+    for (let i = 1; i <= 5; i++) db.prepare("UPDATE reports SET state='done', error=NULL, result=? WHERE topic=?").run(say(`The walnut tree is ${i} metres high.`), `Old report ${i}`);
+    db.prepare("INSERT INTO messages (conversation_id,role,content,created_at) SELECT id,'user','Can I eat a walnut?',1 FROM conversations WHERE title='Heron 7'").run();
+    const nav = page.locator('#sidebar nav'), status = page.locator('#search-status');
+    await nav.evaluate(x => { x.scrollTop = 2000; });
+    await page.locator('#search').fill('walnut');
+    await status.getByText('1 chat and 5 reports found').waitFor();
+    assert.deepEqual([await reports.count(), await chats.count(), await nav.evaluate(x => x.scrollTop)], [3, 1, 0]);
+    assert.match(await reports.first().textContent(), /^Old report 5.*The walnut tree is 5 metres high\.$/);
+    await shot('65-search-reports');
+    await page.locator('#more-reports').click();
+    assert.equal(await reports.count(), 5);
+    assert.equal(await page.locator('#more-reports').isVisible(), false);
+    page.once('dialog', dialog => dialog.accept());
+    await reports.first().click();
+    await page.locator('#report').getByText('The walnut tree is 5 metres high.').waitFor();
+    await page.locator('#delete-chat').click();
+    await reports.nth(4).waitFor({state: 'detached'});
+    assert.equal(await reports.getByText('Old report 5', {exact: true}).count(), 0, 'a deleted one leaves the list of the search');
+    await page.locator('#search').fill('walnut 2');
+    await status.getByText('1 report found').waitFor();
+    await page.locator('#search').fill('walnut zebra');
+    await status.getByText('No chat or report has all of these words.').waitFor();
+    assert.equal(await reports.count(), 0);
+    await page.locator('#search').fill('');
+    await reports.nth(100).waitFor();
+
+    // Many files are found by their name.
+    await page.locator('#open-files').click();
+    await page.locator('#file-list li').first().waitFor();
+    const names = page.locator('#file-list li:visible'), wanted = page.locator('#file-search');
+    assert.equal(await wanted.isVisible(), false, 'a few files need no search');
+    const had = await names.count();
+    await page.evaluate(async () => { for (let i = 1; i <= 12; i++) await fetch(`/api/files?name=Bill ${i} Heron.md`, {method: 'POST', body: `Bill ${i}`}); });
+    await page.locator('#files').getByRole('button', {name: 'Close'}).click();
+    await page.locator('#open-files').click();
+    await wanted.fill('heron 12');
+    await page.getByText(`1 of ${had + 12} files shown`).waitFor();
+    assert.match(await names.first().textContent(), /Bill 12 Heron/);
+    await shot('66-search-files');
+    await page.locator('#file-input').setInputFiles({name: 'New one.md', mimeType: 'text/markdown', buffer: Buffer.from('New')});
+    await page.locator('#file-list').getByText('New one.md').waitFor();
+    assert.deepEqual([await wanted.inputValue(), await names.count()], ['', had + 13], 'an added file is not hidden');
+    console.log('ok - reports are found by what they say, and files by their name');
   }
   assert.deepEqual(problems, []);
   console.log('ok - Japanese, 375px, no browser errors');

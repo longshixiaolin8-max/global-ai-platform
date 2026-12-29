@@ -1249,3 +1249,35 @@ test('everything a person has kept can be reached and saved, however much it is'
   db.prepare("UPDATE conversations SET title='Walrus' WHERE user_id=? AND created_at<=50").run(mine);
   assert.deepEqual(await search('walrus'), [50, false], 'exactly as many as are shown');
 });
+
+test('a search finds reports by their request, title, headings and sentences, and only the own ones', async t => {
+  const {client, db} = await start(t), c = client(), other = client();
+  await c.signUp(); await other.signUp();
+  const [mine, theirs] = db.prepare('SELECT id FROM users ORDER BY rowid').all().map(u => u.id);
+  const {id: project} = await c.json('POST', '/api/projects', {name: 'House'});
+  let at = 0;
+  const add = (user, topic, result, inProject = null, state = 'done') => db.prepare('INSERT INTO reports (id,user_id,topic,model,state,result,created_at,project_id) VALUES (?,?,?,?,?,?,?,?)')
+    .run(randomUUID(), user, topic, 'tiny', state, result && JSON.stringify(result), ++at, inProject);
+  const result = {title: 'Care of the machine', sections: [{heading: 'Descaling', claims: [{text: `${'Use soft water. '.repeat(9)}The kettle needs vinegar every spring.`, sources: [1]}], rejected: ['Unicorns live here.'], replaced: []}],
+    sources: [{name: 'secretfile.md'}], stats: {modelCalls: 1}};
+  add(mine, 'How do I look after it?', result, project);
+  add(mine, 'ＡＢＣホテル', null, null, 'failed');
+  add(theirs, 'How do I look after the kettle?', result);
+  const search = async (query, who = c) => { const r = await who.json('POST', '/api/conversations/search', {query}); return [r.reports.map(x => [x.topic, x.excerpt]), r.moreReports, r.conversations.length]; };
+
+  assert.deepEqual(await search('look after'), [[['How do I look after it?', null]], false, 0]);
+  const [[[topic, excerpt]]] = await search('vinegar KETTLE');
+  assert.equal(topic, 'How do I look after it?');
+  assert.match(excerpt, /^….*The kettle needs vinegar every spring\.$/);
+  for (const query of ['care machine', 'descaling', 'look vinegar']) assert.equal((await search(query))[0].length, 1, query);
+  assert.deepEqual((await search('abcホテル'))[0], [['ＡＢＣホテル', null]], 'also one without a result');
+  // What the report does not say, or says about itself, is not found.
+  for (const query of ['unicorns', 'secretfile', 'modelCalls', 'claims']) assert.deepEqual((await search(query))[0], [], query);
+  assert.equal((await search('kettle', other))[0].length, 1);
+  const found = (await c.json('POST', '/api/conversations/search', {query: 'kettle'})).reports[0];
+  assert.deepEqual([found.project, found.state, 'result' in found], [project, 'done', false]);
+
+  for (let i = 0; i < 51; i++) add(mine, `Heron ${i}`, null, null, 'failed');
+  const [reports, more] = await search('heron');
+  assert.deepEqual([reports.length, reports[0][0], more], [50, 'Heron 50', true]);
+});

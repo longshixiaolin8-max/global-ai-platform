@@ -31,9 +31,11 @@
 <div id="workspace" hidden>
   <aside id="sidebar" aria-label="Conversations">
     <label id="project-label" hidden>Project <select id="project"></select></label>
-    <button id="new-chat" class="primary">New chat</button>
-    <button id="new-report">New report</button>
-    <input id="search" type="search" placeholder="Search chats" aria-label="Search chats" maxlength="200" autocomplete="off" hidden>
+    <div id="new-things">
+      <button id="new-chat" class="primary">New chat</button>
+      <button id="new-report">New report</button>
+    </div>
+    <input id="search" type="search" placeholder="Search chats and reports" aria-label="Search chats and reports" maxlength="200" autocomplete="off" hidden>
     <p id="search-status" class="hint" role="status" hidden></p>
     <nav>
       <div id="reports-group" hidden><h2>Reports</h2><button id="more-reports" class="link" hidden>Show more</button><ul id="reports"></ul></div>
@@ -168,6 +170,8 @@
   </details>
   <p id="meaning" class="hint"></p>
   <pre id="meaning-command" hidden><code>ollama pull embeddinggemma</code></pre>
+  <input type="search" id="file-search" placeholder="Search by name" aria-label="Search by name" maxlength="200" autocomplete="off" hidden>
+  <p id="file-search-status" class="hint" role="status"></p>
   <ul id="file-list"></ul>
   <p id="files-status" class="hint" role="status"></p>
   <p id="files-error" class="error" role="alert"></p>

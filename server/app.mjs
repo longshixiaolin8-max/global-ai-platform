@@ -312,7 +312,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       const {query} = await readJson(req);
       if (typeof query !== 'string' || !query.trim() || query.length > 200) throw new HttpError(400, 'invalid_query');
       if (!limiter(`search:${user.id}`, 600)) throw new HttpError(429, 'too_many_attempts');
-      return send(res, 200, await chats.search(user.id, query));
+      return send(res, 200, {...await chats.search(user.id, query), ...await reports.search(user.id, query)});
     }
 
     if (key === 'GET /api/skills') {

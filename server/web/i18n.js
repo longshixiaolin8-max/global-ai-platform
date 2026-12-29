@@ -379,7 +379,7 @@ export const ja = {
   'The model could not do this. Try again, or continue without it.': 'AIがうまく処理できませんでした。もう一度試すか、このまま進めてください。',
   'The model is still working on your last request. Wait a moment, then try again.': '前の依頼を処理中です。少し待ってからお試しください。',
   'You cancelled this report. No messages were counted.': '作成を中止しました。利用枠は減っていません。',
-  'Search chats': 'チャットを検索', '{0} {0:chat|chats} found': '{0}件見つかりました', 'Only the newest {0} {0:chat|chats} shown. Add a word to find older ones.': '見つかったチャットの新しい{0}件です。言葉を足すと、古いものも探せます。', 'Show older chats': '古いチャットも表示', 'Show more': 'もっと表示', 'No chat has all of these words.': 'すべての言葉を含むチャットはありません。',
+  'Search chats and reports': 'チャットとレポートを検索', 'Search by name': '名前で探す', '{0} of {1} files shown': '{1}件のうち{0}件を表示', '{0} {0:chat|chats} found': '{0}件見つかりました', '{0} {0:report|reports} found': '{0}件のレポートが見つかりました', '{0} {0:chat|chats} and {1} {1:report|reports} found': 'チャット{0}件とレポート{1}件が見つかりました', 'Only the newest are shown. Add a word to find older ones.': '見つかったものの新しい方だけを表示しています。言葉を足すと、古いものも探せます。', 'Show older chats': '古いチャットも表示', 'Show more': 'もっと表示', 'No chat or report has all of these words.': 'すべての言葉を含むチャットやレポートはありません。',
   'More actions': 'その他の操作', 'Rename': '名前を変更', 'Rename chat': 'チャットの名前を変更', 'Enter a name of up to 200 characters.': '200文字以内で名前を入力してください。',
   'Enter up to 200 characters.': '200文字以内で入力してください。',
   'Write the rest': '続きを書く', 'A file this answer uses was deleted. Try again to get a new answer.': 'この回答が使っているファイルは削除されています。「もう一度作成」で新しい回答を作れます。',

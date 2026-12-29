@@ -8,6 +8,7 @@ import {MAX_FOUND} from './passage-finder.mjs';
 import {EVERYWHERE, inScope, scope} from './projects.mjs';
 import {BYTES_PER_TOKEN} from './cloud-ai.mjs';
 import {estimateTokens} from './local-ai.mjs';
+import {findWords, plain} from './word-search.mjs';
 import {createCaller, outlineOf, reportMarkdown, writeReport} from './report.mjs';
 
 export const REPORT_UNITS = 10;
@@ -108,6 +109,18 @@ export class ReportJobs {
   list(userId, project = null, count = -1) {
     return this.#db.prepare(`SELECT id, topic, state, created_at AS createdAt, project_id AS project FROM reports
       WHERE user_id=? AND ${inScope()} ORDER BY created_at DESC, id LIMIT ?`).all(userId, ...scope(project), count);
+  }
+
+  /** The newest reports that have every word in the request, the title, a heading or a sentence. */
+  async search(userId, query) {
+    const result = this.#db.prepare('SELECT result FROM reports WHERE id=?');
+    const {found, more} = await findWords(query, this.list(userId, EVERYWHERE), ({id, topic}, has) => {
+      if (has(plain(topic))) return null;
+      const {title, sections = []} = JSON.parse(result.get(id)?.result ?? '{}'); // it may have been deleted meanwhile
+      const text = plain([title, ...sections.flatMap(s => [s.heading, ...s.claims.map(c => c.text)])].filter(Boolean).join('\n'));
+      return has(`${plain(topic)}\n${text}`) ? text : undefined;
+    });
+    return {reports: found, moreReports: more};
   }
 
   get(userId, id) {

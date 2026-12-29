@@ -634,9 +634,8 @@ async function loadUsage() {
 }
 
 function renderConversations() {
-  const {found} = state, shown = found ?? state.conversations;
-  $('search').hidden = !state.conversations.length && !state.projects.length && !found;
-  $('reports-group').classList.toggle('searching', Boolean(found));
+  const {found} = state, shown = found?.conversations ?? state.conversations;
+  $('search').hidden = !state.conversations.length && !state.reports.length && !state.projects.length && !found;
   $('chats-group').hidden = !shown.length;
   $('more-chats').hidden = !state.moreChats || Boolean(found);
   $('conversations').replaceChildren(...shown.map(({id, title, excerpt, project, unread}) => {
@@ -662,7 +661,11 @@ async function showMore(list, load) {
   $(list).children[before]?.firstElementChild.focus();
 }
 $('more-chats').onclick = () => { state.chatCount += 200; showMore('conversations', loadConversations); };
-$('more-reports').onclick = () => { state.reportCount += 100; showMore('reports', loadReports); };
+$('more-reports').onclick = () => {
+  if (state.found) return showMore('reports', () => { state.found.all = true; renderReports(); });
+  state.reportCount += 100;
+  showMore('reports', loadReports);
+};
 
 $('search').oninput = () => {
   clearTimeout(state.typing);
@@ -672,16 +675,20 @@ $('search').oninput = () => {
   state.found = null;
   $('search-status').hidden = true;
   renderConversations();
+  renderReports();
 };
 async function search(query) {
   const abort = state.searching = new AbortController();
   $('search-status').hidden = false;
   try {
-    const {conversations, more} = await api('POST', '/api/conversations/search', {query}, abort.signal);
+    const {conversations, more, reports, moreReports} = await api('POST', '/api/conversations/search', {query}, abort.signal), [c, r] = [conversations.length, reports.length];
     if (abort.signal.aborted) return;
-    state.found = conversations;
-    $('search-status').textContent = t(!conversations.length ? 'No chat has all of these words.' : more ? 'Only the newest {0} {0:chat|chats} shown. Add a word to find older ones.' : '{0} {0:chat|chats} found', conversations.length);
+    state.found = {conversations, reports};
+    $('search-status').textContent = more || moreReports ? t('Only the newest are shown. Add a word to find older ones.') : c && r ? t('{0} {0:chat|chats} and {1} {1:report|reports} found', c, r)
+      : c ? t('{0} {0:chat|chats} found', c) : r ? t('{0} {0:report|reports} found', r) : t('No chat or report has all of these words.');
     renderConversations();
+    renderReports();
+    document.querySelector('#sidebar nav').scrollTop = 0; // the list may have been scrolled before
   } catch (error) { if (!abort.signal.aborted) $('search-status').textContent = message(error); }
 }
 
@@ -701,7 +708,7 @@ $('rename-form').onsubmit = async event => {
   try {
     const {title} = await api('PUT', `/api/conversations/${conversation.id}`, {title: event.target.elements.title.value, ...(project !== conversation.project && {project})});
     conversation.title = title;
-    for (const list of [state.conversations, state.found ?? []]) for (const c of list) if (c.id === conversation.id) c.title = title;
+    for (const list of [state.conversations, state.found?.conversations ?? []]) for (const c of list) if (c.id === conversation.id) c.title = title;
     if (state.conversation === conversation) $('title').textContent = title;
     renderConversations();
     $('rename').close();
@@ -865,7 +872,7 @@ $('delete-chat').onclick = async () => {
   try {
     if (conversation?.temporary) state.conversation = null; // it is deleted here already
     await api('DELETE', report ? `/api/reports/${report.id}` : `/api/conversations/${conversation.id}`);
-    if (state.found) state.found = state.found.filter(c => c.id !== conversation?.id);
+    if (state.found) for (const list of ['conversations', 'reports']) state.found[list] = state.found[list].filter(x => x.id !== (report ?? conversation).id);
     open(null);
     await (report ? loadReports() : loadConversations());
   } catch (error) { notice(message(error)); }
@@ -902,6 +909,7 @@ async function loadFiles() {
   renderEmpty();
   $('file-list').replaceChildren(...(has ? state.files.map(file => {
     const item = element('li');
+    item.dataset.name = file.name;
     const remove = element('button', 'link', t('Delete'));
     remove.setAttribute('aria-label', `${t('Delete')} ${file.name}`);
     remove.onclick = async () => {
@@ -934,15 +942,31 @@ async function loadFiles() {
     item.append(remove);
     return item;
   }) : [element('li', 'hint', t(state.project ? 'No files in this project yet. To bring in files that you already have, choose “No project” in the menu, open Files and choose this project there.' : 'No files yet. Add some, then ask questions about them.'))]));
+  filterFiles();
 }
-$('open-files').onclick = () => { toggleMenu(false); $('files-status').textContent = $('files-error').textContent = ''; $('files').showModal(); loadFiles().catch(() => {}); };
+/** With more than ten files the list can be cut down to those whose name has all the words. */
+function filterFiles() {
+  const input = $('file-search'), plain = text => text.normalize('NFKC').toLowerCase();
+  input.hidden = state.files.length <= 10;
+  if (input.hidden) input.value = '';
+  const words = plain(input.value).split(/\s+/).filter(Boolean);
+  let shown = 0;
+  for (const item of $('file-list').children) {
+    item.hidden = !words.every(w => plain(item.dataset.name ?? '').includes(w));
+    if (!item.hidden) shown++;
+  }
+  const status = words.length ? t('{0} of {1} files shown', shown, state.files.length) : '';
+  if ($('file-search-status').textContent !== status) $('file-search-status').textContent = status; // read out once, not at every look for new files
+}
+$('file-search').oninput = filterFiles;
+$('open-files').onclick = () => { $('file-search').value = ''; toggleMenu(false); $('files-status').textContent = $('files-error').textContent = ''; $('files').showModal(); loadFiles().catch(() => {}); };
 $('open-account').onclick = () => { toggleMenu(false); $('elsewhere-state').textContent = $('elsewhere-error').textContent = ''; $('sign-out-others').hidden = true; showElsewhere().catch(error => { $('elsewhere-error').textContent = message(error); }); $('change-password').reset(); $('account-error').textContent = $('password-error').textContent = $('password-status').textContent = $('recovery-error').textContent = ''; $('recovery').reset(); $('recovery-new').replaceChildren(); $('account').showModal(); };
 for (const button of document.querySelectorAll('[data-opens]')) button.onclick = () => $(button.dataset.opens).click();
 for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close();
 $('add-files').onclick = () => $('file-input').click();
 $('file-input').onchange = async event => {
   const files = [...event.target.files], project = state.project ?? '';
-  event.target.value = '';
+  event.target.value = $('file-search').value = ''; // so that the new ones are seen
   const failures = [];
   $('add-files').disabled = true;
   for (const file of files) {
@@ -1538,11 +1562,15 @@ async function loadReports() {
 }
 
 function renderReports() {
-  $('reports-group').hidden = !state.reports.length;
-  $('more-reports').hidden = !state.moreReports;
-  $('reports').replaceChildren(...state.reports.map(({id, topic, state: status}) => {
+  const {found} = state, shown = !found ? state.reports : found.all ? found.reports : found.reports.slice(0, FEW.reportCount);
+  $('search').hidden &&= !state.reports.length;
+  $('reports-group').hidden = !shown.length;
+  $('more-reports').hidden = found ? shown.length === found.reports.length : !state.moreReports;
+  $('reports').replaceChildren(...shown.map(({id, topic, state: status, excerpt, project}) => {
     const button = element('button', '', status === 'running' ? `⏳ ${topic}` : topic);
     if (id === state.report?.id) button.setAttribute('aria-current', 'true');
+    if (excerpt) button.append(element('span', 'excerpt', excerpt));
+    if (found && project !== state.project) button.append(element('span', 'excerpt', projectName(project)));
     button.onclick = () => showReport(id);
     const item = element('li');
     item.append(button);
