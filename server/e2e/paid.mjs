@@ -80,7 +80,7 @@ const app = createApp({...options, db, ai: new LocalAI({url, maxTokens: 100})});
 // As it is meant to be run for customers: no local model at all.
 const hostedDb = openDatabase();
 new Ledger(hostedDb).setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
-const hosted = createApp({...options, db: hostedDb, ai: new LocalAI({url: 'http://127.0.0.1:9', maxTokens: 100})});
+const hosted = createApp({...options, scheduleMs: 100, db: hostedDb, ai: new LocalAI({url: 'http://127.0.0.1:9', maxTokens: 100})});
 const trialDb = openDatabase();
 new Ledger(trialDb).setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
 // This one uses the Messages API of Anthropic.
@@ -417,9 +417,9 @@ try {
 
   await page.getByRole('button', {name: 'New chat'}).click();
   await page.locator('#use-files').uncheck();
-  assert.equal(await page.getByLabel('Search the web').isChecked(), false); // it costs more, so the person decides
+  assert.equal(await page.locator('#use-web').isChecked(), false); // it costs more, so the person decides
   assert.equal(await page.locator('#web-note').isVisible(), false);
-  await page.getByLabel('Search the web').check();
+  await page.locator('#use-web').check();
   await page.locator('#cloud-extra').getByText('web search $0.008').waitFor();
   await page.getByLabel('Message', {exact: true}).fill('When does the museum open on Sunday?');
   await page.keyboard.press('Enter');
@@ -429,7 +429,7 @@ try {
   assert.deepEqual([await found.getAttribute('href'), await found.getAttribute('rel'), searched], ['https://www.museum.example/visit/opening_hours', 'noopener noreferrer nofollow', 'When does the museum open on Sunday?']);
   await shot('44-web-answer');
   await model.selectOption('local-model');
-  assert.equal(await page.getByLabel('Search the web').isVisible(), false);
+  assert.equal(await page.locator('#use-web').isVisible(), false);
   await model.selectOption({label: 'Example cloud model'});
   await page.locator('#use-web').uncheck();
   await page.locator('#use-files').check();
@@ -882,6 +882,141 @@ try {
     await first.reload();
     await first.getByText('Start a temporary chat').waitFor();
   }
+  {
+    // A task at a set time: its highest cost is on the screen before it can be saved.
+    const tasks = first.locator('#tasks'), form = tasks.locator('#task-form'), cost = form.locator('#task-cost'), error = form.locator('#task-error'), items = tasks.locator('#task-list li'), link = first.locator('#open-tasks');
+    const rows = () => hostedDb.prepare('SELECT * FROM schedules ORDER BY created_at').all(), save = form.getByRole('button', {name: 'Save task'});
+    const due = () => hostedDb.prepare('UPDATE schedules SET next_at=1, paused=NULL').run();
+    const settled = async () => { for (let i = 0; i < 100 && !hostedDb.prepare("SELECT 1 FROM schedules WHERE next_at IS NOT 1 AND last_result<>'running'").get(); i++) await first.waitForTimeout(50); };
+    await link.click(); // this account has credit, but has never paid
+    await tasks.getByText('Tasks at a set time are part of the paid plans.').waitFor();
+    assert.equal(await form.isVisible(), false);
+    if (folder) await first.screenshot({path: `${folder}/90-task-no-plan.png`});
+    await tasks.getByRole('button', {name: 'See the paid plans'}).click();
+    await first.locator('#billing').getByRole('button', {name: 'Close'}).click();
+    hostedDb.prepare("INSERT INTO payment_customers (customer_id,user_id) SELECT 'cus_first', id FROM users WHERE id=(SELECT user_id FROM projects LIMIT 1)").run();
+    await first.reload();
+    await first.getByText('Start a temporary chat').waitFor();
+    await link.click();
+    await form.getByText('Time zone: ').waitFor();
+    if (folder) await first.screenshot({path: `${folder}/90-task-new.png`});
+    await form.locator('[name=content]').fill('What is new at the museum?');
+    await form.locator('[name=model]').selectOption({label: 'Example cloud model'});
+    await cost.getByText('Each run costs at most $0.02 of your credit, so at most $0.62 a month.').waitFor();
+    await form.getByLabel('Search the web').check();
+    await cost.getByText('Each run costs at most $0.05 of your credit').waitFor();
+    await form.locator('[name=when]').selectOption({label: 'Chosen days'});
+    await save.click();
+    await error.getByText('Choose at least one day.').waitFor();
+    for (const day of ['Mon', 'Thu']) await form.getByRole('checkbox', {name: day}).check();
+    await cost.getByText('so at most $0.50 a month').waitFor(); // each of the two comes at most five times
+    await form.locator('[name=time]').fill('07:30');
+    assert.equal(await error.textContent(), '');
+    if (folder) await first.screenshot({path: `${folder}/91-task-form.png`});
+    // Pressed before the new cost was seen: it is shown first.
+    await form.locator('[name=content]').fill('What is new at the museum? Name the opening hours, too.');
+    await save.click();
+    await error.getByText('Check the cost above, then save.').waitFor();
+    assert.deepEqual(rows(), []);
+    await save.click();
+    await tasks.locator('#task-saved').getByText('Saved. It runs next on ').waitFor();
+    await items.getByText('Mon and Thu').or(items.getByText('Monday and Thursday at 7:30')).first().waitFor();
+    assert.deepEqual(rows().map(r => [r.days, r.minutes, r.use_web, r.limit_micro_usd]), [['14', 450, 1, 50_000]]);
+    await items.getByRole('button', {name: 'Pause: '}).click();
+    await items.getByText('Paused.').waitFor();
+    await items.getByRole('button', {name: 'Go on: '}).click();
+    await items.getByText('Next run: ').waitFor();
+    await items.getByRole('button', {name: 'Edit: '}).click();
+    assert.deepEqual([await form.locator('[name=time]').inputValue(), await form.getByRole('checkbox', {name: 'Thu'}).isChecked(), await form.getByRole('checkbox', {name: 'Fri'}).isChecked()], ['07:30', true, false]);
+    await form.locator('[name=when]').selectOption({label: 'Every day'});
+    await cost.getByText('so at most $1.55 a month').waitFor();
+    await save.click();
+    await items.getByText('Every day at 7:30').waitFor();
+    assert.deepEqual(rows().map(r => r.days), ['0123456']);
+    await tasks.getByRole('button', {name: 'Close'}).first().click();
+    // It runs while the person does something else. The answer waits in the list until it is read.
+    const had = await first.locator('#conversations li').count();
+    due();
+    await settled();
+    await first.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await link.getByText('1', {exact: true}).waitFor();
+    assert.equal(await link.getAttribute('aria-label'), 'Tasks, unread answers: 1');
+    const chat = first.locator('#conversations .unread');
+    await chat.waitFor();
+    assert.equal(await first.locator('#conversations li').count(), had + 1);
+    assert.match(await chat.innerText(), /^New:\sWhat is new at the museum\? Name the opening hours, too\.\s+[A-Z][a-z]{2} \d+, \d{4}$/);
+    if (folder) await first.screenshot({path: `${folder}/92-task-unread.png`});
+    await link.click();
+    if (folder) await first.screenshot({path: `${folder}/93-task-list.png`});
+    await items.getByRole('button', {name: 'Read the new answer: '}).click();
+    await first.locator('#messages').getByText('An answer from the stand-in.').waitFor();
+    await link.locator('.badge').waitFor({state: 'detached'});
+    assert.equal(await chat.count(), 0);
+    // It stops by itself: said until it was read, and the new limit is one click away.
+    hostedDb.prepare('UPDATE schedules SET limit_micro_usd=10000').run();
+    due();
+    await settled();
+    await first.reload();
+    const stopped = first.locator('#tasks-paused');
+    await stopped.getByText('no longer runs. Paused, because a run can now cost more than the limit you saved.').waitFor();
+    if (folder) await first.screenshot({path: `${folder}/94-task-stopped.png`});
+    await first.setViewportSize({width: 800, height: 800});
+    if (folder) await first.screenshot({path: `${folder}/94-task-stopped-800.png`});
+    await first.setViewportSize({width: 1280, height: 800});
+    await stopped.getByRole('button', {name: 'See your tasks'}).click();
+    assert.equal(await items.getByRole('button', {name: 'Go on: '}).count(), 0);
+    await items.getByRole('button', {name: 'Edit: '}).click();
+    await cost.getByText('Each run costs at most $0.05').waitFor();
+    // Lost on the way: it is not saved twice.
+    let lost = false;
+    await first.route('**/api/tasks', async route => { if (route.request().method() !== 'POST' || lost) return route.continue(); lost = true; await route.fetch(); await route.abort(); });
+    await save.click();
+    await items.getByText('Next run: ').waitFor();
+    await items.getByRole('button', {name: 'Open the last answer: '}).waitFor(); // also after the change
+    await first.unroute('**/api/tasks');
+    assert.equal(rows().length, 1);
+    problems.splice(0, problems.length, ...problems.filter(p => !/ERR_FAILED/.test(p)));
+    await tasks.getByRole('button', {name: 'Close'}).first().click();
+    assert.equal(await stopped.isVisible(), false);
+    // Changed meanwhile in the price: the new one has to be read first.
+    await link.click();
+    await form.locator('[name=content]').fill('News');
+    await form.locator('[name=model]').selectOption({label: 'Example cloud model'});
+    await cost.getByText('$0.62 a month').waitFor();
+    await first.route('**/api/tasks', route => route.request().method() === 'POST' ? route.fulfill({status: 409, json: {error: 'price_changed', limitMicroUsd: 90_000}}) : route.continue());
+    await save.click();
+    await error.getByText('The cost has changed.').waitFor();
+    await cost.getByText('at most $0.09 of your credit').waitFor();
+    await first.unroute('**/api/tasks');
+    await link.evaluate(() => localStorage.setItem('language', 'ja'));
+    await first.setViewportSize({width: 375, height: 740});
+    await first.reload();
+    await first.locator('#menu').click();
+    await link.click();
+    await items.getByText('毎日 7:30').waitFor();
+    if (folder) await first.screenshot({path: `${folder}/95-task-ja-mobile.png`});
+    await form.locator('[name=when]').selectOption({label: '曜日を選ぶ'});
+    await form.locator('[name=content]').fill('今週の展覧会を教えて');
+    await form.getByRole('checkbox', {name: '月'}).check();
+    await cost.getByText('1回につき最大').waitFor();
+    if (folder) await form.screenshot({path: `${folder}/96-task-ja-form.png`});
+    assert.equal(await tasks.evaluate(node => node.scrollWidth <= node.clientWidth), true);
+    first.once('dialog', dialog => dialog.accept());
+    await items.getByRole('button', {name: '削除: '}).click();
+    await items.waitFor({state: 'detached'});
+    assert.deepEqual(rows(), []);
+    await tasks.getByRole('button', {name: '閉じる'}).first().click();
+    await first.evaluate(() => localStorage.setItem('language', 'en'));
+    await first.setViewportSize({width: 1280, height: 800});
+    await first.reload();
+    await first.getByText('Start a temporary chat').waitFor();
+    // Where the credit went names it.
+    await first.locator('#open-billing').click();
+    await first.locator('#billing-history summary').click();
+    await first.locator('#billing-history').getByText('Task at a set time').first().waitFor();
+    await first.locator('#billing').getByRole('button', {name: 'Close'}).click();
+  }
+  console.log('ok - a task at a set time says its highest cost, runs unseen, waits to be read, and says why it stopped');
   console.log('ok - the instructions of a project say what they cost, and can be changed');
   console.log('ok - a model that has become dearer says so before the next message, until it was read');
   console.log('ok - without a local model a small cloud model finds a passage that shares no word with the question');

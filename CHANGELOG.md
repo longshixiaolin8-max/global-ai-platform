@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.104.0-alpha — 2026-12-29
+- **Tasks at a set time have a screen.** Write a request, choose the days and the time, and each answer waits as a new chat. The most that one run and one month can cost is shown before a task can be saved.
+- Answers that were not read yet are marked in the list of chats and counted next to "Tasks". A task that stopped by itself is named above the message field, with the reason.
+- Tasks can be paused, changed and deleted. A changed task keeps its earlier answers.
+- The list of costs names what was spent by tasks.
+
 ## 0.103.0-alpha — 2026-12-29
 - The server can run a request every day or on chosen days, at a time of the person's own clock, and leaves the answer as an unread chat. Each run has a limit that was agreed to, and a task pauses by itself without credit, after repeated failures, or when nobody reads the answers. There is no screen for it yet. Rules: docs/SCHEDULES.md.
 

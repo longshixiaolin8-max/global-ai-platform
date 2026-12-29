@@ -1,7 +1,6 @@
 // Tasks that run at a set time while nobody looks. Design and limits: docs/SCHEDULES.md.
-import {randomUUID} from 'node:crypto';
 import {nextRun, valid} from './schedule-times.mjs';
-import {tx} from './db.mjs';
+import {askedBefore, tx} from './db.mjs';
 
 const MAX_TASKS = 10, MAX_CONTENT = 4000, AT_ONCE = 3, MAX_FAILURES = 3, MAX_UNREAD = 7;
 // These do not end by themselves, so the next try would fail as well.
@@ -44,7 +43,9 @@ export class Schedules {
 
   list(userId) {
     return this.#db.prepare(`SELECT id, content, model, use_web AS useWeb, days, minutes, time_zone AS timeZone, limit_micro_usd AS limitMicroUsd, project_id AS project,
-      next_at AS nextAt, paused, last_at AS lastAt, last_result AS lastResult FROM schedules WHERE user_id=? ORDER BY created_at, id`).all(userId)
+      next_at AS nextAt, paused, last_at AS lastAt, last_result AS lastResult,
+      (SELECT count(*) FROM conversations WHERE schedule_id=schedules.id AND unread=1) AS unread,
+      (SELECT id FROM conversations WHERE schedule_id=schedules.id ORDER BY created_at DESC LIMIT 1) AS lastChat FROM schedules WHERE user_id=? ORDER BY created_at, id`).all(userId)
       .map(({useWeb, nextAt, lastAt, ...s}) => ({...s, useWeb: useWeb === 1, nextAt: iso(nextAt), lastAt: iso(lastAt)}));
   }
 
@@ -55,13 +56,20 @@ export class Schedules {
     return typeof model === 'string' && typeof useWeb === 'boolean' && valid({days, minutes, timeZone}) ? null : 'invalid_request';
   }
 
-  /** limitMicroUsd: the most one run may cost, as the customer was shown. */
-  add(userId, {content, model, useWeb, days, minutes, timeZone}, limitMicroUsd, project = null, now = Date.now()) {
+  /** limitMicroUsd: the most one run may cost, as the customer was shown. id: chosen by the browser, so that asking twice adds one. replaces: the task that this one is a new version of. */
+  add(userId, {id, replaces = null, content, model, useWeb, days, minutes, timeZone}, limitMicroUsd, project = null, now = Date.now()) {
     return tx(this.#db, () => {
-      if (this.#db.prepare('SELECT count(*) AS n FROM schedules WHERE user_id=?').get(userId).n >= MAX_TASKS) return {ok: false, reason: 'too_many_tasks'};
-      const id = randomUUID();
-      this.#db.prepare(`INSERT INTO schedules (id,user_id,project_id,content,model,use_web,days,minutes,time_zone,limit_micro_usd,created_at,next_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
-        .run(id, userId, project, content.trim(), model, useWeb ? 1 : 0, days, minutes, timeZone, limitMicroUsd, now, nextRun({days, minutes, timeZone}, now));
+      const before = askedBefore(this.#db, 'schedules', userId, id);
+      if (before) return before;
+      const own = this.#db.prepare('SELECT id FROM schedules WHERE user_id=?').all(userId).map(s => s.id);
+      if (replaces !== null && !own.includes(replaces)) return {ok: false, reason: 'task_not_found'};
+      if (replaces === null && own.length >= MAX_TASKS) return {ok: false, reason: 'too_many_tasks'};
+      this.#db.prepare(`INSERT INTO schedules (id,user_id,project_id,content,model,use_web,days,minutes,time_zone,limit_micro_usd,created_at,resumed_at,next_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .run(id, userId, project, content.trim(), model, useWeb ? 1 : 0, days, minutes, timeZone, limitMicroUsd, now, now, nextRun({days, minutes, timeZone}, now));
+      if (replaces !== null) { // its answers stay with it
+        this.#db.prepare('UPDATE conversations SET schedule_id=? WHERE schedule_id=?').run(id, replaces);
+        this.remove(userId, replaces);
+      }
       return {ok: true, id};
     });
   }

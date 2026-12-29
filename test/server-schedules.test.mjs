@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
 import {openDatabase} from '../server/db.mjs';
 import {Auth} from '../server/auth.mjs';
 import {ChatStore} from '../server/chat-store.mjs';
@@ -75,7 +76,7 @@ async function start(t, run) {
   for (const name of ['a', 'b', 'c', 'd', 'e']) people.push((await auth.register(`${name}@example.com`, 'correct horse battery')).userId);
   const schedules = new Schedules({db, run, log: e => logged.push(e.message)});
   t.after(() => schedules.stop());
-  const add = (user = people[0], task = {}) => schedules.add(user, {content: 'News', model: 'm', useWeb: false, days: EVERY_DAY, minutes: 480, timeZone: 'UTC', ...task}, 100).id;
+  const add = (user = people[0], task = {}) => schedules.add(user, {id: randomUUID(), content: 'News', model: 'm', useWeb: false, days: EVERY_DAY, minutes: 480, timeZone: 'UTC', ...task}, 100).id;
   const due = (id, ago = 1) => db.prepare('UPDATE schedules SET next_at=? WHERE id=?').run(Date.now() - ago, id);
   const get = id => people.flatMap(p => schedules.list(p)).find(s => s.id === id);
   return {db, chats, schedules, people, add, due, get, logged};
@@ -184,6 +185,6 @@ test('pausing during a run stays, and tasks of others cannot be touched', async 
   assert.deepEqual(s.schedules.list(other), []);
   assert.ok(s.schedules.remove(me, id));
   for (let i = 0; i < 10; i++) assert.ok(s.add());
-  assert.deepEqual(s.schedules.add(me, {content: 'x', model: 'm', useWeb: false, days: '1', minutes: 0, timeZone: 'UTC'}, 1), {ok: false, reason: 'too_many_tasks'});
+  assert.deepEqual(s.schedules.add(me, {id: randomUUID(), content: 'x', model: 'm', useWeb: false, days: '1', minutes: 0, timeZone: 'UTC'}, 1), {ok: false, reason: 'too_many_tasks'});
   assert.ok(s.add(other));
 });

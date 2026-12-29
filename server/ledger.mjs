@@ -208,7 +208,7 @@ export class Ledger {
    */
   history(accountId, limit = -1) {
     return this.#db.prepare(`SELECT max(e.created_at) AS at, sum(e.amount_micro_usd) AS amount, coalesce(max(iif(${OF_ANSWER} OR e.reference LIKE '%:find:%',NULL,r.model)),max(r.model)) AS model,
-        CASE e.kind WHEN 'credit' THEN iif(e.reference='${TRIAL}','trial','credit') WHEN 'clawback' THEN 'refund' ELSE iif(e.reference LIKE 'picture-%:%','picture',iif(instr(e.reference,':') AND NOT ${OF_ANSWER},'report','chat')) END AS what,
+        CASE e.kind WHEN 'credit' THEN iif(e.reference='${TRIAL}','trial','credit') WHEN 'clawback' THEN 'refund' ELSE iif(e.reference LIKE 'at-%' OR e.reference LIKE '%-at-%:%','task',iif(e.reference LIKE 'picture-%:%','picture',iif(instr(e.reference,':') AND NOT ${OF_ANSWER},'report','chat'))) END AS what,
         max(coalesce(r.actual_cost_micro_usd>0 AND (r.input_tokens IS NULL OR r.output_tokens IS NULL),0)) AS highest
       FROM ledger_entries e LEFT JOIN reservations r ON e.kind='usage' AND r.account_id=e.account_id AND r.request_id=e.reference
       WHERE e.account_id=?

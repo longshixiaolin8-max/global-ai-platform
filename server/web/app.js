@@ -4,7 +4,7 @@ import {CALCULATED, calculationText, chatMarkdown, citedSources, FILE_DAY, FILE_
 
 translatePage();
 const $ = id => document.getElementById(id);
-const state = {project: null, projects: [], conversation: null, temporary: false, conversations: [], models: [], files: [], skills: [], reports: [], cloud: [], writers: [], billing: {available: false}, report: null, poll: null, abort: null, registering: false, asked: {}};
+const state = {tasks: [], project: null, projects: [], conversation: null, temporary: false, conversations: [], models: [], files: [], skills: [], reports: [], cloud: [], writers: [], billing: {available: false}, report: null, poll: null, abort: null, registering: false, asked: {}};
 
 const ERRORS = {
   invalid_email: 'Enter a valid email address.',
@@ -80,6 +80,10 @@ const ERRORS = {
   paid_usage_disabled: 'Cloud models are switched off at the moment. Try again later.',
   platform_limit: 'Cloud models have reached their limit for this month. Try again next month.',
   pictures_need_plan: 'Pictures are part of the paid plans.',
+  tasks_need_plan: 'Tasks at a set time are part of the paid plans.',
+  too_many_tasks: 'You have 10 tasks. Delete one first.',
+  task_not_found: 'This task was changed or deleted in another window. Save again to add it as a new one.',
+  price_changed: 'The cost has changed. Check the new limit, then save again.',
   picture_running: 'Your last picture is still being made. Wait until it is finished.',
   pictures_full: 'Your space for pictures is full. Download pictures you want to keep, then delete some.',
   pictures_declined: 'Too many of your descriptions were declined. You can make pictures again tomorrow.',
@@ -296,7 +300,7 @@ async function start() {
   // Also the project is known before the first message, or its chat would end up outside.
   const inProject = loadProjects(localStorage.getItem('project'));
   state.starting = Promise.all([inProject, loadBilling().then(loadModels)]);
-  await Promise.all([state.starting, inProject.then(loadContents), loadUsage(), loadSkills(), loadMemory(), loadPictures()]);
+  await Promise.all([state.starting, inProject.then(loadContents), loadUsage(), loadSkills(), loadMemory(), loadPictures(), Promise.all([state.starting, inProject]).then(loadTasks)]);
   if (back?.report) await showReport(back.report);
   else if (back?.conversation) await openById(back.conversation);
   if (back?.dialog) $(back.dialog).showModal(); else input.focus();
@@ -396,9 +400,10 @@ async function loadBilling() {
   $('credit-low').lastElementChild.hidden = !topUp && !canBuy;
   if ($('report-dialog').open) showReportShort();
   if ($('pictures').open && state.pictures) showPictureCost();
+  if ($('tasks').open) showTaskPrice();
   renderEmpty();
 }
-const CHANGES = {chat: 'Chat', report: 'Report', picture: 'Picture', trial: 'Free trial', credit: 'Credit from a payment', refund: 'Refunded or disputed payment'};
+const CHANGES = {chat: 'Chat', task: 'Task at a set time', report: 'Report', picture: 'Picture', trial: 'Free trial', credit: 'Credit from a payment', refund: 'Refunded or disputed payment'};
 async function loadHistory() {
   const {entries, more} = await api('GET', '/api/billing/history'), box = $('billing-history');
   const amount = new Intl.NumberFormat(language, {style: 'currency', currency: 'USD', maximumFractionDigits: 6, signDisplay: 'exceptZero'});
@@ -432,7 +437,7 @@ function showShort(id, costMicroUsd, text) {
   return true;
 }
 // The plans open above the form, so what was written stays.
-for (const id of ['report-short', 'picture-short']) $(id).lastElementChild.onclick = () => $('open-billing').click();
+for (const id of ['report-short', 'picture-short', 'task-short']) $(id).lastElementChild.onclick = () => $('open-billing').click();
 
 /** An error that a paid plan or more credit would solve gets a button that leads there. */
 function offerPlan(code) {
@@ -622,8 +627,12 @@ function renderConversations() {
   $('search').hidden = !state.conversations.length && !state.projects.length && !found;
   $('reports-group').classList.toggle('searching', Boolean(found));
   $('chats-group').hidden = !shown.length;
-  $('conversations').replaceChildren(...shown.map(({id, title, excerpt, project}) => {
-    const button = element('button', '', title === 'New chat' ? t(title) : title);
+  $('conversations').replaceChildren(...shown.map(({id, title, excerpt, project, unread}) => {
+    const [, date, request] = /^(\d{4}-\d\d-\d\d) (.+)$/s.exec(title) ?? []; // an answer of a task: the date would take the place of the words
+    const day = Date.parse(date); // NaN if it only looks like one
+    const button = element('button', unread ? 'unread' : '', title === 'New chat' ? t(title) : day ? request : title);
+    if (unread) button.prepend(element('span', 'visually-hidden', `${t('New')}: `));
+    if (day) button.append(element('span', 'excerpt', new Intl.DateTimeFormat(language, {dateStyle: 'medium', timeZone: 'UTC'}).format(day)));
     if (excerpt) button.append(element('span', 'excerpt', excerpt));
     if (found && project !== state.project) button.append(element('span', 'excerpt', projectName(project))); // all chats are searched
     if (id === state.conversation?.id) button.setAttribute('aria-current', 'true');
@@ -686,6 +695,8 @@ async function openById(id) {
   try {
     const conversation = await api('GET', `/api/conversations/${id}`);
     await followProject(conversation.project);
+    const listed = state.conversations.find(c => c.id === id);
+    if (listed?.unread) { delete listed.unread; loadTasks().catch(() => {}); }
     open(conversation);
   } catch (error) { notice(message(error)); }
 }
@@ -735,6 +746,9 @@ function renderEmpty() {
   $('credit-low').hidden = $('cloud-note').hidden || !state.billing?.creditLow;
   // Nobody should be surprised by a payment. Said a week before, until the person has read it.
   const next = state.billing?.nextPayment;
+  const stopped = stoppedTasks();
+  $('tasks-paused').hidden = !stopped.length || Boolean(state.report) || localStorage.getItem('tasks-paused') === stoppedKey(stopped);
+  if (stopped.length) $('tasks-paused').firstElementChild.textContent = `${t('“{0}” no longer runs.', shortened(stopped[0].content, 60))} ${t(TASK_PAUSES[stopped[0].paused])}`;
   $('renewal').hidden = !next || Boolean(state.report) || new Date(next.at) - Date.now() > 7 * 86_400_000 || localStorage.getItem('renewal') === next.at;
   if (next) $('renewal').firstElementChild.textContent = nextPaymentText();
   // Nor by a model that has become dearer. Said until it was read, because the next message is the first at the new price.
@@ -1279,6 +1293,182 @@ $('picture-form').onsubmit = async event => {
 };
 const pictureProblem = error => error.code === 'insufficient_credit' ? t('This picture can cost up to {0}, but your credit is {1}.', usd(error.maxCostMicroUsd / 1e6, 4), usd(error.balanceMicroUsd / 1e6, 4)) : problem(error);
 
+// ---- Tasks at a set time ----
+const TASK_PAUSES = {
+  user: 'Paused.',
+  insufficient_credit: 'Paused, because your credit was not enough for a run.',
+  over_limit: 'Paused, because a run can now cost more than the limit you saved. “Edit” shows the new one.',
+  failed: 'Paused after three failed runs.',
+  unread: 'Paused, because seven answers were not read.',
+};
+const shortened = (text, most) => text.length > most ? `${text.slice(0, most - 1).toWellFormed()}…` : text;
+const stoppedTasks = () => state.tasks.filter(task => task.paused && task.paused !== 'user');
+const stoppedKey = tasks => tasks.map(({id, paused, lastAt}) => `${id} ${paused} ${lastAt}`).join();
+const unreadAnswers = () => state.tasks.reduce((sum, task) => sum + task.unread, 0);
+const dayName = (day, style) => new Intl.DateTimeFormat(language, {weekday: style, timeZone: 'UTC'}).format(Date.UTC(2023, 0, 1 + Number(day))); // a Sunday
+
+function timesOf({days, minutes, timeZone: zone}) {
+  const time = new Intl.DateTimeFormat(language, {timeStyle: 'short', timeZone: 'UTC'}).format(minutes * 60_000) + (zone === timeZone() ? '' : ` (${zone})`);
+  if (days === '0123456') return t('Every day at {0}', time);
+  if (days === '12345') return t('Monday to Friday at {0}', time);
+  return t('{0} at {1}', new Intl.ListFormat(language).format([...days].map(day => dayName(day, days.length > 2 ? 'short' : 'long'))), time);
+}
+
+async function loadTasks() {
+  state.tasks = (await api('GET', '/api/tasks')).tasks;
+  const unread = unreadAnswers();
+  $('open-tasks').replaceChildren(t('Tasks'), ...(unread ? [' ', element('span', 'badge', unread)] : []));
+  if (unread) $('open-tasks').setAttribute('aria-label', t('Tasks, unread answers: {0}', unread)); else $('open-tasks').removeAttribute('aria-label');
+  $('task-list').replaceChildren(...state.tasks.map(taskItem));
+  renderEmpty();
+}
+/** Answers arrive while the page is open, too. */
+async function refreshTasks() {
+  if (document.hidden || $('workspace').hidden || !state.tasks.some(task => task.nextAt || task.lastResult === 'running')) return;
+  const before = JSON.stringify(state.tasks);
+  await loadTasks();
+  if (JSON.stringify(state.tasks) !== before) await Promise.all([loadConversations(), loadBilling()]);
+}
+document.addEventListener('visibilitychange', () => refreshTasks().catch(() => {}));
+setInterval(() => refreshTasks().catch(() => {}), 3 * 60_000);
+
+function lastRun({paused, lastAt, lastResult}) {
+  if (!lastAt || ['insufficient_credit', 'over_limit'].includes(paused)) return [];
+  if (lastResult === 'running') return [t('Running now.')];
+  if (lastResult === 'done') return [t('Last run: {0}', formatDate(lastAt))];
+  return [t('Last run: {0}', formatDate(lastAt)), t(lastResult === 'interrupted' ? 'It was cut off, because the server stopped.' : /_quota_exceeded$/.test(lastResult) ? 'Your messages were used up.' : ERRORS[lastResult] ?? 'Something went wrong. Try again.')];
+}
+function taskItem(task) {
+  const item = element('li'), text = element('strong', '', shortened(task.content, 200)), actions = element('div', 'actions');
+  text.dir = 'auto';
+  const model = state.cloudModels?.find(m => m.id === task.model)?.name ?? task.model;
+  const line = parts => element('p', 'hint', parts.join(' · '));
+  item.append(text, line([timesOf(task), model, ...(task.useWeb ? [t('Search the web')] : []), ...(state.projects.length ? [projectName(task.project)] : []), ...(task.limitMicroUsd ? [t('at most {0} each time', usd(task.limitMicroUsd / 1e6))] : [])]),
+    task.paused ? element('p', '', t(TASK_PAUSES[task.paused])) : line([t('Next run: {0}', formatDate(task.nextAt))]));
+  const last = lastRun(task);
+  if (last.length) item.append(element('p', 'hint', last.join(language === 'ja' ? '。' : '. ')));
+  const action = (label, run) => {
+    const button = element('button', 'link', t(label));
+    button.setAttribute('aria-label', `${t(label)}: ${shortened(task.content, 60)}`);
+    button.onclick = () => run().catch(async error => { $('task-error').textContent = message(error); await loadTasks().catch(() => {}); });
+    actions.append(button);
+  };
+  if (task.lastChat) action(task.unread ? 'Read the new answer' : 'Open the last answer', async () => { $('tasks').close(); await openById(task.lastChat); });
+  if (task.paused !== 'over_limit') action(task.paused ? 'Go on' : 'Pause', async () => { await api('PUT', `/api/tasks/${task.id}`, {paused: !task.paused}); await loadTasks(); });
+  action('Edit', async () => { editTask(task); $('task-form').content.focus(); });
+  action('Delete', async () => {
+    if (!confirm(t('Delete the task “{0}”? Its answers are kept as chats.', shortened(task.content, 80)))) return;
+    await api('DELETE', `/api/tasks/${task.id}`);
+    if (editingTask?.id === task.id) editTask();
+    await loadTasks();
+  });
+  item.append(actions);
+  return item;
+}
+
+let editingTask = null, taskPrice = null, taskTimer = null; // taskPrice: {key, limitMicroUsd}, what was shown last
+for (const day of '1234560') {
+  const label = element('label'), box = element('input');
+  Object.assign(box, {type: 'checkbox', name: 'day', value: day});
+  label.append(box, dayName(day, 'short'));
+  $('task-days').append(label);
+}
+function editTask(task = null) {
+  const form = $('task-form'), needsPlan = state.billing.available && !state.billing.isCustomer;
+  editingTask = task;
+  form.reset();
+  form.hidden = needsPlan;
+  $('tasks-plan').hidden = !needsPlan;
+  form.model.replaceChildren(...[...$('model').children].map(option => option.cloneNode(true)));
+  form.model.value = task?.model ?? $('model').value;
+  if (!form.model.value) form.model.selectedIndex = 0; // the model of the task is gone
+  if (task) {
+    form.content.value = task.content;
+    form.web.checked = task.useWeb;
+    form.when.value = ['0123456', '12345'].includes(task.days) ? task.days : '';
+    for (const box of form.day) box.checked = task.days.includes(box.value);
+    form.time.value = `${String(Math.floor(task.minutes / 60)).padStart(2, '0')}:${String(task.minutes % 60).padStart(2, '0')}`;
+  }
+  $('task-form-title').textContent = t(task ? 'Change the task' : 'New task');
+  $('task-project').hidden = !state.projects.length;
+  $('task-project').textContent = t('Project: {0}', projectName(task ? task.project : state.project));
+  $('task-zone').textContent = t('Time zone: {0}', timeZone());
+  $('cancel-task').hidden = !task;
+  $('task-error').textContent = '';
+  taskChanged();
+}
+const taskPath = path => { const project = editingTask ? editingTask.project : state.project; return project ? `${path}?project=${project}` : path; };
+function taskOf(form) {
+  const [hours, minutes] = form.time.value.split(':').map(Number), useWeb = form.web.checked && !$('task-web').hidden;
+  return {content: form.content.value.trim(), model: form.model.value, useWeb, days: form.when.value || [...form.day].filter(box => box.checked).map(box => box.value).sort().join(''), minutes: hours * 60 + minutes, timeZone: timeZone()};
+}
+const priceKey = ({content, model, useWeb}) => JSON.stringify([content, model, useWeb, taskPath('')]);
+function taskChanged() {
+  const form = $('task-form');
+  $('task-web').hidden = !state.webSearch || !state.cloud.includes(form.model.value);
+  $('task-days').hidden = form.when.value !== '';
+  clearTimeout(taskTimer);
+  $('task-error').textContent = '';
+  const task = taskOf(form);
+  if (taskPrice?.key === priceKey(task)) return showTaskPrice();
+  $('task-cost').textContent = '';
+  $('task-short').hidden = true;
+  if (task.content) taskTimer = setTimeout(() => askTaskPrice().catch(error => { $('task-error').textContent = message(error); }), 500);
+}
+/** The limit is worked out by the server, which holds each run to it. */
+async function askTaskPrice() {
+  const task = taskOf($('task-form')), key = priceKey(task);
+  const {limitMicroUsd} = await api('POST', taskPath('/api/tasks/price'), {...task, days: '0', minutes: 0});
+  if (key !== priceKey(taskOf($('task-form')))) return;
+  taskPrice = {key, limitMicroUsd};
+  showTaskPrice();
+}
+function showTaskPrice() {
+  const task = taskOf($('task-form'));
+  if (taskPrice?.key !== priceKey(task)) return;
+  const {limitMicroUsd} = taskPrice, days = task.days.length, most = 4 * days + Math.min(days, 3); // in a month of 31 days
+  $('task-cost').textContent = !limitMicroUsd ? t('This model uses no credit. Each run counts as one message.') : !days ? t('Each run costs at most {0} of your credit. Only the real cost is taken.', usd(limitMicroUsd / 1e6))
+    : t('Each run costs at most {0} of your credit, so at most {1} a month. Only the real cost is taken.', usd(limitMicroUsd / 1e6), usd(limitMicroUsd * most / 1e6));
+  showShort('task-short', limitMicroUsd, left => t('One run can cost up to {0}, but your credit is {1}.', usd(limitMicroUsd / 1e6), left));
+}
+$('task-form').oninput = taskChanged;
+$('cancel-task').onclick = () => editTask();
+$('open-tasks').onclick = $('tasks-paused').children[1].onclick = () => {
+  toggleMenu(false);
+  $('task-saved').textContent = '';
+  editTask();
+  $('tasks').showModal();
+  loadTasks().catch(error => { $('task-error').textContent = message(error); });
+};
+$('tasks-paused').lastElementChild.onclick = () => { localStorage.setItem('tasks-paused', stoppedKey(stoppedTasks())); renderEmpty(); input.focus(); };
+$('tasks-see-plans').onclick = () => { $('tasks').close(); $('open-billing').click(); };
+$('task-form').onsubmit = async event => {
+  event.preventDefault();
+  const task = taskOf(event.target), line = $('task-error');
+  line.textContent = $('task-saved').textContent = '';
+  if (!task.days) { line.textContent = t('Choose at least one day.'); return; }
+  $('save-task').disabled = true;
+  try {
+    if (taskPrice?.key !== priceKey(task)) { // nobody agrees to a price that was not on the screen
+      clearTimeout(taskTimer);
+      await askTaskPrice();
+      if (taskPrice?.limitMicroUsd) line.textContent = t('Check the cost above, then save.');
+    }
+    if (!line.textContent) {
+      const id = await startOnce(taskPath('/api/tasks'), {...task, limitMicroUsd: taskPrice.limitMicroUsd, replaces: editingTask?.id ?? null}, line);
+      await loadTasks();
+      editTask();
+      const saved = state.tasks.find(x => x.id === id);
+      if (saved?.nextAt) $('task-saved').textContent = t('Saved. It runs next on {0}.', formatDate(saved.nextAt));
+    }
+  } catch (error) {
+    line.textContent = message(error);
+    if (error.code === 'price_changed') { taskPrice = {key: priceKey(task), limitMicroUsd: error.limitMicroUsd}; showTaskPrice(); }
+    if (error.code === 'task_not_found') { editingTask = null; await loadTasks().catch(() => {}); }
+  }
+  $('save-task').disabled = false;
+};
+
 // Asks only after the answer is complete, and gives way to the next message.
 async function suggestMemory(content, item, requestId) {
   const model = helpModel(), wanted = paysForHelp() ? 'suggest-paid' : 'suggest-memory';
@@ -1387,7 +1577,7 @@ const costOf = ({costMicroUsd}) => costMicroUsd === undefined ? [] : [element('p
 
 function drawReport() {
   const {report} = state, {result} = report, box = $('report');
-  $('messages').hidden = $('composer').hidden = $('empty').hidden = $('cloud-note').hidden = $('credit-low').hidden = $('renewal').hidden = $('dearer').hidden = true;
+  $('messages').hidden = $('composer').hidden = $('empty').hidden = $('cloud-note').hidden = $('credit-low').hidden = $('renewal').hidden = $('dearer').hidden = $('tasks-paused').hidden = true;
   box.hidden = false;
   $('title').textContent = reportTitle(report);
   $('rename-chat').hidden = $('save-chat').hidden = true;

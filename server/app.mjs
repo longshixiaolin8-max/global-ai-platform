@@ -277,7 +277,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       if (key.endsWith('price')) return send(res, 200, {limitMicroUsd});
       if (task.limitMicroUsd !== limitMicroUsd) throw new HttpError(409, 'price_changed', {limitMicroUsd});
       const result = schedules.add(user.id, task, limitMicroUsd, project);
-      if (!result.ok) throw new HttpError(409, result.reason);
+      if (!result.ok) throw new HttpError({invalid_request: 400, task_not_found: 404}[result.reason] ?? 409, result.reason);
       return send(res, 201, result);
     }
     const task = /^\/api\/tasks\/([0-9a-f-]{36})$/.exec(pathname);

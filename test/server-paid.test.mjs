@@ -2438,7 +2438,7 @@ async function startTasks(t, options = {}) {
   const task = {content: 'What is new at the museum?', model: 'cloud:big', useWeb: true, days: '0123456', minutes: 480, timeZone: 'Asia/Tokyo'};
   s.add = async (more = {}, project = '') => {
     const wanted = {...task, ...more}, price = await s.json('POST', `/api/tasks/price${project && `?project=${project}`}`, wanted);
-    return price.status === 200 ? s.json('POST', `/api/tasks${project && `?project=${project}`}`, {...wanted, limitMicroUsd: price.limitMicroUsd}) : price;
+    return price.status === 200 ? s.json('POST', `/api/tasks${project && `?project=${project}`}`, {id: randomUUID(), ...wanted, limitMicroUsd: price.limitMicroUsd}) : price;
   };
   s.tasks = async () => (await s.json('GET', '/api/tasks')).tasks;
   s.chats = async () => (await s.json('GET', '/api/conversations')).conversations.filter(c => c.id !== s.conversation);
@@ -2475,10 +2475,11 @@ test('a task at a set time writes a new chat that waits unread, at its real cost
   assert.equal(chats.length, 1);
   assert.match(chats[0].title, /^\d{4}-\d\d-\d\d What is new at the museum\?$/);
   assert.equal(chats[0].unread, true);
+  assert.deepEqual((({unread, lastChat}) => [unread, lastChat])(done), [1, chats[0].id]);
   const chat = await s.json('GET', `/api/conversations/${chats[0].id}`);
   assert.deepEqual(chat.messages.map(m => m.content), ['What is new at the museum?', 'Open again [1].']);
   assert.equal((await s.json('GET', `/api/conversations?project=${project}`)).conversations[0].unread, undefined, 'read now');
-  assert.equal((await s.json('GET', '/api/billing/history')).entries[0].amountMicroUsd, -cost, 'one line in the list of costs');
+  assert.deepEqual((await s.json('GET', '/api/billing/history')).entries.map(e => [e.kind, e.amountMicroUsd])[0], ['task', -cost], 'one line in the list of costs');
   // Nothing is lost with the project or the task, and the export names the tasks.
   assert.equal((await s.json('GET', '/api/export')).tasks[0].content, 'What is new at the museum?');
   await s.json('DELETE', `/api/projects/${project}`);
@@ -2506,9 +2507,28 @@ test('the limit of a task holds: it covers what is held at first, and a run that
   // Only what was shown is agreed to.
   const wanted = {content: 'News', model: 'cloud:big', useWeb: false, days: '1', minutes: 0, timeZone: 'UTC'}, price = await s.json('POST', '/api/tasks/price', wanted);
   for (const limitMicroUsd of [undefined, price.limitMicroUsd - 1, price.limitMicroUsd + 10_000]) {
-    const refused = await s.json('POST', '/api/tasks', {...wanted, limitMicroUsd});
+    const refused = await s.json('POST', '/api/tasks', {id: randomUUID(), ...wanted, limitMicroUsd});
     assert.deepEqual([refused.status, refused.error, refused.limitMicroUsd], [409, 'price_changed', price.limitMicroUsd]);
   }
+});
+
+test('a task is added once however often it is asked for, and a new version takes the place of the old one', async t => {
+  const s = await startTasks(t), id = randomUUID();
+  await s.pay();
+  assert.equal((await s.add({id})).status, 201);
+  assert.equal((await s.add({id})).id, id);
+  assert.equal((await s.tasks()).length, 1);
+  assert.equal((await s.add({id: 'mine'})).error, 'invalid_request');
+  const {lastChat} = await s.run(id);
+  for (let i = 0; i < 9; i++) await s.add();
+  assert.equal((await s.add()).error, 'too_many_tasks');
+  const changed = await s.add({replaces: id, content: 'Something else', days: '1'});
+  assert.equal(changed.status, 201, 'also when there are ten');
+  const tasks = await s.tasks();
+  assert.deepEqual([tasks.length, tasks.some(x => x.id === id), tasks.find(x => x.id === changed.id).content], [10, false, 'Something else']);
+  assert.deepEqual((({unread, lastChat: now}) => [unread, now])(tasks.find(x => x.id === changed.id)), [1, lastChat], 'its answers stay with it');
+  assert.deepEqual((({status, error}) => [status, error])(await s.add({replaces: id})), [404, 'task_not_found']);
+  assert.equal((await s.tasks()).length, 10);
 });
 
 test('a task that cannot be paid or fails leaves no chat, and says why', async t => {
@@ -2520,6 +2540,11 @@ test('a task that cannot be paid or fails leaves no chat, and says why', async t
   assert.match(failed.lastResult, /^cloud_failed/);
   assert.equal(failed.paused, null);
   assert.deepEqual(await s.chats(), []);
+  // The search was done and paid, the answer was not written: the list of costs still says what it was for.
+  const {id: searching} = await s.add();
+  await s.run(searching);
+  assert.deepEqual((await s.json('GET', '/api/billing/history')).entries.filter(e => e.amountMicroUsd < 0).map(e => e.kind), ['task']);
+  await s.json('DELETE', `/api/tasks/${searching}`);
   s.ledger.clawback(s.userId, 'all', s.balance());
   const calls = s.calls.cloud.length, empty = await s.run(id);
   assert.deepEqual([empty.paused, empty.lastResult], ['insufficient_credit', 'insufficient_credit']);

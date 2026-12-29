@@ -54,6 +54,7 @@
       <button id="open-memory" class="link">Memory</button>
       <button id="open-skills" class="link">Skills</button>
       <button id="open-pictures" class="link" hidden>Pictures</button>
+      <button id="open-tasks" class="link">Tasks</button>
       <button id="open-billing" class="link" hidden>Plan</button>
       <button id="open-account" class="link">Account</button>
       <button id="sign-out" class="link">Sign out</button>
@@ -100,6 +101,7 @@
     </details>
     <p id="dearer" class="hint" hidden><span></span> <button type="button" class="link">OK</button></p>
     <p id="renewal" class="hint" hidden><span></span> <button type="button" class="link">See your plan</button> <button type="button" class="link">OK</button></p>
+    <p id="tasks-paused" class="hint" hidden><span></span> <button type="button" class="link">See your tasks</button> <button type="button" class="link">OK</button></p>
     <p id="credit-low" class="hint" hidden><strong></strong> <button type="button" class="link"></button></p>
     <p id="editing" class="hint" hidden>You are changing your last message. Its answer will be replaced. <button type="button" class="link" id="cancel-edit">Cancel</button></p>
     <form id="composer">
@@ -203,6 +205,36 @@
   <ul id="picture-list"></ul>
   <p id="pictures-space" class="hint" hidden></p>
   <p id="pictures-save" hidden><a href="/api/pictures.zip" download>Download all pictures (.zip)</a></p>
+</dialog>
+
+<dialog id="tasks" aria-labelledby="tasks-title">
+  <h2 id="tasks-title">Tasks at a set time</h2>
+  <p class="hint">The app sends your request by itself and leaves each answer as a new chat, also while this page is closed. No email is sent: you see new answers here and in the list of chats.</p>
+  <details class="hint">
+    <summary>What a task knows, and when it stops</summary>
+    <p>A task uses your memory and the instructions of its project, but not your files or earlier answers. With a cloud model these are sent to its provider each time.</p>
+    <p>It pauses by itself when your credit is not enough, when a run would cost more than the limit shown here, after three failures in a row, and when seven answers were not read. You can pause or delete it at any time.</p>
+  </details>
+  <ul id="task-list"></ul>
+  <p id="task-saved" class="hint" role="status"></p>
+  <form id="task-form">
+    <h3 id="task-form-title">New task</h3>
+    <p id="task-project" class="hint" hidden></p>
+    <label>What should the AI do each time? <textarea name="content" dir="auto" rows="3" required maxlength="4000" placeholder="For example: What is new about electric bikes this week?"></textarea></label>
+    <label>Model <select name="model"></select></label>
+    <label class="check" id="task-web"><input type="checkbox" name="web"> Search the web</label>
+    <div class="pair">
+      <label>Days <select name="when"><option value="0123456">Every day</option><option value="12345">Monday to Friday</option><option value="">Chosen days</option></select></label>
+      <label>Time <input name="time" type="time" required value="08:00"></label>
+    </div>
+    <div id="task-days" class="choices" role="group" aria-label="Chosen days" hidden></div>
+    <p id="task-zone" class="hint"></p>
+    <p id="task-cost" class="hint" role="status"></p>
+    <div id="task-short" class="short" role="status" hidden><span></span> <button type="button" class="link"></button></div>
+    <p id="task-error" class="error" role="alert"></p>
+    <div class="actions"><button class="primary" id="save-task">Save task</button><button type="button" id="cancel-task" hidden>Cancel</button><button type="button" data-close>Close</button></div>
+  </form>
+  <div id="tasks-plan" hidden><p class="hint">Tasks at a set time are part of the paid plans.</p><div class="actions"><button class="primary" id="tasks-see-plans">See the paid plans</button><button data-close>Close</button></div></div>
 </dialog>
 
 <dialog id="skills" aria-labelledby="skills-title">

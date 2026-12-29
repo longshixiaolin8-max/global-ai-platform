@@ -2,7 +2,7 @@
 
 A request that runs every day or on some days of the week, at a time of the person's own clock, and leaves its answer as a normal chat. It spends credit while nobody looks, so most of the rules below are about stopping.
 
-State: the server part is done (0.103). There is no screen for it yet, so nobody can meet it in the app.
+State: the server part (0.103) and the screen (0.104) are done.
 
 ## Rules
 
@@ -25,9 +25,11 @@ State: the server part is done (0.103). There is no screen for it yet, so nobody
 ## Interface
 
 - `POST /api/tasks/price` `{content, model, useWeb, days, minutes, timeZone}` gives `{limitMicroUsd}`. `days` are digits, 0 for Sunday; `minutes` count from midnight.
-- `POST /api/tasks` takes the same and the `limitMicroUsd` that was shown. If it has changed meanwhile: 409 `price_changed` with the new one.
+- `POST /api/tasks` takes the same, the `limitMicroUsd` that was shown, and an `id` chosen by the browser, so that asking twice after a lost connection adds one task. If the limit has changed meanwhile: 409 `price_changed` with the new one. With `replaces: <id>` it takes the place of that task and keeps its answers.
 - `GET /api/tasks`, `PUT /api/tasks/<id>` `{paused}`, `DELETE /api/tasks/<id>`. `?project=<id>` as for chats.
-- Chats in the list have `unread: true` until they are opened.
+- Each task in the list has `unread`, the number of its unread answers, and `lastChat`. Chats in the list have `unread: true` until they are opened.
+
+The screen names the most a month can cost: the limit of a run times the most often that the chosen days can come in 31 days.
 
 ## Not known
 
