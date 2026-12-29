@@ -427,12 +427,19 @@ $('billing-history').ontoggle = event => { if (event.target.open) loadHistory().
   $('history-empty').hidden = false;
 }); };
 
+/** Stands at the button that was pressed, because the reason was there before and nothing else would change. */
+const NOT_STARTED = 'Not started yet. The reason is above.';
+
 /** Says in a form that the credit is too small for this, before somebody has filled it in, and leads to more. True when it is. */
 function showShort(id, costMicroUsd, text) {
   const {available, trial, balanceMicroUsd, paidUntil, canBuy, topUp} = state.billing, left = trial && !trial.started ? trial.creditMicroUsd : balanceMicroUsd;
   const short = available && costMicroUsd > left, [words, button] = $(id).children;
   $(id).hidden = !short;
-  if (!short) return false;
+  if (!short) {
+    const line = $(id.replace('short', 'error'));
+    if (line.textContent === t(NOT_STARTED)) line.textContent = '';
+    return false;
+  }
   words.textContent = left || paidUntil ? text(usd(left / 1e6, 4), Boolean(trial)) : t('Cloud models are part of the paid plans.');
   button.hidden = !canBuy && !topUp;
   button.textContent = t(canBuy ? 'See the paid plans' : 'Add credit');
@@ -1304,7 +1311,7 @@ $('picture-form').onsubmit = async event => {
     if (error.code === 'insufficient_credit') await loadBilling().catch(() => {});
   }
   await loadPictures().catch(() => { $('make-picture').disabled = false; });
-  if (!$('picture-short').hidden) $('picture-error').textContent = ''; // said there, with a way on
+  if (!$('picture-short').hidden) $('picture-error').textContent = t(NOT_STARTED); // the way on is there, too
 };
 const pictureProblem = error => error.code === 'insufficient_credit' ? t('This picture can cost up to {0}, but your credit is {1}.', usd(error.maxCostMicroUsd / 1e6, 4), usd(error.balanceMicroUsd / 1e6, 4)) : problem(error);
 
@@ -1532,7 +1539,10 @@ function renderReports() {
 const reportCost = writer => usd(Math.ceil(writer.reportLimitMicroUsd / 1e4) / 100);
 function showReportShort() {
   const writer = state.writers.find(m => m.id === $('report-form').writer.value);
-  return showShort('report-short', writer?.reportLimitMicroUsd ?? 0, (left, trial) => t(trial ? 'This report can cost up to {0}, but your free trial has {1} left.' : 'This report can cost up to {0}, but your credit is {1}.', reportCost(writer), left));
+  const short = showShort('report-short', writer?.reportLimitMicroUsd ?? 0, (left, trial) => t(trial ? 'This report can cost up to {0}, but your free trial has {1} left.' : 'This report can cost up to {0}, but your credit is {1}.', reportCost(writer), left));
+  $('report-cost').hidden = !writer || short;
+  $('report-cost').textContent = writer ? t('This report costs at most {0} of your credit.', reportCost(writer)) : '';
+  return short;
 }
 $('new-report').onclick = () => {
   toggleMenu(false);
@@ -1540,7 +1550,7 @@ $('new-report').onclick = () => {
   $('report-error').textContent = '';
   const {writer} = $('report-form');
   writer.replaceChildren(...(state.models.length ? [new Option(t('{0} (counts as {1} messages)', localModel(), 10), '')] : []),
-    ...state.writers.map(m => new Option(t('{0} (cloud, at most {1} of credit)', m.name, reportCost(m)), m.id)));
+    ...state.writers.map(m => new Option(m.name, m.id)));
   if (state.writers.some(m => m.id === $('model').value)) writer.value = $('model').value;
   $('report-writer').hidden = !state.writers.length;
   writer.onchange();
@@ -1567,10 +1577,10 @@ $('report-form').onsubmit = async event => {
     await Promise.all([loadReports(), loadUsage(), state.billing.available && loadBilling()]); // it may be finished already
     if (waiting) await showReport(id);
   } catch (error) {
-    // Said once: by the line with the button if it knows, otherwise here.
     if (error.code === 'insufficient_credit') await loadBilling().catch(() => {});
-    if (error.code === 'insufficient_credit' && showReportShort()) $('report-short').scrollIntoView({block: 'nearest'}); // on a phone it may be above
-    else $('report-error').textContent = message(error);
+    const above = error.code === 'insufficient_credit' && showReportShort();
+    $('report-error').textContent = above ? t(NOT_STARTED) : message(error);
+    if (above) $('report-short').scrollIntoView({block: 'nearest'}); // on a phone it may be out of sight
   }
   button.disabled = false;
 };
@@ -1884,13 +1894,14 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
   renderEmpty();
   $('scroll').scrollTop = $('scroll').scrollHeight;
 
-  let text = unfinished?.content ?? '', answered = null, sources = unfinished?.sources ?? null, skill = unfinished?.skill ?? null, result = null, failure = null, sent = false, arrived = false, watch = null;
+  let text = unfinished?.content ?? '', answered = null, sources = unfinished?.sources ?? null, skill = unfinished?.skill ?? null, result = null, failure = null, made = false, sent = false, arrived = false, watch = null;
   const connection = new AbortController();
   abort.signal.addEventListener('abort', () => connection.abort());
   try {
     if (!state.conversation) {
       const path = here('/api/conversations');
       state.conversation = await api('POST', state.temporary ? `${path}${path.includes('?') ? '&' : '?'}temporary=1` : path);
+      made = true;
       $('delete-chat').hidden = $('save-chat').hidden = false;
       $('rename-chat').hidden = state.temporary;
     }
@@ -1952,7 +1963,10 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
     $('messages').append(...replaced);
     if (wasEditing) setEditing(content);
     else if (!replaceLast && !input.value && !(arrived && $('workspace').hidden)) { input.value = content; resize(); } // signed out: the answer is written all the same
-    if (!stopped) { notice(message(failure)); offerPlan(failure.code); }
+    if (!stopped) {
+      notice(message(failure)); offerPlan(failure.code);
+      if (made && typeof failure.code === 'string' && failure.code !== 'offline') await dropEmpty();
+    }
   }
   endAnswering(result ? 'Answer complete' : 'Stopped');
   showLastActions();
@@ -1968,6 +1982,15 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
     if (result && !state.abort && (!replaceLast || wasEditing)) suggestMemory(content, answered, requestId);
     if (stopped) creditAfterStop();
   }
+}
+
+/** A chat whose first message was refused holds nothing, so it does not stay in the list. The server deletes it only if that is true. */
+async function dropEmpty() {
+  const {id} = state.conversation;
+  try { await api('DELETE', `/api/conversations/${id}?empty=1`); } catch { return; }
+  state.conversation = null;
+  $('delete-chat').hidden = $('save-chat').hidden = $('rename-chat').hidden = true;
+  $('title').textContent = titleOf(null);
 }
 
 function startAnswering(requestId) {

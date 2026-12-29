@@ -512,6 +512,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
         return send(res, 200, {title: clean});
       }
       if (!match[2] && req.method === 'DELETE') {
+        if (searchParams.get('empty') === '1' && conversation.messages.length) throw new HttpError(409, 'not_empty'); // a page that takes back a chat it could not begin
         if (conversation.temporary) answers.stopInChat(conversation.id); // nobody can come back to it
         else if (busy.has(conversation.id)) throw new HttpError(409, 'conversation_busy');
         chats.remove(user.id, conversation.id);

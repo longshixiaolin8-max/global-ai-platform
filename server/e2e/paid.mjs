@@ -88,7 +88,11 @@ const hosted = createApp({...options, scheduleMs: 100, db: hostedDb, ai: new Loc
 const trialDb = openDatabase();
 new Ledger(trialDb).setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: 100_000_000});
 // This one uses the Messages API of Anthropic.
-const withTrial = createApp({...options, cloud: new CloudAI({api: 'anthropic', url: `${url}/v1`, models: [{...EXAMPLE, thinking: false}]}, 'key'), db: trialDb, ai: new LocalAI({url: 'http://127.0.0.1:9', maxTokens: 100}), trial: {creditCents: 2, profitShareBps: 1000}});
+// The page shows other texts to customers than on the computer that runs the app, so it is opened by a name (browsers send *.localhost to this computer).
+const free = createServer(), port = Number(new URL(await listen(free)).port);
+await new Promise(resolve => free.close(resolve));
+const service = `http://app.localhost:${port}`;
+const withTrial = createApp({...options, publicOrigin: service, cloud: new CloudAI({api: 'anthropic', url: `${url}/v1`, models: [{...EXAMPLE, thinking: false}]}, 'key'), db: trialDb, ai: new LocalAI({url: 'http://127.0.0.1:9', maxTokens: 100}), trial: {creditCents: 2, profitShareBps: 1000}});
 // Trials are paid from the profit that somebody else's payment brought, once Stripe has paid it out.
 trialDb.prepare("INSERT INTO payments (charge_id,customer_id,amount_cents,refunded_cents,credit_micro_usd,created_at,profit_micro_usd) VALUES ('ch_0','cus_0',1000,0,1,?,3000000)").run(Date.now() - 15 * 86_400_000);
 const base = await listen(app);
@@ -271,6 +275,7 @@ try {
   await form.getByText('are sent to the provider').waitFor();
   assert.equal(await page.locator('#report-units').isVisible(), false);
   assert.equal(await page.locator('#report-short').isVisible(), false);
+  await form.getByText(/^This report costs at most \$0\.\d\d of your credit\.$/).waitFor(); // on its own line: in the list a phone cut it off
   await shot('27-cloud-report-start');
   await form.getByRole('button', {name: 'Start report'}).click();
   await page.locator('#report').getByText('Descale every 60 days.').waitFor();
@@ -469,7 +474,7 @@ try {
   const asked = page.waitForResponse(r => r.url().endsWith('/api/billing')); // before the click, or a quick answer is missed
   await form.getByRole('button', {name: 'Start report'}).click();
   await asked;
-  assert.deepEqual([await formShort.isVisible(), await page.locator('#report-error').textContent()], [true, '']); // said once
+  assert.deepEqual([await formShort.isVisible(), await page.locator('#report-error').textContent(), await page.locator('#report-cost').isVisible()], [true, 'Not started yet. The reason is above.', false]);
   await shot('64-report-short');
   await page.setViewportSize({width: 375, height: 420});
   await page.evaluate(() => { document.querySelector('#report-dialog').scrollTop = 9999; });
@@ -483,6 +488,7 @@ try {
   ledger.credit(user, 'test:more', 1_000_000);
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await formShort.waitFor({state: 'hidden'});
+  assert.equal(await page.locator('#report-error').textContent(), '');
   await close();
   assert.equal(await form.locator('[name=topic]').inputValue(), 'What I have already written');
   ledger.clawback(user, 'test:again', ledger.balance(user).availableMicroUsd - 5_000);
@@ -492,7 +498,7 @@ try {
   assert.equal(await pictureShort.isVisible(), false); // the page still believes in the credit from before
   await page.locator('#make-picture').click();
   await pictureShort.getByText(/^This picture can cost up to \$0\.12\d+, but your credit is \$0\.005\.$/).waitFor();
-  assert.deepEqual([await page.locator('#picture-error').textContent(), await page.locator('#picture-cost').isVisible(), await page.locator('#pictures textarea').inputValue()], ['', false, 'A red kite']);
+  assert.deepEqual([await page.locator('#picture-error').textContent(), await page.locator('#picture-cost').isVisible(), await page.locator('#pictures textarea').inputValue()], ['Not started yet. The reason is above.', false, 'A red kite']);
   await shot('65-picture-short');
   await pictureShort.getByRole('button', {name: 'Add credit'}).click();
   await dialog.getByRole('link', {name: 'Add credit'}).waitFor();
@@ -1087,7 +1093,10 @@ try {
   visitor.setDefaultTimeout(5000);
   visitor.on('pageerror', e => problems.push(e.message));
   const look = name => folder && visitor.screenshot({path: `${folder}/${name}.png`});
-  await visitor.goto(await listen(withTrial));
+  withTrial.listen(port, '127.0.0.1');
+  await once(withTrial, 'listening');
+  await visitor.goto(service);
+  const noOperatorTexts = async () => assert.doesNotMatch(await visitor.locator('body').innerText(), /ollama|npm |this computer|the computer that runs/i);
   // A visitor reads what can be tried and what it costs before giving an address; who comes back only signs in.
   await visitor.locator('#offer').getByText('Try it free: about 2 short messages, no card needed.').waitFor();
   await visitor.locator('#offer').getByText('Plans from $10 a month.').waitFor();
@@ -1109,8 +1118,18 @@ try {
   await plan.getByRole('button', {name: 'Close'}).click();
   await visitor.locator('#file-input').setInputFiles({name: 'coffee.md', mimeType: 'text/markdown', buffer: Buffer.from('# Coffee\nDescale every 60 days.\n')});
   await visitor.locator('#use-files-label').waitFor();
+  await visitor.locator('#open-files').click();
+  await visitor.locator('#files details').evaluate(d => { d.open = true; });
+  await visitor.locator('#files').getByText('on the server of this service').waitFor();
+  await noOperatorTexts();
+  await visitor.locator('#files').getByRole('button', {name: 'Close'}).click();
   await visitor.locator('#new-report').click();
   await visitor.locator('#report-short').getByText(/^This report can cost up to \$0\.\d\d, but your free trial has \$0\.02 left\.$/).waitFor(); // before a word is written
+  // Pressed all the same: the answer stands where the person looks.
+  await visitor.locator('#report-form [name=topic]').fill('Coffee');
+  await visitor.locator('#report-form').getByRole('button', {name: 'Start report'}).click();
+  await visitor.locator('#report-error').getByText('Not started yet. The reason is above.').waitFor();
+  await noOperatorTexts();
   await look('38b-trial-report');
   await visitor.locator('#report-short').getByRole('button', {name: 'See the paid plans'}).click();
   await plan.getByRole('link', {name: 'Subscribe to Light'}).waitFor();
@@ -1122,6 +1141,7 @@ try {
   await visitor.getByText('declined this message, so there is no answer. No credit was used.').waitFor();
   assert.equal(await visitor.getByLabel('Message', {exact: true}).inputValue(), 'Please have this declined'); // to be changed and sent again
   await visitor.getByText('Free trial, credit $0.02').waitFor();
+  assert.deepEqual([await visitor.locator('#conversations li').count(), await visitor.locator('#title').innerText(), await visitor.locator('#delete-chat').isVisible()], [0, 'New chat', false]); // no empty chat is left behind
   await look('39b-declined');
   await visitor.evaluate(() => localStorage.setItem('language', 'ja'));
   await visitor.reload();

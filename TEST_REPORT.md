@@ -1,11 +1,11 @@
-# Test report — 2026-12-28 (0.110.0-alpha)
+# Test report — 2026-12-28 (0.111.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 454 passed, 0 failed |
+| `npm test` | 455 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.68.0-alpha. A run before it was stopped by its time limit of 280 s after 15 steps, while `npm run check` ran at the same time. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 29 of 29 steps: another model checks an answer, tasks at a set time, back from Stripe's page before and after the payment is reported, a picture and a report asked for while the connection breaks, a lost connection and a closed page, three plans to choose from, pictures, a change to a larger plan, a passage found by a small cloud model, memory suggestions only after switching them on, questions first by a small cloud model, a skill chosen by a small cloud model, a stopped answer at its real cost, an answer from the web, a declined message, an exact total prepared by the cloud model, the free trial from its offer to its end, a server without a local model, the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
@@ -31,6 +31,9 @@ With stand-ins: the search is made once, only for long files, only with a cloud 
 A file with another secret in each of two projects and outside: answers, by words and by meaning, reports and the search by a cloud model (stand-in) saw only their own. Another account reached none of it in ten kinds of request. In a browser: made, filled, a chat and a file moved, deleted in another window, deleted. Eighteen parts of the logic were taken out one at a time. Seventeen were noticed at once; the search inside a report only after the test was made stricter. Not tried with a real model.
 
 Instructions of a project: that they reach the model, in which order, that they are part of the highest price that is held, and that a long message does not push them out was checked with stand-ins. Eight parts of the logic were changed one at a time. Five were noticed at once and two after the tests were made stricter; the last only changes how much of an old chat fits when little credit is left, and no test covers it. **How well real models follow the instructions was not measured.** The price shown beside them is an estimate from the number of characters.
+
+## A walk through the app as a new customer
+On 2026-12-29 with stand-ins, no local model, with and without a free trial, opened under a name as customers do (on `localhost` the texts for the operator appear): 375 px in English and Japanese and 1280 px in English, about 30 screens each. Three faults were found and repaired. The free trial in the paid flow now runs under a name too and checks that no text for the operator is shown. Six protections were taken out one at a time, and each was noticed.
 
 ## A new chat from an earlier answer
 One test: every column of the messages is copied, the first chat stays the same, both go on by themselves, the same request twice makes one copy, and nothing comes from a question, a temporary chat or another account. One browser step in English and in Japanese at 375 px, with the connection breaking after the copy was made. Nine protections were taken out one at a time, and each was noticed.

@@ -95,7 +95,7 @@ export const ja = {
   'Search finds files by their words. To also find them by meaning and across languages, download this free model:': '今は言葉の一致で探しています。言い換えや別の言語でも見つけるには、次の無料モデルを入手してください：',
   'Preparing search by meaning: {0} {0:passage|passages} left. You can already ask questions.': '意味で探す準備をしています（残り{0}件）。質問は今すぐできます。',
   'Search finds files by words and by meaning, also across languages.': '言葉の一致と意味の両方で探します。別の言語の資料も見つかります。',
-  'Written and checked by': '作成と確認をするAI', '{0} (counts as {1} messages)': '{0}（メッセージ{1}件分）', '{0} (cloud, at most {1} of credit)': '{0}（クラウド・最大{1}のクレジット）',
+  'Written and checked by': '作成と確認をするAI', '{0} (counts as {1} messages)': '{0}（メッセージ{1}件分）', 'This report costs at most {0} of your credit.': 'このレポートに使うクレジットは最大{0}です。', 'Not started yet. The reason is above.': 'まだ始めていません。理由は上にあります。',
   'Your request, the headings of your files and the passages the report needs are sent to the provider of this model. Only the actual AI cost is taken from your credit, also when a report fails or is cancelled.': '依頼文、ファイルの見出し、レポートに必要な箇所が、このモデルの提供元に送られます。クレジットから引くのは実際にかかったAI費用だけです。途中で失敗・中止した場合も、それまでの費用は引きます。',
   'Uses 10 messages.': '10件分の利用枠を使います。', 'A report can take several minutes. You can close this page while it runs.': '数分かかることがあります。作成中にページを閉じても構いません。',
   'AI cost taken from your credit: {0}.': 'クレジットから引いたAI費用：{0}', 'The cloud model stopped before the report was finished. Try again later.': 'レポートの途中でクラウドAIが止まりました。後でもう一度お試しください。',

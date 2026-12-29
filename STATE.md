@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.110.0-alpha)
+# State — 2026-12-28 (0.111.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -96,6 +96,7 @@ Deep research, GitHub and coding agents, changing a picture, audio, video, web a
 - **Failed answers do not use quota.** Stopped answers with text do.
 
 ## Known debt
+- **The free trial of the example settings is too small for a report** (estimated: 2 cents, a report with the everyday model can cost about 3), although the first screen names reports. The form says so before anything is written. More credit means fewer trials from the same profit.
 - Checking an answer with another model was tried with stand-ins only. How many mistakes it finds, and how often it objects to a right answer, is not measured.
 - Tasks at a set time were never run with a real cloud model or over real days. No email tells of an answer or a pause. A page that stays open notices new answers within about three minutes.
 - Temporary chats: if the browser is killed, the chat stays on the server for up to a day. Leaving the page to pay or to change the language also ends the chat.

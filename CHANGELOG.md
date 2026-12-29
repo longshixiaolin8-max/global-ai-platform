@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.111.0-alpha — 2026-12-29
+Found by using the app as a new customer, from the first visit to the plans, on a phone and a computer:
+- "Start report" with too little credit seemed to do nothing, because the reason already stood further up. Now the button is answered where it was pressed; the same for pictures.
+- The highest cost of a report was cut off on a phone. It has a line of its own.
+- A first message that was refused left an empty "New chat" in the list. That chat is taken back; the server deletes it only if it holds no messages.
+
 ## 0.110.0-alpha — 2026-12-29
 - **New chat from here.** Below every answer, a new chat can be made with everything up to that answer, to try another way. The first chat stays as it is. Sources, skills, a second opinion and the project come along. Not in a temporary chat, whose words must not come into one that is kept.
 

@@ -1209,3 +1209,14 @@ test('a chat goes on from any answer in a copy, and the other one stays as it is
   assert.equal((await c.json('POST', `/api/conversations/${secret.id}/copy`, {id: randomUUID(), messages: 2})).status, 404);
   assert.equal(count(), had + 1);
 });
+
+test('a page can take back a chat it could not begin, but never one with messages', async t => {
+  const {client} = await start(t), c = client();
+  await c.signUp();
+  const begin = async () => (await c.json('POST', '/api/conversations')).id, drop = id => c.json('DELETE', `/api/conversations/${id}?empty=1`);
+  const empty = await begin(), used = await begin();
+  await c.chat(used, 'Keep this');
+  assert.deepEqual([(await drop(empty)).status, (await drop(used)).error], [200, 'not_empty']);
+  assert.deepEqual((await c.json('GET', '/api/conversations')).conversations.map(x => x.title), ['Keep this']);
+  assert.equal((await c.json('DELETE', `/api/conversations/${used}`)).status, 200);
+});
