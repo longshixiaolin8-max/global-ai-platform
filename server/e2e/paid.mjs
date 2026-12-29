@@ -708,6 +708,66 @@ try {
   assert.equal(await visitor.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await look('41-trial-ja-mobile');
   console.log('ok - a free trial says what it is enough for, starts by itself and ends at the paid plan');
+
+  {
+    // The connection breaks after a picture or a report was asked for: it is made once and paid for once.
+    const payer = db.prepare('SELECT id FROM users').get().id, credit = () => ledger.balance(payer).availableMicroUsd, offline = value => page.context().setOffline(value);
+    const made = table => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, hadPictures = made('pictures'), hadReports = made('reports');
+    ledger.credit(payer, 'stripe:ch_more', 2_000_000);
+    await page.evaluate(() => localStorage.setItem('language', 'en'));
+    await page.setViewportSize({width: 1280, height: 800});
+    await page.reload();
+    await page.locator('#open-pictures').click();
+    let late = null;
+    /** The request arrives, or not, and its answer never does. */
+    const cutOff = (path, arrives = true) => page.route(path, async route => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      if (arrives) await route.fetch(); else late = route.request().postData();
+      await offline(true);
+      await route.abort('connectionreset');
+    });
+    const paintings = page.locator('#picture-list li'), full = credit();
+    await cutOff('**/api/pictures', false);
+    await pictures.locator('textarea').fill('A paper boat');
+    await pictures.locator('#make-picture').click();
+    await pictures.getByText('this page checks whether your request arrived').waitFor();
+    await shot('67-picture-lost');
+    await page.waitForTimeout(2500); // longer than until the first look
+    await page.unrouteAll();
+    await offline(false);
+    await pictures.getByText('The connection was lost before your request arrived. Send it again.').waitFor();
+    assert.deepEqual([made('pictures') - hadPictures, await pictures.locator('textarea').inputValue()], [0, 'A paper boat']);
+    await page.evaluate(body => fetch('/api/pictures', {method: 'POST', body, headers: {'content-type': 'application/json'}}), late); // it was only slow
+    await cutOff('**/api/pictures');
+    await pictures.locator('#make-picture').click();
+    await pictures.getByText('this page checks whether your request arrived').waitFor();
+    await page.unrouteAll();
+    await offline(false);
+    await pictures.getByRole('img', {name: 'A paper boat'}).waitFor();
+    assert.deepEqual([made('pictures') - hadPictures, full - credit(), await pictures.locator('textarea').inputValue(), await pictures.locator('#picture-error').textContent()], [1, 51_160, '', '']);
+    // Lost while it is being made.
+    await pictures.locator('textarea').fill('A paper plane');
+    await pictures.locator('#make-picture').click();
+    await paintings.first().getByText('Being made…').waitFor();
+    await offline(true);
+    await page.waitForTimeout(2500);
+    await offline(false);
+    await pictures.getByRole('img', {name: 'A paper plane'}).waitFor();
+    await pictures.getByRole('button', {name: 'Close'}).first().click();
+    await cutOff('**/api/reports');
+    await page.locator('#new-report').click();
+    await form.locator('[name=topic]').fill('Everything about the machine');
+    await form.locator('[name=writer]').selectOption('cloud:m');
+    await form.getByRole('button', {name: 'Start report'}).click();
+    await form.getByText('this page checks whether your request arrived').waitFor();
+    assert.equal(await form.getByRole('button', {name: 'Start report'}).isEnabled(), false);
+    await page.unrouteAll();
+    await offline(false);
+    await page.locator('#report h2').first().waitFor();
+    assert.deepEqual([made('reports') - hadReports, await form.isVisible()], [1, false]);
+    problems.splice(0, problems.length, ...problems.filter(p => !/ERR_INTERNET_DISCONNECTED|ERR_CONNECTION_RESET/.test(p)));
+    console.log('ok - a picture and a report are made and paid for once, however the connection breaks');
+  }
   assert.deepEqual(problems, []);
   console.log('ok - Japanese, 375px, no browser errors');
 } finally {

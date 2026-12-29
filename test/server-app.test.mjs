@@ -369,9 +369,14 @@ test('reports over HTTP: start, read, download, privacy, and account deletion wh
     content.startsWith('Plan a') ? JSON.stringify({title: 'Launch', sections: [{heading: 'Code', materials: [1], question: 'launch code'}]})
       : content.startsWith('Text:') ? 'Yes' : 'The launch code is walnut [1].', 'stop'), '[DONE]'));
   behaviour.reply = scripted;
-  const {id} = await c.json('POST', '/api/reports', ask);
+  // Asked for again with the same id, while it is written and after it: it is the same report.
+  const id = '0f0e0d0c-1111-4222-8333-444455556666', again = async () => assert.equal((await c.json('POST', '/api/reports', {...ask, id})).id, id);
+  assert.equal((await c.json('POST', '/api/reports', {...ask, id: 'x'})).status, 400);
+  await again(); await again();
   let report;
   do { await new Promise(r => setTimeout(r, 10)); report = await c.json('GET', `/api/reports/${id}`); } while (report.state === 'running');
+  await again();
+  assert.equal((await c.json('GET', '/api/reports')).reports.length, 1);
   assert.equal(report.result.sections[0].claims[0].text, 'The launch code is walnut.');
   const file = await c.call('GET', `/api/reports/${id}.md`);
   assert.match(file.headers.get('content-disposition'), /attachment/);

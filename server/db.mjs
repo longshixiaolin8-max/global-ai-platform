@@ -183,6 +183,14 @@ export const MIGRATIONS = [`
   CREATE INDEX declined_pictures_by_user ON declined_pictures(user_id, at);
 `];
 
+/** For work that costs money: the browser chooses the id, so that asking twice, after a lost connection, does not start it twice.
+ *  Null: not used yet. Otherwise the answer to give. */
+export function askedBefore(db, table, userId, id) {
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return {ok: false, reason: 'invalid_request'};
+  const row = db.prepare(`SELECT user_id FROM ${table} WHERE id=?`).get(id);
+  return row ? row.user_id === userId ? {ok: true, id} : {ok: false, reason: 'invalid_request'} : null;
+}
+
 export function openDatabase(path = ':memory:') {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA busy_timeout=10000; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;');

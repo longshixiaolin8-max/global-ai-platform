@@ -4,7 +4,7 @@ import {CALCULATED, calculationText, chatMarkdown, citedSources, FILE_DAY, FILE_
 
 translatePage();
 const $ = id => document.getElementById(id);
-const state = {conversation: null, conversations: [], models: [], files: [], skills: [], reports: [], cloud: [], writers: [], billing: {available: false}, report: null, poll: null, abort: null, registering: false};
+const state = {conversation: null, conversations: [], models: [], files: [], skills: [], reports: [], cloud: [], writers: [], billing: {available: false}, report: null, poll: null, abort: null, registering: false, asked: {}};
 
 const ERRORS = {
   invalid_email: 'Enter a valid email address.',
@@ -97,6 +97,7 @@ const ERRORS = {
   sources_changed: 'A file this answer uses was deleted. Try again to get a new answer.',
   offline: 'Cannot reach the server. Check that it is running, then try again.',
   not_answered: 'The connection was lost before your message arrived. Send it again.',
+  not_arrived: 'The connection was lost before your request arrived. Send it again.',
 };
 const PAID_PROBLEMS = new Set(['insufficient_credit', 'trial_unavailable', 'paid_usage_disabled', 'platform_limit']);
 const message = error => [problem(error), ...(PAID_PROBLEMS.has(error.code) && state.models.length ? [t('You can also use a model that needs no credit.')] : [])].join(language === 'ja' ? '' : ' ');
@@ -133,6 +134,30 @@ async function request(method, path, body, signal) {
   throw Object.assign(new Error(detail.error), {...detail, code: detail.error});
 }
 const api = async (...args) => (await request(...args)).json();
+
+/** No answer, or one that is not from the app but from something before it, such as a proxy. */
+const unreachable = error => !error.code || error.code === 'offline';
+
+/** Starts a report or a picture once, also if the connection breaks and it is asked for again: the server knows the id. */
+async function startOnce(path, body, line) {
+  const key = JSON.stringify(body);
+  if (state.asked[path]?.key !== key) state.asked[path] = {key, id: crypto.randomUUID()};
+  const {id} = state.asked[path], list = path.split('/').pop();
+  try { await api('POST', path, {...body, id}); }
+  catch (error) {
+    if (!unreachable(error)) throw error;
+    const lost = t('Connection lost. As soon as you are connected again, this page checks whether your request arrived.');
+    let known = null;
+    while (!known) {
+      if (line.textContent !== lost) line.textContent = lost; // said once to a screen reader
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      try { known = (await api('GET', path))[list]; } catch (again) { if (!unreachable(again)) throw again; }
+    }
+    if (!known.some(job => job.id === id)) throw Object.assign(new Error('not_arrived'), {code: 'not_arrived'});
+  }
+  delete state.asked[path];
+  return id;
+}
 
 // ---- Sign in ----
 /** The page is loaded again, so nothing of this account can be left in it for the next person. */
@@ -883,7 +908,11 @@ async function loadPictures() {
   $('pictures-space').hidden = !pictures.length;
   $('pictures-save').hidden = $('account-pictures').hidden = !pictures.some(p => p.state === 'done');
   $('pictures-space').textContent = t('{0}% of your space for pictures is used.', Math.min(100, Math.ceil(data.usedBytes / data.maxBytes * 100)));
-  if (making) picturesTimer = setTimeout(() => loadPictures().then(() => state.pictures.pictures.some(p => p.state === 'making') || loadBilling()).catch(() => {}), 2000);
+  if (making) followPictures();
+}
+function followPictures() {
+  picturesTimer = setTimeout(() => loadPictures().then(() => state.pictures.pictures.some(p => p.state === 'making') || loadBilling())
+    .catch(() => { if (!$('workspace').hidden) followPictures(); }), 2000); // it is made without the connection
 }
 function showPictureCost() {
   const {perPictureMicroUsd, perByteMicroUsd} = state.pictures, bytes = new TextEncoder().encode($('picture-form').prompt.value.trim()).length;
@@ -938,7 +967,13 @@ $('picture-form').onsubmit = async event => {
   const form = event.target;
   $('make-picture').disabled = true;
   $('picture-error').textContent = '';
-  try { await api('POST', '/api/pictures', {prompt: form.prompt.value, shape: form.shape.value}); form.prompt.value = ''; }
+  const prompt = form.prompt.value;
+  try {
+    await startOnce('/api/pictures', {prompt, shape: form.shape.value}, $('picture-error'));
+    $('picture-error').textContent = '';
+    if (form.prompt.value === prompt) form.prompt.value = '';
+    await loadBilling().catch(() => {}); // it may be finished already
+  }
   catch (error) {
     $('picture-error').textContent = pictureProblem(error);
     if (error.code === 'insufficient_credit') await loadBilling().catch(() => {});
@@ -1017,19 +1052,24 @@ $('report-form').writer.onchange = () => {
 };
 $('report-form').onsubmit = async event => {
   event.preventDefault();
-  const form = event.target;
+  const form = event.target, button = form.querySelector('button.primary');
+  if (button.disabled) return;
+  button.disabled = true;
   try {
-    const {id} = await api('POST', '/api/reports', {topic: form.topic.value, model: form.writer.value || localModel(), timeZone: timeZone()});
+    const id = await startOnce('/api/reports', {topic: form.topic.value, model: form.writer.value || localModel(), timeZone: timeZone()}, $('report-error'));
+    const waiting = $('report-dialog').open; // whoever closed it meanwhile does something else
     form.reset();
+    $('report-error').textContent = '';
     $('report-dialog').close();
-    await Promise.all([loadReports(), loadUsage()]);
-    await showReport(id);
+    await Promise.all([loadReports(), loadUsage(), state.billing.available && loadBilling()]); // it may be finished already
+    if (waiting) await showReport(id);
   } catch (error) {
     // Said once: by the line with the button if it knows, otherwise here.
     if (error.code === 'insufficient_credit') await loadBilling().catch(() => {});
     if (error.code === 'insufficient_credit' && showReportShort()) $('report-short').scrollIntoView({block: 'nearest'}); // on a phone it may be above
     else $('report-error').textContent = message(error);
   }
+  button.disabled = false;
 };
 
 async function showReport(id) {
@@ -1146,12 +1186,13 @@ async function refreshReport(id) {
     const report = await api('GET', `/api/reports/${id}`);
     if (state.report?.id !== id) return;
     state.report = report;
+    if ($('notice').textContent === t(ERRORS.offline)) notice('');
     drawReport();
     if (report.state !== 'running') await Promise.all([loadReports(), loadUsage(), state.billing.available && loadBilling()]);
   } catch (error) {
     if (state.report?.id !== id) return;
-    notice(message(error));
-    if (error.code === 'offline') state.poll = setTimeout(() => refreshReport(id), 5000);
+    notice(unreachable(error) ? t(ERRORS.offline) : message(error));
+    if (unreachable(error)) state.poll = setTimeout(() => refreshReport(id), 3000);
   }
 }
 

@@ -2,7 +2,7 @@
 // On this computer's models one quota hold covers the whole report and is returned if no report is delivered.
 // With a cloud model every call is paid from the customer's credit instead (paid-calls.mjs).
 import {randomUUID} from 'node:crypto';
-import {tx} from './db.mjs';
+import {askedBefore, tx} from './db.mjs';
 import {paidCalls, reportInputTokens, reportLimit} from './paid-calls.mjs';
 import {MAX_FOUND} from './passage-finder.mjs';
 import {createCaller, reportMarkdown, writeReport} from './report.mjs';
@@ -23,11 +23,12 @@ export class ReportJobs {
   }
 
   /** paid: the settings of a cloud model that writes the report instead of `model`. helper: a cheap one that looks for the passages first. */
-  start(user, plan, {topic, model, paid = null, helper = null, today = null}) {
+  start(user, plan, {topic, model, paid = null, helper = null, today = null, id = randomUUID()}) {
+    const before = askedBefore(this.#db, 'reports', user.id, id);
+    if (before) return before;
     if (this.#running.has(user.id)) return {ok: false, reason: 'report_running'};
     const files = this.#knowledge.export(user.id);
     if (!files.length) return {ok: false, reason: 'no_files'};
-    const id = randomUUID();
     const hold = this.#ledger.reserve({accountId: user.id, requestId: id, units: REPORT_UNITS, maxCostMicroUsd: paid ? reportLimit(paid) : 0,
       plan, ttlMs: this.#timeoutMs + 60_000});
     if (!hold.ok) return hold;

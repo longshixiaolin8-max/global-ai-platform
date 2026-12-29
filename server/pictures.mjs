@@ -1,7 +1,7 @@
 // Pictures that customers have made by a cloud service from their credit. Each is made in the background of this process,
 // so the page can be closed meanwhile, and is seen only by the account that paid for it.
 import {randomUUID} from 'node:crypto';
-import {tx} from './db.mjs';
+import {askedBefore, tx} from './db.mjs';
 import {MAX_PROMPT, SHAPES} from './images.mjs';
 
 export const MAX_SPACE = 50 * 1024 * 1024; // for each account; about 150 pictures of 300 KB
@@ -22,7 +22,9 @@ export class Pictures {
     db.prepare("UPDATE pictures SET state='failed', error='interrupted', finished_at=? WHERE state='making'").run(Date.now());
   }
 
-  start(user, plan, {prompt, shape}, now = Date.now()) {
+  start(user, plan, {prompt, shape, id = randomUUID()}, now = Date.now()) {
+    const before = askedBefore(this.#db, 'pictures', user.id, id);
+    if (before) return before;
     if (typeof prompt !== 'string' || !prompt.trim()) return {ok: false, reason: 'empty_message'};
     if (prompt.length > MAX_PROMPT || !Object.hasOwn(SHAPES, shape)) return {ok: false, reason: 'invalid_request'};
     if (this.#running.has(user.id)) return {ok: false, reason: 'picture_running'};
@@ -30,7 +32,7 @@ export class Pictures {
     if (this.#used(user.id) >= MAX_SPACE) return {ok: false, reason: 'pictures_full'};
     if (this.#db.prepare('SELECT COUNT(*) AS n FROM declined_pictures WHERE user_id=? AND at>?').get(user.id, now - DECLINED_MS).n >= MAX_DECLINED)
       return {ok: false, reason: 'pictures_declined'};
-    const id = randomUUID(), text = prompt.trim().toWellFormed(), requestId = `picture-${id}:1`, maxCostMicroUsd = this.#images.maxCost(text);
+    const text = prompt.trim().toWellFormed(), requestId = `picture-${id}:1`, maxCostMicroUsd = this.#images.maxCost(text);
     const hold = this.#ledger.reserve({accountId: user.id, requestId, maxCostMicroUsd, model: this.#images.name,
       plan: {...plan, maxConcurrent: plan.maxConcurrent + 2}, ttlMs: this.#timeoutMs + 60_000}); // next to a report and the calculations of all chats
     if (!hold.ok) return {...hold, maxCostMicroUsd};

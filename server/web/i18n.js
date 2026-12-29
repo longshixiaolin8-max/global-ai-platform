@@ -226,6 +226,8 @@ export const ja = {
   'You have been signed out, because two weeks have passed or your password was changed. Sign in again to go on. What you wrote is still here.': 'ログインから2週間たったか、パスワードが変更されたため、ログアウトしました。もう一度ログインすると続けられます。書いた文は残っています。',
   'Cannot reach the server. Check that it is running, then try again.': 'サーバーに接続できません。起動しているか確認してください。',
   'Cannot reach the service. Check your internet connection, then try again.': 'サービスに接続できません。インターネット接続を確認して、もう一度お試しください。',
+  'The connection was lost before your request arrived. Send it again.': '依頼が届く前に接続が切れました。もう一度送信してください。',
+  'Connection lost. As soon as you are connected again, this page checks whether your request arrived.': '接続が切れました。つながり直すと、依頼が届いていたかをこの画面が確かめます。',
   'The connection was lost before your message arrived. Send it again.': 'メッセージが届く前に接続が切れました。もう一度送信してください。',
   'Connection lost. The answer goes on without it and appears here once you are connected again.': '接続が切れました。回答の作成は続いており、つながり直すとここに表示されます。',
   'Connection lost. If your message arrived, its answer appears here once you are connected again.': '接続が切れました。メッセージが届いていれば、つながり直したときに回答がここに表示されます。',

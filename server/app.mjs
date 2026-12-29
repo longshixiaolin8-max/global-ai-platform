@@ -321,15 +321,15 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     }
     if (key === 'GET /api/reports') return send(res, 200, {reports: reports.list(user.id)});
     if (key === 'POST /api/reports') {
-      const {topic, model, timeZone = 'UTC'} = await readJson(req);
+      const {topic, model, timeZone = 'UTC', id} = await readJson(req);
       if (typeof timeZone !== 'string' || timeZone.length > 100) throw new HttpError(400, 'invalid_request');
       if (typeof topic !== 'string' || !topic.trim()) throw new HttpError(400, 'empty_message');
       if (estimateTokens(topic) > 500) throw new HttpError(413, 'message_too_long');
       const paid = cloud?.model(model) ?? null;
       if (paid ? paid.reports !== true : !(await ai.models()).includes(model)) throw new HttpError(503, 'model_unavailable');
       if (paid) startTrial(req, user.id);
-      const started = reports.start(user, plan, {topic: topic.trim(), model, paid, helper: paid && helperFor(await ai.models(), model), today: todayIn(timeZone)});
-      if (!started.ok) throw new HttpError(started.reason === 'no_files' ? 400 : started.reason === 'report_running' ? 409 : REFUSED[started.reason] ?? 429,
+      const started = reports.start(user, plan, {topic: topic.trim(), model, paid, helper: paid && helperFor(await ai.models(), model), today: todayIn(timeZone), id});
+      if (!started.ok) throw new HttpError(['no_files', 'invalid_request'].includes(started.reason) ? 400 : started.reason === 'report_running' ? 409 : REFUSED[started.reason] ?? 429,
         started.reason, started.resetsAt ? {resetsAt: started.resetsAt} : {});
       return send(res, 201, started);
     }

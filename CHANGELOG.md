@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.91.0-alpha — 2026-12-29
+- **A picture or a report is made and paid for once, however the connection breaks.** Before, whoever lost the connection just after asking saw "Cannot reach the server", asked again and paid twice. Now the page waits until it is connected again, finds out whether the request arrived, and shows the result or gives the request back. The browser chooses the id, so asking twice for the same thing starts it once.
+- A picture that was finished while the connection was lost no longer stays "Being made…" for ever. A report that is being written is followed again also after a proxy answered in place of the app.
+- The button of the report form works once per click.
+
 ## 0.90.0-alpha — 2026-12-29
 - **Who is signed out while writing is told why and comes back to it.** After signing in again, the chat or report is open and the text is still there, also in a dialog. Before, the sign-in page appeared without a word.
 - **The next person at the same computer finds nothing of the one before.** After signing out, text that was not sent, the list of files and pictures and more stayed hidden in the page, and a message that was not sent even appeared for the next person. Now the page is loaded again.

@@ -357,9 +357,11 @@ try {
   await page.locator('#conversations button').first().click();
   await page.locator('.assistant').first().waitFor();
   const title = await page.locator('#title').innerText(), signOutAll = () => db.exec('DELETE FROM sessions');
+  // An earlier request of the page can be the one that is refused; then the button is gone already, and the page says the same.
+  const send = () => page.locator('#send').click({timeout: 3000}).catch(() => {});
   await page.locator('#input').fill('Something I wrote for five minutes');
   signOutAll();
-  await page.locator('#send').click();
+  await send();
   await page.getByText('You have been signed out').waitFor();
   assert.equal(await page.locator('[name=email]').inputValue(), 'a@example.com');
   await shot('signed-out');
@@ -384,7 +386,7 @@ try {
   const leftovers = () => page.evaluate(() => document.body.textContent + [...document.querySelectorAll('input, textarea')].map(e => e.value).join());
   await page.locator('#open-pictures').evaluate(() => { document.querySelector('#picture-form').prompt.value = 'five minutes of kite'; });
   signOutAll();
-  await page.locator('#send').click();
+  await send();
   await page.getByText('You have been signed out').waitFor();
   await page.locator('[name=email]').fill('b@example.com');
   await page.locator('#auth-form [name=password]').fill('correct horse battery');

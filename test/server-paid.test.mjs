@@ -2061,6 +2061,24 @@ async function withPictures(t, {config = IMAGES, ...options} = {}) {
   return Object.assign(s, {asked, painter, images, draw, list, finished});
 }
 
+test('a picture that is asked for twice with the same id is made and paid for once', async t => {
+  const s = await withPictures(t), id = '0f0e0d0c-1111-4222-8333-444455556666';
+  s.enable();
+  await s.pay();
+  const before = s.balance();
+  const both = await Promise.all([s.draw({id}), s.draw({id})]); // the second while the first is being made
+  assert.deepEqual(both.map(answer => [answer.status, answer.id]), [[201, id], [201, id]]);
+  await s.finished();
+  assert.deepEqual([(await s.draw({id})).id, (await s.finished()).length, s.asked.length, before - s.balance()], [id, 1, 1, PICTURE_COST]);
+  assert.equal((await s.draw()).status, 201); // without an id each is its own
+  assert.equal((await s.finished()).length, 2);
+  for (const wrong of ['x', 7, null, `${id}:1`]) assert.equal((await s.draw({id: wrong})).status, 400, String(wrong));
+  const someone = 'aaaaaaaa-1111-4222-8333-444455556666';
+  s.db.prepare("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES ('other','other@example.com','x','free',1)").run();
+  s.db.prepare("INSERT INTO pictures (id,user_id,prompt,shape,model,state,created_at) VALUES (?,'other','secret','square','m','done',1)").run(someone);
+  assert.deepEqual([(await s.draw({id: someone})).status, s.asked.length], [400, 2]); // of another person
+});
+
 test('a picture is made only for a customer, costs what was used, and only its owner sees it', async t => {
   const s = await withPictures(t);
   s.enable();
