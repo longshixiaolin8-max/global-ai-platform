@@ -1220,3 +1220,32 @@ test('a page can take back a chat it could not begin, but never one with message
   assert.deepEqual((await c.json('GET', '/api/conversations')).conversations.map(x => x.title), ['Keep this']);
   assert.equal((await c.json('DELETE', `/api/conversations/${used}`)).status, 200);
 });
+
+test('everything a person has kept can be reached and saved, however much it is', async t => {
+  const {client, db} = await start(t), c = client(), other = client();
+  await c.signUp(); await other.signUp();
+  const [mine, theirs] = db.prepare('SELECT id FROM users ORDER BY rowid').all().map(u => u.id);
+  const add = db.prepare('INSERT INTO conversations (id,user_id,title,created_at,updated_at) VALUES (?,?,?,?,?)');
+  const report = db.prepare("INSERT INTO reports (id,user_id,topic,model,state,result,created_at,finished_at) VALUES (?,?,?,'tiny','done',?,?,?)");
+  for (let i = 1; i <= 230; i++) add.run(randomUUID(), mine, `Chat ${i}`, i, i);
+  for (let i = 1; i <= 120; i++) report.run(randomUUID(), mine, `Report ${i}`, JSON.stringify({title: `Report ${i}`, sections: [], sources: [], stats: {modelCalls: 1}}), i, i);
+  add.run(randomUUID(), theirs, 'Chat of somebody else', 999, 999);
+
+  const list = async (path, name) => { const r = await c.json('GET', path); return [r[name].length, r[name][0].title ?? r[name][0].topic, r.more]; };
+  assert.deepEqual(await list('/api/conversations', 'conversations'), [200, 'Chat 230', true]);
+  assert.deepEqual(await list('/api/conversations?count=229', 'conversations'), [229, 'Chat 230', true]);
+  assert.deepEqual(await list('/api/conversations?count=230', 'conversations'), [230, 'Chat 230', false]);
+  assert.deepEqual(await list('/api/reports?count=5', 'reports'), [5, 'Report 120', true]);
+  assert.deepEqual(await list('/api/reports?count=120', 'reports'), [120, 'Report 120', false]);
+  for (const count of ['0', '-1', '1.5', 'x', '1e9']) assert.equal((await c.json('GET', `/api/reports?count=${count}`)).status, 400, count);
+
+  const saved = await c.json('GET', '/api/export');
+  assert.deepEqual([saved.conversations.length, saved.reports.length], [230, 120]);
+
+  // A search says when it does not show all it found.
+  const search = async query => { const r = await c.json('POST', '/api/conversations/search', {query}); return [r.conversations.length, r.more]; };
+  assert.deepEqual(await search('chat'), [50, true]);
+  assert.deepEqual(await search('chat 23'), [4, false]); // 23, 123, 223 and 230
+  db.prepare("UPDATE conversations SET title='Walrus' WHERE user_id=? AND created_at<=50").run(mine);
+  assert.deepEqual(await search('walrus'), [50, false], 'exactly as many as are shown');
+});

@@ -298,14 +298,21 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       return send(res, 200, {ok: true});
     }
 
-    if (key === 'GET /api/conversations') return send(res, 200, {conversations: chats.list(user.id, project)});
+    // The newest of a list, and whether there are more: ?count=
+    const newest = (name, list) => {
+      const count = Number(searchParams.get('count') ?? 200);
+      if (!Number.isInteger(count) || count < 1 || count > 1e6) throw new HttpError(400, 'invalid_request');
+      const found = list(count + 1);
+      return send(res, 200, {[name]: found.slice(0, count), more: found.length > count});
+    };
+    if (key === 'GET /api/conversations') return newest('conversations', count => chats.list(user.id, project, count));
     if (key === 'POST /api/conversations') return send(res, 201, chats.create(user.id, {project, temporary: searchParams.get('temporary') === '1'}));
     // POST keeps the words out of addresses, which servers and browsers like to log.
     if (key === 'POST /api/conversations/search') {
       const {query} = await readJson(req);
       if (typeof query !== 'string' || !query.trim() || query.length > 200) throw new HttpError(400, 'invalid_query');
       if (!limiter(`search:${user.id}`, 600)) throw new HttpError(429, 'too_many_attempts');
-      return send(res, 200, {conversations: await chats.search(user.id, query)});
+      return send(res, 200, await chats.search(user.id, query));
     }
 
     if (key === 'GET /api/skills') {
@@ -409,7 +416,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       modelPrices.read(user.id, model, settings);
       return send(res, 200, {ok: true});
     }
-    if (key === 'GET /api/reports') return send(res, 200, {reports: reports.list(user.id, project)});
+    if (key === 'GET /api/reports') return newest('reports', count => reports.list(user.id, project, count));
     if (key === 'POST /api/reports') {
       const {topic, model, timeZone = 'UTC', id, limitMicroUsd} = await readJson(req);
       if (limitMicroUsd !== undefined && !Number.isSafeInteger(limitMicroUsd)) throw new HttpError(400, 'invalid_request');

@@ -1245,6 +1245,43 @@ try {
     problems.splice(0, problems.length, ...problems.filter(p => !/ERR_INTERNET_DISCONNECTED|ERR_CONNECTION_RESET/.test(p)));
     console.log('ok - a picture and a report are made and paid for once, however the connection breaks');
   }
+  {
+    // Somebody who has used the service for a long time.
+    const {id: user} = db.prepare('SELECT id FROM users WHERE email=?').get(await page.locator('#email').textContent());
+    const chat = db.prepare('INSERT INTO conversations (id,user_id,title,created_at,updated_at) VALUES (?,?,?,?,?)');
+    const report = db.prepare("INSERT INTO reports (id,user_id,topic,model,state,error,created_at,finished_at) VALUES (?,?,?,'m','failed','cancelled',?,?)");
+    for (let i = 1; i <= 230; i++) chat.run(crypto.randomUUID(), user, `Heron ${i}`, i, i);
+    for (let i = 1; i <= 110; i++) report.run(crypto.randomUUID(), user, `Old report ${i}`, i, i);
+    await page.setViewportSize({width: 1100, height: 800});
+    await page.reload();
+    const chats = page.locator('#conversations button'), reports = page.locator('#reports button'), focused = () => page.evaluate(() => document.activeElement.textContent);
+    await chats.first().waitFor();
+    assert.deepEqual([await reports.count(), await chats.count()], [3, 200]);
+    assert.ok((await chats.first().boundingBox()).y < 500, 'the chats are not buried under the reports');
+    await shot('64-long-used');
+    await page.locator('#more-chats').waitFor();
+    await page.locator('#search').fill('heron 230');
+    await page.getByText('1 chat found').waitFor();
+    assert.equal(await page.locator('#more-chats').isVisible(), false, 'not below what a search found');
+    await page.locator('#search').fill('');
+    await page.locator('#more-chats').waitFor();
+    const next = page.locator('#conversations li').nth(200);
+    await page.locator('#more-chats').click();
+    await next.waitFor();
+    assert.equal(await focused(), await next.textContent());
+    assert.equal(await page.locator('#more-chats').isVisible(), false);
+    await chats.getByText('Heron 1', {exact: true}).waitFor();
+    await page.locator('#more-reports').click();
+    await reports.nth(102).waitFor();
+    assert.equal(await focused(), await reports.nth(3).textContent());
+    await page.locator('#more-reports').click();
+    await reports.getByText('Old report 1', {exact: true}).waitFor();
+    assert.equal(await page.locator('#more-reports').isVisible(), false);
+    await page.locator('#search').fill('heron');
+    await page.locator('#search-status').getByText('50').waitFor();
+    assert.equal(await page.locator('#search-status').textContent(), 'Only the newest 50 chats shown. Add a word to find older ones.');
+    console.log('ok - every chat and report can be reached after years of use');
+  }
   assert.deepEqual(problems, []);
   console.log('ok - Japanese, 375px, no browser errors');
 } finally {

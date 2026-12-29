@@ -4,7 +4,8 @@ import {CALCULATED, calculationText, chatMarkdown, CHECKED_BY, citedSources, FIL
 
 translatePage();
 const $ = id => document.getElementById(id);
-const state = {tasks: [], project: null, projects: [], conversation: null, temporary: false, conversations: [], models: [], files: [], skills: [], reports: [], cloud: [], writers: [], billing: {available: false}, report: null, poll: null, abort: null, registering: false, asked: {}};
+const FEW = {chatCount: 200, reportCount: 3}; // reports stand above the chats, so only a few are shown at first
+const state = {...FEW, tasks: [], project: null, projects: [], conversation: null, temporary: false, conversations: [], models: [], files: [], skills: [], reports: [], cloud: [], writers: [], billing: {available: false}, report: null, poll: null, abort: null, registering: false, asked: {}};
 
 const ERRORS = {
   invalid_email: 'Enter a valid email address.',
@@ -208,7 +209,7 @@ function showAuth() {
   clearTimeout(state.poll);
   $('search').value = '';
   $('search-status').hidden = true;
-  Object.assign(state, {found: null, project: null, projects: [], conversation: null, conversations: [], reports: [], report: null, back});
+  Object.assign(state, {...FEW, found: null, project: null, projects: [], conversation: null, conversations: [], reports: [], report: null, back});
   for (const id of ['messages', 'report']) $(id).replaceChildren();
   $('title').textContent = '';
   renderConversations();
@@ -499,7 +500,7 @@ $('retry-models').onclick = () => loadModels().catch(error => notice(message(err
 
 // ---- Projects ----
 /** The same path for the project that is open. */
-const here = path => state.project ? `${path}?project=${state.project}` : path;
+const here = (path, query = '') => { const all = [state.project && `project=${state.project}`, query].filter(Boolean).join('&'); return all ? `${path}?${all}` : path; };
 const projectName = (id = state.project) => state.projects.find(p => p.id === id)?.name ?? t('No project');
 const projectOptions = () => [new Option(t('No project'), ''), ...state.projects.map(p => new Option(p.name, p.id))];
 const loadContents = () => Promise.all([loadConversations(), loadReports(), loadFiles()]);
@@ -615,9 +616,9 @@ $('project-form').onsubmit = async event => {
 };
 
 async function loadConversations() {
-  const {project} = state, {conversations} = await api('GET', here('/api/conversations'));
+  const {project} = state, {conversations, more} = await api('GET', here('/api/conversations', `count=${state.chatCount}`));
   if (project !== state.project) return; // another one was opened meanwhile
-  state.conversations = conversations;
+  Object.assign(state, {conversations, moreChats: more});
   renderConversations();
 }
 
@@ -637,6 +638,7 @@ function renderConversations() {
   $('search').hidden = !state.conversations.length && !state.projects.length && !found;
   $('reports-group').classList.toggle('searching', Boolean(found));
   $('chats-group').hidden = !shown.length;
+  $('more-chats').hidden = !state.moreChats || Boolean(found);
   $('conversations').replaceChildren(...shown.map(({id, title, excerpt, project, unread}) => {
     const [, date, request] = /^(\d{4}-\d\d-\d\d) (.+)$/s.exec(title) ?? []; // an answer of a task: the date would take the place of the words
     const day = Date.parse(date); // NaN if it only looks like one
@@ -653,6 +655,15 @@ function renderConversations() {
   }));
 }
 
+/** Shows more of a list and goes on at its first new entry. */
+async function showMore(list, load) {
+  const before = $(list).children.length;
+  try { await load(); } catch (error) { return notice(message(error)); }
+  $(list).children[before]?.firstElementChild.focus();
+}
+$('more-chats').onclick = () => { state.chatCount += 200; showMore('conversations', loadConversations); };
+$('more-reports').onclick = () => { state.reportCount += 100; showMore('reports', loadReports); };
+
 $('search').oninput = () => {
   clearTimeout(state.typing);
   state.searching?.abort();
@@ -666,10 +677,10 @@ async function search(query) {
   const abort = state.searching = new AbortController();
   $('search-status').hidden = false;
   try {
-    const {conversations} = await api('POST', '/api/conversations/search', {query}, abort.signal);
+    const {conversations, more} = await api('POST', '/api/conversations/search', {query}, abort.signal);
     if (abort.signal.aborted) return;
     state.found = conversations;
-    $('search-status').textContent = t(!conversations.length ? 'No chat has all of these words.' : '{0} {0:chat|chats} found', conversations.length);
+    $('search-status').textContent = t(!conversations.length ? 'No chat has all of these words.' : more ? 'Only the newest {0} {0:chat|chats} shown. Add a word to find older ones.' : '{0} {0:chat|chats} found', conversations.length);
     renderConversations();
   } catch (error) { if (!abort.signal.aborted) $('search-status').textContent = message(error); }
 }
@@ -1520,14 +1531,15 @@ async function suggestMemory(content, item, requestId) {
 const reportTitle = r => r.result?.title ?? r.topic;
 
 async function loadReports() {
-  const {project} = state, {reports} = await api('GET', here('/api/reports'));
+  const {project} = state, {reports, more} = await api('GET', here('/api/reports', `count=${state.reportCount}`));
   if (project !== state.project) return;
-  state.reports = reports;
+  Object.assign(state, {reports, moreReports: more});
   renderReports();
 }
 
 function renderReports() {
   $('reports-group').hidden = !state.reports.length;
+  $('more-reports').hidden = !state.moreReports;
   $('reports').replaceChildren(...state.reports.map(({id, topic, state: status}) => {
     const button = element('button', '', status === 'running' ? `⏳ ${topic}` : topic);
     if (id === state.report?.id) button.setAttribute('aria-current', 'true');

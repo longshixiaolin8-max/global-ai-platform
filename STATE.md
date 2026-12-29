@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.112.0-alpha)
+# State — 2026-12-28 (0.113.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -96,6 +96,7 @@ Deep research, GitHub and coding agents, changing a picture, audio, video, web a
 - **Failed answers do not use quota.** Stopped answers with text do.
 
 ## Known debt
+- Reports are not searched: "Search chats" finds chats only, an older report has to be found in the list by its request. The windows for files, memory and skills are long lists without a search (60 files are about nine phone screens). On a phone the list of chats has little room between the buttons above and the links below it.
 - The free trial of the example settings is enough for one report about files of about 1,000 tokens (a page or two in English, less in Japanese) as long as few messages were sent before. For more the form says that the trial is too small.
 - Checking an answer with another model was tried with stand-ins only. How many mistakes it finds, and how often it objects to a right answer, is not measured.
 - Tasks at a set time were never run with a real cloud model or over real days. No email tells of an answer or a pause. A page that stays open notices new answers within about three minutes.

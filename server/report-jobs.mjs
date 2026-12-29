@@ -104,9 +104,10 @@ export class ReportJobs {
     });
   }
 
-  list(userId, project = null) {
+  /** The newest `count` reports; -1: all. */
+  list(userId, project = null, count = -1) {
     return this.#db.prepare(`SELECT id, topic, state, created_at AS createdAt, project_id AS project FROM reports
-      WHERE user_id=? AND ${inScope()} ORDER BY created_at DESC, id LIMIT 100`).all(userId, ...scope(project));
+      WHERE user_id=? AND ${inScope()} ORDER BY created_at DESC, id LIMIT ?`).all(userId, ...scope(project), count);
   }
 
   get(userId, id) {

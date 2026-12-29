@@ -11,9 +11,10 @@ export class ChatStore {
   #db;
   constructor(db) { this.#db = db; }
 
-  list(userId, project = null) {
+  /** The newest `count` chats. */
+  list(userId, project = null, count = 200) {
     return this.#db.prepare(`SELECT id, title, updated_at AS updatedAt, project_id AS project, unread FROM conversations
-      WHERE user_id=? AND temporary=0 AND ${inScope()} ORDER BY updated_at DESC, id LIMIT 200`).all(userId, ...scope(project))
+      WHERE user_id=? AND temporary=0 AND ${inScope()} ORDER BY updated_at DESC, id LIMIT ?`).all(userId, ...scope(project), count)
       .map(({unread, ...chat}) => ({...chat, ...(unread && {unread: true})}));
   }
 
@@ -64,12 +65,12 @@ export class ChatStore {
   }
 
   /**
-   * The newest chats in which one message, or the title, has every word. All chats are searched, not only
-   * the listed ones. Plain reading instead of an index: it finds parts of words in every script.
+   * The newest chats in which one message, or the title, has every word, and whether there are more. All chats
+   * are searched, not only the listed ones. Plain reading instead of an index: it finds parts of words in every script.
    */
   async search(userId, query) {
     const words = [...new Set(plain(query).toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 10), results = [];
-    if (!words.length) return results;
+    if (!words.length) return {conversations: results, more: false};
     const has = text => { const lower = text.toLowerCase(); return words.every(w => lower.includes(w)); };
     const all = this.#db.prepare('SELECT id, title, updated_at AS updatedAt, project_id AS project FROM conversations WHERE user_id=? AND temporary=0 ORDER BY updated_at DESC, id').all(userId);
     const messages = this.#db.prepare('SELECT content FROM messages WHERE conversation_id=? ORDER BY seq');
@@ -81,10 +82,10 @@ export class ChatStore {
         if (has(text)) { found = excerpt(text, words); break; }
       }
       if (found === null && !has(plain(chat.title))) continue;
+      if (results.length === MAX_RESULTS) return {conversations: results, more: true};
       results.push({...chat, excerpt: found});
-      if (results.length === MAX_RESULTS) break;
     }
-    return results;
+    return {conversations: results, more: false};
   }
 
   rename(userId, conversationId, title) {

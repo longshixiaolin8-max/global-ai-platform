@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.113.0-alpha — 2026-12-29
+Found by using the app like somebody who has 300 chats and 60 reports.
+- **The saved copy of all data holds every report.** It left out all but the newest 100 without a word.
+- **Reports no longer bury the chats.** The three newest are shown, the others with "Show more".
+- Chats older than the newest 200 can be listed with "Show older chats". Before, only a search found them, and reports older than the newest 100 could not be reached at all.
+- A search that finds more than 50 chats says so. It said "50 chats found".
+- The menu on a phone has more room for the list, and a long name of a skill no longer squeezes the choice of the model.
+
 ## 0.112.0-alpha — 2026-12-29
 - **A lower highest cost for reports about short files.** It was the same for one line as for a hundred pages. Now it counts only what there is to send. With the example settings the free trial is enough for one report about a page or two, which it never was before.
 - If a file comes in after the cost was shown, the report does not start and the new cost is shown.
