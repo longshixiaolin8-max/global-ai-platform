@@ -17,7 +17,8 @@ Take the first that applies:
 1. Something broken, unsafe or able to lose data.
 2. Something a user would run into: try the app as a new user, on a phone width too.
 3. An open question in `docs/EXPERIMENTS.md` or an entry under "Known debt" in `STATE.md`.
-4. The next step in `ROADMAP.md`.
+4. An idea in `docs/SIMILAR_SERVICES.md`, in its order. Add to that file what other services or their users teach, with the source.
+5. The next step in `ROADMAP.md`.
 
 Write down in one sentence what will be true when it is done and how that will be checked. If the only useful work left needs the owner, say so and stop the schedule instead of inventing work.
 

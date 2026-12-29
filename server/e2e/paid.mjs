@@ -348,6 +348,7 @@ try {
   let streaming; const watch = (req, res) => { if (req.url.endsWith('/messages')) streaming = res; };
   app.prependListener('request', watch);
   await page.clock.install();
+  await page.route('**/api/models', async route => { await new Promise(resolve => setTimeout(resolve, 700)); await route.continue(); }, {times: 1}); // the message is sent before the models are known
   await page.reload();
   await input.fill('Tell me about the hills');
   await page.keyboard.press('Enter');
@@ -746,6 +747,36 @@ try {
   await first.getByText('ファイル 最大').waitFor();
   assert.equal(await first.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   if (folder) await first.screenshot({path: `${folder}/56-find-ja-mobile.png`});
+  {
+    // On a phone the choices around a message are open while the chat is empty, and one line that names them afterwards.
+    const line = first.locator('#options-toggle'), model = first.locator('#model'), answers = first.locator('.assistant .meta');
+    const told = async (open, text) => {
+      await line.getByText(text, {exact: true}).waitFor();
+      assert.deepEqual([await line.getAttribute('aria-expanded'), await model.isVisible(), await line.locator('span').evaluate(s => s.scrollWidth <= s.clientWidth)], [String(open), open, true]);
+    };
+    const say = async text => { const n = await answers.count(); await first.locator('#input').fill(text); await first.locator('#send').click(); await answers.nth(n).waitFor(); };
+    await told(true, 'Example cloud model · ファイル');
+    await line.click();
+    await told(false, 'Example cloud model · ファイル');
+    await say('Can I keep a snake?');
+    await told(false, 'Example cloud model · ファイル');
+    assert.ok((await first.locator('#composer').boundingBox()).height < 115);
+    await line.click();
+    await model.selectOption({label: 'Small cloud model'});
+    await first.locator('#use-files').uncheck();
+    await told(true, 'Small cloud model');
+    if (folder) await first.screenshot({path: `${folder}/72-options-ja-mobile.png`});
+    await say('And a cat?');
+    await told(false, 'Small cloud model');
+    await first.setViewportSize({width: 1280, height: 800});
+    assert.deepEqual([await line.isVisible(), await model.isVisible()], [false, true]);
+    await first.setViewportSize({width: 375, height: 740});
+    await line.click(); await line.click(); // closed by hand, but only for this chat
+    await first.locator('#menu').click();
+    await first.locator('#new-chat').click();
+    await told(true, 'Small cloud model');
+  }
+  console.log('ok - on a phone the choices around a message take one line that names them');
   console.log('ok - without a local model a small cloud model finds a passage that shares no word with the question');
   const visitor = await (await browser.newContext({viewport: {width: 1280, height: 800}})).newPage(), before = calls;
   visitor.setDefaultTimeout(5000);

@@ -1,5 +1,5 @@
 {
-  "version": "0.95.0-alpha",
+  "version": "0.96.0-alpha",
   "updated": "2026-12-28",
   "Goal": [
     "Commercial AI workspace for everyone, worldwide",
@@ -129,7 +129,7 @@
     },
     "competitor_comparison": "not measured",
     "paid_browser_steps_with_stand_ins": {
-      "passed": 24,
+      "passed": 25,
       "failed": 0
     },
     "report_sentence_check_final_set": {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.96.0-alpha — 2026-12-29
+- **More of the chat is seen on a phone.** Model, skill, files and web search take one line below the message, which names what is chosen; a tap opens them. In an empty chat they stay open. The name of the model is no longer cut off.
+- **Enter right after opening the page sends the message.** Before, nothing happened until the list of models had arrived, and nobody was told.
+- `docs/SIMILAR_SERVICES.md`: what similar services and their users' complaints teach, with sources, and what follows for this app.
+
 ## 0.95.0-alpha — 2026-12-29
 - **The plans can be compared at a glance.** Each says how many messages a day it is about enough for, with the model the person has chosen, both in short and in very long chats. What a whole month holds with each model, in reports and in pictures opens on request. On a computer all three plans fit on one screen.
 

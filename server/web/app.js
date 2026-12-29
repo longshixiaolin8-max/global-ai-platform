@@ -285,7 +285,8 @@ async function start() {
   open(null);
   if (draft) input.value = draft;
   resize(); // while it was hidden it had no height
-  await Promise.all([loadBilling().then(loadModels), loadConversations(), loadUsage(), loadFiles(), loadReports(), loadSkills(), loadMemory(), loadPictures()]);
+  state.starting = loadBilling().then(loadModels);
+  await Promise.all([state.starting, loadConversations(), loadUsage(), loadFiles(), loadReports(), loadSkills(), loadMemory(), loadPictures()]);
   if (back?.report) await showReport(back.report);
   else if (back?.conversation) await openById(back.conversation);
   if (back?.dialog) $(back.dialog).showModal(); else input.focus();
@@ -547,7 +548,7 @@ async function openById(id) {
 function open(conversation) {
   clearTimeout(state.poll);
   setEditing(null);
-  Object.assign(state, {conversation, report: null});
+  Object.assign(state, {conversation, report: null, options: null});
   $('report').hidden = true;
   $('messages').hidden = $('composer').hidden = false;
   $('title').textContent = conversation?.title ?? t('New chat');
@@ -613,7 +614,20 @@ function renderEmpty() {
     ['files-note', 'files at most {0}', state.findMicroUsd], ['ask-note', '“Ask me first” at most {0}', state.assistMicroUsd]].filter(([id]) => !$(id).hidden);
   $('cloud-extra').textContent = extra.length ? t('Extra: {0}.', extra.map(([, text, cost]) => t(text, roundedUp(cost))).join(' · ')) : '';
   if (paidHelp) $('describe-note').textContent = t('A small cloud model reads your instructions for this. That costs at most {0}.', roundedUp(state.assistMicroUsd));
+  showOptions();
 }
+
+/** On a phone the choices around a message take one line that names them, so that the chat is seen. An empty chat has room for all. */
+function showOptions() {
+  const open = state.options ?? !$('empty').hidden, chosen = select => select.selectedOptions[0]?.text, on = id => $(id).checked && !$(`${id}-label`).hidden;
+  const now = [chosen($('model')), $('skill').value && t('Skill: {0}', chosen($('skill'))), on('use-files') && t('Files'), on('use-web') && t('Web')].filter(Boolean).join(' · ');
+  $('composer').classList.toggle('options-open', open);
+  $('options-toggle').hidden = $('model-label').hidden;
+  $('options-toggle').setAttribute('aria-expanded', open);
+  $('options-toggle').setAttribute('aria-label', t('Options: {0}', now));
+  $('options-toggle').firstElementChild.textContent = now;
+}
+$('options-toggle').onclick = () => { state.options = !$('composer').classList.contains('options-open'); showOptions(); };
 
 $('new-chat').onclick = () => {
   if (state.abort) return notice(t(ERRORS.conversation_busy));
@@ -1350,7 +1364,12 @@ $('ask-form').onsubmit = event => {
   $('composer').requestSubmit();
 };
 
-$('composer').onsubmit = event => { event.preventDefault(); sendMessage(input.value.trim(), state.editing); };
+$('composer').onsubmit = async event => {
+  event.preventDefault();
+  if (!$('model').value) await state.starting?.catch(() => {}); // Enter right after the page has opened: the models are not known yet
+  state.options = null;
+  sendMessage(input.value.trim(), state.editing);
+};
 
 /** Puts the newest question back into the composer; null leaves that state again. */
 function setEditing(question) {

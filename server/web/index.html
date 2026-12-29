@@ -97,11 +97,14 @@
     <form id="composer">
       <textarea id="input" dir="auto" rows="1" aria-label="Message" placeholder="Ask anything"></textarea>
       <div>
+        <button type="button" id="options-toggle" aria-expanded="false" aria-controls="options"><span></span></button>
+        <span id="options">
         <label class="model" id="model-label">Model <select id="model"></select></label>
         <label class="model" id="skill-label">Skill <select id="skill"></select></label>
         <label id="use-files-label" hidden><input type="checkbox" id="use-files"> Use my files</label>
         <label id="use-web-label" hidden><input type="checkbox" id="use-web"> Search the web</label>
         <button id="ask-first" type="button">Ask me first</button>
+        </span>
         <button id="send" class="primary">Send</button>
         <button id="stop" type="button" hidden>Stop</button>
       </div>

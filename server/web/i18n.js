@@ -147,6 +147,7 @@ export const ja = {
   'Sign in': 'ログイン', 'Create account': 'アカウントを作成', 'Create an account': 'アカウントを作成',
   'Try it free: about {0} short messages, no card needed.': '短いメッセージ約{0}通分を無料で試せます。カードの登録はいりません。',
   'Plans from {0} a month. When the credit is used up, the AI stops: it never costs more than you chose.': '有料は月額{0}から。クレジットを使い切るとAIが止まるので、選んだ金額より高くなりません。',
+  'Options: {0}': '設定：{0}', 'Skill: {0}': 'スキル：{0}', Web: 'Web',
   'I already have an account': 'アカウントをお持ちの方', Email: 'メールアドレス', Password: 'パスワード',
   'At least 12 characters.': '12文字以上で入力してください。',
   'New chat': '新しいチャット', 'New report': '新しいレポート', Reports: 'レポート', Chats: 'チャット',

@@ -123,6 +123,8 @@ p code { background: var(--panel); padding: 2px 5px; border-radius: 4px; }
 #composer:focus-within { border-color: var(--accent); }
 #composer textarea { display: block; width: 100%; max-height: 40vh; padding: 6px; border: 0; outline: 0; resize: none; background: none; }
 #composer div { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+#options { display: contents; }
+#options-toggle { display: none; }
 .model { margin-right: auto; color: var(--muted); font-size: .85rem; min-width: 0; }
 .model select { max-width: 200px; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
 
@@ -182,11 +184,21 @@ dialog .choices label { display: flex; align-items: center; gap: 8px; margin: 0;
 :is(#file-list, #billing-history) small { display: block; margin: 0; }
 
 @media (max-width: 760px) {
-  #empty { padding-top: 3vh; }
+  #empty { padding-top: 0; }
   #starts button { flex-basis: 100%; min-height: 44px; text-align: start; }
-  #composer .model { font-size: 0; }
-  .model select { font-size: .85rem; max-width: 110px; }
   #composer div { flex-wrap: wrap; }
+  #options-toggle:not([hidden]) { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; color: var(--muted); font-size: .85rem; text-align: start; }
+  #options-toggle span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #options-toggle::after { content: "▾"; }
+  .options-open #options-toggle::after { content: "▴"; }
+  #options { display: none; order: 1; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+  .options-open #options { display: flex; }
+  #composer .model { flex: 1 1 30%; margin: 0; font-size: 0; } /* the first choice of each says what it is */
+  #composer #model-label { flex-basis: 50%; }
+  .model select { display: block; width: 100%; max-width: none; min-height: 44px; font-size: .85rem; }
+  #use-files-label, #use-web-label { min-height: 44px; }
+  #ask-first { margin-inline-start: auto; }
+  :is(#send, #stop) { min-height: 44px; }
   #workspace { grid-template-columns: minmax(0, 1fr); }
   #sidebar { position: fixed; inset: 0 auto 0 0; z-index: 2; width: min(300px, 85vw); visibility: hidden; transform: translateX(-100%); transition: transform .2s, visibility .2s; }
   .menu-open #sidebar { visibility: visible; transform: none; }
