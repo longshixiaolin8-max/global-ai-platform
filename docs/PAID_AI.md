@@ -328,8 +328,8 @@ Each step has a cost or legal effect, so each is the owner's decision.
 1. Choose a model with [MODEL_SELECTION.md](MODEL_SELECTION.md). Read its current price and terms on the provider's own page. Set a spending limit at the provider too.
 2. In Stripe test mode, create a monthly subscription in US dollars with its own Payment Link for each plan, and a customer portal link. For extra credit, add another Payment Link with a one-time price that always creates a customer (`customer_creation: always`); without a customer the payment cannot be matched, and the server writes that to its log.
 3. Add a webhook for `checkout.session.completed`, `charge.succeeded`, `charge.refunded`, `charge.dispute.created`, `customer.subscription.created`, `customer.subscription.updated` and `customer.subscription.deleted`. The last three tell the app of cancellations and changes of the plan; their fields were taken from Stripe's documentation and its library for the API version 2026-12-16, and have not been tried with Stripe itself.
-4. Copy `paid-config.example.json` outside the repository and fill it in, with the plans and the free trial, or without `trial`. The server does not start if a price leaves nothing for AI.
-5. Set `PAID_CONFIG` to that file, and `PAID_AI_KEY`, `STRIPE_WEBHOOK_SECRET` and, with `search`, `WEB_SEARCH_KEY`, with `images`, `IMAGE_AI_KEY` as environment variables. Never commit them.
+4. Copy `paid-config.example.json` outside the repository and fill it in, with `service`, `mail` (both are needed for real payments and letters, see [LAUNCH.md](LAUNCH.md)), the plans and the free trial, or without `trial`. The server does not start if a price leaves nothing for AI.
+5. Set `PAID_CONFIG` to that file, and `PAID_AI_KEY`, `STRIPE_WEBHOOK_SECRET` and, with `search`, `WEB_SEARCH_KEY`, with `images`, `IMAGE_AI_KEY`, with `mail`, `MAIL_KEY` as environment variables. Never commit them.
 6. Start the server, then allow spending up to a monthly total for all customers:
 
 ```bash
@@ -354,7 +354,7 @@ The same command counts the paying customers and lists what needs you, with Stri
 
 ## Not done
 - A test with Stripe itself, a real provider, or a public HTTPS address.
-- Terms of service, privacy policy, refund policy and tax registration. Cloud models send chats to another company, so these need professional review before launch.
+- Tax registration, and a lawyer's review of the terms, the privacy policy and the refunds, which are drafts ([LAUNCH.md](LAUNCH.md)).
 - A report by a real cloud model. The way through the cloud client was tried with two free models on our own computer; quality and cost with a paid model were not measured.
 - Credit has no expiry date. Prepaid balances are regulated in some countries.
 - If Stripe uses the same customer for the subscription and for extra credit, the extra payment also extends the plan and pays the hosting share. Look at this in test mode.

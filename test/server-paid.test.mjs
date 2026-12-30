@@ -1391,9 +1391,9 @@ test('a free trial starts with the first message, once, and never costs more tha
   assert.equal((await s.chat()).last.error, 'paid_usage_disabled');
   earn(s, 100);
   assert.equal(await trial(), null); // nothing is promised while paid AI is off
-  assert.deepEqual(await welcome(), {trialMessages: 0, fromCents: null});
+  assert.deepEqual(await welcome(), {terms: null, contact: null, mail: false, trialMessages: 0, fromCents: null});
   s.enable();
-  assert.deepEqual(await welcome(), {trialMessages: 7, fromCents: 1000});
+  assert.deepEqual(await welcome(), {terms: null, contact: null, mail: false, trialMessages: 7, fromCents: 1000});
   assert.deepEqual(await trial(), {started: false, creditMicroUsd: 50_000, messages: 7});
   assert.equal(s.balance(), 0); // an account that is only opened uses nothing up
   s.behaviour.cloud = res => res.end(sse(delta('Hello', 'stop'), usage(1000, 500), '[DONE]')); // what a short message is assumed to use
@@ -1414,11 +1414,32 @@ test('a free trial starts with the first message, once, and never costs more tha
   assert.equal((await s.chat()).status, 200);
 });
 
+test('where letters are sent, a free trial needs a confirmed address, and a payment does not', async t => {
+  const letters = [], mailer = {send: async l => { letters.push(l); }};
+  const s = await start(t, {trial: TRIAL, mailer, publicOrigin: 'https://ai.test'});
+  s.enable();
+  earn(s, 100);
+  assert.deepEqual((({status, last}) => [status, last.error])(await s.chat()), [403, 'confirm_first']);
+  assert.deepEqual([s.balance(), s.calls.cloud.length], [0, 0]);
+  const customer = await join(s, 'c@example.com');
+  assert.equal((await customer()).status, 403);
+  const {id} = s.db.prepare("SELECT id FROM users WHERE email='c@example.com'").get();
+  for (const body of [checkout(id), charge()]) assert.equal(await s.hook(body), 200);
+  assert.equal((await customer()).status, 200); // who has paid is never held up
+  const token = /#confirm=([\w-]+)/.exec(letters.find(l => l.to === 'a@example.com').text)[1];
+  assert.equal((await s.json('POST', '/api/confirm', {token})).status, 200);
+  await s.json('POST', '/api/login', {email: 'a@example.com', password: 'correct horse battery'});
+  const own = await s.call('POST', `/api/conversations/${s.conversation}/messages`, {requestId: randomUUID(), content: 'Hi', model: 'cloud:big'});
+  assert.equal(own.status, 200);
+  await own.text();
+  assert.ok(s.ledger.trialOf(s.userId) > 0);
+});
+
 test('free trials are paid only from profit that customers have brought', async t => {
   const s = await start(t, {trial: TRIAL}), offered = async () => Boolean((await s.json('GET', '/api/billing')).trial);
   s.enable();
   assert.equal(await offered(), false); // no customer, no trial
-  assert.deepEqual(await (await fetch(`${s.base}/api/welcome`)).json(), {trialMessages: 0, fromCents: 1000});
+  assert.deepEqual(await (await fetch(`${s.base}/api/welcome`)).json(), {terms: null, contact: null, mail: false, trialMessages: 0, fromCents: 1000});
   assert.deepEqual((({status, last}) => [status, last.error])(await s.chat()), [402, 'insufficient_credit']);
   earn(s, 1, 13);
   assert.equal(await offered(), false); // Stripe has not paid it out yet

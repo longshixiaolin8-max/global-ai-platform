@@ -14,6 +14,11 @@ const ERRORS = {
   invalid_password: 'Use a password with at least 12 characters.',
   email_taken: 'An account with this email already exists. Sign in instead.',
   invalid_credentials: 'That email and password do not match an account.',
+  terms_required: 'Tick the box to accept the terms of service. If there is none, load the page again.',
+  link_expired: 'This link has expired or was already used. Ask for a new one.',
+  confirm_first: 'Confirm your email address first. Open the link we sent you, then try again.',
+  too_many_letters: 'We have already sent you three letters. Look in your spam folder too, or try again in an hour.',
+  mail_failed: 'The letter could not be sent. Try again later.',
   too_many_attempts: 'Too many attempts. Wait 15 minutes, then try again.',
   message_too_long: 'This message is too long for the model. Shorten it and send again.',
   body_too_large: 'This message is too long for the model. Shorten it and send again.',
@@ -249,7 +254,10 @@ function showAuth() {
 
 /** What a visitor should know before giving an address: what can be tried, and what it costs afterwards. */
 async function showOffer() {
-  const {trialMessages, fromCents} = await api('GET', '/api/welcome').catch(() => ({}));
+  const {trialMessages, fromCents, terms = null, contact = null, mail = false} = await api('GET', '/api/welcome').catch(() => ({}));
+  Object.assign(state, {terms, mail});
+  showLegal(contact);
+  setAuthMode(state.authMode, true);
   $('offer').replaceChildren(...[
     trialMessages && t('Try it free: about {0} short {0:message|messages}, no card needed.', new Intl.NumberFormat(language).format(trialMessages)),
     fromCents && t('Plans from {0} a month. When the credit is used up, the AI stops: it never costs more than you chose.', usd(fromCents / 100).replace('.00', '')),
@@ -257,35 +265,63 @@ async function showOffer() {
   $('offer').hidden = state.authMode !== 'register' || !$('offer').children.length;
 }
 
-function setAuthMode(mode) {
+/** Links to the pages about the service, if it is one with a seller. */
+function showLegal(contact) {
+  for (const links of document.querySelectorAll('.legal-links')) links.hidden = !contact;
+  for (const link of document.querySelectorAll('[data-page]')) link.href = `/${link.dataset.page}${language === 'ja' ? '/ja' : ''}`;
+  if (contact) for (const link of document.querySelectorAll('[data-contact]')) link.href = `mailto:${contact}`;
+}
+
+/** login, register, forgot (asks for a letter), reset (came with its link) or recover (with a recovery code). same: only what is known of the service has changed. */
+function setAuthMode(mode, same = false) {
   state.authMode = mode;
-  const label = {login: 'Sign in', register: 'Create account', recover: 'Set a new password'}[mode], form = $('auth-form');
-  $('auth-note').textContent = '';
+  const label = {login: 'Sign in', register: 'Create account', forgot: 'Send me a link', recover: 'Set a new password', reset: 'Set a new password'}[mode], form = $('auth-form');
+  if (!same) $('auth-note').textContent = '';
   $('offer').hidden = mode !== 'register' || !$('offer').children.length;
   $('auth-title').textContent = $('auth-submit').textContent = t(label);
-  $('auth-switch').textContent = t({login: 'Create an account', register: 'I already have an account', recover: 'Back to sign in'}[mode]);
+  $('auth-switch').textContent = t({login: 'Create an account', register: 'I already have an account'}[mode] ?? 'Back to sign in');
   $('auth-forgot').hidden = mode !== 'login';
-  $('recover-hint').hidden = $('recovery-code').hidden = mode !== 'recover';
+  $('auth-code').hidden = $('forgot-hint').hidden = mode !== 'forgot';
+  $('recovery-code').hidden = mode !== 'recover';
+  $('recover-hint').hidden = mode !== 'recover' || state.mail;
+  $('recover-hint-mail').hidden = mode !== 'recover' || !state.mail;
   form.code.required = mode === 'recover';
-  form.code.value = '';
-  $('password-label').textContent = t(mode === 'recover' ? 'New password' : 'Password');
-  $('password-hint').hidden = mode === 'login';
+  $('auth-email').hidden = mode === 'reset'; // the link says whose password it is
+  form.email.required = mode !== 'reset';
+  $('auth-password').hidden = mode === 'forgot';
+  form.password.required = mode !== 'forgot';
+  $('agree').hidden = !(mode === 'register' && state.terms);
+  form.agree.required = !$('agree').hidden;
+  if (!same) form.code.value = '';
+  $('password-label').textContent = t(['recover', 'reset'].includes(mode) ? 'New password' : 'Password');
+  $('password-hint').hidden = ['login', 'forgot'].includes(mode);
   form.password.autocomplete = mode === 'login' ? 'current-password' : 'new-password';
-  $('auth-error').textContent = '';
+  if (!same) $('auth-error').textContent = '';
 }
 $('auth-switch').onclick = () => setAuthMode(state.authMode === 'login' ? 'register' : 'login');
-$('auth-forgot').onclick = () => { setAuthMode('recover'); $('auth-form').password.value = ''; };
+$('auth-forgot').onclick = () => { setAuthMode(state.mail ? 'forgot' : 'recover'); $('auth-form').password.value = ''; };
+$('auth-code').onclick = () => setAuthMode('recover');
 $('auth-form').onsubmit = async event => {
   event.preventDefault();
   const form = event.target;
   $('auth-submit').disabled = true;
   $('auth-error').textContent = '';
   try {
-    const recovering = state.authMode === 'recover', email = form.email.value, password = form.password.value;
-    if (recovering) await api('POST', '/api/recover', {email, code: form.code.value, newPassword: password});
-    else await api('POST', state.authMode === 'register' ? '/api/register' : '/api/login', {email, password});
+    if (state.authMode === 'forgot') {
+      await api('POST', '/api/forgot', {email: form.email.value, language});
+      setAuthMode('login');
+      $('auth-note').textContent = t('If there is an account with this address, a letter with a link is on its way. The link works for an hour. Look in your spam folder too.');
+      $('auth-submit').disabled = false;
+      return;
+    }
+    const recovering = state.authMode === 'recover', resetting = state.authMode === 'reset', email = form.email.value, password = form.password.value;
+    if (resetting) await api('POST', '/api/reset', {token: state.resetToken, newPassword: password});
+    else if (recovering) await api('POST', '/api/recover', {email, code: form.code.value, newPassword: password});
+    else if (state.authMode === 'register') await api('POST', '/api/register', {email, password, language, ...(form.agree.checked && {terms: state.terms})});
+    else await api('POST', '/api/login', {email, password});
     form.reset();
     await start();
+    if (resetting) { state.resetToken = null; news(t('Your new password is set. You are signed out on all other devices.')); }
     if (recovering) news(t('Your new password is set, and the recovery code is used up. Create a new one under Account.'));
   } catch (error) { $('auth-error').textContent = message(error); }
   $('auth-submit').disabled = false;
@@ -298,14 +334,16 @@ $('sign-out').onclick = async () => {
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || $('workspace').hidden) return;
   const me = await api('GET', '/api/me').catch(() => null);
-  if (me && me.email !== state.email) leave();
+  if (me && me.email !== state.email) return leave();
+  if (me && state.unconfirmed !== me.unconfirmed) { state.unconfirmed = me.unconfirmed; renderEmpty(); } // the link was opened in another window
 });
 
 // ---- Workspace ----
 async function start() {
   const me = await api('GET', '/api/me'), {back} = state;
   if (state.email && state.email !== me.email) return leave();
-  Object.assign(state, {email: me.email, back: null});
+  Object.assign(state, {email: me.email, back: null, newTerms: me.newTerms, unconfirmed: me.unconfirmed});
+  showLegal(me.contact);
   localStorage.setItem('known', '1');
   const draft = state.editing ? input.value : '';
   $('email').textContent = me.email;
@@ -815,6 +853,10 @@ function renderEmpty() {
   $('credit-low').hidden = $('cloud-note').hidden || !state.billing?.creditLow;
   // Nobody should be surprised by a payment. Said a week before, until the person has read it.
   const next = state.billing?.nextPayment;
+  $('confirm-note').hidden = !state.unconfirmed;
+  $('confirm-note').firstElementChild.textContent = t('We sent a link to {0}. Open it to confirm that the address is yours: the free trial and a new password need it.', state.email);
+  $('new-terms').hidden = !state.newTerms;
+  if (state.newTerms) $('new-terms').firstElementChild.textContent = t(new Date(state.newTerms) > new Date() ? 'New terms of service apply from {0}.' : 'The terms of service have changed on {0}.', new Intl.DateTimeFormat(language, {dateStyle: 'long', timeZone: 'UTC'}).format(new Date(state.newTerms)));
   const stopped = stoppedTasks();
   $('tasks-paused').hidden = !stopped.length || Boolean(state.report) || localStorage.getItem('tasks-paused') === stoppedKey(stopped);
   if (stopped.length) $('tasks-paused').firstElementChild.textContent = `${t('“{0}” no longer runs.', shortened(stopped[0].content, 60))} ${t(TASK_PAUSES[stopped[0].paused])}`;
@@ -1239,6 +1281,14 @@ $('dearer').lastElementChild.onclick = async () => {
     await loadBilling();
     input.focus();
   } catch (error) { notice(message(error)); }
+};
+$('confirm-note').lastElementChild.onclick = async event => {
+  event.target.disabled = true;
+  try { await api('POST', '/api/me/confirm', {language}); news(t('Sent. Look in your spam folder too.')); } catch (error) { notice(message(error)); }
+  event.target.disabled = false;
+};
+$('new-terms').lastElementChild.onclick = async () => {
+  try { await api('POST', '/api/me/terms', {terms: state.newTerms}); state.newTerms = null; renderEmpty(); input.focus(); } catch (error) { notice(message(error)); }
 };
 $('renewal').lastElementChild.onclick = () => { localStorage.setItem('renewal', state.billing.nextPayment.at); renderEmpty(); input.focus(); };
 $('skill').onchange = () => { localStorage.setItem('skill', $('skill').value || 'none'); renderEmpty(); };
@@ -2495,4 +2545,25 @@ function notice(text) { $('notice').textContent = text; $('news').textContent = 
 /** What went well. */
 function news(text) { notice(''); $('news').textContent = text; }
 
-start().catch(error => { if (error.code !== 'unauthenticated') { showAuth(); $('auth-error').textContent = message(error); } });
+const LINK = /^#(confirm|reset)=([\w-]{20,100})$/;
+// Put into the address of a page that is already open, it does not load the page by itself.
+addEventListener('hashchange', () => { if (LINK.test(location.hash)) location.reload(); });
+/** A link from a letter. What stands behind # is taken out of the address at once, so that it does not stay in the history. */
+async function openLink() {
+  const [, kind, token] = LINK.exec(location.hash) ?? [];
+  if (!kind) return start();
+  history.replaceState(null, '', '/');
+  if (kind === 'reset') {
+    state.resetToken = token;
+    showAuth();
+    return setAuthMode('reset');
+  }
+  let said, failed;
+  try { await api('POST', '/api/confirm', {token}); said = t('Your email address is confirmed.'); } catch (error) { failed = message(error); }
+  try { await start(); if (failed) notice(failed); else news(said); } catch (error) {
+    if (error.code !== 'unauthenticated') throw error;
+    $('auth-note').textContent = said ?? '';
+    $('auth-error').textContent = failed ?? '';
+  }
+}
+openLink().catch(error => { if (error.code !== 'unauthenticated') { showAuth(); $('auth-error').textContent = message(error); } });

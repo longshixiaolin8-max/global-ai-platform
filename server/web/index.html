@@ -20,16 +20,21 @@
     <p id="about"><strong>Global AI Platform</strong> <span>Chat, ask questions about your files and get reports in which every sentence is checked against them.</span></p>
     <ul id="offer" hidden></ul>
     <h1 id="auth-title">Sign in</h1>
-    <label>Email <input name="email" type="email" autocomplete="username" required maxlength="254"></label>
+    <label id="auth-email">Email <input name="email" type="email" autocomplete="username" required maxlength="254"></label>
+    <p id="forgot-hint" class="hint" hidden>Enter the address of your account. We send you a link to set a new password.</p>
     <p id="recover-hint" class="hint" hidden>Enter the recovery code you created under Account. Without one, the password cannot be reset, because this app sends no email.</p>
+    <p id="recover-hint-mail" class="hint" hidden>Enter the recovery code you created under Account. It is needed only if you cannot read your email any more.</p>
     <label id="recovery-code" hidden>Recovery code <input name="code" maxlength="100" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
-    <label><span id="password-label">Password</span> <input name="password" type="password" required maxlength="256" aria-describedby="password-hint"></label>
+    <label id="auth-password"><span id="password-label">Password</span> <input name="password" type="password" required maxlength="256" aria-describedby="password-hint"></label>
     <p id="password-hint" class="hint" hidden>At least 12 characters.</p>
+    <label id="agree" hidden><input name="agree" type="checkbox"> <span>I am at least 18 years old and accept the terms of service.</span></label>
     <p id="auth-note" role="status"></p>
     <p id="auth-error" class="error" role="alert"></p>
     <button class="primary" id="auth-submit">Sign in</button>
     <button type="button" class="link" id="auth-switch">Create an account</button>
     <button type="button" class="link" id="auth-forgot">Forgot your password?</button>
+    <button type="button" class="link" id="auth-code" hidden>Use a recovery code instead</button>
+    <p class="legal-links" hidden><a data-page="terms" target="_blank">Terms of service</a> <a data-page="privacy" target="_blank">Privacy policy</a> <a data-page="seller" target="_blank">Seller</a> <a data-contact>Contact</a></p>
   </form>
 </main>
 
@@ -108,6 +113,8 @@
       <summary>Cloud model. <span id="cloud-short">Sent to its provider, uses credit. <span id="cloud-extra"></span></span></summary>
       <p>This chat, your saved memory and any file passages it uses, with a summary of the columns of their table, are sent to the provider of this model. Each message uses credit. <span id="skill-note" hidden></span> <span id="web-note" hidden></span> <span id="files-note" hidden></span> <span id="ask-note" hidden></span></p>
     </details>
+    <p id="confirm-note" class="hint" hidden><span></span> <button type="button" class="link">Send the link again</button></p>
+    <p id="new-terms" class="hint" hidden><span></span> <a data-page="terms" target="_blank">Read the terms</a> <button type="button" class="link">I accept</button></p>
     <p id="dearer" class="hint" hidden><span></span> <button type="button" class="link">OK</button></p>
     <p id="renewal" class="hint" hidden><span></span> <button type="button" class="link">See your plan</button> <button type="button" class="link">OK</button></p>
     <p id="tasks-paused" class="hint" hidden><span></span> <button type="button" class="link">See your tasks</button> <button type="button" class="link">OK</button></p>
@@ -128,6 +135,7 @@
         <button id="stop" type="button" hidden>Stop</button>
       </div>
     </form>
+    <p id="ai-note" class="hint">You are writing with an AI. It can be wrong: check what matters.</p>
     <p id="status" class="visually-hidden" role="status"></p>
   </main>
 </div>
@@ -364,6 +372,7 @@
     <p class="free-models">It adds no messages a week or a month for models without credit.</p>
   </div>
   <p id="billing-refund" class="hint">Credit that you have used is not refunded, except where the law gives you that right.</p>
+  <p class="legal-links" hidden><a data-page="terms" target="_blank">Terms of service</a> <a data-page="seller" target="_blank">Seller</a></p>
   <p class="hint">You pay on Stripe's page. This app never sees your card. New credit appears once Stripe confirms the payment.</p>
   <p id="billing-closed" class="hint" hidden>The paid plans are not on sale at the moment.</p>
   <div class="actions"><a id="billing-more" class="button primary" target="_blank" rel="noopener" hidden>Add credit</a><a id="billing-portal" class="button" target="_blank" rel="noopener">Manage or cancel</a><button data-close>Close</button></div>
@@ -401,6 +410,7 @@
     <div id="recovery-new" role="status"></div>
     <div class="actions"><button>Create a code</button></div>
   </form>
+  <p class="legal-links" hidden><a data-page="terms" target="_blank">Terms of service</a> <a data-page="privacy" target="_blank">Privacy policy</a> <a data-page="seller" target="_blank">Seller</a> <a data-contact>Contact</a></p>
   <form id="delete-account">
     <h3>Delete account</h3>
     <p class="hint">Permanently deletes your account with everything in it: chats, files, reports, skills and pictures. Export first if you want a copy.</p>

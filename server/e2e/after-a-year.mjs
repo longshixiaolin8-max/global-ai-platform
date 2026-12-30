@@ -45,6 +45,7 @@ const provider = createServer(async (req, res) => {
 provider.listen(0, '127.0.0.1');
 await once(provider, 'listening');
 const config = JSON.parse(readFileSync(join(root, 'docs/paid-config.example.json'), 'utf8')), model = `cloud:${config.ai.models[0].id}`;
+delete config.service; delete config.mail; // no terms to accept and no letters here
 config.ai.url = `http://127.0.0.1:${provider.address().port}/v1`;
 writeFileSync(`${file}.json`, JSON.stringify(config));
 const app = spawn(...node('server/main.mjs'), {cwd: root, stdio: ['ignore', 'ignore', 'ignore'], env: {PATH: process.env.PATH, PORT, DATABASE_PATH: file,

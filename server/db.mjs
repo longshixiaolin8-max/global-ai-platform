@@ -275,6 +275,17 @@ export const MIGRATIONS = [`
   END;
   CREATE INDEX reservations_held ON reservations(account_id) WHERE state='reserved';
   CREATE INDEX ledger_credits ON ledger_entries(reference, amount_micro_usd) WHERE kind='credit';
+`, `
+  ALTER TABLE users ADD COLUMN terms_date TEXT; -- the version of the terms this person has accepted, and when
+  ALTER TABLE users ADD COLUMN terms_at INTEGER;
+  ALTER TABLE users ADD COLUMN confirmed_at INTEGER; -- when a link sent to the address was opened
+  CREATE TABLE mail_links (
+    token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('confirm','reset')), expires_at INTEGER NOT NULL,
+    UNIQUE (user_id, kind)
+  ) STRICT;
+  -- Who has got which letter to all customers, so that sending can go on the next day.
+  CREATE TABLE letters_sent (letter TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, PRIMARY KEY (letter, user_id)) STRICT;
 `];
 
 /** For work that costs money or leaves something behind: the browser chooses the id, so that asking twice, after a lost connection, does not start it twice.

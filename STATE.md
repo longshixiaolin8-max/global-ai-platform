@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.130.0-alpha)
+# State — 2026-12-28 (0.131.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -34,6 +34,8 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - `server/ledger.mjs`: durable, atomic quota and prepaid ledger. Quota is live in the app. The balance and the sums of all customers are kept up to date by the database itself, so they take no longer after years (`server/e2e/after-a-year.mjs`).
 
 ## Built and tested only with stand-ins
+- **What a service on sale needs** (`docs/LAUNCH.md`): terms, privacy policy and the page about the seller in English and Japanese, made from the settings and the real prices, accepted at sign-up and again when they change; a letter that confirms the address and one for a forgotten password; letters of the operator to all customers; `operator.mjs ready`, which says what is still missing. The legal texts are drafts that no lawyer has read, and no real letter was sent.
+- An installer for Ubuntu 24.04 (`deploy/`) with HTTPS, protection by systemd, a daily backup and updates that are tried on a copy first. Tried in a container only (`deploy/try.sh`).
 - Three paid plans with their own margins (owner, 2026-12-28). Prices are a proposal. $10 pays for enough messages, but chat alone is free elsewhere: what makes it worth paying is in `docs/PAID_AI.md`.
 - A free trial of the cloud models, once for each account, paid from a share of the profit customers have brought. Off unless the operator sets it. Monthly costs, disputes and refunds are taken from the profit first.
 - The day and amount of the next payment, in the plan and from a week before in the chat, as Stripe's subscription events tell them. The app sends no email about it; Stripe can (`docs/PAID_AI.md`).
@@ -61,7 +63,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - The routing and benchmark modules in `src/`.
 
 ## Not built
-Deep research, GitHub and coding agents, changing a picture, audio, video, web automation, password reset by email, email verification.
+Deep research, GitHub and coding agents, changing a picture, audio, video, web automation, changing the email address of an account.
 
 ## Decisions
 - **Only paying customers can cause a cloud AI cost** (owner, 2026-12-22), and development costs nothing. A cloud request needs the operator's configuration, the operator's `on` command and enough credit from the customer's own payments.
@@ -118,9 +120,9 @@ Deep research, GitHub and coding agents, changing a picture, audio, video, web a
 - **Without a local model**, of more than 1,000 passages only those are read that hold a word of the question or one of about 20 that a cheap cloud model expects in the answer. How often that is enough was not measured with any model.
 - Only thanks, greetings and a few ways of asking for the last answer in other words are recognised as needing no search (`server/needs-no-search.mjs`), the second kind in eleven languages. Any other message pays for one while the box is ticked, also when no file can help.
 - Pictures fill the database and its backups, up to 50 MB for each account.
-- The free trial can be used up by one person with many accounts, because email addresses are not verified. It never costs more than its share of the profit, but others then get no trial.
+- The free trial can be used up by one person with many email addresses. With a mail service each address has to be confirmed first, without one not even that. It never costs more than its share of the profit, but others then get no trial.
 - Changing the plan needs exact settings of Stripe's customer portal (`docs/PAID_AI.md`), which were never tried with Stripe. With others a customer can pay and get almost no credit. So it is off until the operator switches it on.
-- Plans: without verified email addresses, one person can open several free accounts.
+- One person can open several free accounts. A confirmed address is asked for only by the free trial.
 - Language: Llama 3.2 3B still fails about one in five requests to translate or to write in another language, most often a passage from a file; its translations themselves were not judged. The question's language is recognised for English, German, French, Spanish, Portuguese, Italian, Dutch, Swedish, Polish, Turkish, Indonesian and languages with their own script except Cyrillic and Arabic ones; for others nothing is added. Nor is anything added when a skill is used or a language was named earlier in the chat or in the notes.
 - Wrong weekdays: only a weekday directly beside a full date is checked, not a weekday in another cell of a table or a heading, and a date without a year only if it fits neither its last nor its next occurrence. In reports a date without a year is compared with the file only. Not in an answer that was stopped until the chat is opened again. A right weekday on the wrong day is not noticed.
 - "What this credit is enough for" assumes 1,000 tokens sent and 500 received for a short message. No customer has been measured, and the hidden thinking of some models costs more.
@@ -154,5 +156,5 @@ Deep research, GitHub and coding agents, changing a picture, audio, video, web a
 - `src/reservation-ledger.mjs`, `src/v15-usage-meter.js`, `src/model-router.mjs` and `src/v15-policy.js` overlap each other or `server/`. `scripts/*v14*` and `scripts/stage-reviewed-source.py` are obsolete. Remove them with the owner's agreement.
 - Everybody has to sign in again after 30 days, also who uses the app every day, because NIST SP 800-63B-4 recommends no more. (Read in the excerpts of a search engine; the page itself could not be opened from here.) All other devices can be signed out together, not a single one, because nothing is stored that tells them apart.
 - Sign-in rate limits are in memory, per process, so a restart clears them. Behind a proxy they rely on its `X-Forwarded-For` (`docs/PUBLISHING.md`).
-- Sign up reveals whether an email is registered; fixing that needs email verification.
+- Sign up reveals whether an email is registered. Forgetting the password does not.
 - Local reasoning models are asked to answer without reasoning, because Qwen 3.5 spent its whole answer length on it. A model that cannot turn it off can still hit `MAX_ANSWER_TOKENS`. There is no setting yet for harder questions that would gain from it.

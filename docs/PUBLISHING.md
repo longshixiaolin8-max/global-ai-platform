@@ -54,6 +54,8 @@ So the disk is what fills up first on Oracle. `node server/operator.mjs status` 
 
 The app listens only on its own computer. A reverse proxy in front of it adds HTTPS. [Caddy](https://caddyserver.com) is free and gets the certificate by itself.
 
+On a fresh Ubuntu 24.04 `sudo bash deploy/install.sh <address>` does the three steps below by itself; see [LAUNCH.md](LAUNCH.md).
+
 ## 1. The app
 Start it with your address:
 
@@ -101,7 +103,4 @@ What a person deletes stays in the older copies. So delete copies after a fixed 
 by bit, stopping, and the sign-in limit. The nginx lines were not tried, nor was a real domain or a real certificate.
 
 ## Open before a launch
-- Owner's decision, hosting and domain.
-- Terms, privacy policy, refunds and tax for the countries served.
-- Email verification: today anybody can sign up with an address that is not theirs.
-- An independent security review and a load test. One computer answers only a few people at the same time with a local model.
+Everything that is left, step by step: [LAUNCH.md](LAUNCH.md).

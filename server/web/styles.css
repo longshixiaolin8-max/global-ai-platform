@@ -39,6 +39,17 @@ a { color: var(--accent); }
 #offer { margin: 0 0 10px; padding: 0 0 0 20px; }
 #offer li + li { margin-top: 6px; }
 #auth-note { margin: 0; }
+.legal { max-width: 44rem; margin: 0 auto; padding: 24px 20px 64px; }
+.legal nav { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.legal nav a { padding: 6px 0; }
+.legal nav [aria-current] { color: inherit; font-weight: 600; text-decoration: none; }
+.legal h1 { margin: 24px 0 4px; }
+.legal h2 { margin: 28px 0 6px; font-size: 1.1rem; }
+.legal p, .legal ul { margin: 0 0 10px; overflow-wrap: anywhere; }
+.legal-links { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0; font-size: .85rem; }
+.legal-links a { padding: 6px 0; }
+#agree { grid-template-columns: auto 1fr; align-items: start; }
+#auth-form #agree input { min-height: 0; width: 20px; height: 20px; margin: 2px 4px 0 0; }
 #auth-form label { display: grid; gap: 4px; }
 #auth-form input { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 
@@ -135,7 +146,8 @@ p code { background: var(--panel); padding: 2px 5px; border-radius: 4px; }
 #plans details { grid-column: 1 / -1; margin: 0; }
 #plans .button { grid-column: 1 / -1; justify-self: start; margin-top: 8px; }
 .last-actions { display: contents; }
-#composer { margin-bottom: 18px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; width: calc(100% - 40px); }
+#ai-note { margin: 0 auto 10px; padding: 0 16px; text-align: center; font-size: .75rem; }
+#composer { margin-bottom: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; width: calc(100% - 40px); }
 #composer:focus-within { border-color: var(--accent); }
 #composer textarea { display: block; width: 100%; max-height: 40vh; padding: 6px; border: 0; outline: 0; resize: none; background: none; }
 #composer div { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 6px; }
@@ -278,7 +290,7 @@ ul.short { padding-inline-start: 28px; }
   :is(#skill-list, #memory-list) li span, #file-list li:has(select) span { flex-basis: 100%; }
   #file-list select { min-height: 40px; margin: 4px 0; }
   :is(#skill-list, #memory-list, #project-list) li :is(a, button) { min-height: 44px; align-content: center; }
-  #composer { width: calc(100% - 24px); margin-bottom: 12px; }
+  #composer { width: calc(100% - 24px); margin-bottom: 4px; }
 }
 /* A phone on its side: the message and its buttons in one line, so that there is room to read. The same width and height are in app.js. */
 @media (min-width: 35em) and (max-width: 66.875em) and (max-height: 29.99em) {
@@ -286,8 +298,9 @@ ul.short { padding-inline-start: 28px; }
   #chat-actions { inset-block-start: 48px; }
   #scroll { flex-basis: 6rem; padding-block: 12px; }
   #starts button { flex-basis: auto; }
-  #composer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 8px; margin-bottom: 8px; padding: 4px 8px; }
-  #composer textarea { flex: 1 1 40%; width: auto; min-height: 44px; max-height: 30vh; padding: 10px 6px; }
+  #composer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 8px; margin-bottom: 2px; padding: 4px 8px; }
+  #ai-note { margin-bottom: 2px; line-height: 1.2; }
+  #composer textarea { flex: 1 1 40%; width: auto; min-height: 44px; max-height: 28vh; padding: 10px 6px; }
   #composer div { display: contents; }
   #options-toggle:not([hidden]) { flex: 0 1 12rem; }
 }
@@ -298,8 +311,8 @@ ul.short { padding-inline-start: 28px; }
 .button[hidden] { display: none; }
 #empty-plan { margin: 0 0 20px; }
 #notice-plan:not([hidden]) ~ #credit-low { display: none; } /* the notice says it already */
-:is(#renewal, #dearer, #tasks-paused) button { min-height: 32px; margin-inline-end: 20px; }
-#cloud-note, #credit-low, #renewal, #dearer, #tasks-paused { width: min(47.5rem, 100%); margin: 0 auto; padding: 0 16px 8px; }
+:is(#renewal, #dearer, #tasks-paused, #confirm-note, #new-terms) button { min-height: 32px; margin-inline-end: 20px; }
+#cloud-note, #credit-low, #renewal, #dearer, #tasks-paused, #confirm-note, #new-terms { width: min(47.5rem, 100%); margin: 0 auto; padding: 0 16px 8px; }
 #cloud-note[open] #cloud-short { display: none; } /* said in full below */
 #cloud-extra { display: inline-block; }
 #cloud-note p { margin: 0; }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.131.0-alpha — 2026-12-30
+- **Terms, privacy policy and the page about the seller**, in English and Japanese, made from the operator's settings and the real prices. They are accepted at sign-up and again when they change. They are drafts: no lawyer has read them. Real payments are refused as long as no seller is named.
+- **A forgotten password can be set by email**, and an email address is confirmed by a letter. The free trial asks for a confirmed address. No real letter was sent yet.
+- Below every chat stands that an AI writes and can be wrong.
+- **An installer for a server** (`deploy/install.sh`): app, HTTPS, daily backups, updates that are first tried on a copy of the data. `deploy/try.sh` tries it all in a container.
+- For the operator: `ready` says what is still missing before real customers, `tell` writes to all customers, `alert` writes to the operator when something needs attention, now also a missing backup. `docs/LAUNCH.md` is the list of what only the owner can do.
+
 ## 0.130.0-alpha — 2026-12-30
 - **A question about files no longer holds up everybody else.** On an imitated quarter of a core, others waited 1.2 seconds for a question about 20 ordinary files, now 0.15. The words of up to 1,000 passages are now picked out in small steps.
 - **Choosing a skill automatically does not search the files again for each skill.** With 50 skills, a long chat and very many files it held up everybody for 4 seconds, and 18 on a quarter of a core; now 0.2 and 0.8. What is sent to the model and what is held are the same.

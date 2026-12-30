@@ -4,12 +4,18 @@
 //   node server/operator.mjs off           stop paid AI at once
 //   node server/operator.mjs refund <charge> how much of a payment can be given back without paying for used AI
 //   node server/operator.mjs backup <file> copy the whole database while the server runs
+//   node server/operator.mjs ready         what is still missing before real customers can be served
+//   node server/operator.mjs tell <file>   send a letter to all customers; its first line is the subject
+//   node server/operator.mjs alert         send yourself a letter, only if something needs your attention
 import {existsSync, mkdirSync, readFileSync, statfsSync, statSync} from 'node:fs';
-import {dirname} from 'node:path';
+import {createHash} from 'node:crypto';
+import {dirname, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {costsAfterwards, refundable} from './billing.mjs';
 import {openDatabase} from './db.mjs';
+import {launchChecks, newestBackup} from './launch.mjs';
 import {Ledger} from './ledger.mjs';
+import {Mailer} from './mail.mjs';
 import {paymentStatus} from './subscriptions.mjs';
 
 const path = process.env.DATABASE_PATH ?? 'data/platform.sqlite';
@@ -17,20 +23,28 @@ const [command = 'status', limit] = process.argv.slice(2);
 if (!existsSync(path)) fail(`No database at ${path}. Start the server once first.`);
 if (command === 'backup') backup(limit);
 const db = openDatabase(path), ledger = new Ledger(db), usd = micro => `${micro < 0 ? '-' : ''}$${(Math.abs(micro) / 1e6).toFixed(2)}`;
+const paid = process.env.PAID_CONFIG ? JSON.parse(readFileSync(process.env.PAID_CONFIG, 'utf8')) : null;
 if (command === 'refund') refund(limit);
+if (command === 'ready') ready();
+if (command === 'tell') await tell(limit);
 if (command === 'on') {
   if (!/^\d{1,7}(\.\d{1,2})?$/.test(limit ?? '') || Number(limit) <= 0) fail('Give the monthly limit in US dollars, for example: on 50');
   ledger.setSpendControl({paidEnabled: true, monthlyLimitMicroUsd: Math.round(Number(limit) * 1e6)});
 } else if (command === 'off') ledger.setSpendControl({...ledger.spendControl(), paidEnabled: false});
-else if (command !== 'status') fail('Use: status, on <dollars>, off, refund <charge> or backup <file>');
+else if (command !== 'status' && command !== 'alert') fail('Use: status, on <dollars>, off, refund <charge>, backup <file>, ready, tell <file> or alert');
 
 const {paidEnabled, monthlyLimitMicroUsd} = ledger.spendControl(), m = ledger.money(), trials = ledger.trials();
 const {running, cancelled, attention} = paymentStatus(db);
-const settings = process.env.PAID_CONFIG ? JSON.parse(readFileSync(process.env.PAID_CONFIG, 'utf8')).billing : null;
+const settings = paid?.billing ?? null;
 const left = settings && ledger.earned(costsAfterwards(settings)) - trials.totalMicroUsd;
 const {bavail, bsize} = statfsSync(dirname(path)), size = statSync(path).size, free = bavail * bsize, space = bytes => bytes < 1e9 ? `${(bytes / 1e6).toFixed(1)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
 // A backup needs as much space again. Without space no chat can be saved.
 if (free < 2 * size + 1e9) attention.unshift(`The disk is nearly full: ${space(free)} left. Move to a larger server or disk before it is used up`);
+// In Japan, credit paid in advance has to be reported once more than 10 million yen of it are unused at the end of March or September.
+if (m.unusedCreditMicroUsd > 40_000e6) attention.push(`Customers hold ${usd(m.unusedCreditMicroUsd)} of unused credit. Ask a lawyer whether it has to be reported under the Payment Services Act (more than 10 million yen on March 31 or September 30)`);
+// Set where a daily backup is expected.
+if (process.env.BACKUP_FOLDER && Date.now() - newestBackup(process.env.BACKUP_FOLDER) > 36 * 3_600_000) attention.unshift(`The newest backup in ${process.env.BACKUP_FOLDER} is older than a day and a half, or there is none`);
+if (command === 'alert') await alert();
 console.log(`Paid AI:                    ${paidEnabled ? `on, up to ${usd(monthlyLimitMicroUsd)} a month` : 'off'}
 AI cost this month:         ${usd(ledger.platformCommitted())} (including requests in progress)
 Paying customers:           ${running + cancelled}${cancelled ? `, ${cancelled} of them cancelled` : ''}
@@ -68,6 +82,50 @@ function backup(file) {
   const {accounts} = copy.prepare('SELECT count(*) AS accounts FROM users').get();
   copy.close();
   console.log(`Saved ${file}: ${accounts} accounts, ${(statSync(file).size / 1e6).toFixed(1)} MB, checked.`);
+  process.exit(0);
+}
+
+function ready() {
+  const {bavail, bsize} = statfsSync(dirname(path));
+  const checks = launchChecks({settings: paid, env: process.env, control: ledger.spendControl(), backups: process.env.BACKUP_FOLDER ?? join(dirname(path), 'backups'), freeBytes: bavail * bsize});
+  for (const {ok, text} of checks) console.log(`${ok ? 'ok     ' : 'MISSING'} ${text}`);
+  const missing = checks.filter(c => !c.ok).length;
+  console.log(missing ? `\n${missing} of ${checks.length} are missing. docs/LAUNCH.md says how to do each of them.` : '\nEverything that can be checked here is in place.');
+  process.exit(missing ? 1 : 0);
+}
+
+function mailer() {
+  if (!paid?.mail) fail('Set PAID_CONFIG to a settings file with "mail".');
+  return new Mailer(paid.mail, process.env.MAIL_KEY, {replyTo: paid.service?.email});
+}
+
+/** Only to people whose address is known to be theirs, or who have paid. Whoever has got this letter does not get it again, so it can be started again the next day. */
+async function tell(file) {
+  if (!file || !existsSync(file)) fail('Give the file with the letter: the subject in the first line, then an empty line, then the text.');
+  const letter = readFileSync(file, 'utf8').replace(/\r\n/g, '\n').trim(), [subject, empty, ...lines] = letter.split('\n'), text = lines.join('\n').trim();
+  if (!text || empty.trim() || subject.length > 150) fail('The first line must be the subject, up to 150 characters, then an empty line, then the text.');
+  const mail = mailer(), id = createHash('sha256').update(letter).digest('hex');
+  const open = db.prepare(`SELECT id, email FROM users WHERE (confirmed_at IS NOT NULL OR id IN (SELECT user_id FROM payment_customers))
+    AND id NOT IN (SELECT user_id FROM letters_sent WHERE letter=?) ORDER BY created_at`).all(id);
+  let sent = 0, refused = 0;
+  for (const user of open) {
+    try { await mail.send({to: user.email, subject, text, canWait: true}); } catch (error) {
+      refused++;
+      console.error(`Not sent: ${error.message}`);
+      if (/^No more mail today|answered (?:401|403|429)$/.test(error.message)) break; // the others would fail as well
+      continue;
+    }
+    db.prepare('INSERT OR IGNORE INTO letters_sent VALUES (?,?)').run(id, user.id);
+    sent++;
+    await new Promise(resolve => setTimeout(resolve, 200)); // mail services take only a few a second
+  }
+  console.log(`Sent to ${sent} of ${open.length}.${sent < open.length ? ' Run the same command again tomorrow for the others.' : ''}`);
+  process.exit(refused ? 1 : 0);
+}
+
+async function alert() {
+  if (attention.length) await mailer().send({to: paid.service.email, subject: `Needs your attention (${attention.length})`, text: attention.map(line => `- ${line}`).join('\n')});
+  console.log(attention.length ? `Sent: ${attention.length}` : 'Nothing needs your attention.');
   process.exit(0);
 }
 

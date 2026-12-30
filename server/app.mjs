@@ -45,6 +45,8 @@ import {Schedules, within} from './schedules.mjs';
 import {MAX_MEMORY_TOKENS, Memories, suggestMemory, longestSuggestion} from './memories.mjs';
 import {estimateTokens} from './local-ai.mjs';
 import {citedSources} from './web/markdown.js';
+import {legalPages} from './legal.mjs';
+import {letter} from './mail.mjs';
 import {sendJson, sendPieces, sendWebFile, textSender} from './web-files.mjs';
 
 const MAX_BODY_BYTES = 128 * 1024;
@@ -78,14 +80,18 @@ class HttpError extends Error {
  * plans: {free: {weeklyUnits, monthlyUnits, maxConcurrent}, <id of a paid plan>: {...}}; ai: LocalAI-compatible client.
  * cloud: CloudAI, and billing: {config, secret}. Both or neither: paid AI is only for paying customers,
  * and with trial: {creditCents, profitShareBps} for the first few messages of new accounts. web: WebSearch, for answers of cloud models.
- * images: ImageAI, for pictures.
+ * images: ImageAI, for pictures. service: who sells the service, see legal.mjs; without it there are no terms to accept. mailer: Mailer, for letters.
  */
-export function createApp({db, ai, cloud = null, web = null, images = null, billing: billingOptions = null, trial: trialOptions = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
+export function createApp({db, ai, cloud = null, web = null, images = null, billing: billingOptions = null, trial: trialOptions = null, service = null, mailer = null, plans, ocr = {}, contextTokens = 4096, maxAnswerTokens = 1024,
   requestTimeoutMs = 300_000, reportTimeoutMs = 3_600_000, reportFindMs, choiceTimeoutMs = 15_000, temporaryMs = 24 * 3_600_000, scheduleMs = 30_000, bodyTimeoutMs = 30_000, eraseMs = 60_000, cacheMs = 300_000, publicOrigin = null, authLimit = 30, log = console.error}) {
   const auth = new Auth(db), chats = new ChatStore(db), ledger = new Ledger(db), knowledge = new Knowledge(db), skills = new Skills(db), memories = new Memories(db), modelPrices = new ModelPrices(db), projects = new Projects(db);
   if (Boolean(cloud) !== Boolean(billingOptions)) throw new Error('Paid AI needs both a cloud provider and billing');
   if (images && !billingOptions) throw new Error('Pictures need billing');
   const billing = billingOptions && new Billing({db, ledger, log, ...billingOptions});
+  // Nobody can be charged real money by a seller who is not named, or who cannot be found under an address of their own.
+  if (billing && !billingOptions.config.testMode && !(service && publicOrigin)) throw new Error('Real payments need the "service" settings and PUBLIC_ORIGIN, see docs/LAUNCH.md');
+  if (mailer && !publicOrigin) throw new Error('Letters need PUBLIC_ORIGIN for their links');
+  const legal = legalPages(service, {plans: billing?.plans ?? [], topUp: billingOptions?.config.topUp ?? null}), termsDate = service?.termsDate ?? null;
   const trial = billing && freeTrial(trialOptions, cloud, billingOptions.config);
   for (const {id, name} of billing ? cloud.models() : []) {
     const highest = cloud.highestCost(cloud.model(id)), percent = Math.round(100 * highest / billing.plans[0].creditMicroUsd);
@@ -111,7 +117,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   const clearIndex = () => { knowledge.clearIndex().catch(log); };
   clearIndex(); // what was left when the server stopped
   const erasing = setInterval(() => { clearIndex(); try { emptyWriteAheadFile(db); } catch (error) { log(error); } }, eraseMs).unref();
-  const limiter = createLimiter(15 * 60_000), trialLimiter = createLimiter(24 * 3_600_000);
+  const limiter = createLimiter(15 * 60_000), trialLimiter = createLimiter(24 * 3_600_000), mailLimiter = createLimiter(3_600_000);
   const inputTokens = contextTokens - maxAnswerTokens;
   if (inputTokens < 256) throw new Error('contextTokens must exceed maxAnswerTokens by at least 256');
   const reports = new ReportJobs({db, ai, cloud, ledger, knowledge, embeddings, finder, findMs: reportFindMs, timeoutMs: reportTimeoutMs, maxInputTokens: inputTokens, log});
@@ -169,6 +175,10 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     const {pathname, searchParams} = new URL(req.url, 'http://internal');
     const key = `${req.method} ${pathname}`;
     if (sendWebFile(req, res, pathname, searchParams.get('v'))) return;
+    if (req.method === 'GET' && legal.has(pathname)) {
+      res.writeHead(200, {'content-type': 'text/html; charset=utf-8'});
+      return res.end(legal.get(pathname));
+    }
     if (key === 'GET /healthz') return send(res, 200, {ok: true});
     if (billing && key === 'POST /api/webhooks/stripe') { // proven by its signature, not by an origin or session
       const status = billing.receive(req.headers['stripe-signature'], await readBody(req, 512 * 1024));
@@ -178,7 +188,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
 
     if (key === 'POST /api/register' || key === 'POST /api/login') {
       if (!limiter(`ip:${clientAddress(req)}`, authLimit)) throw new HttpError(429, 'too_many_attempts');
-      const {email, password} = await readJson(req);
+      const {email, password, terms, language} = await readJson(req);
       if (key === 'POST /api/login') {
         if (!limiter(`email:${String(email).trim().toLowerCase().slice(0, 254)}`, 10))
           throw new HttpError(429, 'too_many_attempts');
@@ -186,11 +196,34 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
         if (!userId) throw new HttpError(401, 'invalid_credentials');
         return startSession(req, res, userId, 200);
       }
-      const result = await auth.register(email, password);
+      if (termsDate && terms !== termsDate) throw new HttpError(400, 'terms_required');
+      const result = await auth.register(email, password, Date.now(), termsDate);
       if (!result.ok) throw new HttpError(result.reason === 'email_taken' ? 409 : 400, result.reason);
+      if (mailer) sendLetter(auth.account(result.userId), 'confirm', language).catch(log); // nobody waits for the mail service to sign up
       return startSession(req, res, result.userId, 201);
     }
 
+    if (mailer && (key === 'POST /api/forgot' || key === 'POST /api/confirm' || key === 'POST /api/reset')) {
+      const {email, token, newPassword, language} = await readJson(req);
+      if (!limiter(`ip:${clientAddress(req)}`, authLimit)) throw new HttpError(429, 'too_many_attempts');
+      if (key === 'POST /api/forgot') {
+        // Answered first: neither the answer nor its speed says whether the address has an account.
+        send(res, 202, {ok: true});
+        return void setImmediate(async () => {
+          try {
+            const known = auth.byEmail(email);
+            if (known && mailLimiter(`reset:${known.id}`, 3)) await sendLetter(known, 'reset', language);
+          } catch (error) { log(error); }
+        });
+      }
+      if (key === 'POST /api/confirm') {
+        if (!auth.confirm(token)) throw new HttpError(410, 'link_expired');
+        return send(res, 200, {ok: true});
+      }
+      const result = await auth.resetByMail(token, newPassword);
+      if (!result.ok) throw new HttpError(result.reason === 'invalid_password' ? 400 : 410, result.reason);
+      return startSession(req, res, result.userId, 200);
+    }
     if (key === 'POST /api/recover') {
       const {email, code, newPassword} = await readJson(req);
       if (!limiter(`ip:${clientAddress(req)}`, authLimit) || !limiter(`recover:${String(email).trim().toLowerCase().slice(0, 254)}`, 10))
@@ -203,7 +236,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     // What a visitor is told before there is an account. Nothing is named that could not be had right now.
     if (key === 'GET /api/welcome') {
       const free = billing ? ledger.room() : 0, plans = billing ? billing.plans.filter(p => p.creditMicroUsd <= free) : [];
-      return send(res, 200, {trialMessages: trialState('', 0)?.messages ?? 0, fromCents: plans.length ? Math.min(...plans.map(p => p.priceCents)) : null});
+      return send(res, 200, {terms: termsDate, contact: service?.email ?? null, mail: Boolean(mailer), trialMessages: trialState('', 0)?.messages ?? 0, fromCents: plans.length ? Math.min(...plans.map(p => p.priceCents)) : null});
     }
 
     const token = readCookie(req);
@@ -220,7 +253,23 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       res.setHeader('set-cookie', cookie(req, '', 0));
       return send(res, 200, {ok: true});
     }
-    if (key === 'GET /api/me') return send(res, 200, {email: user.email, plan: user.plan, hasRecoveryCode: auth.hasRecoveryCode(user.id)});
+    if (key === 'GET /api/me') {
+      const {terms, confirmed} = auth.standing(user.id);
+      // newTerms: the date of terms this person has not accepted yet.
+      return send(res, 200, {email: user.email, plan: user.plan, hasRecoveryCode: auth.hasRecoveryCode(user.id), contact: service?.email ?? null,
+        newTerms: termsDate && terms !== termsDate ? termsDate : null, unconfirmed: Boolean(mailer) && !confirmed});
+    }
+    if (termsDate && key === 'POST /api/me/terms') {
+      if ((await readJson(req)).terms !== termsDate) throw new HttpError(409, 'terms_required');
+      auth.acceptTerms(user.id, termsDate);
+      return send(res, 200, {ok: true});
+    }
+    if (mailer && key === 'POST /api/me/confirm') {
+      if (auth.standing(user.id).confirmed) return send(res, 200, {ok: true});
+      if (!mailLimiter(`confirm:${user.id}`, 3)) throw new HttpError(429, 'too_many_letters');
+      try { await sendLetter(user, 'confirm', (await readJson(req)).language); } catch (error) { log(error); throw new HttpError(502, 'mail_failed'); }
+      return send(res, 200, {ok: true});
+    }
     if (pathname === '/api/me/sessions' && ['GET', 'DELETE'].includes(req.method)) {
       if (req.method === 'DELETE') auth.logoutOthers(user.id, token);
       return send(res, 200, {others: auth.otherSessions(user.id, token)});
@@ -552,6 +601,10 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     throw new HttpError(404, 'not_found');
   }
 
+  function sendLetter({id, email}, kind, language) {
+    return mailer.send({to: email, canWait: kind === 'confirm', ...letter(kind, {origin: publicUrl.origin, token: auth.createLink(id, kind), name: service?.name ?? 'Global AI Platform', language})});
+  }
+
   /** Null when there is no trial for this account. messages: about how many short ones it is still enough for. */
   function trialState(userId, balanceMicroUsd) {
     const started = ledger.trialOf(userId) > 0;
@@ -563,7 +616,8 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   /** Called when somebody uses a cloud model, not when they sign up, so that accounts nobody uses take no trial from others. */
   function startTrial(req, userId) {
     if (!trial || !ledger.trialOpen(userId, trial)) return;
-    // Email addresses are not verified, so one person could open many accounts. The share of the profit holds in any case.
+    if (mailer && !auth.standing(userId).confirmed) throw new HttpError(403, 'confirm_first');
+    // One person can have many addresses, and without mail they are not even verified. The share of the profit holds in any case.
     if (!trialLimiter(clientAddress(req), TRIALS_PER_ADDRESS)) throw new HttpError(402, 'trial_unavailable');
     ledger.startTrial(userId, trial);
   }

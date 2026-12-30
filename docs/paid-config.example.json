@@ -1,4 +1,26 @@
 {
+  "service": {
+    "name": "Global AI Platform",
+    "operator": "REPLACE with your full legal name or company",
+    "representative": null,
+    "address": null,
+    "phone": null,
+    "email": "support@example.com",
+    "country": "Japan",
+    "serverCountry": "REPLACE with the country of the server",
+    "termsDate": "2027-01-31",
+    "refundDays": 14,
+    "backupDays": 30,
+    "providers": [
+      {"name": "REPLACE with the provider of the models", "does": "writes the answers of cloud models", "doesJa": "クラウドモデルの回答を作成", "country": "USA"},
+      {"name": "Tavily", "does": "searches the web; gets the short search query", "doesJa": "ウェブ検索（短い検索語だけを受け取ります）", "country": "USA"},
+      {"name": "OpenAI", "does": "makes pictures; gets your description", "doesJa": "画像の作成（説明文を受け取ります）", "country": "USA"},
+      {"name": "Stripe", "does": "takes payments; gets your email address and payment details from you", "doesJa": "決済（メールアドレスと支払い情報をお客様から受け取ります）", "country": "USA"},
+      {"name": "Resend", "does": "sends our letters; gets your email address", "doesJa": "メールの送信（メールアドレスを受け取ります）", "country": "USA"}
+    ]
+  },
+  "mail": {"url": "https://api.resend.com/emails", "from": "Global AI Platform <no-reply@example.com>", "perDay": 100},
+  "confirmed": {"providerAllowsIt": null, "termsReviewed": null, "pricesChecked": null, "paymentTried": null, "backupElsewhere": null},
   "ai": {
     "url": "https://ai-provider.example/v1",
     "maxTokensField": "max_tokens",

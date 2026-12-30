@@ -39,6 +39,7 @@ provider.listen(0, '127.0.0.1');
 await once(provider, 'listening');
 
 const config = JSON.parse(readFileSync(join(root, 'docs/paid-config.example.json'), 'utf8')), file = join(folder, 'traffic.sqlite'), settings = join(folder, 'traffic.json');
+delete config.service; delete config.mail; // no terms to accept and no letters here
 config.ai.url = `http://127.0.0.1:${provider.address().port}/v1`;
 delete config.trial;
 writeFileSync(settings, JSON.stringify(config));

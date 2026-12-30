@@ -1,0 +1,18 @@
+[Unit]
+Description=Daily backup of the Global AI Platform, and a letter if something needs attention
+
+[Service]
+Type=oneshot
+User=global-ai
+Group=global-ai
+WorkingDirectory=/opt/global-ai/current
+ExecStart=/usr/local/bin/global-ai daily
+StateDirectory=global-ai
+StateDirectoryMode=0700
+UMask=0077
+Nice=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+EnvironmentFile=/etc/global-ai/keys.env

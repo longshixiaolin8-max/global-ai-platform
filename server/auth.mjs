@@ -14,6 +14,7 @@ const COST = {N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 * 1024};
 const DAY = 86_400_000;
 // Use keeps a person signed in, but a stolen session must not live for ever. NIST SP 800-63B-4 recommends at most 30 days in all.
 const UNUSED_MS = 14 * DAY, SESSION_MS = 30 * DAY;
+const LINK_MS = {confirm: 3 * DAY, reset: 3_600_000};
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32, without I, O, 0 and 1, which look alike
 const hashToken = token => createHash('sha256').update(token).digest('hex');
 let dummyHash;
@@ -34,14 +35,15 @@ export class Auth {
   #db;
   constructor(db) { this.#db = db; }
 
-  async register(email, password, now = Date.now()) {
+  /** terms: the version of the terms the person has accepted, if there are any. */
+  async register(email, password, now = Date.now(), terms = null) {
     const normalized = normalizeEmail(email);
     if (!normalized) return {ok: false, reason: 'invalid_email'};
     if (!allowed(password)) return {ok: false, reason: 'invalid_password'};
     const hash = await hashPassword(password);
     const userId = randomUUID();
-    const result = this.#db.prepare(`INSERT INTO users (id,email,password_hash,plan,created_at)
-      VALUES (?,?,?,'free',?) ON CONFLICT(email) DO NOTHING`).run(userId, normalized, hash, now);
+    const result = this.#db.prepare(`INSERT INTO users (id,email,password_hash,plan,created_at,terms_date,terms_at)
+      VALUES (?,?,?,'free',?,?,?) ON CONFLICT(email) DO NOTHING`).run(userId, normalized, hash, now, terms, terms && now);
     return result.changes ? {ok: true, userId} : {ok: false, reason: 'email_taken'};
   }
 
@@ -73,10 +75,63 @@ export class Auth {
     return tx(this.#db, () => {
       if (!this.#db.prepare('UPDATE users SET password_hash=? WHERE id=? AND password_hash=?').run(hash, userId, before).changes)
         return {ok: false, reason: 'wrong_password'}; // changed elsewhere in the meantime
-      this.#db.prepare('DELETE FROM sessions WHERE user_id=?').run(userId);
+      this.#signOut(userId);
       return {ok: true};
     });
   }
+
+  /** On every device. A link to set a new password that is still under way must not work any more either. */
+  #signOut(userId) {
+    this.#db.prepare('DELETE FROM sessions WHERE user_id=?').run(userId);
+    this.#db.prepare("DELETE FROM mail_links WHERE user_id=? AND kind='reset'").run(userId);
+  }
+
+  /** What has been agreed and confirmed: {terms, confirmed}. */
+  standing(userId) {
+    const row = this.#db.prepare('SELECT terms_date, confirmed_at FROM users WHERE id=?').get(userId);
+    return {terms: row?.terms_date ?? null, confirmed: Boolean(row?.confirmed_at)};
+  }
+
+  acceptTerms(userId, date, now = Date.now()) { this.#db.prepare('UPDATE users SET terms_date=?, terms_at=? WHERE id=?').run(date, now, userId); }
+
+  /** The secret of a link for a letter to this person. A newer one replaces the older; only its hash is stored. */
+  createLink(userId, kind, now = Date.now()) {
+    const token = randomBytes(32).toString('base64url');
+    this.#db.prepare(`INSERT INTO mail_links VALUES (?,?,?,?) ON CONFLICT (user_id, kind) DO UPDATE SET token_hash=excluded.token_hash, expires_at=excluded.expires_at`)
+      .run(hashToken(token), userId, kind, now + LINK_MS[kind]);
+    return token;
+  }
+
+  #linked(token, kind, now) {
+    return typeof token === 'string' && token.length <= 100 ? this.#db.prepare('SELECT user_id AS id FROM mail_links WHERE token_hash=? AND kind=? AND expires_at>?').get(hashToken(token), kind, now)?.id : undefined;
+  }
+
+  confirm(token, now = Date.now()) {
+    return tx(this.#db, () => {
+      const userId = this.#linked(token, 'confirm', now);
+      if (!userId) return false;
+      this.#db.prepare('UPDATE users SET confirmed_at=? WHERE id=?').run(now, userId);
+      this.#db.prepare("DELETE FROM mail_links WHERE user_id=? AND kind='confirm'").run(userId);
+      return true;
+    });
+  }
+
+  /** Whoever opens the link owns the address. A recovery code made before may be of somebody who signed up with an address that is not theirs, so it goes too. */
+  async resetByMail(token, next, now = Date.now()) {
+    if (!allowed(next)) return {ok: false, reason: 'invalid_password'};
+    const expired = {ok: false, reason: 'link_expired'};
+    if (!this.#linked(token, 'reset', now)) return expired;
+    const hash = await hashPassword(next);
+    return tx(this.#db, () => {
+      const userId = this.#linked(token, 'reset', now);
+      if (!userId) return expired; // used or replaced in the meantime
+      this.#db.prepare('UPDATE users SET password_hash=?, recovery_hash=NULL, confirmed_at=coalesce(confirmed_at,?) WHERE id=?').run(hash, now, userId);
+      this.#signOut(userId);
+      return {ok: true, userId};
+    });
+  }
+
+  byEmail(email) { return this.#db.prepare('SELECT id, email FROM users WHERE email=?').get(normalizeEmail(email) ?? '') ?? null; }
 
   /** A new code replaces the old one. It is shown once; only its hash is stored. */
   async createRecoveryCode(userId, password) {
@@ -99,7 +154,7 @@ export class Auth {
     return tx(this.#db, () => {
       if (!this.#db.prepare('UPDATE users SET password_hash=?, recovery_hash=NULL WHERE id=? AND recovery_hash=?').run(hash, user.id, hashToken(typed)).changes)
         return wrong; // used or replaced in the meantime
-      this.#db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
+      this.#signOut(user.id);
       return {ok: true, userId: user.id};
     });
   }

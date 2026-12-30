@@ -43,6 +43,7 @@ const results = await Promise.all([
   run('automated tests', 'npm', ['test']),
   run('browser: answers, editing, search, recovery', ...node('server/e2e/answers.mjs')),
   run('browser: paid flow with stand-ins', ...node('server/e2e/paid.mjs')),
+  run('browser: terms, letters, new password', ...node('server/e2e/service.mjs')),
   ...process.env.CADDY ? [run('browser: HTTPS proxy', ...node('server/e2e/proxy.mjs', process.env.CADDY))] : [],
 ]);
 for (const {name, ok, output} of results) {
