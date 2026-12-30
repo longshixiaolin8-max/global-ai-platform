@@ -388,7 +388,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       const writers = cloud && ledger.spendControl().paidEnabled ? cloud.models().map(m => m.id).filter(id => cloud.model(id).reports === true) : [];
       const limits = reports.limits(user.id, project, files.reduce((n, f) => n + f.characters, 0), writers.map(id => cloud.model(id)));
       return send(res, 200, {files, reportLimits: Object.fromEntries(writers.map((id, i) => [id, limits[i]])), meaning: await embeddings.status(user.id),
-        findMicroUsd: helper && finder.most(user.id, (messages, maxTokens) => cloud.maxCost(helper, cloud.asksForCache(helper) ? messages : messages.map(({cache, ...m}) => m), maxTokens), project)});
+        findMicroUsd: helper && await finder.most(user.id, (messages, maxTokens) => cloud.maxCost(helper, cloud.asksForCache(helper) ? messages : messages.map(({cache, ...m}) => m), maxTokens), project)});
     }
     if (key === 'POST /api/files') {
       const name = searchParams.get('name');
@@ -909,10 +909,12 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     let found = []; // on the web
     let chosen = []; // by the operator's cheap cloud model, in the files
     const searcher = paid && useFiles && knowledge.countPassages(user.id, project) ? helperFor(localModels, model) : null;
-    const context = (s, result = null, mostTokens = maxInput) => {
+    // What the files have to say, best first. Used again only as long as nothing is waited for: a file may be deleted meanwhile.
+    const look = () => useFiles ? knowledge.rank(user.id, content, {project, vector, chosen, before: named.filter(s => !s.web)}) : [];
+    const context = (s, ranked, result = null, mostTokens = maxInput) => {
       const system = withSkill(s), dates = estimateTokens(system) + estimateTokens(content) + dateTokens <= maxInput ? notes : '';
       // Files may fill at most half the input, and never push the question itself out.
-      let passages = useFiles ? knowledge.search(user.id, content, {project, vector, ...(chosen.length && {chosen, limit: MAX_FOUND}), before: named.filter(s => !s.web),
+      let passages = useFiles ? knowledge.taken(ranked, {...(chosen.length && {limit: MAX_FOUND}),
         maxTokens: Math.min(maxInput / 2, maxInput - estimateTokens(system) - estimateTokens(content) - (dates && dateTokens) - PASSAGE_PROMPT_TOKENS - LANGUAGE_TOKENS) - webTokens -
           (result ? estimateTokens(result.content) + estimateTokens(result.name) : 0)}) : given;
       if (result) passages = withResult(passages, result);
@@ -933,7 +935,8 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     let candidates = !goOn && noSearch !== 'talk' && wanted === 'auto' && chooser ? skills.list(user.id).filter(skillFits) : [];
     // Local answers cost nothing and only use the message quota. For a cloud answer the highest
     // possible cost is held first, whichever skill is chosen, so it can never exceed the balance.
-    const highest = list => Math.max(...list.map(s => cloud.maxCost(paid, toCloud(context(s)))));
+    let ranked = null;
+    const highest = list => { ranked ??= look(); return Math.max(...list.map(s => cloud.maxCost(paid, toCloud(context(s, ranked))))); };
     // Writing to the provider's cache costs more than normal input, so it needs a higher hold. Who has too little credit for that goes without.
     let keepsCache = Boolean(paid) && cloud.asksForCache(paid);
     let maxCostMicroUsd = paid ? highest([skill, ...candidates]) : 0;
@@ -979,15 +982,17 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
         try { skill = await chooseSkill({ai: costs ?? ai, model: chooser, signal: soon ? AbortSignal.any([signal, soon]) : signal, question: content, skills: candidates}); }
         catch (error) { if (!signal.aborted && error.code !== 'insufficient_credit') log(error); } // an answer without a skill is better than none
         extraMicroUsd += costs?.costMicroUsd ?? 0;
+        ranked = null;
       }
       if (skill) res.write(JSON.stringify({type: 'skill', name: skill.name, builtIn: skill.builtIn}) + '\n');
-      let {passages, messages, rest} = context(skill);
+      let {passages, messages, rest} = context(skill, ranked ?? look());
       const fits = c => !paid || cloud.maxCost(paid, toCloud(c)) <= maxCostMicroUsd;
       // Next to a result or pages fewer passages are sent, so a chat that was shortened may fit whole again and cost more than was held.
       const sentTokens = messages.reduce((n, m) => n + estimateTokens(m.content), 0);
       const fitted = (result, room) => {
-        let c = context(skill, result);
-        for (let most = Math.min(maxInput, sentTokens + room); !fits(c) && most > maxInput / 4; most *= 0.8) c = context(skill, result, most);
+        const ranked = look();
+        let c = context(skill, ranked, result);
+        for (let most = Math.min(maxInput, sentTokens + room); !fits(c) && most > maxInput / 4; most *= 0.8) c = context(skill, ranked, result, most);
         return c;
       };
       if (searcher) {
@@ -1024,7 +1029,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       } catch (error) { if (!signal.aborted && error.code !== 'insufficient_credit') log(error); } // the answer then uses the rows that were found, with a note
       // It must fit the held amount as well. What was paid for may push out the oldest messages, a free result may not.
       if (calculated) {
-        const more = billed ? fitted(calculated, webTokens + (searcher ? FOUND_TOKENS : 0) + MAX_RESULT_TOKENS) : context(skill, calculated);
+        const more = billed ? fitted(calculated, webTokens + (searcher ? FOUND_TOKENS : 0) + MAX_RESULT_TOKENS) : context(skill, look(), calculated);
         if ((billed || more.messages.length === messages.length) && fits(more)) ({passages, messages} = more);
       }
       if (useFiles || useWeb) {

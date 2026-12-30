@@ -1,6 +1,7 @@
 // Search by meaning on a server without a local model: a cheap cloud model reads all of a person's files, each passage shortened to its
 // most telling words, and names the passages that may hold the answer. Searching for words alone found 1 of 24 questions asked in
 // other words than the file (docs/EXPERIMENTS.md, 0.82.0). Of more files than it can read, it first writes the words to search for.
+import {setImmediate} from 'node:timers/promises';
 import {terms} from './knowledge.mjs';
 
 const MAX_BYTES = 80_000; // with the question less than 100,000: what is held stays below the higher price for long prompts
@@ -11,9 +12,20 @@ const KEPT = 20; // shortened files of this many people or projects stay in memo
 const HIRAGANA = /^\p{Script=Hiragana}+$/u; // mostly particles and verb endings
 const segmenter = new Intl.Segmenter(undefined, {granularity: 'word'});
 
+/** Like texts.map(), but lets other people's requests in between: a thousand passages take a quarter of a second. */
+async function inSteps(list, change) {
+  const result = [];
+  let since = performance.now();
+  for (const item of list) {
+    result.push(change(item));
+    if (performance.now() - since > 10) { await setImmediate(); since = performance.now(); }
+  }
+  return result;
+}
+
 /** The words of each text that tell it apart from the others, in their order. */
-export function shorten(texts, maxBytes = Infinity) {
-  const uses = new Map(), keys = new Map(), lists = texts.map(text => {
+export async function shorten(texts, maxBytes = Infinity) {
+  const uses = new Map(), keys = new Map(), lists = await inSteps(texts, text => {
     const words = new Map();
     let at = 0;
     for (const {segment, isWordLike} of segmenter.segment(text.normalize('NFKC'))) {
@@ -28,7 +40,7 @@ export function shorten(texts, maxBytes = Infinity) {
     return [...words.values()];
   });
   const weight = ({word, key, count}) => Math.log(texts.length / uses.get(key)) * (1 + Math.log(count)) * (/^\d/.test(word) ? 0.6 : 1);
-  return lists.map(words => {
+  return inSteps(lists, words => {
     let left = maxBytes;
     return words.map(w => ({...w, weight: weight(w)})).sort((a, b) => b.weight - a.weight || a.at - b.at).slice(0, WORDS)
       .filter(({word}) => (left -= Buffer.byteLength(word) + 1) >= 0).sort((a, b) => a.at - b.at).map(w => w.word).join(' ');
@@ -43,28 +55,31 @@ export class PassageFinder {
   constructor(knowledge) { this.#knowledge = knowledge; }
 
   /** {files, text}: the ids of the passages of each file by its name, and what the model reads. Null without files. */
-  #list(userId, questions, project) {
+  async #list(userId, questions, project) {
     const count = this.#knowledge.countPassages(userId, project); // text read from scanned pages is added to a file later
     if (!count) return null;
     // Of very many passages only those are read that share a word with the question, or with what a model expects in the answer.
     const whole = count <= MAX_PASSAGES, key = `${count}:${this.#knowledge.list(userId, project).map(f => f.id)}`, owner = `${userId} ${project}`, known = whole && this.#lists.get(owner);
-    if (known && known.key === key) { this.#lists.delete(owner); this.#lists.set(owner, known); return known; }
-    const passages = this.#knowledge.passages(userId, {limit: MAX_PASSAGES, questions: whole ? null : questions, project});
+    this.#lists.delete(owner);
+    const made = known && known.key === key ? known : {key, list: this.#make(userId, whole ? null : questions, project)};
+    if (!whole) return made.list;
+    this.#lists.set(owner, made); // at once, so that two questions at the same time make one list
+    if (this.#lists.size > KEPT) this.#lists.delete(this.#lists.keys().next().value);
+    try { return await made.list; } catch (error) { if (this.#lists.get(owner) === made) this.#lists.delete(owner); throw error; }
+  }
+
+  async #make(userId, questions, project) {
+    const passages = this.#knowledge.passages(userId, {limit: MAX_PASSAGES, questions, project});
     if (!passages.length) return null;
     const names = passages.reduce((n, p, i) => n + (p.name === passages[i - 1]?.name ? 0 : Buffer.byteLength(p.name) + 8), 0);
-    const short = shorten(passages.map(p => p.content), Math.floor((MAX_BYTES - names) / passages.length) - 8);
+    const short = await shorten(passages.map(p => p.content), Math.floor((MAX_BYTES - names) / passages.length) - 8);
     const files = new Map();
     let text = 'Passages from the files of a person, each shortened to its most important words:\n';
     for (const [i, {id, name}] of passages.entries()) {
       if (!files.has(name)) { files.set(name, []); text += `\nFile ${name}\n`; }
       text += `[${files.get(name).push(id)}] ${short[i]}\n`; // numbers begin again in each file: small models are often off by one in long lists
     }
-    const list = {key, text, files};
-    if (whole) {
-      this.#lists.set(owner, list);
-      if (this.#lists.size > KEPT) this.#lists.delete(this.#lists.keys().next().value);
-    }
-    return list;
+    return {text, files};
   }
 
   /** keep(messages): whether the provider should keep the files for the next question (sent-chats.mjs). */
@@ -89,10 +104,10 @@ export class PassageFinder {
   #asks(question, earlier) { return (earlier ? `Their message before was: ${earlier.slice(0, EARLIER)}\n` : '') + `The person asks: ${question.slice(0, QUESTION)}`; }
 
   /** The highest cost of one search in these files, or null without files. maxCost: of the model, for messages and tokens. */
-  most(userId, maxCost, project = null) {
+  async most(userId, maxCost, project = null) {
     const question = '語'.repeat(QUESTION), earlier = '語'.repeat(EARLIER), words = this.#wordsFor(userId, question, earlier, project);
     // Which passages will be read of very many depends on the question, but not how long they can be.
-    const list = words ? {text: 'x'.repeat(MAX_BYTES + 200)} : this.#list(userId, [], project);
+    const list = words ? {text: 'x'.repeat(MAX_BYTES + 200)} : await this.#list(userId, [], project);
     return list && maxCost(this.#messages(list, question, earlier, () => true), ANSWER_TOKENS) + (words ? maxCost(words, WORDS_TOKENS) : 0);
   }
 
@@ -104,8 +119,9 @@ export class PassageFinder {
       return text;
     };
     const words = this.#wordsFor(userId, question, earlier, project);
-    const list = this.#list(userId, words ? [question, await ask(words, WORDS_TOKENS)] : [], project);
+    const list = await this.#list(userId, words ? [question, await ask(words, WORDS_TOKENS)] : [], project);
     if (!list) return [];
+    signal?.throwIfAborted(); // stopped meanwhile: nothing more is paid for
     const text = await ask(this.#messages(list, question, earlier, keep), ANSWER_TOKENS);
     const found = new Set(), names = [...list.files.keys()].sort((a, b) => b.length - a.length); // "my notes.txt" before "notes.txt"
     for (const line of text.split('\n')) {

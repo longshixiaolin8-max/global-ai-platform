@@ -4,14 +4,14 @@ import {openDatabase} from '../server/db.mjs';
 import {Knowledge} from '../server/knowledge.mjs';
 import {MAX_FOUND, PassageFinder, shorten} from '../server/passage-finder.mjs';
 
-test('a passage is shortened to the words that tell it apart, in their order', () => {
-  const [rent, pets] = shorten(['The rent of the flat is 900 dollars. The rent is due monthly.', 'In the flat small dogs are allowed.']);
+test('a passage is shortened to the words that tell it apart, in their order', async () => {
+  const [rent, pets] = await shorten(['The rent of the flat is 900 dollars. The rent is due monthly.', 'In the flat small dogs are allowed.']);
   assert.equal(rent, 'rent flat 900 dollars due monthly');
   assert.equal(pets, 'flat small dogs allowed');
-  assert.equal(shorten(['A rent of 900 dollars for the flat', 'The flat'], 13)[0], 'rent dollars'); // 13 bytes, the most telling first
-  assert.deepEqual(shorten(['有給休暇は3営業日前までに申請する。', '¿Cuánto cuesta?', '']).map(Boolean), [true, true, false]);
-  assert.ok(!/は|までに|する/.test(shorten(['有給休暇は3営業日前までに申請する。', 'x'])[0]));
-  assert.ok(shorten([Array.from({length: 500}, (_, i) => `word${i}`).join(' '), 'x'])[0].split(' ').length === 30);
+  assert.equal((await shorten(['A rent of 900 dollars for the flat', 'The flat'], 13))[0], 'rent dollars'); // 13 bytes, the most telling first
+  assert.deepEqual((await shorten(['有給休暇は3営業日前までに申請する。', '¿Cuánto cuesta?', ''])).map(Boolean), [true, true, false]);
+  assert.ok(!/は|までに|する/.test((await shorten(['有給休暇は3営業日前までに申請する。', 'x']))[0]));
+  assert.ok((await shorten([Array.from({length: 500}, (_, i) => `word${i}`).join(' '), 'x']))[0].split(' ').length === 30);
 });
 
 test('very many files stay below the highest size, and then a model first writes the words to look for', async () => {
@@ -30,13 +30,13 @@ test('very many files stay below the highest size, and then a model first writes
   assert.ok(all >= 800 && all <= 1000, String(all));
   assert.equal((await find('Something')).length, 2); // with the one after it
   assert.ok(Buffer.byteLength(asked[0]) < 90_000 && asked[0].includes('File 3.txt') && !asked[0].includes('secret.txt'), `${Buffer.byteLength(asked[0])} bytes`);
-  const cheaper = most();
+  const cheaper = await most();
   for (let i = 4; i < 7; i++) fill(`${i}.txt`, 120, i * 120);
-  assert.ok(most() > cheaper, 'the price is still known');
+  assert.ok(await most() > cheaper, 'the price is still known');
   reply = '5.txt [1]';
-  const priced = most();
+  const priced = await most();
   knowledge.add('a', 'one more.txt', Buffer.from('A short note'));
-  assert.ok(most() > priced, 'with the question for the words, which names each file');
+  assert.ok(await most() > priced, 'with the question for the words, which names each file');
   const holds = async (found, term) => { const [id] = await found; return knowledge.passages('a', {limit: 2000}).find(p => p.id === id)?.content.includes(term); };
   assert.ok(await holds(find('Where is term100001?', 'Hello'), 'term100001'));
   assert.equal(asked.length, 3);
@@ -46,11 +46,33 @@ test('very many files stay below the highest size, and then a model first writes
   words = 'perhaps, TERM100002; "quoted" OR (term1';
   assert.ok(await holds(find('これはどこですか'), 'term100002'));
   assert.ok(await holds(find(Array.from({length: 200}, (_, i) => `absent${i}`).join(' ')), 'term100002'));
-  assert.ok(asked.slice(1).reduce((n, t) => Math.max(n, Buffer.byteLength(t)), 0) < most());
+  assert.ok(asked.slice(1).reduce((n, t) => Math.max(n, Buffer.byteLength(t)), 0) < await most());
   words = 'nothing of this';
   const before = asked.length;
   assert.deepEqual(await find('Nothing shared'), []);
   assert.equal(asked.length, before + 1, 'nothing to read, so no second call');
+});
+
+test('others are answered while a list is made, and two questions at the same time make one', async () => {
+  const db = openDatabase(), knowledge = new Knowledge(db), finder = new PassageFinder(knowledge), asked = [], passages = knowledge.passages.bind(knowledge);
+  db.prepare("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES ('a','a@example.com','x','free',0)").run();
+  for (let i = 0; i < 4; i++) knowledge.add('a', `${i}.txt`, Buffer.from(Array.from({length: 120}, (_, n) => `# Part ${n}\n${Array.from({length: 150}, (_, w) => `term${i}x${n}x${w}`).join(' ')}\n`).join('\n')));
+  const ai = {async *chat({messages}) { asked.push(messages.map(m => m.content).join('')); yield {text: '0.txt [1]'}; }}, find = signal => finder.find({ai, model: 'm', userId: 'a', question: 'q', signal});
+  let made = 0, longest = 0, last = performance.now(), broken = true, turns = 0;
+  knowledge.passages = (...args) => { made++; if (broken) throw new Error('disk'); return passages(...args); };
+  for (const again of [1, 2]) await assert.rejects(find(), /disk/); // what failed is not kept
+  assert.deepEqual([made, broken = false], [2, false]);
+  const other = setInterval(() => { turns++; longest = Math.max(longest, performance.now() - last); last = performance.now(); }, 1);
+  const [first, second] = await Promise.all([find(), find(), finder.most('a', () => 1)]);
+  clearInterval(other);
+  assert.deepEqual([first, made, asked[0] === asked[1]], [second, 3, true]);
+  assert.ok(first.length === 2 && turns >= 5, `others had ${turns} turns, the longest wait was ${Math.round(longest)} ms`);
+  // Stopped while the list is made: no call is paid for.
+  knowledge.add('a', 'new.txt', Buffer.from('new'));
+  const stop = new AbortController(), stopped = find(stop.signal);
+  stop.abort();
+  await assert.rejects(stopped, {name: 'AbortError'});
+  assert.equal(asked.length, 2);
 });
 
 test('a word that is in thousands of passages is found at once', () => {

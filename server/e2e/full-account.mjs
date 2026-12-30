@@ -12,13 +12,14 @@ import {Auth, hashPassword} from '../auth.mjs';
 import {openDatabase} from '../db.mjs';
 import {Knowledge} from '../knowledge.mjs';
 import {Ledger} from '../ledger.mjs';
+import {Skills} from '../skills.mjs';
 import {node} from './small-machine.mjs';
 
 const [folder, ...only] = process.argv.slice(2), root = fileURLToPath(new URL('../../', import.meta.url)), PORT = 3987, PASSWORD = 'correct horse battery';
 if (!folder) { console.error('Give an empty folder for the test database.'); process.exit(1); }
 const wait = ms => new Promise(done => setTimeout(done, ms)), now = Date.now(), file = join(folder, `full-${now}.sqlite`);
 
-// ---- 99 files of 200,000 characters, 3,000 chats and one with 1,000 questions, 500 reports, 33 pictures, 50,000 charges; and 40 smaller accounts
+// ---- 99 files of 200,000 characters, 3,000 chats and one with 1,000 questions, 500 reports, 33 pictures, 50,000 charges, 45 skills; and 40 smaller accounts
 const db = openDatabase(file), ledger = new Ledger(db), knowledge = new Knowledge(db), run = (sql, ...values) => db.prepare(sql).run(...values);
 const words = [...readFileSync(join(root, 'docs/EXPERIMENTS.md'), 'utf8').match(/[A-Za-z]{2,}/g), ...Array.from({length: 4000}, (_, i) => `w${(i * 7919 % 99991).toString(36)}`)];
 let seed = 7;
@@ -55,6 +56,7 @@ for (let i = 0; i < 50_000; i++) {
 }
 db.exec('COMMIT');
 for (let i = 0; i < 40; i++) { const user = account(`u${i}@example.com`); addChats(user, 300, 5, 800); for (let n = 0; n < 5; n++) knowledge.add(user, `f${n}.md`, Buffer.from(text(100_000))); }
+for (let i = 0; i < 45; i++) new Skills(db).save(full, {name: `Skill ${i}`, description: text(150), instructions: text(1500)});
 const {token} = new Auth(db).createSession(full);
 
 // ---- The app, with a model that finds nothing
@@ -96,7 +98,7 @@ const steps = {
   search: () => ['POST', '/api/conversations/search', {query: 'zzzqqq'}], reports: () => ['GET', '/api/reports'], 'one report': () => ['GET', `/api/reports/${reports[0].id}`],
   pictures: () => ['GET', '/api/pictures'], 'all pictures': () => ['GET', '/api/pictures.zip'], usage: () => ['GET', '/api/usage'], credit: () => ['GET', '/api/billing'], history: () => ['GET', '/api/billing/history'],
   'question about files': async () => message(JSON.parse((await call('owner', 'POST', '/api/conversations')).text).id, {useFiles: true}),
-  'message in the long chat': () => message(long), 'both together': () => message(long, {useFiles: true}),
+  'message in the long chat': () => message(long), 'both together': () => message(long, {useFiles: true}), 'both, with a skill chosen': () => message(long, {useFiles: true, skill: 'auto'}),
   'copy of the long chat': () => ['POST', `/api/conversations/${long}/copy`, {id: randomUUID(), messages: 2000}],
   report: () => ['POST', '/api/reports', {id: randomUUID(), topic: 'The coffee machine', model}],
   'delete a file': () => ['DELETE', `/api/files/${files[3].id}`], 'add a file': () => ['POST', '/api/files?name=new.md', Buffer.from(text(190_000))],

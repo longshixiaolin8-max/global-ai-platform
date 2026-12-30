@@ -274,7 +274,10 @@ export class Knowledge {
    * before: the passages the last answer named. A message such as "and how do I fix that?" is still about them.
    * chosen: ids of passages that a model found (passage-finder.mjs), which come first.
    */
-  search(userId, question, {limit = 4, maxTokens = Infinity, vector = null, before = [], chosen = [], project = null} = {}) {
+  search(userId, question, {limit, maxTokens, ...options} = {}) { return this.taken(this.rank(userId, question, options), {limit, maxTokens}); }
+
+  /** All that search() finds, best first; taken() leaves what there is room for. The first is slow, the second is not. */
+  rank(userId, question, {vector = null, before = [], chosen = [], project = null} = {}) {
     // The scores of the two searches cannot be compared, so their ranks are added instead.
     const merged = new Map();
     const {near, unrelated, continued} = vector ? this.#byMeaning(userId, vector, before, project) : {near: [], unrelated: new Set(), continued: []};
@@ -286,9 +289,13 @@ export class Knowledge {
       });
     const ranked = [...merged.values()].sort((a, b) => b.score - a.score).map(({row}) => row);
     const first = chosen.length ? chosen.map(id => this.#read(userId, id)).filter(Boolean) : continued;
+    return [...first, ...ranked.filter(row => !first.some(c => c.id === row.id))];
+  }
+
+  taken(ranked, {limit = 4, maxTokens = Infinity} = {}) {
     const result = [];
     let budget = maxTokens;
-    for (const {id, ...row} of [...first, ...ranked.filter(row => !first.some(c => c.id === row.id))]) {
+    for (const {id, ...row} of ranked) {
       const cost = estimateTokens(row.content) + estimateTokens(row.name);
       if (cost > budget) continue;
       budget -= cost;

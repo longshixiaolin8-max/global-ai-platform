@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.130.0-alpha — 2026-12-30
+- **A question about files no longer holds up everybody else.** On an imitated quarter of a core, others waited 1.2 seconds for a question about 20 ordinary files, now 0.15. The words of up to 1,000 passages are now picked out in small steps.
+- **Choosing a skill automatically does not search the files again for each skill.** With 50 skills, a long chat and very many files it held up everybody for 4 seconds, and 18 on a quarter of a core; now 0.2 and 0.8. What is sent to the model and what is held are the same.
+- Who stops an answer while the files are being prepared pays for no search in them.
+
 ## 0.129.0-alpha — 2026-12-30
 - **The service does not get slower with every payment and answer.** For the first page of a visitor, the credit of a customer and every paid request the app added up all entries of all customers since the start. With 1.2 million of them, which 130 customers leave in a year (estimated), one visitor who opened the first page held up everybody for 8 seconds, and for 35 on an imitated quarter of a core. Now it is a thousandth of a second: the database keeps the sums itself, in the same step in which it writes an entry. An older database is taken over at the first start.
 - `server/e2e/after-a-year.mjs` measures it over HTTP with a year of entries.

@@ -1680,6 +1680,23 @@ test('a stop while the skill is chosen ends there', async t => {
   assert.ok(before - s.balance() < 1000);
 });
 
+test('the files are searched once for all skills to choose from, and again after a wait', async t => {
+  let choosing = () => {};
+  const s = await startSkills(t, {choose: async res => { await choosing(); res.end(sse(delta('Translate', 'stop'), usage(300, 4), '[DONE]')); }});
+  await s.pay();
+  const {id: file} = await (await fetch(`${s.base}/api/files?name=kettle.txt`, {method: 'POST', body: 'The German kettle is blue.', headers: {origin: s.base, cookie: s.cookie()}})).json();
+  for (let i = 0; i < 30; i++) assert.equal((await s.json('POST', '/api/skills', {name: `Skill ${i}`, description: 'Something', instructions: 'Do it.'})).status, 201);
+  const prepare = s.db.prepare.bind(s.db), ask = async () => { searches = 0; const from = s.calls.cloud.length; assert.equal((await s.chat({content: 'Which German kettle?', skill: 'auto', useFiles: true})).last.type, 'done'); return s.calls.cloud.slice(from); };
+  let searches = 0;
+  s.db.prepare = sql => { if (sql.includes('passage_index MATCH')) searches++; return prepare(sql); };
+  assert.match(JSON.stringify((await ask()).at(-1).body), /kettle is blue/);
+  assert.ok(searches > 0 && searches <= 6, `${searches} queries of the index`);
+  // Deleted while the skill is chosen: the answer must not come from it any more.
+  choosing = async () => assert.equal((await s.json('DELETE', `/api/files/${file}`)).status, 200);
+  const sent = await ask();
+  assert.ok(sent.length >= 2 && !JSON.stringify(sent).includes('kettle is blue'));
+});
+
 test('a free local model still chooses first, and without any helper there is no automatic choice', async t => {
   const local = await startSkills(t, {localModels: ['llama3.2:3b']});
   await local.pay();

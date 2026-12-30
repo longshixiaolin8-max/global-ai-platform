@@ -18,7 +18,13 @@ const MIN_COVERAGE = 0.3; // as in knowledge.mjs
 const RANK_OFFSET = 60;
 const MAX_RECALLED = 4; // more loosely related parts distracted a small model
 
-const cost = list => list.reduce((sum, m) => sum + estimateTokens(m.content), 0);
+// Kept as long as the message: where a skill is chosen, a long chat is measured once for each of up to 55 skills.
+const sizes = new WeakMap();
+const sizeOf = m => {
+  if (!sizes.has(m)) sizes.set(m, estimateTokens(m.content));
+  return sizes.get(m);
+};
+const cost = list => list.reduce((sum, m) => sum + sizeOf(m), 0);
 
 // A model builds on its earlier answers, so it is told what the reader was told: which totals and weekdays in them are wrong.
 // Kept as long as the message, because a request needs it several times and a chat can be very long.
@@ -43,11 +49,11 @@ export function buildContext({system, history: saved, question, maxTokens, recal
   if (start) {
     // With files, a large part of the input is already taken.
     const share = Math.min(maxTokens, room * 1.25);
-    let left = room - cost(messages) - 60; // 60: wording added below
+    let left = room - cost(history.slice(start)) - 60; // 60: wording added below
     const own = [];
     let used = 0;
     for (let i = start - 2; i >= 0; i -= 2) {
-      const size = estimateTokens(history[i].content);
+      const size = sizeOf(history[i]);
       if (size > PASSAGE_TOKENS) continue; // pasted text; its matching parts can still be found below
       if (used + size > Math.min(share * OWN_WORDS, left)) break;
       used += size;

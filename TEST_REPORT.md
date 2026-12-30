@@ -1,11 +1,11 @@
-# Test report — 2026-12-28 (0.129.0-alpha)
+# Test report — 2026-12-28 (0.130.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 495 passed, 0 failed |
+| `npm test` | 497 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.68.0-alpha. A run before it was stopped by its time limit of 280 s after 15 steps, while `npm run check` ran at the same time. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 39 of 39 steps: a phone on its side, a web search without results, 50 projects, 40 pictures and 10 tasks, full memory and 50 skills, photos of a phone, a slow line, the keys keep their place, enlarged pages and large letters, chats and reports after long use, reports and files found by words, another model checks an answer, tasks at a set time, back from Stripe's page before and after the payment is reported, a picture and a report asked for while the connection breaks, a lost connection and a closed page, three plans to choose from, pictures, a change to a larger plan, a passage found by a small cloud model, memory suggestions only after switching them on, questions first by a small cloud model, a skill chosen by a small cloud model, a stopped answer at its real cost, an answer from the web, a declined message, an exact total prepared by the cloud model, the free trial from its offer to its end, a server without a local model, the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
@@ -54,6 +54,22 @@ Measured on 2026-12-30 with `node server/e2e/full-account.mjs <folder>` on this 
 The other 13 steps held up others for less than 0.2 s before and now. Except for the account, "before" and "now" are the middle of three runs each. Afterwards the words of all deleted files leave the search index within 4 minutes, during which others wait up to 0.08 s. Not measured: a server with a slow or shared processor, where everything takes longer.
 
 13 protections were taken out one at a time: 10 were noticed at once, the other 3 after two tests were added.
+
+## Questions about files, and choosing a skill
+Measured on 2026-12-30 with `full-account.mjs` (99 files with 20 million characters, a chat of 1,000 questions, 50 skills) and `everyday.mjs` (about 20 ordinary files). How long all others wait at most, two runs each before (0.129) and now; the higher number is shown. The quarter of a core is imitated.
+
+| | Before | Now | Before, a quarter | Now, a quarter |
+| --- | --- | --- | --- | --- |
+| Question about 20 ordinary files | not measured | not measured | 1.3 s | 0.16 s |
+| Report about them | not measured | not measured | 0.80 s | 0.62 s |
+| Very full account: question about files | 0.26 s | 0.06 s | 1.4 s | 0.27 s |
+| Message in the long chat | 0.19 s | 0.11 s | 1.0 s | 0.56 s |
+| Both together | 0.24 s | 0.13 s | 1.5 s | 0.66 s |
+| Both, with a skill chosen automatically | 4.1 s | 0.17 s | 18 s | 0.84 s |
+| Report | 0.22 s | 0.11 s | 1.2 s | 0.65 s |
+
+- The same 48 questions (many and few files, short and long chat, two models, with and without a choice of the skill, much and little credit) were asked of both versions twice: the 116 requests to the stand-in, the amounts held and the answers were the same to the letter. The first try of this comparison was worthless, because every question was refused with 404.
+- Six changes that undo parts of it were made one at a time; the two new tests noticed all.
 
 ## After a year of use
 Measured on 2026-12-30 with `node server/e2e/after-a-year.mjs <folder>`: 130 customers with 1.2 million paid requests in 12 months (made up; 600 MB), a stand-in for the model. How long all others wait at most, middle of five requests; the whole computer was measured twice, the higher number is shown, the rest once.
