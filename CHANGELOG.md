@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.129.0-alpha — 2026-12-30
+- **The service does not get slower with every payment and answer.** For the first page of a visitor, the credit of a customer and every paid request the app added up all entries of all customers since the start. With 1.2 million of them, which 130 customers leave in a year (estimated), one visitor who opened the first page held up everybody for 8 seconds, and for 35 on an imitated quarter of a core. Now it is a thousandth of a second: the database keeps the sums itself, in the same step in which it writes an entry. An older database is taken over at the first start.
+- `server/e2e/after-a-year.mjs` measures it over HTTP with a year of entries.
+
 ## 0.128.0-alpha — 2026-12-30
 - **An answer takes a sixth of the traffic**: 11 KB instead of 64 for 500 tokens. Every word was sent in a packet of its own, and after each answer the whole list of chats was loaded again. Now the first word is sent at once and the others are collected for a tenth of a second, and only the newest ten chats are asked for. It helps people who pay for each megabyte, and a free server with a limit serves about three times as many customers (estimated).
 - `server/e2e/traffic.mjs` counts what leaves the server, behind the real HTTPS proxy. The 283 KB for opening the app that 0.126 named in `docs/PUBLISHING.md` were wrong: counted without packing. A browser gets 84 KB the first time and 16 KB later.

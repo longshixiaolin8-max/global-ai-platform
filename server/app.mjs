@@ -202,7 +202,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
 
     // What a visitor is told before there is an account. Nothing is named that could not be had right now.
     if (key === 'GET /api/welcome') {
-      const plans = billing ? billing.plans.filter(p => p.creditMicroUsd <= ledger.room()) : [];
+      const free = billing ? ledger.room() : 0, plans = billing ? billing.plans.filter(p => p.creditMicroUsd <= free) : [];
       return send(res, 200, {trialMessages: trialState('', 0)?.messages ?? 0, fromCents: plans.length ? Math.min(...plans.map(p => p.priceCents)) : null});
     }
 

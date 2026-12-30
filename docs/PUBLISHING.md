@@ -23,7 +23,7 @@ The system and the proxy come on top. At most two PDFs and one scan are read at 
 | Render, free | No: files are lost at every new deployment, and it sleeps ([report](https://dev.to/build996/render-free-hosting-review-2026-deploy-web-apps-databases-and-cron-jobs-for-free-b39)) | |
 
 ### How many customers fit
-How long one person can hold up all others: with a very full account `node server/e2e/full-account.mjs <folder>`, with strange input `node server/e2e/odd-input.mjs <folder>`, with ordinary use `node server/e2e/everyday.mjs <folder>`, beside many others `node server/e2e/many-customers.mjs <folder>`, results in `TEST_REPORT.md`; run all four once on the chosen server. `SMALL_MACHINE=0.25,1000` before the command imitates a server with a quarter of a core and 1,000 MB. Do not start the server with `--max-old-space-size`: it takes the place of the memory limit for reading added files.
+How long one person can hold up all others: with a very full account `node server/e2e/full-account.mjs <folder>`, with strange input `node server/e2e/odd-input.mjs <folder>`, with ordinary use `node server/e2e/everyday.mjs <folder>`, beside many others `node server/e2e/many-customers.mjs <folder>`, after a year `node server/e2e/after-a-year.mjs <folder>`, results in `TEST_REPORT.md`; run all five once on the chosen server. `SMALL_MACHINE=0.25,1000` before the command imitates a server with a quarter of a core and 1,000 MB. Do not start the server with `--max-old-space-size`: it takes the place of the memory limit for reading added files.
 
 Measured with `node server/e2e/load.mjs <folder>` on 2026-12-28, with the app on **one processor core** and a stand-in that writes 500 tokens in 10 seconds:
 

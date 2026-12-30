@@ -1,11 +1,11 @@
-# Test report — 2026-12-28 (0.128.0-alpha)
+# Test report — 2026-12-28 (0.129.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 492 passed, 0 failed |
+| `npm test` | 495 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.68.0-alpha. A run before it was stopped by its time limit of 280 s after 15 steps, while `npm run check` ran at the same time. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 39 of 39 steps: a phone on its side, a web search without results, 50 projects, 40 pictures and 10 tasks, full memory and 50 skills, photos of a phone, a slow line, the keys keep their place, enlarged pages and large letters, chats and reports after long use, reports and files found by words, another model checks an answer, tasks at a set time, back from Stripe's page before and after the payment is reported, a picture and a report asked for while the connection breaks, a lost connection and a closed page, three plans to choose from, pictures, a change to a larger plan, a passage found by a small cloud model, memory suggestions only after switching them on, questions first by a small cloud model, a skill chosen by a small cloud model, a stopped answer at its real cost, an answer from the web, a declined message, an exact total prepared by the cloud model, the free trial from its offer to its end, a server without a local model, the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
@@ -54,6 +54,21 @@ Measured on 2026-12-30 with `node server/e2e/full-account.mjs <folder>` on this 
 The other 13 steps held up others for less than 0.2 s before and now. Except for the account, "before" and "now" are the middle of three runs each. Afterwards the words of all deleted files leave the search index within 4 minutes, during which others wait up to 0.08 s. Not measured: a server with a slow or shared processor, where everything takes longer.
 
 13 protections were taken out one at a time: 10 were noticed at once, the other 3 after two tests were added.
+
+## After a year of use
+Measured on 2026-12-30 with `node server/e2e/after-a-year.mjs <folder>`: 130 customers with 1.2 million paid requests in 12 months (made up; 600 MB), a stand-in for the model. How long all others wait at most, middle of five requests; the whole computer was measured twice, the higher number is shown, the rest once.
+
+| | Before (0.128) | Now | Before, a quarter of a core | Now, a quarter |
+| --- | --- | --- | --- | --- |
+| A visitor sees the first page | 7.9 s | 0.001 s | 35 s | 0.001 s |
+| A customer opens the app or has got an answer (credit and plans) | 2.0 s | 0.001 s | 8.6 s | 0.001 s |
+| A customer writes a message | 0.09 s | 0.006 s | 0.38 s | 0.012 s |
+| A customer opens the list of costs | 0.06 s | 0.08 s | 0.20 s | 0.21 s |
+
+- After one month (100,000 requests) the first page held up others for 0.5 s before, on a quarter of a core for 2.0 s; now 0.001 s.
+- The sums are money, so a test does 1,000 random payments, refunds, holds, charges, repeated charges and undone steps over several months, and after each compares the sums with all entries added up. Another takes over an older database, a third looks at how the database would search and fails if a request of a customer reads all entries.
+- Nine changes that undo parts of it were made one at a time; the tests noticed all.
+- The queries of all tests were collected, and those that read a whole table were looked at: no others were found that a customer's request makes and that grow with the number of requests.
 
 ## Traffic of one customer
 Measured on 2026-12-30 with `node server/e2e/traffic.mjs <caddy> <folder>`: Chromium, Caddy with HTTPS and HTTP/2 as in `docs/PUBLISHING.md`, 100 chats, a stand-in that writes 500 tokens in 5 seconds. Counted at the proxy, with 52 bytes added for each packet (calculated, packets counted from the pieces that arrived).

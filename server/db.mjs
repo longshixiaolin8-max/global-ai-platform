@@ -253,6 +253,28 @@ export const MIGRATIONS = [`
     FROM old_index i JOIN passages p ON p.id=i.rowid JOIN documents d ON d.id=p.document_id JOIN owners o ON o.user_id=d.user_id;
   DROP TABLE old_index;
   DELETE FROM unindexed;
+`, `
+  -- Sums that are needed for every paid request. Adding up all entries of all customers each time took a second after a year of use.
+  -- Entries are never changed or deleted, and a request is settled once, so each of them is counted here exactly once, in the same transaction.
+  CREATE TABLE account_totals (account_id TEXT PRIMARY KEY, amount_micro_usd INTEGER NOT NULL) STRICT, WITHOUT ROWID;
+  INSERT INTO account_totals SELECT account_id, sum(amount_micro_usd) FROM ledger_entries GROUP BY account_id;
+  CREATE TRIGGER ledger_total AFTER INSERT ON ledger_entries BEGIN
+    INSERT INTO account_totals VALUES (new.account_id, new.amount_micro_usd)
+      ON CONFLICT (account_id) DO UPDATE SET amount_micro_usd=amount_micro_usd+excluded.amount_micro_usd;
+  END;
+  CREATE TABLE month_costs (month TEXT PRIMARY KEY, micro_usd INTEGER NOT NULL) STRICT, WITHOUT ROWID; -- '2026-12', of the time of the request in UTC
+  INSERT INTO month_costs SELECT strftime('%Y-%m', created_at/1000, 'unixepoch'), sum(actual_cost_micro_usd) FROM reservations
+    WHERE state='settled' AND actual_cost_micro_usd>0 GROUP BY 1;
+  CREATE TRIGGER month_cost AFTER UPDATE OF state ON reservations WHEN new.state='settled' AND old.state<>'settled' AND new.actual_cost_micro_usd>0 BEGIN
+    INSERT INTO month_costs VALUES (strftime('%Y-%m', new.created_at/1000, 'unixepoch'), new.actual_cost_micro_usd)
+      ON CONFLICT (month) DO UPDATE SET micro_usd=micro_usd+excluded.micro_usd;
+  END;
+  CREATE TRIGGER month_cost_new AFTER INSERT ON reservations WHEN new.state='settled' AND new.actual_cost_micro_usd>0 BEGIN
+    INSERT INTO month_costs VALUES (strftime('%Y-%m', new.created_at/1000, 'unixepoch'), new.actual_cost_micro_usd)
+      ON CONFLICT (month) DO UPDATE SET micro_usd=micro_usd+excluded.micro_usd;
+  END;
+  CREATE INDEX reservations_held ON reservations(account_id) WHERE state='reserved';
+  CREATE INDEX ledger_credits ON ledger_entries(reference, amount_micro_usd) WHERE kind='credit';
 `];
 
 /** For work that costs money or leaves something behind: the browser chooses the id, so that asking twice, after a lost connection, does not start it twice.

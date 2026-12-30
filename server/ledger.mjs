@@ -158,8 +158,7 @@ export class Ledger {
   earned({monthlyMicroUsd = 0, disputeMicroUsd = 0, feeBps = 0, feeFixedMicroUsd = 0} = {}, now = Date.now(), until = now) {
     const {first, disputes, refunded, refunds} = this.#db.prepare(`SELECT min(created_at) AS first, coalesce(sum(disputed),0) AS disputes,
       coalesce(sum(refunded_cents),0) AS refunded, coalesce(sum(refunded_cents>0),0) AS refunds FROM payments`).get();
-    const {n: unpaid} = this.#db.prepare(`SELECT coalesce(-sum(min(n,0)),0) AS n FROM
-      (SELECT sum(amount_micro_usd) AS n FROM ledger_entries GROUP BY account_id)`).get();
+    const {n: unpaid} = this.#db.prepare('SELECT coalesce(-sum(min(amount_micro_usd,0)),0) AS n FROM account_totals').get();
     const months = first === null ? 0 : Math.max(1, Math.ceil((now - first) / MONTH_MS));
     return this.profit(until) - months * monthlyMicroUsd - disputes * disputeMicroUsd - refunded * feeBps - refunds * feeFixedMicroUsd - unpaid; // a cent has 10,000 micro-dollars, and so has 100% basis points
   }
@@ -187,8 +186,7 @@ export class Ledger {
   }
 
   balance(accountId) {
-    const settled = this.#db.prepare(
-      'SELECT COALESCE(SUM(amount_micro_usd),0) AS n FROM ledger_entries WHERE account_id=?').get(accountId).n;
+    const settled = this.#db.prepare('SELECT amount_micro_usd AS n FROM account_totals WHERE account_id=?').get(accountId)?.n ?? 0;
     const held = this.#db.prepare(`SELECT COALESCE(SUM(max_cost_micro_usd),0) AS n
       FROM reservations WHERE account_id=? AND state='reserved'`).get(accountId).n;
     return {settledMicroUsd: settled, heldMicroUsd: held, availableMicroUsd: settled - held};
@@ -236,18 +234,14 @@ export class Ledger {
 
   /** Money spent this UTC month plus every open hold, across all accounts. */
   platformCommitted(now = Date.now()) {
-    const period = usagePeriod(now, 'calendar_month');
-    return this.#db.prepare(`SELECT
-      (SELECT COALESCE(SUM(actual_cost_micro_usd),0) FROM reservations
-        WHERE state='settled' AND created_at>=? AND created_at<?) +
+    return this.#db.prepare(`SELECT COALESCE((SELECT micro_usd FROM month_costs WHERE month=?),0) +
       (SELECT COALESCE(SUM(max_cost_micro_usd),0) FROM reservations WHERE state='reserved') AS n`)
-      .get(Date.parse(period.start), Date.parse(period.endExclusive)).n;
+      .get(new Date(now).toISOString().slice(0, 7)).n;
   }
 
   /** Credit that customers have paid for or got as a trial, and not used. */
   unusedCredit() {
-    return this.#db.prepare(`SELECT COALESCE(SUM(max(n,0)),0) AS n FROM
-      (SELECT SUM(amount_micro_usd) AS n FROM ledger_entries GROUP BY account_id)`).get().n;
+    return this.#db.prepare('SELECT COALESCE(SUM(max(amount_micro_usd,0)),0) AS n FROM account_totals').get().n;
   }
 
   /** Totals since the start, for the operator. */

@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.128.0-alpha)
+# State — 2026-12-28 (0.129.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -31,7 +31,7 @@ Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 - Backup command for operators, checked by opening the copy and reading a chat from it.
 - Behind a real HTTPS proxy (Caddy) on one computer: texts for customers instead of for the owner of the computer (`forCustomers` in `server/web/i18n.js`), protected cookie, answers bit by bit, stop, one sign-in limit per visitor.
 - Interface in English and Japanese. File search in space-separated languages and in Chinese, Japanese, Korean and Thai.
-- `server/ledger.mjs`: durable, atomic quota and prepaid ledger. Quota is live in the app.
+- `server/ledger.mjs`: durable, atomic quota and prepaid ledger. Quota is live in the app. The balance and the sums of all customers are kept up to date by the database itself, so they take no longer after years (`server/e2e/after-a-year.mjs`).
 
 ## Built and tested only with stand-ins
 - Three paid plans with their own margins (owner, 2026-12-28). Prices are a proposal. $10 pays for enough messages, but chat alone is free elsewhere: what makes it worth paying is in `docs/PAID_AI.md`.

@@ -25,6 +25,7 @@ Read `STATE.md` (what works, known debt) and `ROADMAP.md` (what is next) before 
 - Two model measurements at the same time spoil each other.
 - One process serves everybody and SQLite calls block it: whatever grows with an account goes in small steps with `setImmediate` in between. Measure with `server/e2e/full-account.mjs`, and with `SMALL_MACHINE=0.25,1000` before it as on a small server.
 - Whatever is searched must be found by its owner first, never in the data of all customers and filtered afterwards. Measure with `server/e2e/many-customers.mjs`.
+- Never add up all entries of all customers in a request: `ledger_entries` and `reservations` only grow. The sums are in `account_totals` and `month_costs`, kept by triggers. Measure with `server/e2e/after-a-year.mjs`.
 - What a customer pays for is sent with `paidRequest()`, never with `fetch()`.
 - A pattern like `\s*x` or `(`+)…\1` is quadratic on one sign repeated; input can be 100,000 characters of it. New text functions go into `test/server-odd-input.test.mjs`.
 - The base instruction for models is in `server/prompt.mjs`; the measuring scripts import it. Never copy it into a script.
