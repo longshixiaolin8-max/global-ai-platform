@@ -11,7 +11,7 @@ export const MAX_SKILL_TOKENS = 800;
 
 /** Reads the common SKILL.md format: a name and description between --- lines, then instructions. */
 export function parseSkill(text) {
-  const match = /^\ufeff?---\s*\n([\s\S]*?)\n---\s*(?:\n([\s\S]*))?$/.exec(text.replace(/\r\n?/g, '\n'));
+  const match = /^\ufeff?---[^\S\n]*\n([\s\S]*?)\n---[^\S\n]*(?:\n([\s\S]*))?$/.exec(text.replace(/\r\n?/g, '\n'));
   if (!match) return null;
   const fields = {};
   const lines = match[1].split('\n');

@@ -7,7 +7,7 @@ const HEADING = /^ {0,3}(#{1,6})\s+(\S.*)$/;
 const RULE = /^ {0,3}(?:(?:- ?){3,}|(?:\* ?){3,}|(?:_ ?){3,})\s*$/;
 const ITEM = /^(\s*)([-*+•]|\d{1,9}[.)])\s+(.*)$/;
 const DIVIDER = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
-const INLINE = /(`+)([^`\n]+)\1(?!`)|\*\*([^\n]+?)\*\*|(?<![\w*])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?![\w*])|\[([^\]\n]{1,300})\]\((https?:\/\/[^\s()<>]{1,2000})\)/g;
+const INLINE = /(?<!`)(`+)([^`\n]+)\1(?!`)|\*\*([^\n]+?)\*\*|(?<![\w*])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?![\w*])|\[([^\]\n]{1,300})\]\((https?:\/\/[^\s()<>]{1,2000})\)/g;
 
 /** [{type: 'text'|'code'|'strong'|'em'|'link', text?, children?, url?}] */
 export function parseInline(text) {
@@ -37,9 +37,11 @@ const cells = line => {
   const parts = line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/);
   return parts.map(c => c.trim().replaceAll('\\|', '|'));
 };
+const MAX_COLUMNS = 100; // a browser takes seconds for some thousands, or gives up
 const width = space => space.replaceAll('\t', '    ').length;
 
-/** Blocks: heading {level, text}, paragraph {text}, code {text}, quote {children}, list {ordered, start, items: [{text, children}]}, table {head, rows}, rule. */
+/** Blocks: heading {level, text}, paragraph {text}, code {text}, quote {children}, list {ordered, start, items: [{text, children}]}, table {head, rows}, rule.
+ * A row may have fewer cells than the head: filled up, a table with many columns would be too much for the browser. */
 export function parseMarkdown(text) {
   return blocks(text.replace(/\r\n?/g, '\n').split('\n'), 0);
 }
@@ -66,12 +68,11 @@ function blocks(lines, depth) {
     if (heading) { flush(); result.push({type: 'heading', level: heading[1].length, text: withoutClosing(heading[2])}); continue; }
     if (RULE.test(line)) { flush(); result.push({type: 'rule'}); continue; }
     if (line.includes('|') && lines[i + 1]?.includes('-') && lines[i + 1].includes('|') && DIVIDER.test(lines[i + 1])
-      && cells(line).length === cells(lines[i + 1]).length) {
+      && cells(line).length === cells(lines[i + 1]).length && cells(line).length <= MAX_COLUMNS) {
       flush();
       const head = cells(line), rows = [];
       for (i += 2; i < lines.length && lines[i].includes('|') && lines[i].trim(); i++) {
-        const row = cells(lines[i]).slice(0, head.length);
-        rows.push([...row, ...Array(head.length - row.length).fill('')]);
+        rows.push(cells(lines[i]).slice(0, head.length));
       }
       i--;
       result.push({type: 'table', head, rows});

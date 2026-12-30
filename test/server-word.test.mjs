@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {isWord, readWord} from '../server/word.mjs';
-import {Knowledge} from '../server/knowledge.mjs';
+import {Knowledge, prepareText} from '../server/knowledge.mjs';
 import {openDatabase} from '../server/db.mjs';
 import {zip} from './fixtures/zip.mjs';
 
@@ -72,6 +72,6 @@ test('files made to use up memory or time are stopped quickly', () => {
 test('a question finds the clause of a Word file', () => {
   const db = openDatabase(), knowledge = new Knowledge(db);
   db.exec("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES ('u','u@example.com','x','free',0)");
-  assert.equal(knowledge.addText('u', 'rental-agreement.docx', readWord(file('rental-agreement.docx')).text).ok, true);
+  assert.equal(knowledge.keep('u', 'rental-agreement.docx', prepareText('rental-agreement.docx', readWord(file('rental-agreement.docx')).text)).ok, true);
   assert.match(knowledge.search('u', 'How much does a late payment cost?')[0].content, /2\.2 A late payment costs 15 euros/);
 });

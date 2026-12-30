@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.125.0-alpha — 2026-12-30
+- **A long answer from a fast model no longer freezes the page**: every piece drew the whole answer again. An answer of 13,000 characters in 3,200 pieces held up the browser for 19 seconds when it came at once, and for 5 seconds at the speed of a fast cloud model; now for less than 0.1.
+- **Answers with thousands of parts open at once**: 25,000 headings took 14 seconds, now 0.3. A table with more than 100 columns is shown as text; one with 8,000 held up the page for more than 40 seconds.
+- **Strange files stop nobody else**: a text file of a megabyte of empty lines stopped the server for more than 20 seconds. Files are now read in a thread of their own, with limits for time and memory. An Excel file with 290,000 cells held up all others for 1.8 seconds, now for 0.3.
+- After the last project was deleted, the window could change its buttons a moment later on a slow line. It now changes at once.
+- Patterns that were slow on one sign repeated many times were rewritten, for messages, answers, skills and reports.
+
 ## 0.124.0-alpha — 2026-12-30
 - **Deleting a full account no longer stops the server for everybody**: with 99 files of 200,000 characters nobody was answered for 50 seconds, now for less than 0.1. Deleting one such file took a second, now 0.04. The file is gone at once; its words leave the search index in the background, also after a restart.
 - **A message in a very long chat, a question about many files and a report hold up others for less than half a second**, down from up to 1.1 seconds, and the first two are answered sooner.

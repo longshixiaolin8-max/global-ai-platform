@@ -275,6 +275,23 @@ test('PDF, PowerPoint and Excel upload: stored by page, larger limit than text, 
   }
 });
 
+test('a file is not kept when the person leaves or deletes the account while it is read', async t => {
+  const {client, db} = await start(t), c = client();
+  await c.signUp();
+  const table = Buffer.from(`day;amount\n${Array.from({length: 55_000}, (_, i) => `2026-12-10;${i},5`).join('\n')}`); // 0.9 MB, takes half a second or more
+  const upload = signal => fetch(`${c.base}/api/files?name=long.csv`, {method: 'POST', signal, headers: {origin: c.base, cookie: c.cookie()}, body: table});
+  const stored = () => db.prepare('SELECT COUNT(*) AS n FROM documents').get().n, leave = new AbortController();
+  setTimeout(() => leave.abort(), 150);
+  await assert.rejects(upload(leave.signal));
+  await new Promise(resolve => setTimeout(resolve, 1500));
+  assert.equal(stored(), 0);
+  const adding = upload();
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.equal((await c.call('DELETE', '/api/me', {password: PASSWORD})).status, 200);
+  assert.equal((await adding).status, 401);
+  assert.equal(stored(), 0);
+});
+
 test('a total over a table is worked out by the program, and shown with how it came about', async t => {
   const {client, behaviour, db} = await start(t, {plans: {free: {weeklyUnits: 50, monthlyUnits: 50, maxConcurrent: 2}}});
   const c = client();

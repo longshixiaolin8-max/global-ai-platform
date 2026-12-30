@@ -26,9 +26,9 @@ test('lists: nested, numbered with gaps, with code inside', () => {
   assert.equal(parseMarkdown('Intro:\n- a\n- b').length, 2);
 });
 
-test('tables need a divider and always have full rows', () => {
+test('tables need a divider, and a row may be shorter than the head', () => {
   assert.deepEqual(parseMarkdown('| Name | Price |\n|:--|--:|\n| A \\| B | 5 |\n| C |\ntext'), [
-    {type: 'table', head: ['Name', 'Price'], rows: [['A | B', '5'], ['C', '']]}, {type: 'paragraph', text: 'text'}]);
+    {type: 'table', head: ['Name', 'Price'], rows: [['A | B', '5'], ['C']]}, {type: 'paragraph', text: 'text'}]);
   assert.equal(parseMarkdown('a | b\nc | d')[0].type, 'paragraph');
 });
 

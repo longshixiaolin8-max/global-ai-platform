@@ -7,7 +7,7 @@ import {estimateTokens} from './local-ai.mjs';
 import {say, todayLine} from './dates.mjs';
 import {terms} from './knowledge.mjs';
 import {languageOf, SCRIPT_LANGUAGES} from './languages.mjs';
-import {headingsAbove, periodsIn, sentencesIn, within} from './periods.mjs';
+import {fileWithin, headingLines, headingsAbove, periodsIn, sentencesIn, within} from './periods.mjs';
 import {hasTables, rowsOf} from './sheets.mjs';
 import {wrongSums} from './web/arithmetic.js';
 import {FILE_DAY, FILE_SUM, literal, readable, sawPartOfTable} from './web/markdown.js';
@@ -153,7 +153,7 @@ export function splitClaims(text) {
     if (!plain || /^#/.test(plain) || /[:：]$/.test(plain)) continue;
     for (const segment of sentencesIn(plain)) {
       const citations = [...segment.matchAll(/\[([\d,\s]+)\]/g)].flatMap(m => m[1].split(',').map(Number));
-      const claim = segment.replace(/\s*\[[\d,\s]+\]/g, '').trim().replace(/,(?=[.!?]$)/, '').replace(/,$/, '.');
+      const claim = segment.replace(/(?<!\s)\s*\[[\d,\s]+\]/g, '').trim().replace(/,(?=[.!?]$)/, '').replace(/,$/, '.');
       if (/[\p{L}\p{N}]/u.test(claim)) claims.push({text: claim, citations: [...new Set(citations)]});
     }
   }
@@ -168,7 +168,7 @@ const figures = text => [...text.normalize('NFKC').replace(/(\d{1,2}):00(?!\d)/g
   .map(({0: whole, 1: integer, 3: fraction, 4: unit, index, input}) => {
     const scale = UNITS[unit] ?? 1, values = [Number(integer.replace(/\D/g, '') + (fraction ? `.${fraction}` : ''))];
     if (/^\d+[.,]\d{3}$/.test(integer) && !fraction) values.push(Number(integer.replace(',', '.')));
-    if (values[0] >= 1 && values[0] < 12 && (PM_BEFORE.test(input.slice(0, index)) || PM_AFTER.test(input.slice(index + whole.length)))) values.push(values[0] + 12);
+    if (values[0] >= 1 && values[0] < 12 && (PM_BEFORE.test(input.slice(Math.max(0, index - 10), index)) || PM_AFTER.test(input.slice(index + whole.length, index + whole.length + 20)))) values.push(values[0] + 12);
     return values.map(v => v * scale);
   });
 
@@ -263,10 +263,10 @@ function byNegation(text) {
   return [parts.yes?.join(' ') ?? '', parts.no?.join(' ') ?? ''];
 }
 function covers(whole, part, counts, same) {
-  const present = new Set(terms(whole)), own = figures(part), known = figures(whole);
+  const present = new Set(terms(whole)), own = figures(part), known = figures(whole), values = new Set(known.flat());
   // With a second figure in it, the words may belong to that one: "ten years of service give 25 days, all others 20".
   // Not if both come from the same sentence of the file.
-  return own.every(values => values.some(v => known.flat().includes(v))) && terms(part).filter(counts).every(t => present.has(t))
+  return own.every(figure => figure.some(v => values.has(v))) && terms(part).filter(counts).every(t => present.has(t))
     && (!own.length || own.length === known.length || same());
 }
 
@@ -363,24 +363,27 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
   onProgress({step: 'planning'});
   // What belongs to another time is taken out before the model sees it: told the date, small models still mixed the years.
   const periods = today ? periodsIn(topic, today) : [], left = new Set();
+  const headings = new Map(); // of each file that is asked about; reading a long one again for every passage takes seconds
+  const above = ({name, startLine}) => {
+    if (!periods.length) return [];
+    if (!headings.has(name)) headings.set(name, headingLines(files.find(f => f.name === name)?.content ?? ''));
+    return headingsAbove(headings.get(name), startLine ?? 1);
+  };
   const inTime = passage => {
-    const {text, dropped} = within(passage.content, periods, headingsAbove(files.find(f => f.name === passage.name)?.content ?? '', passage.startLine ?? 1));
+    const {text, dropped} = within(passage.content, periods, above(passage));
     for (const sentence of dropped) left.add(`${passage.documentId}\n${sentence}`);
     return {...passage, content: text, whole: passage.content};
   };
   const hasFacts = passage => passage.content.split('\n').some(line => line.trim() && !/^\s*#/.test(line));
   const time = periods.length ? {periods: periods.map(p => ({words: p.words, from: isoDay(p.from), to: isoDay(p.to)}))} : {};
   const current = [];
-  for (const file of files) {
-    current.push({...file, content: within(file.content, periods).text});
-    if (periods.length) await setImmediate(); // a megabyte can take a second: let others in between
-  }
+  for (const file of files) current.push({...file, content: await fileWithin(file.content, periods)});
   if (periods.length && !current.some(hasFacts)) return {title: topic, sections: [], sources: [], stats: caller.stats, ...time, otherTimes: 0};
   await setImmediate(); // files up to the limit take a quarter of a second each time
   let outline = outlineOf(current, maxOutlineTokens);
   await setImmediate();
   if (find && !outline.complete) outline = outlineOf(current, maxOutlineTokens, (await find(topic)).map(passage =>
-    ({...passage, passage, content: within(passage.content, periods, headingsAbove(files.find(f => f.name === passage.name)?.content ?? '', passage.startLine ?? 1)).text})));
+    ({...passage, passage, content: within(passage.content, periods, above(passage)).text})));
   const request = today ? `${topic}\n(${todayLine(today).trim()}${periods.filter(p => p.words).map(p => ` “${p.words}” means ${isoDay(p.from)} to ${isoDay(p.to)}.`).join('')})` : topic;
   const plan = await planReport({caller, topic, request, outline});
   const sources = [], sections = [], seen = new Set(), quoted = new Set(), written = [];
@@ -501,14 +504,18 @@ export function outlineOf(files, maxTokens, found = []) {
       const text = all[i], above = all[i - 1] ?? '', starts = !above || ENDS.test(above) || above.startsWith('#') || (above.length < (i - 1 === top ? 60 : 30) && !/^\p{Ll}/u.test(text));
       return {line: i + 1, text, fact: starts && ENDS.test(text) && !text.startsWith('#'), first: i === top};
     };
-    if (estimateTokens(all.filter(Boolean).map(text => `000. ${name.slice(0, 60)}: ${text}`).join('\n')) <= share) {
+    let least = 0; // of tokens; for a long file the exact number takes a second and is not needed
+    for (const text of all) if ((least += text.length / 4) > share) break;
+    if (least <= share && estimateTokens(all.filter(Boolean).map(text => `000. ${name.slice(0, 60)}: ${text}`).join('\n')) <= share) {
       for (const part of all.flatMap((text, i) => text ? [every(i)] : [])) lines.push(`${parts.push({name, ...part})}. ${name.slice(0, 60)}: ${part.text}`);
       continue;
     }
     complete = false;
+    const chosen = shown.get(name);
     let left = share, any = false;
     for (const [index, line] of all.entries()) {
-      const own = shown.get(name).filter(l => l.line === index + 1).sort((a, b) => a.passage.position - b.passage.position);
+      if (!left && !chosen.length) break; // nothing more fits
+      const own = chosen.filter(l => l.line === index + 1).sort((a, b) => a.passage.position - b.passage.position);
       for (const part of own) {
         const {fact, first} = all[part.line - 1] === part.text ? every(part.line - 1) : {fact: false, first: false}; // a part of a line may be half a sentence
         lines.push(`${parts.push({name, ...part, fact, first})}. ${name.slice(0, 60)}: ${part.text}`);

@@ -1,5 +1,6 @@
 // "Last month" as exact days, and which sentences of a file belong to another time. No model is asked:
 // told today's date, small models still put last year into a report about this year (docs/EXPERIMENTS.md).
+import {setImmediate} from 'node:timers/promises';
 import {anyOf, dayOf, DATES, lower, MONTHS} from './dates.mjs';
 
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -64,12 +65,13 @@ export function timesIn(text, isHeading = false) {
 /** Sentences, without ending one at the point of "3. Februar". */
 export function sentencesIn(text) {
   const sentences = [];
-  for (const {segment} of new Intl.Segmenter('en', {granularity: 'sentence'}).segment(text)) {
+  for (const {segment} of segmenter.segment(text)) {
     if (ENDS_IN_DAY.test(sentences.at(-1) ?? '') && STARTS_WITH_MONTH.test(lower(segment))) sentences.push(sentences.pop() + segment);
     else sentences.push(segment);
   }
   return sentences;
 }
+const segmenter = new Intl.Segmenter('en', {granularity: 'sentence'}); // making one takes longer than reading a line
 const ENDS_IN_DAY = /(?<!\d)\d{1,2}\.\s+$/, STARTS_WITH_MONTH = new RegExp(`^(?:${anyOf(MONTHS)})(?!\\p{L})`, 'u');
 
 /** The time a request is about: [{words, from, to}]. Empty when it names none in words like "last month", or when other times matter too. */
@@ -88,23 +90,27 @@ export function periodsIn(request, today) {
 
 // The date of a heading counts for the lines below it, also under a smaller heading without a date.
 const headingTimes = line => OPEN.test(line) ? null : timesIn(line, true); // null: open to all times
+const levelOf = line => /^#*/.exec(line.trim())[0].length;
 function under(headings, line) {
-  const level = /^#*/.exec(line.trim())[0].length;
+  const level = levelOf(line);
   return [...headings.filter(h => h.level < level), {level, times: headingTimes(line)}];
 }
 const inForce = headings => headings.findLast(h => !h.times || h.times.length)?.times ?? [];
 const isHeading = line => /^\s*#{1,6}\s/.test(line);
 
-/** The headings that stand above a line (from 1) of a file. A passage does not show them all. */
-export function headingsAbove(text, line) {
-  let headings = [];
-  for (const above of text.split('\n').slice(0, line - 1)) if (isHeading(above)) headings = under(headings, above);
-  return headings;
+/** The headings of a file with their lines (from 1): [[line, heading]]. */
+export const headingLines = text => text.split('\n').flatMap((line, i) => isHeading(line) ? [[i + 1, line]] : []);
+/** Those that stand above a line. A passage does not show them all. */
+export function headingsAbove(lines, line) {
+  const found = [];
+  for (const [, heading] of lines.slice(0, lines.findLastIndex(([at]) => at < line) + 1).reverse())
+    if (!found.length || levelOf(heading) < levelOf(found[0])) found.unshift(heading);
+  return found.reduce(under, []);
 }
 
 /** The text without the sentences that belong only to other times, on the same lines as before. */
 export function within(text, periods, headings = []) {
-  if (!periods.length) return {text, dropped: []};
+  if (!periods.length) return {text, dropped: [], headings};
   const fits = times => !times?.length || times.some(([from, to]) => periods.some(p => from <= p.to && to >= p.from));
   const dropped = [];
   const lines = text.split('\n').map(line => {
@@ -120,5 +126,21 @@ export function within(text, periods, headings = []) {
       return fits(times);
     }).join('');
   });
-  return {text: lines.join('\n'), dropped};
+  return {text: lines.join('\n'), dropped, headings};
+}
+
+const AT_ONCE = 100_000; // characters; the strangest lines take 0.15 seconds
+/** What within() leaves of a whole file. Others are served in between. */
+export async function fileWithin(text, periods) {
+  if (!periods.length) return text;
+  const parts = [];
+  for (let at = 0, headings = []; at <= text.length;) {
+    const next = text.indexOf('\n', at + AT_ONCE), end = next < 0 ? text.length : next;
+    const part = within(text.slice(at, end), periods, headings);
+    parts.push(part.text);
+    headings = part.headings;
+    at = end + 1;
+    await setImmediate();
+  }
+  return parts.join('\n');
 }

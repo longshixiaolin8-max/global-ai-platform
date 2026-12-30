@@ -16,6 +16,8 @@ const ANSWERS = {
   Hostile: '<img src=x onerror="window.hacked=1"><script>window.hacked=1</script>\n\n![x](https://evil.example/p.png)\n\n[click](javascript:window.hacked=1)\n\n[https://bank.example](https://evil.example/?q=secret)',
   'Add up my trips': '**Total: 340,000 yen**\n\n- Tokyo and Osaka: 50,000 + 53,000 = 103,000 yen\n- All: 50,000 + 53,000 + 52,000 + 70,000 + 45,000 = **340,000 yen**',
   'Plan my week': '- **Tuesday, 28 December 2026**: legs\n- Wednesday, 29 December 2026: rest\n- Friday, 1 January 2027: run',
+  Long: Array.from({length: 150}, (_, i) => `### Part ${i}\n\nA **bold** sentence with \`code\` about part ${i}.\n\n- one item\n- another item`).join('\n\n'),
+  'Many headings': '# a\n'.repeat(20_000), 'Wide table': `${'|a'.repeat(8000)}|\n${'|-'.repeat(8000)}|\n${'|b|\n'.repeat(16_000)}`, 'Short row': 'As asked:\n\n| a | b | c |\n|---|---|---|\n| 1 |',
   Arabic: '## خطة\n\n1. الوصول\n2. الغداء مع **الأصدقاء**\n\n| الوقت | المكان |\n|---|---|\n| 10:00 | الحديقة |',
 };
 let fail = false, hold = null, cut = null;
@@ -34,7 +36,7 @@ const ai = {models: async () => ['stand-in', ...(choice ? ['qwen3.5:4b'] : [])],
     for (let i = 0; i < text.length; i += 7) yield {text: text.slice(i, i + 7)};
     yield {done: true, finishReason: 'stop'};
   }};
-const db = openDatabase(), app = createApp({db, ai, plans: {free: {weeklyUnits: 50, monthlyUnits: 50, maxConcurrent: 2}}});
+const db = openDatabase(), app = createApp({db, ai, plans: {free: {weeklyUnits: 60, monthlyUnits: 60, maxConcurrent: 2}}});
 app.listen(0, '127.0.0.1');
 await once(app, 'listening');
 const browser = await chromium.launch(), shots = process.argv[2];
@@ -123,6 +125,26 @@ try {
   assert.deepEqual(outside, []);
   ok('hostile answers run nothing and load nothing');
 
+  // A fast model writes hundreds of pieces a second; drawn each time, 13,000 characters held up the browser for 19 seconds.
+  await page.evaluate(() => {
+    window.drawn = 0;
+    new MutationObserver(changes => { window.drawn += changes.some(c => c.target.classList?.contains('answer-text')); }).observe(document.querySelector('#messages'), {childList: true, subtree: true});
+  });
+  answer = await ask('Long');
+  const drawn = await page.evaluate(() => window.drawn), pieces = ANSWERS.Long.length / 7;
+  assert.ok(drawn > 0 && drawn < pieces / 4, `drawn ${drawn} times for ${Math.round(pieces)} pieces`);
+  assert.equal(await answer.locator('h2').count(), 150, 'the end is there too');
+  for (const [name, selector, number, most] of [['Many headings', 'h2', 20_000, 5000], ['Wide table', 'table', 0, 5000]]) {
+    const started = Date.now();
+    answer = await ask(name);
+    assert.equal(await answer.locator(selector).count(), number, name);
+    assert.ok(Date.now() - started < most, `${name}: ${Date.now() - started} ms`);
+  }
+  answer = await ask('Short row');
+  assert.deepEqual(await answer.locator('td').evaluateAll(cells => cells.map(c => c.colSpan)), [1, 2]);
+  assert.equal(await answer.locator('p, li').first().getAttribute('dir'), 'auto');
+  ok('long and strange answers do not hold up the browser');
+
   answer = await ask('Add up my trips');
   const corrected = 'This answer contains a wrong calculation. Checked by the app: 50,000 + 53,000 + 52,000 + 70,000 + 45,000 = 270,000, not 340,000 yen.';
   assert.deepEqual(await answer.locator('.warning').allInnerTexts(), [corrected]);
@@ -163,7 +185,7 @@ try {
   assert.match(saved, /^# My weekend\n\n> Plan\n\n## Weekend in Kanazawa[^]*\| 10:00 \|[^]*\*stand-in\*\n$/);
   ok('a chat can be downloaded as one readable file');
   await page.locator('#search').fill('');
-  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 4);
+  await page.waitForFunction(() => document.querySelectorAll('#conversations li').length === 8);
   await page.getByRole('button', {name: 'Edit question'}).click();
   assert.equal(await page.locator('#input').inputValue(), 'Plan');
   await page.locator('#cancel-edit').click();
@@ -632,9 +654,12 @@ try {
     await shot('project-menu-ja-phone');
     await page.locator('#open-projects').click();
     const asked = page.waitForEvent('dialog').then(d => { const text = d.message(); return d.accept().then(() => text); });
+    // On a slow line too the window changes at once, so that no button goes away under the finger.
+    await page.route('**/api/conversations*', async route => { await new Promise(resolve => setTimeout(resolve, 1000)); await route.continue(); }, {times: 1});
     await dialog.locator('li', {hasText: 'Garden'}).getByRole('button', {name: '削除'}).click();
     assert.match(await asked, /消えません/);
     await dialog.getByText('プロジェクトはまだありません。').waitFor();
+    assert.equal(await page.locator('#project-form').isVisible(), true, 'the form comes with the empty list');
     await dialog.locator('[data-close]:visible').click();
     await page.evaluate(() => localStorage.setItem('language', 'en'));
     await page.setViewportSize({width: 1100, height: 800});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {headingsAbove, periodsIn, sentencesIn, within} from '../server/periods.mjs';
+import {fileWithin, headingLines, headingsAbove, periodsIn, sentencesIn, within} from '../server/periods.mjs';
 
 const today = new Date(Date.UTC(2026, 11, 27)); // a Sunday
 const iso = date => date.toISOString().slice(0, 10);
@@ -41,7 +41,7 @@ test('sentences about other times go, on lines that keep their numbers', () => {
 });
 
 test('a passage from the middle of a file keeps the date of the heading above it', () => {
-  const file = '# 2025\n## Sales\n400 dollars.\n# 2026-11\n600 dollars.', at = line => within(file.split('\n')[line - 1], periodsIn('last month', today), headingsAbove(file, line)).text;
+  const file = '# 2025\n## Sales\n400 dollars.\n# 2026-11\n600 dollars.', at = line => within(file.split('\n')[line - 1], periodsIn('last month', today), headingsAbove(headingLines(file), line)).text;
   assert.deepEqual([at(3), at(5)], ['', '600 dollars.']);
 });
 
@@ -54,6 +54,6 @@ test('long and hostile text is read quickly', () => {
   const started = Date.now();
   for (const text of ['2025 '.repeat(20_000), '1. '.repeat(20_000), 'more '.repeat(20_000), '# '.repeat(20_000), 'letzte '.repeat(10_000)]) { within(text, periodsIn('last month', today)); periodsIn(text.slice(0, 2000), today); }
   const long = '# 2025\nText.\n'.repeat(5000);
-  headingsAbove(long, 10_000);
+  headingsAbove(headingLines(long), 10_000);
   assert.ok(Date.now() - started < 3000, `${Date.now() - started} ms`);
 });

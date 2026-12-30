@@ -79,8 +79,9 @@ export const memoryPrompt = texts => `\n\nAbout the user, in their own words, ol
 
 const QUOTED = /^["'“”„«‹「『]|[」』”»›]$/u; // text the user passes on, not their own words
 
+const segmenter = new Intl.Segmenter('en', {granularity: 'sentence'});
 function sentences(message) {
-  return message.split('\n').flatMap(line => [...new Intl.Segmenter('en', {granularity: 'sentence'}).segment(line)])
+  return message.split('\n').flatMap(line => [...segmenter.segment(line)])
     .map(({segment}) => segment.trim()).filter(s => /[\p{L}]/u.test(s));
 }
 
@@ -90,8 +91,8 @@ export const longestSuggestion = () => [{role: 'user', content: linePrompt(Array
 
 /** The sentence of the message that is worth remembering, word for word, or null. */
 export async function suggestMemory({ai, model, signal, message}) {
-  const lines = sentences(message);
-  if (!lines.length || lines.length > MAX_LINES || message.length > MAX_LINES * MAX_LENGTH) return null; // pasted text
+  const lines = message.length > MAX_LINES * MAX_LENGTH ? [] : sentences(message);
+  if (!lines.length || lines.length > MAX_LINES) return null; // pasted text
   const {text} = await createCaller(ai, model, signal).call(linePrompt(lines), {maxTokens: NUMBER_TOKENS});
   const line = lines[Number(/\d+/.exec(text)?.[0] ?? 0) - 1];
   return line && line.length <= MAX_LENGTH && !QUOTED.test(line) ? line : null;

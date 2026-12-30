@@ -12,12 +12,11 @@ import {MAX_QUERY, WEB_TOKENS} from './web-search.mjs';
 import {Auth} from './auth.mjs';
 import {ChatStore, MAX_TITLE} from './chat-store.mjs';
 import {Ledger} from './ledger.mjs';
-import {Knowledge, MAX_FILE_BYTES, PASSAGE_TOKENS, questionWithPassages} from './knowledge.mjs';
+import {readFile as readAddedFile} from './files.mjs';
+import {Knowledge, MAX_FILE_BYTES, PASSAGE_TOKENS, preparePages, questionWithPassages} from './knowledge.mjs';
 import {Embeddings} from './embeddings.mjs';
 import {isPdf, MAX_PDF_BYTES, readPdf} from './pdf.mjs';
-import {isWord, readWord} from './word.mjs';
-import {isSlides, readSlides} from './slides.mjs';
-import {hasTables, isSheets, readSheets, rowsOf} from './sheets.mjs';
+import {hasTables, rowsOf} from './sheets.mjs';
 import {chatWithResults} from './calculator.mjs';
 import {untilStopped} from './stopped.mjs';
 import {RunningAnswers} from './running-answers.mjs';
@@ -397,10 +396,9 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       const digest = createHash('sha256').update(`${name}\0`).update(bytes).digest('base64url');
       const here = () => new HttpError(409, knowledge.list(user.id, project).some(f => f.name === name?.trim()) ? 'file_exists' : 'file_elsewhere', {same: knowledge.hasSent(user.id, digest)});
       if (knowledge.hasSent(user.id, digest)) throw here();
-      const result = isPdf(name, bytes) ? await addPdf(res, token, user, name, bytes) : isWord(name, bytes) ? addWord(user, name, bytes)
-        : isSlides(name, bytes) ? addOffice(user, name, readSlides(bytes)) : isSheets(name, bytes) ? addOffice(user, name, readSheets(bytes))
+      const result = isPdf(name, bytes) ? await addPdf(res, token, user, name, bytes)
         : isPicture(bytes) ? store(user, name && knowledge.freeName(user.id, name), [''], bytes)
-        : bytes.length > MAX_FILE_BYTES ? {ok: false, reason: 'not_a_text_file'} : knowledge.add(user.id, name, bytes);
+        : knowledge.keep(user.id, name, await whileThere(res, token, signal => readAddedFile(name, {bytes}, {signal})));
       if (result.ok && project) projects.move(user.id, 'documents', result.id, project); // if it was deleted meanwhile, the file is in none
       if (result.ok) knowledge.noteSent(result.id, digest);
       if (result.reason === 'file_exists') throw here();
@@ -593,34 +591,29 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       topUp: paidUntil && topUp && free >= topUp.creditMicroUsd ? topUp : null};
   }
 
-  function addWord(user, name, bytes) {
-    const {text, error} = readWord(bytes);
-    return error ? {ok: false, reason: error} : knowledge.addText(user.id, name, text);
-  }
-
-  function addOffice(user, name, {pages, tables, error}) {
-    return error ? {ok: false, reason: error} : knowledge.addPages(user.id, name, pages, {tables});
-  }
-
-  async function addPdf(res, token, user, name, bytes) {
+  /** Reads a file as long as the person waits for it. The account may have been deleted in the meantime. */
+  async function whileThere(res, token, read) {
     const stop = new AbortController(), onClose = () => stop.abort();
     res.on('close', onClose);
     try {
-      const read = await readPdf(bytes, {signal: stop.signal});
-      if (read.error) return {ok: false, reason: read.error};
-      // The account may have been deleted while the PDF was being read.
+      const result = await read(stop.signal);
       if (!auth.user(token)) throw new HttpError(401, 'unauthenticated');
-      return store(user, name, read.pages, bytes);
+      return result;
     } finally { res.off('close', onClose); }
   }
 
+  async function addPdf(res, token, user, name, bytes) {
+    const {pages, error} = await whileThere(res, token, signal => readPdf(bytes, {signal}));
+    return error ? {ok: false, reason: error} : store(user, name, pages, bytes, await whileThere(res, token, signal => readAddedFile(name, {pages}, {signal})));
+  }
+
   // Pages without text are pictures; they are read in the background when that is installed.
-  function store(user, name, pages, bytes) {
+  function store(user, name, pages, bytes, read = preparePages(name, pages)) {
     const waiting = pages.flatMap((text, i) => text ? [] : [i + 1]);
-    if (!waiting.length) return knowledge.addPages(user.id, name, pages);
-    if (!scans.available) return isPicture(bytes) ? {ok: false, reason: 'ocr_not_installed'} : knowledge.addPages(user.id, name, pages);
+    if (!waiting.length) return knowledge.keep(user.id, name, read);
+    if (!scans.available) return isPicture(bytes) ? {ok: false, reason: 'ocr_not_installed'} : knowledge.keep(user.id, name, read);
     if (scans.full(user.id)) return {ok: false, reason: 'too_many_scans'};
-    const stored = knowledge.addPages(user.id, name, pages, {onStored: id => scans.add(id, bytes, waiting)});
+    const stored = knowledge.keep(user.id, name, read, {onStored: id => scans.add(id, bytes, waiting)});
     return stored.ok ? {ok: true, id: stored.id, pages: stored.pages, scannedPages: waiting.length} : stored;
   }
 

@@ -14,9 +14,14 @@ import {createCaller, outlineOf, reportMarkdown, writeReport} from './report.mjs
 export const REPORT_UNITS = 10;
 const PAID_STOPS = new Set(['report_declined', 'report_cost_limit', 'insufficient_credit', 'paid_usage_disabled', 'platform_limit']);
 
+/** Files with so many characters cannot be shown whole. That is known without reading them, which takes a quarter of a second for a full account. */
+const tooLong = (characters, tokens) => characters / BYTES_PER_TOKEN > tokens;
+
 /** The most a report about these files may cost. Short files are shown to the planner line by line, with numbers and names: no later call holds more of them. */
 export function reportLimitFor(model, files) {
-  const most = reportInputTokens(model) / 2, outline = outlineOf(files, most);
+  const most = reportInputTokens(model) / 2;
+  if (tooLong(files.reduce((sum, f) => sum + f.content.length, 0), most)) return reportLimit(model);
+  const outline = outlineOf(files, most);
   return outline.complete ? reportLimit(model, estimateTokens(outline.text)) : reportLimit(model);
 }
 
@@ -34,8 +39,7 @@ export class ReportJobs {
 
   /** For each model the most that a report about all files of this scope may cost. characters: of these files together. */
   limits(userId, project, characters, models) {
-    // Too long to be shown whole to any of them, which is known without reading them.
-    if (!characters || characters / BYTES_PER_TOKEN > Math.max(...models.map(reportInputTokens)) / 2) return models.map(m => reportLimit(m));
+    if (!characters || tooLong(characters, Math.max(...models.map(reportInputTokens)) / 2)) return models.map(m => reportLimit(m));
     const files = [...this.#knowledge.export(userId, project)];
     return models.map(m => reportLimitFor(m, files));
   }

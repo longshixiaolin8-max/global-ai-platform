@@ -57,10 +57,10 @@ function stem(word) {
 /** Joining the pieces gives back the exact input. Prefers to break at blank lines and headings. */
 export function splitPassages(text) {
   const passages = [];
-  let content = '', tokens = 0, line = 1, startLine = 1;
+  let content = '', tokens = 0, line = 1, startLine = 1, blank = true;
   const flush = () => {
     if (content) passages.push({content, startLine, endLine: content.endsWith('\n') ? line - 1 : line});
-    content = ''; tokens = 0; startLine = line;
+    content = ''; tokens = 0; startLine = line; blank = true;
   };
   for (const whole of text.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
     const boundary = !whole.trim() || /^#{1,6} /.test(whole);
@@ -71,9 +71,10 @@ export function splitPassages(text) {
         characters.slice(i * PASSAGE_TOKENS, (i + 1) * PASSAGE_TOKENS).join('')) : [whole];
     for (const piece of pieces) {
       const cost = estimateTokens(piece);
-      if (content.trim() && (tokens + cost > PASSAGE_TOKENS || (boundary && tokens > PASSAGE_TOKENS / 2))) flush();
+      if (!blank && (tokens + cost > PASSAGE_TOKENS || (boundary && tokens > PASSAGE_TOKENS / 2))) flush();
       content += piece;
       tokens += cost;
+      blank &&= !piece.trim();
       if (piece.endsWith('\n')) line++;
     }
   }
@@ -92,6 +93,38 @@ export function decodeText(bytes) {
     } catch { /* try the next encoding */ }
   }
   return null;
+}
+
+// The file name is searchable too: "what does budget.csv say about…".
+const termsOf = (name, {content}) => terms(`${name} ${content}`).join(' ');
+
+/** What is stored of a text. The slow part of adding a file, without the database, so that it can run elsewhere (files.mjs). */
+export function prepareText(name, text) {
+  if (!validName(name)) return {reason: 'invalid_file_name'};
+  if (!text.trim()) return {reason: 'empty_file'};
+  return {passages: splitPassages(text).map(p => ({...p, terms: termsOf(name, p)})), tables: []};
+}
+
+/** The same for the text of each page, '' where none could be read. Passages never cross a page. */
+export function preparePages(name, pages, tables = []) {
+  if (!validName(name)) return {reason: 'invalid_file_name'};
+  const passages = [];
+  let line = 0; // lines keep counting across pages, so a line still names one place in the file
+  for (const [index, page] of pages.entries()) for (const text of [page].flat()) { // parts of a page are not joined
+    const found = splitPassages(text);
+    for (const p of found) passages.push({...p, startLine: p.startLine + line, endLine: p.endLine + line, page: index + 1, terms: termsOf(name, p)});
+    line += found.at(-1)?.endLine ?? 0;
+  }
+  return {passages, pages: pages.length, unreadPages: pages.filter(p => !p.length).length,
+    tables: tables.map(({page, first, last, ...data}) => ({page, first, last, data: JSON.stringify(data)}))};
+}
+
+/** The same for a text file. */
+export function prepareTextFile(name, bytes) {
+  const text = bytes.length > MAX_FILE_BYTES ? null : decodeText(bytes);
+  if (text === null) return {reason: 'not_a_text_file'};
+  const table = isCsvName(name) ? readCsv(name, text) : null;
+  return table ? preparePages(name, table.pages, table.tables) : prepareText(name, text);
 }
 
 const validName = name => typeof name === 'string' && name.trim() && name.length <= 200 && !/[\p{Cc}/\\]/u.test(name);
@@ -127,42 +160,24 @@ export class Knowledge {
       WHERE user_id=? AND ${inScope()} ORDER BY created_at DESC, id`).all(userId, ...scope(project));
   }
 
-  add(userId, name, bytes, now = Date.now()) {
-    if (!validName(name)) return {ok: false, reason: 'invalid_file_name'};
-    const text = decodeText(bytes);
-    if (text === null) return {ok: false, reason: 'not_a_text_file'};
-    const table = isCsvName(name) ? readCsv(name, text) : null;
-    if (table) return this.addPages(userId, name, table.pages, {now, tables: table.tables});
-    return this.addText(userId, name, text, now);
-  }
-
-  addText(userId, name, text, now = Date.now()) {
-    if (!validName(name)) return {ok: false, reason: 'invalid_file_name'};
-    if (!text.trim()) return {ok: false, reason: 'empty_file'};
-    return this.#store(userId, name, splitPassages(text), now);
-  }
-
   /**
-   * pages: the text of each page, '' where none could be read. Passages never cross a page.
+   * Stores what preparePages() or prepareText() made of a file, in one step: nobody sees a half of it.
    * onStored(id): called in the same transaction; with it, a file without any text yet is accepted.
    */
-  addPages(userId, name, pages, {now = Date.now(), onStored = null, tables = []} = {}) {
+  keep(userId, name, {reason, passages, tables, ...about}, {now = Date.now(), onStored = null} = {}) {
     if (!validName(name)) return {ok: false, reason: 'invalid_file_name'};
-    const passages = [];
-    let line = 0; // lines keep counting across pages, so a line still names one place in the file
-    for (const [index, page] of pages.entries()) for (const text of [page].flat()) { // parts of a page are not joined
-      const found = splitPassages(text);
-      for (const p of found) passages.push({...p, startLine: p.startLine + line, endLine: p.endLine + line, page: index + 1});
-      line += found.at(-1)?.endLine ?? 0;
-    }
+    if (reason) return {ok: false, reason};
     if (!passages.length && !onStored) return {ok: false, reason: 'pdf_without_text'};
     const stored = this.#store(userId, name, passages, now, id => {
       const insert = this.#db.prepare('INSERT INTO sheet_tables VALUES (?,?,?,?,?)');
-      for (const {page, first, last, ...data} of tables) insert.run(id, page, first, last, JSON.stringify(data));
+      for (const {page, first, last, data} of tables) insert.run(id, page, first, last, data);
       onStored?.(id);
     });
-    return stored.ok ? {...stored, pages: pages.length, unreadPages: pages.filter(p => !p.length).length} : stored;
+    return stored.ok ? {...stored, ...about} : stored;
   }
+
+  add(userId, name, bytes, now) { return this.keep(userId, name, prepareTextFile(name, bytes), {now}); }
+  addPages(userId, name, pages, {tables, ...options} = {}) { return this.keep(userId, name, preparePages(name, pages, tables), options); }
 
   /** Adds the text read from a picture of a page at the end, so that earlier passages keep their places. */
   append(documentId, text, page) {
@@ -187,8 +202,7 @@ export class Knowledge {
     passages.forEach((p, i) => {
       const id = last + 1 + i;
       passage.run(id, documentId, from + i, p.startLine, p.endLine, p.content, p.page ?? null, p.scanned ?? 0);
-      // The file name is searchable too: "what does budget.csv say about…".
-      index.run(id, terms(`${name} ${p.content}`).join(' '));
+      index.run(id, p.terms ?? termsOf(name, p));
     });
   }
 

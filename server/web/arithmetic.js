@@ -174,7 +174,7 @@ export function wrongSums(text) {
   const found = new Map();
   let code = false;
   // A calculation often goes on in the next line, which then starts with "=".
-  for (const raw of text.slice(0, 200_000).replace(/\n\s*(?=[=＝≈]\s?[\d$€£¥(])/g, ' ').split('\n')) {
+  for (const raw of text.slice(0, 200_000).replace(/(?<!\s)\s+(?=[=＝≈]\s?[\d$€£¥(])/g, ' ').split('\n')) {
     if (/^\s*(?:```|~~~)/.test(raw)) code = !code;
     if (code || !/[=＝≈≒]/.test(raw) || raw.length > 2000 || SKIP.test(raw)) continue;
     for (const line of plain(raw).split(BREAKS)) {
@@ -227,7 +227,7 @@ function readingOf(numbers, said) {
  * does not end like that, or when the calculation could be read in two ways.
  */
 export function resultFor(text, question = '') {
-  if (!/[=＝][ \u00a0]*(?:\*\*)?[ \u00a0]*$/.test(text)) return null;
+  if (!/[=＝](?:[ \u00a0]*\*\*)?[ \u00a0]*$/.test(text.slice(-200))) return null;
   // Only the last line, with the lines before it as long as each goes on with "=".
   const lines = text.slice(-2000).split('\n'), last = [lines.pop()];
   // "Cost = 340 x 1.15" and then "Cost =" is one calculation too.
@@ -235,7 +235,7 @@ export function resultFor(text, question = '') {
   const again = /[=＝]/.test(last[0]) && !/\d/.test(last[0]) && name(last[0]), before = lines.findLast(line => line.trim());
   if (again && before && name(before) === again) last.splice(0, 1, before, '=');
   while (lines.length && /^\s*(?:[-*]\s+)?[=＝]/.test(last[0])) last.unshift(lines.pop());
-  if ((text.match(/^\s*(?:```|~~~)/gm)?.length ?? 0) % 2 || SKIP.test(last.join(' '))) return null;
+  if ((text.match(/^[^\S\n]*(?:```|~~~)/gm)?.length ?? 0) % 2 || SKIP.test(last.join(' '))) return null;
   const parts = read(plain(last.join(' ')).split(BREAKS).at(-1));
   if (parts.at(-1)?.type !== 'equals') return null;
   const left = side(parts, parts.length - 1, -1);

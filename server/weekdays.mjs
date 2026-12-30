@@ -22,11 +22,11 @@ const dayNumber = found => found ? NUMBERS.get(found.slice(1).find(Boolean)) : u
 /** The dates in a text, in the order they were read: {start, year, month, date, day, written}. day: the weekday that stands beside it, if any. */
 function datesIn(answer) {
   const plain = answer.normalize('NFKC'), text = lower(answer), shown = plain.length === text.length ? plain : text;
-  const read = [], found = [];
+  const read = new Uint8Array(text.length), found = []; // which characters belong to a date already
   for (const [pattern, partsOf] of [...DATES, SLASHED]) for (const m of text.matchAll(pattern)) {
     const from = m.index, to = from + m[0].length, parts = partsOf(m);
-    if (read.some(([a, b]) => from < b && to > a)) continue; // a part of a date that was read already
-    read.push([from, to]);
+    if (read.subarray(from, to).includes(1)) continue;
+    read.fill(1, from, to);
     if (!parts) continue;
     const [year, month, date] = parts.map(part => part === undefined ? undefined : Number(part));
     const left = text.slice(Math.max(0, from - NEAR), from), before = BEFORE.exec(left), after = before ? null : AFTER.exec(text.slice(to, to + NEAR));

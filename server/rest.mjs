@@ -61,7 +61,7 @@ const bare = text => text.split('').filter(c => !FORM.test(c)).join(''), letters
 export function unfinishedLine(answer) {
   const lines = answer.trimEnd().split('\n');
   let line = lines.pop().trim();
-  while (lines.length && letters(line) < MIN_LINE) line = `${lines.pop().trim()}\n${line}`.trim();
+  while (lines.length && line.length <= MAX_LINE && letters(line) < MIN_LINE) line = `${lines.pop().trim()}\n${line}`.trim();
   if (line.length <= MAX_LINE) return line;
   const sentence = line.slice(-MAX_LINE).match(/(?:[.!?]\s+|[。！？])((?:(?![.!?]\s|[。！？])[^]){12,})$/u)?.[1];
   return (sentence ?? line.slice(-MAX_LINE).replace(/^\S{0,20}\s/, '')).toWellFormed();

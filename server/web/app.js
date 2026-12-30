@@ -48,7 +48,9 @@ const ERRORS = {
   pdf_too_large: 'this PDF has more than 1,000 pages or too much text. Split it first.',
   pdf_too_complex: 'reading this PDF took too long. Split it and try again.',
   pdf_not_installed: 'PDF support is not installed. Run “npm install” where the server is, then try again.',
-  server_busy: 'too many PDFs are being read. Try again in a moment.',
+  file_too_complex: 'reading this file took too long. Split it and try again.',
+  file_unreadable: 'this file is damaged or cannot be read.',
+  server_busy: 'too many files are being read. Try again in a moment.',
   empty_file: 'this file is empty.',
   file_storage_full: 'your file storage is full. Delete a file first.',
   invalid_file_name: 'the file name contains characters that are not allowed.',
@@ -530,6 +532,7 @@ async function loadProjects(wanted = state.project) {
   $('rename-chat').textContent = t(state.projects.length ? 'Rename or move' : 'Rename');
   showProject();
   drawProjects();
+  if (!state.projects.length && $('project-form').hidden) showProjects(); // before the wait below
   if (before && before !== state.project) await loadContents();
 }
 function showProject() {
@@ -608,7 +611,6 @@ function drawProjects() {
       try {
         await api('DELETE', `/api/projects/${id}`);
         await loadProjects();
-        if (!state.projects.length) showProjects();
         if (!state.project) await loadContents(); // what was in it is here now
       } catch (error) { $('projects-error').textContent = message(error); }
     }));
@@ -2079,7 +2081,7 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
   $('scroll').scrollTop = $('scroll').scrollHeight;
 
   let text = unfinished?.content ?? '', answered = null, sources = unfinished?.sources ?? null, skill = unfinished?.skill ?? null, result = null, failure = null, made = false, sent = false, arrived = false, watch = null;
-  const connection = new AbortController();
+  const drawing = sparingly(() => follow(() => renderAnswer(body, text))), connection = new AbortController();
   abort.signal.addEventListener('abort', () => connection.abort());
   try {
     if (!state.conversation) {
@@ -2102,7 +2104,7 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
     arrived = true;
     for await (const part of ndjson(response.body)) {
       heard = Date.now();
-      if (part.type === 'delta') { wait.stop(); text += part.text; follow(() => renderAnswer(body, text)); }
+      if (part.type === 'delta') { wait.stop(); text += part.text; drawing.ask(); }
       else if (part.type === 'skill') { skill = part.name; $('status').textContent = t('Using skill: {0}', t(skill)); }
       else if (part.type === 'sources') {
         sources = part.sources;
@@ -2120,6 +2122,7 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
   } catch (error) { failure = error; }
   clearInterval(watch);
   wait.stop();
+  drawing.stop();
   // Nothing was refused: the connection broke, and the answer is written to its end without it.
   if (sent && failure && (typeof failure.code !== 'string' || failure.code === 'offline') && !abort.signal.aborted) { // a DOMException has a number
     const again = waitingLine();
@@ -2274,6 +2277,18 @@ async function* ndjson(body) {
   }
 }
 
+/** Draws at most a fifth of the time. Every piece of an answer draws all of it again, and a fast model writes hundreds a second. */
+function sparingly(draw) {
+  let timer = null, next = 0;
+  const run = () => {
+    timer = null;
+    const started = performance.now();
+    draw();
+    next = performance.now() + Math.max(30, 4 * (performance.now() - started));
+  };
+  return {ask() { timer ??= setTimeout(run, next - performance.now()); }, stop() { clearTimeout(timer); }};
+}
+
 /** Keeps the view pinned to the end unless the reader has scrolled up. */
 function follow(update) {
   const box = $('scroll');
@@ -2354,7 +2369,16 @@ function sourceBox(label, sources) {
 function renderAnswer(target, text) {
   const blocks = parseMarkdown(text), top = Math.min(...blocks.filter(b => b.type === 'heading').map(b => b.level));
   // The title of the chat is h1. Screen readers jump by level, so an answer begins at h2 whatever sign it begins with.
-  target.replaceChildren(...blocks.map(b => renderBlock(b.type === 'heading' ? {...b, level: b.level - top + 1} : b)));
+  fill(target, blocks.map(b => renderBlock(b.type === 'heading' ? {...b, level: b.level - top + 1} : b)));
+}
+
+/** Puts all parts in at once. Under dir="auto" the browser looks for the direction again after each part, which took 14 seconds for 25,000. */
+function fill(node, parts) {
+  const auto = node.closest('[dir="auto"]');
+  auto?.removeAttribute('dir');
+  node.replaceChildren(...parts);
+  if (auto) auto.dir = 'auto';
+  return node;
 }
 
 function renderBlock(block) {
@@ -2364,8 +2388,7 @@ function renderBlock(block) {
   if (type === 'rule') return element('hr');
   if (type === 'quote') {
     const quote = element('blockquote');
-    quote.append(...block.children.map(renderBlock));
-    return quote;
+    return fill(quote, block.children.map(renderBlock));
   }
   if (type === 'code') {
     const box = element('div', 'code'), pre = element('pre');
@@ -2378,13 +2401,12 @@ function renderBlock(block) {
     const list = element(block.ordered ? 'ol' : 'ul');
     list.dir = 'auto'; // the items follow the list, so that numbers and text stay on the same side
     if (block.ordered && block.start !== 1) list.start = block.start;
-    list.append(...block.items.map(item => {
+    return fill(list, block.items.map(item => {
       const node = withInline(element('li'), item.text);
       node.removeAttribute('dir');
       node.append(...item.children.map(renderBlock));
       return node;
     }));
-    return list;
   }
   const box = element('div', 'table'), table = element('table'), head = element('thead'), body = element('tbody');
   const row = (tag, texts) => {
@@ -2395,7 +2417,11 @@ function renderBlock(block) {
   box.tabIndex = 0;
   box.dir = 'auto'; // the columns run the way the text does
   head.append(row('th', block.head));
-  body.append(...block.rows.map(texts => row('td', texts)));
+  body.append(...block.rows.map(texts => {
+    const tr = row('td', texts), missing = block.head.length - texts.length;
+    if (missing) { const rest = element('td'); rest.colSpan = missing; tr.append(rest); }
+    return tr;
+  }));
   table.append(head, body);
   box.append(table);
   return box;
@@ -2415,8 +2441,7 @@ function withInline(node, text) {
     wrapped.append(...nodes(part.children));
     return wrapped;
   });
-  node.append(...nodes(parseInline(text)));
-  return node;
+  return fill(node, nodes(parseInline(text)));
 }
 
 /** Goes on from this answer in a new chat, so that another way can be tried and nothing is lost. */

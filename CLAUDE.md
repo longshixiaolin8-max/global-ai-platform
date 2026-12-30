@@ -24,4 +24,5 @@ Read `STATE.md` (what works, known debt) and `ROADMAP.md` (what is next) before 
 - The programs that read PDFs and pictures may only open the folders they are given. A linked `node_modules` makes every PDF "unreadable", so copy it when testing in another folder.
 - Two model measurements at the same time spoil each other.
 - One process serves everybody and SQLite calls block it: whatever grows with an account goes in small steps with `setImmediate` in between. Measure with `server/e2e/full-account.mjs`.
+- A pattern like `\s*x` or `(`+)…\1` is quadratic on one sign repeated; input can be 100,000 characters of it. New text functions go into `test/server-odd-input.test.mjs`.
 - The base instruction for models is in `server/prompt.mjs`; the measuring scripts import it. Never copy it into a script.
