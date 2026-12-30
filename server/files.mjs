@@ -10,6 +10,7 @@ import {isWord, readWord} from './word.mjs';
 
 const SMALL = 32 * 1024; // text of this size is read faster than a thread starts
 const MEMORY_MB = 768; // has no effect when the server itself is started with --max-old-space-size
+const TIMEOUT_MS = 120_000; // the largest table took 29 seconds on an eighth of a processor core
 const place = places(2, 50);
 
 /** What Knowledge.keep() stores, or {reason}. bytes: a file that is neither PDF nor picture; pages: the text of a PDF instead. */
@@ -25,7 +26,7 @@ export function prepareFile(name, bytes, pages = null) {
 }
 
 /** The same without holding up the server. Never rejects. */
-export async function readFile(name, {bytes = null, pages = null}, {timeoutMs = 30_000, memoryMb = MEMORY_MB, signal} = {}) {
+export async function readFile(name, {bytes = null, pages = null}, {timeoutMs = TIMEOUT_MS, memoryMb = MEMORY_MB, signal} = {}) {
   const size = bytes?.length ?? pages.reduce((sum, page) => sum + page.length, 0);
   if (size <= SMALL && !(bytes && isZip(bytes))) return prepareFile(name, bytes, pages); // a small ZIP can hold a lot
   if (!await place.take()) return {reason: 'server_busy'};

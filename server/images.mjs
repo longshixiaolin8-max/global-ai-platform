@@ -1,9 +1,9 @@
 // Client for one billable picture service that answers like the Images API of OpenAI with a GPT Image model. It is only created when
 // the operator configures it, and pictures.mjs calls it only while the highest cost is held from a customer's credit.
 import {createHash} from 'node:crypto';
+import {paidRequest} from './paid-request.mjs';
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
-const NOT_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
 const MAX_ERROR_BYTES = 64 * 1024;
 export const MAX_PICTURE_BYTES = 12 * 1024 * 1024;
 export const MAX_PROMPT = 1000;
@@ -45,13 +45,11 @@ export class ImageAI {
    *  what came is no picture. An error with `refused` means that no picture was made, with `declined` that it was not allowed. */
   async make({prompt, shape, userId, signal}) {
     const {model, quality, input, output} = this.#config;
-    const response = await fetch(this.#url, {
-      method: 'POST', redirect: 'error', signal,
-      headers: {'content-type': 'application/json', authorization: `Bearer ${this.#key}`},
+    const response = await paidRequest(this.#url, {authorization: `Bearer ${this.#key}`},
       // The service wants to tell people apart who misuse it, but need not know who they are.
-      body: JSON.stringify({model, prompt, n: 1, size: SHAPES[shape], quality, output_format: 'jpeg', output_compression: 90,
-        safety_identifier: createHash('sha256').update(`pictures:${userId}`).digest('hex')}),
-    }).catch(error => { throw NOT_SENT.has(error.cause?.code) ? Object.assign(error, {refused: true}) : error; });
+      {model, prompt, n: 1, size: SHAPES[shape], quality, output_format: 'jpeg', output_compression: 90,
+        safety_identifier: createHash('sha256').update(`pictures:${userId}`).digest('hex')},
+      {redirect: 'error', signal});
     if (!response.ok) {
       const code = await read(response, MAX_ERROR_BYTES).then(text => JSON.parse(text).error?.code).catch(() => null);
       throw Object.assign(new Error(`The picture service returned HTTP ${response.status}`), {refused: true, declined: /moderation|policy/.test(String(code))});

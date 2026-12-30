@@ -23,7 +23,7 @@ The system and the proxy come on top. At most two PDFs and one scan are read at 
 | Render, free | No: files are lost at every new deployment, and it sleeps ([report](https://dev.to/build996/render-free-hosting-review-2026-deploy-web-apps-databases-and-cron-jobs-for-free-b39)) | |
 
 ### How many customers fit
-How long one person can hold up all others: with a very full account `node server/e2e/full-account.mjs <folder>`, with strange input `node server/e2e/odd-input.mjs <folder>`, results in `TEST_REPORT.md`; run both once on the chosen server. Do not start the server with `--max-old-space-size`: it takes the place of the memory limit for reading added files.
+How long one person can hold up all others: with a very full account `node server/e2e/full-account.mjs <folder>`, with strange input `node server/e2e/odd-input.mjs <folder>`, with ordinary use `node server/e2e/everyday.mjs <folder>`, results in `TEST_REPORT.md`; run all three once on the chosen server. `SMALL_MACHINE=0.25,1000` before the command imitates a server with a quarter of a core and 1,000 MB. Do not start the server with `--max-old-space-size`: it takes the place of the memory limit for reading added files.
 
 Measured with `node server/e2e/load.mjs <folder>` on 2026-12-28, with the app on **one processor core** and a stand-in that writes 500 tokens in 10 seconds:
 
@@ -33,13 +33,13 @@ Measured with `node server/e2e/load.mjs <folder>` on 2026-12-28, with the app on
 | 150 | 0.3 s / 0.6 s | 154 MB |
 | 400 | 0.7 s / 1.6 s | 174 MB |
 
-All 600 answers were stored and charged exactly once. Each took up to 29 KB of outbound data and 5 KB of disk; opening the app takes 157 KB; a file with 20 pages takes 170 KB of disk.
+All 600 answers were stored and charged exactly once. Each took up to 29 KB of outbound data and 5 KB of disk; opening the app takes 283 KB (2026-12-30; 157 before) if the browser has kept nothing; a file with 20 pages takes 170 KB of disk.
 **Estimated** from this, for a customer who writes 330 messages a month (three times the average of ChatGPT), opens the app 60 times and uploads 20 files of 20 pages a year:
 
 | Limit | Oracle, free | Google, free |
 | --- | --- | --- |
-| Answers at the same time | more than 400 on our core; an ARM core may be slower | not measured; it has only a share of a core |
-| Outbound data, 19 MB a month for each customer | 10 TB ([Oracle](https://cloud.oracle.com/free)): not the limit | 1 GB: **about 50 customers** |
+| Answers at the same time | more than 400 on our core; an ARM core may be slower | about 50 to 150: imitated with a quarter of a core, where the first words of 150 answers took 2.5 s, of 400 13 s |
+| Outbound data, 27 MB a month for each customer | 10 TB ([Oracle](https://cloud.oracle.com/free)): not the limit | 1 GB: **about 35 customers** |
 | Disk, 22 MB a year for each customer, with 15 GB used for the database | **about 700 customers** for a year | the same |
 
 Pictures come on top: up to 50 MB for each customer who makes many, so only 300 such customers fill those 15 GB. How large real pictures are was not measured.

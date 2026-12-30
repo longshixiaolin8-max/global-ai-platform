@@ -2,10 +2,9 @@
 // configures it, and app.mjs calls it only while money is held in the ledger for that request.
 import {readMessage, messageRequest} from './anthropic.mjs';
 import {readCompletion} from './local-ai.mjs';
+import {paidRequest} from './paid-request.mjs';
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
-/** The connection was never made, so nothing was sent that could cost something. */
-const NOT_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
 export const BYTES_PER_TOKEN = 4; // what estimateTokens() counts as one token has at most this many bytes, apart from very short messages
 // A short message with its instructions, and an answer of a few hundred words. An assumption, not a measurement of customers.
 const SHORT = {input: 1000, output: 500};
@@ -140,11 +139,7 @@ export class CloudAI {
       headers: {authorization: `Bearer ${this.#key}`},
       body: {model: model.id, messages, stream: true, [this.#maxTokensField]: limit, stream_options: {include_usage: true}},
     };
-    const response = await fetch(this.#url, {
-      method: 'POST', redirect: 'error', signal,
-      headers: {'content-type': 'application/json', ...request.headers},
-      body: JSON.stringify(request.body),
-    }).catch(error => { throw NOT_SENT.has(error.cause?.code) ? Object.assign(error, {refused: true}) : error; });
+    const response = await paidRequest(this.#url, request.headers, request.body, {redirect: 'error', signal});
     if (!response.ok) {
       await response.body?.cancel();
       throw Object.assign(new Error(`Cloud AI returned HTTP ${response.status}`), {refused: true});

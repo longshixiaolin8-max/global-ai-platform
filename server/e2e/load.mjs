@@ -12,6 +12,7 @@ import {fileURLToPath} from 'node:url';
 import {Auth} from '../auth.mjs';
 import {openDatabase} from '../db.mjs';
 import {Ledger} from '../ledger.mjs';
+import {node} from './small-machine.mjs';
 
 const folder = process.argv[2], root = fileURLToPath(new URL('../../', import.meta.url)), PORT = 3979, WRITING_MS = 10_000, PARTS = 100;
 if (!folder) { console.error('Give a folder for the test database.'); process.exit(1); }
@@ -44,8 +45,10 @@ const people = Array.from({length: 400}, (_, i) => {
   return {id, token: auth.createSession(id).token, answers: 0};
 });
 
-const app = spawn('taskset', ['-c', '0', process.execPath, '--no-warnings', 'server/main.mjs'], {cwd: root, stdio: ['ignore', 'ignore', 'inherit'],
-  env: {PATH: process.env.PATH, PORT, DATABASE_PATH: file, PAID_CONFIG: settings, PAID_AI_KEY: 'k', STRIPE_WEBHOOK_SECRET: 'whsec_x', LOCAL_AI_URL: 'http://127.0.0.1:9'}});
+const app = spawn('taskset', ['-c', '0', ...node('server/main.mjs').flat()], {cwd: root, stdio: ['ignore', 'ignore', 'inherit'],
+  env: {PATH: process.env.PATH, PORT, DATABASE_PATH: file, PAID_CONFIG: settings, PAID_AI_KEY: 'k', IMAGE_AI_KEY: 'k', WEB_SEARCH_KEY: 'k', STRIPE_WEBHOOK_SECRET: 'whsec_x', LOCAL_AI_URL: 'http://127.0.0.1:9'}});
+const ended = () => { console.error('The app has ended.'); process.exit(1); };
+app.on('exit', ended);
 const cookie = /const COOKIE = '([^']+)'/.exec(readFileSync(join(root, 'server/app.mjs'), 'utf8'))[1];
 const call = (token, method, path, body) => new Promise((resolve, reject) => {
   const started = Date.now(), req = request({host: '127.0.0.1', port: PORT, method, path, headers: {host: `localhost:${PORT}`, origin: `http://localhost:${PORT}`,
@@ -63,7 +66,7 @@ const stored = () => { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); return statSy
 const at = (list, share) => list.sort((a, b) => a - b)[Math.floor((list.length - 1) * share)];
 
 try {
-  await wait(1500);
+  for (;;) { try { await call('', 'GET', '/healthz'); break; } catch { await wait(100); } }
   for (const n of [50, 150, 400]) {
     const now = people.slice(0, n), chats = [];
     for (const {token} of now) chats.push(JSON.parse((await call(token, 'POST', '/api/conversations')).text).id);
@@ -88,4 +91,4 @@ try {
   let page = 0;
   for (const path of ['/', '/app.js', '/i18n.js', '/styles.css', '/markdown.js', '/icon.svg']) page += Buffer.byteLength((await call('', 'GET', path)).text);
   console.log(`opening the app sends ${(page / 1024).toFixed(0)} KB`);
-} finally { app.kill(); provider.closeAllConnections(); provider.close(); }
+} finally { app.off('exit', ended); app.kill(); provider.closeAllConnections(); provider.close(); }

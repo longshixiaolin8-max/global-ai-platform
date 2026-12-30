@@ -594,6 +594,7 @@ try {
     await page.locator('#open-files').click();
     await files.getByText('These files are in no project.').waitFor();
     await shot('project-files');
+    await page.route('**/api/files*', async route => { await new Promise(resolve => setTimeout(resolve, 300)); await route.continue(); }, {times: 1}); // the list comes late
     await files.getByLabel('Project of club.md').selectOption({label: 'Garden'});
     await files.getByText('“club.md” is now in: Garden').waitFor();
     assert.equal(await files.locator('li', {hasText: 'club.md'}).count(), 0);

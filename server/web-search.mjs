@@ -2,9 +2,9 @@
 // configures it, and app.mjs calls it only while its price is held from a customer's credit.
 // The app never opens the pages it finds: it uses the excerpts of the search service, so a page cannot lead it to an address inside the network.
 import {estimateTokens} from './local-ai.mjs';
+import {paidRequest} from './paid-request.mjs';
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
-const NOT_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
 const RESULTS = 5, RESULT_TOKENS = 300, MAX_TITLE = 100, MAX_URL = 1000, MAX_BYTES = 1_000_000, TIMEOUT_MS = 15_000;
 export const MAX_QUERY = 300;
 /** The most that all results of a search can take in a request, with their titles and websites. */
@@ -28,11 +28,9 @@ export class WebSearch {
   /** [{web, url, name, content}]. An error with `refused` means that no search was made. */
   async search(query, signal) {
     const timer = AbortSignal.timeout(TIMEOUT_MS); // named, so that it lives as long as the search
-    const response = await fetch(this.#url, {
-      method: 'POST', redirect: 'manual', signal: AbortSignal.any([signal, timer]),
-      headers: {'content-type': 'application/json', authorization: `Bearer ${this.#key}`},
-      body: JSON.stringify({query: query.slice(0, MAX_QUERY), max_results: RESULTS, search_depth: 'basic', include_answer: false, include_raw_content: false, include_images: false}),
-    }).catch(error => { throw NOT_SENT.has(error.cause?.code) ? Object.assign(error, {refused: true}) : error; });
+    const response = await paidRequest(this.#url, {authorization: `Bearer ${this.#key}`},
+      {query: query.slice(0, MAX_QUERY), max_results: RESULTS, search_depth: 'basic', include_answer: false, include_raw_content: false, include_images: false},
+      {redirect: 'manual', signal: AbortSignal.any([signal, timer])});
     if (!response.ok) {
       await response.body?.cancel();
       throw Object.assign(new Error(`Web search returned HTTP ${response.status}`), {refused: response.status >= 400});

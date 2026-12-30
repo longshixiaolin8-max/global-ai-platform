@@ -13,6 +13,7 @@ import {deflateRawSync} from 'node:zlib';
 import {Auth} from '../auth.mjs';
 import {openDatabase} from '../db.mjs';
 import {Ledger} from '../ledger.mjs';
+import {node} from './small-machine.mjs';
 
 const [folder, ...only] = process.argv.slice(2), root = fileURLToPath(new URL('../../', import.meta.url)), PORT = 3989, GIVE_UP = 20_000;
 if (!folder) { console.error('Give an empty folder for the test database.'); process.exit(1); }
@@ -79,7 +80,7 @@ const call = (agent, method, path, body) => new Promise((resolve, reject) => {
 });
 const start = async () => {
   agents = {owner: new Agent({keepAlive: true}), other: new Agent({keepAlive: true})};
-  app = spawn(process.execPath, ['--no-warnings', 'server/main.mjs'], {cwd: root, stdio: ['ignore', 'ignore', 'inherit'], env: {PATH: process.env.PATH, PORT, DATABASE_PATH: file,
+  app = spawn(...node('server/main.mjs'), {cwd: root, stdio: ['ignore', 'ignore', 'inherit'], env: {PATH: process.env.PATH, PORT, DATABASE_PATH: file,
     PAID_CONFIG: `${file}.json`, PAID_AI_KEY: 'k', IMAGE_AI_KEY: 'k', WEB_SEARCH_KEY: 'k', STRIPE_WEBHOOK_SECRET: 'whsec_x', LOCAL_AI_URL: 'http://127.0.0.1:9'}});
   for (;;) { try { await call('other', 'GET', '/healthz'); break; } catch { await wait(50); } }
 };

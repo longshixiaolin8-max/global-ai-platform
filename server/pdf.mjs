@@ -3,6 +3,7 @@
 // library. It is killed when it takes too long, and a crash there does not affect the server.
 import {spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
+import {setPriority} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {places} from './places.mjs';
 
@@ -14,10 +15,11 @@ const library = fileURLToPath(new URL('../node_modules/pdfjs-dist/', import.meta
 export const isPdf = (name, bytes) => bytes.subarray(0, 5).toString('latin1') === '%PDF-' ||
   (/\.pdf$/i.test(name ?? '') && bytes.subarray(0, 1024).includes('%PDF-'));
 
+const TIMEOUT_MS = 180_000; // 1,000 pages took 45 seconds on an eighth of a processor core
 const place = places(2, 8);
 
 /** Resolves to {pages: [text]} or {error: reason}. Never rejects. */
-export async function readPdf(bytes, {timeoutMs = 60_000, signal} = {}) {
+export async function readPdf(bytes, {timeoutMs = TIMEOUT_MS, signal} = {}) {
   if (!existsSync(library)) return {error: 'pdf_not_installed'};
   if (!await place.take()) return {error: 'server_busy'};
   try {
@@ -30,6 +32,7 @@ function run(bytes, timeoutMs, signal) {
     const child = spawn(process.execPath, ['--permission', `--allow-fs-read=${worker}`, `--allow-fs-read=${textModule}`,
       `--allow-fs-read=${library}*`, '--max-old-space-size=512', '--no-warnings', worker],
     {env: {}, stdio: ['pipe', 'pipe', 'ignore']});
+    if (child.pid) try { setPriority(child.pid, 10); } catch { /* answers just share the processor equally */ }
     const output = [];
     let reason = 'pdf_unreadable';
     const kill = why => { reason = why; child.kill('SIGKILL'); };

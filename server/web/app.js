@@ -967,12 +967,14 @@ async function loadFiles() {
       place.value = file.project ?? '';
       place.onchange = async () => {
         const to = place.value || null;
+        let moved = false;
         $('files-error').textContent = '';
         try {
           await api('PUT', `/api/files/${file.id}`, {project: to});
-          $('files-status').textContent = t('“{0}” is now in: {1}', file.name, projectName(to));
+          moved = true;
         } catch (error) { $('files-error').textContent = message(error); }
         await loadFiles().catch(() => {});
+        if (moved) $('files-status').textContent = t('“{0}” is now in: {1}', file.name, projectName(to)); // when the list shows it too
         $('add-files').focus(); // the line with the choice is gone
       };
       item.append(place);

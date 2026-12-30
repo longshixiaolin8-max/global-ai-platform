@@ -12,6 +12,7 @@ import {Auth, hashPassword} from '../auth.mjs';
 import {openDatabase} from '../db.mjs';
 import {Knowledge} from '../knowledge.mjs';
 import {Ledger} from '../ledger.mjs';
+import {node} from './small-machine.mjs';
 
 const [folder, ...only] = process.argv.slice(2), root = fileURLToPath(new URL('../../', import.meta.url)), PORT = 3987, PASSWORD = 'correct horse battery';
 if (!folder) { console.error('Give an empty folder for the test database.'); process.exit(1); }
@@ -68,7 +69,7 @@ const config = JSON.parse(readFileSync(join(root, 'docs/paid-config.example.json
 config.ai.url = `http://127.0.0.1:${provider.address().port}/v1`;
 delete config.trial;
 writeFileSync(`${file}.json`, JSON.stringify(config));
-const app = spawn(process.execPath, ['--no-warnings', 'server/main.mjs'], {cwd: root, stdio: ['ignore', 'ignore', 'ignore'], env: {PATH: process.env.PATH, PORT, DATABASE_PATH: file,
+const app = spawn(...node('server/main.mjs'), {cwd: root, stdio: ['ignore', 'ignore', 'ignore'], env: {PATH: process.env.PATH, PORT, DATABASE_PATH: file,
   PAID_CONFIG: `${file}.json`, PAID_AI_KEY: 'k', IMAGE_AI_KEY: 'k', WEB_SEARCH_KEY: 'k', STRIPE_WEBHOOK_SECRET: 'whsec_x', LOCAL_AI_URL: 'http://127.0.0.1:9'}});
 const cookie = /const COOKIE = '([^']+)'/.exec(readFileSync(join(root, 'server/app.mjs'), 'utf8'))[1], agents = {owner: new Agent({keepAlive: true}), other: new Agent({keepAlive: true})};
 const call = (agent, method, path, body) => new Promise((resolve, reject) => {

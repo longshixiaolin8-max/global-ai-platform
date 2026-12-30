@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.126.0-alpha — 2026-12-30
+- **Many people signing in at once no longer hold up everybody on a small server**: passwords are now checked one after the other. On an eighth of a processor core, ten people at once made all others wait up to 8 seconds, and answers of other customers broke off; now it is less than 0.4 seconds, and none broke off.
+- **No payment for a connection that was just closing**: each paid request now has a connection of its own. Before, a question sent on an old connection could fail without an answer and still be charged with the most it could have cost.
+- Large files have more time to be read (2 minutes, PDFs 3), because a small server needs it, and answers go before them.
+- A file that is moved to another project is named as moved when the list shows it too, not before.
+- `SMALL_MACHINE=0.25,1000` holds the app in the measuring programs on a part of a core; `server/e2e/everyday.mjs` measures ordinary use. `load.mjs` did not start any more and was repaired.
+
 ## 0.125.0-alpha — 2026-12-30
 - **A long answer from a fast model no longer freezes the page**: every piece drew the whole answer again. An answer of 13,000 characters in 3,200 pieces held up the browser for 19 seconds when it came at once, and for 5 seconds at the speed of a fast cloud model; now for less than 0.1.
 - **Answers with thousands of parts open at once**: 25,000 headings took 14 seconds, now 0.3. A table with more than 100 columns is shown as text; one with 8,000 held up the page for more than 40 seconds.

@@ -2,8 +2,14 @@ import {createHash, randomBytes, randomUUID, scrypt, timingSafeEqual} from 'node
 import {setImmediate} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import {tx} from './db.mjs';
+import {places} from './places.mjs';
 
-const scryptAsync = promisify(scrypt);
+const scryptAsync = promisify(scrypt), one = places(1, Infinity);
+/** One at a time: each takes a processor core for a quarter of a second or more, and four at once left nothing for all other people on a small server. */
+async function derive(password, salt) {
+  await one.take();
+  try { return await scryptAsync(password.normalize('NFKC'), salt, 32, COST); } finally { one.free(); }
+}
 const COST = {N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 * 1024};
 const DAY = 86_400_000;
 // Use keeps a person signed in, but a stolen session must not live for ever. NIST SP 800-63B-4 recommends at most 30 days in all.
@@ -14,13 +20,13 @@ let dummyHash;
 
 export async function hashPassword(password) {
   const salt = randomBytes(16);
-  const key = await scryptAsync(password.normalize('NFKC'), salt, 32, COST);
+  const key = await derive(password, salt);
   return `scrypt$${salt.toString('base64')}$${key.toString('base64')}`;
 }
 
 async function verifyPassword(password, stored) {
   const [, salt, key] = stored.split('$');
-  const actual = await scryptAsync(password.normalize('NFKC'), Buffer.from(salt, 'base64'), 32, COST);
+  const actual = await derive(password, Buffer.from(salt, 'base64'));
   return timingSafeEqual(actual, Buffer.from(key, 'base64'));
 }
 

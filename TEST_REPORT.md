@@ -1,11 +1,11 @@
-# Test report — 2026-12-28 (0.125.0-alpha)
+# Test report — 2026-12-28 (0.126.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 486 passed, 0 failed |
+| `npm test` | 488 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.68.0-alpha. A run before it was stopped by its time limit of 280 s after 15 steps, while `npm run check` ran at the same time. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 39 of 39 steps: a phone on its side, a web search without results, 50 projects, 40 pictures and 10 tasks, full memory and 50 skills, photos of a phone, a slow line, the keys keep their place, enlarged pages and large letters, chats and reports after long use, reports and files found by words, another model checks an answer, tasks at a set time, back from Stripe's page before and after the payment is reported, a picture and a report asked for while the connection breaks, a lost connection and a closed page, three plans to choose from, pictures, a change to a larger plan, a passage found by a small cloud model, memory suggestions only after switching them on, questions first by a small cloud model, a skill chosen by a small cloud model, a stopped answer at its real cost, an answer from the web, a declined message, an exact total prepared by the cloud model, the free trial from its offer to its end, a server without a local model, the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
@@ -54,6 +54,42 @@ Measured on 2026-12-30 with `node server/e2e/full-account.mjs <folder>` on this 
 The other 13 steps held up others for less than 0.2 s before and now. Except for the account, "before" and "now" are the middle of three runs each. Afterwards the words of all deleted files leave the search index within 4 minutes, during which others wait up to 0.08 s. Not measured: a server with a slow or shared processor, where everything takes longer.
 
 13 protections were taken out one at a time: 10 were noticed at once, the other 3 after two tests were added.
+
+## On a small server
+Measured on 2026-12-30 with the app and all it starts held on a part of one processor core and 1,000 MB of memory (`SMALL_MACHINE`, `server/e2e/small-machine.mjs`). **This imitates a small server on this computer**; a real one has another processor, a slower disk and neighbours. Stand-in for the model.
+
+Ten people sign up at once on an eighth of a core, while six others are getting answers:
+
+| | Before (0.125), 4 runs | Now, 4 runs |
+| --- | --- | --- |
+| Others wait at most | 1.5, 1.6, 4.5 and 8.3 s | 0.2, 0.2, 0.3 and 0.4 s |
+| Answers of others that broke off | 9 in 2 of the runs | 0 |
+| All ten are signed up after | 23 to 24 s | 28 to 30 s |
+
+Ordinary use, one run each (`node server/e2e/everyday.mjs <folder>`): how long it takes, and in brackets how long others wait at most.
+
+| | Whole computer (0.125) | A quarter of a core | An eighth |
+| --- | --- | --- | --- |
+| sign up | 0.2 s | 1.4 s | 3.0 s |
+| open the app or a chat | 0.01 s | 0.01 s | 0.02 s |
+| Word file of 500 pages | 0.3 s | 1.8 s (0.1) | 4.1 s (0.1) |
+| Excel file of 29,000 rows | 2.0 s | 14.8 s (0.1) | 25.2 s (0.4) |
+| PDF of 1,000 pages | 2.9 s | 22.4 s (0.1) | 46.4 s (0.5) |
+| photo of a page, read in the background | 1.8 s | 11.8 s (0.2) | 28.9 s (1.7) |
+| question about 20 such files | (0.2) | (1.0) | (2.7) |
+| report about them | (0.3) | (0.9) | (2.1) |
+
+The Excel file had come close to the old limit of 30 seconds, the PDF to that of 60; they are now 120 and 180.
+
+Answers at the same time (`load.mjs`, one run each), first words in the middle / for 95% within. All 1,800 answers were stored and charged exactly once:
+
+| | One core | A quarter | An eighth |
+| --- | --- | --- | --- |
+| 50 | 0.3 / 0.4 s | 1.2 / 2.0 s | 2.4 / 4.3 s |
+| 150 | 0.4 / 0.8 s | 2.5 / 6.8 s | 6.1 / 17 s |
+| 400 | 0.8 / 1.8 s | 13 / 28 s | 27 / 53 s |
+
+With strange input on a quarter of a core others waited up to 1.3 s for a file and 3.3 s for a report about all of them. With a very full account on an eighth: up to 3.7 s. The two main protections were taken out one at a time, and the tests noticed both; that reading files gives way to answers is not covered by a test.
 
 ## Strange input
 Measured on 2026-12-30 on this computer with `node server/e2e/odd-input.mjs <folder>`, like above: how long others wait while somebody sends it. The middle of three runs each; both versions got the same input. Stand-in for the model.
