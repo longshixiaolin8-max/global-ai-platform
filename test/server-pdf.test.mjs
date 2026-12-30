@@ -88,7 +88,7 @@ test('search and reports cite the page', async () => {
   assert.match(reportMarkdown({title: 'T', sections: [], sources: [hit], stats: {modelCalls: 1}}, {topic: 'x', model: 'm'}), /1\. agreement\.pdf, page 2/);
   assert.equal(knowledge.addPages('u', 'scan.pdf', ['', '']).reason, 'pdf_without_text');
   assert.equal(knowledge.addPages('u', 'part.pdf', ['', 'Text.\n']).unreadPages, 1);
-  assert.match(knowledge.export('u').find(f => f.name === 'agreement.pdf').content, /14\.50 EUR/);
+  assert.match([...knowledge.export('u')].find(f => f.name === 'agreement.pdf').content, /14\.50 EUR/);
 });
 
 test('the PDF process cannot write files, start programs or see the environment', async () => {

@@ -9,6 +9,7 @@ test('today depends on where the user is', () => {
   const evening = Date.UTC(2026, 11, 31, 20);
   assert.equal(todayLine(todayIn('Asia/Tokyo', evening)), ' Today is Friday 1 January 2027.');
   assert.equal(todayLine(todayIn('America/New_York', evening)), ' Today is Thursday 31 December 2026.');
+  for (const at of [0, 86_399_999, 86_400_000, evening]) assert.deepEqual(todayIn('UTC', at), todayIn('Etc/GMT', at)); // two ways to the same day
   for (const wrong of ['Nowhere/City', '', undefined, '../etc']) assert.equal(todayLine(todayIn(wrong, evening)), ' Today is Thursday 31 December 2026.');
 });
 

@@ -20,7 +20,7 @@ if (kind === 'plain') for (const path of ['docs/PAID_AI.md', 'docs/PUBLISHING.md
 else for (const dir of [semantic, other, 'docs/']) for (const name of readdirSync(new URL(dir, root))) if (/\.(md|txt)$/.test(name) && name !== 'EXPERIMENTS.md') add(dir + name);
 
 const ai = new LocalAI({url: process.env.LOCAL_AI_URL ?? 'http://127.0.0.1:11434', maxTokens: 1024}), signal = AbortSignal.timeout(4 * 3_600_000);
-const files = knowledge.export('u'), finder = new PassageFinder(knowledge), caller = createCaller(ai, model, signal);
+const files = [...knowledge.export('u')], finder = new PassageFinder(knowledge), caller = createCaller(ai, model, signal);
 const tools = {search: async (question, options) => knowledge.search('u', question, options), locate: ({name, line}) => knowledge.passageAtLine('u', name, line)};
 const totals = {before: 0, after: 0, facts: 0};
 for (const {topic, facts} of JSON.parse(read(`${other}report-finding.json`))[set]) {

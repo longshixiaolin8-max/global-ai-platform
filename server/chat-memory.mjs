@@ -2,6 +2,7 @@
 // the newest turns, the user's own older messages, and the older parts that match the question.
 // Only long older answers are left out, which are most of the text. Nothing is rewritten by a model:
 // that was tried, took minutes and lost the facts that mattered most (TEST_REPORT.md).
+import {setImmediate} from 'node:timers/promises';
 import {MIN_SIMILARITY, similarity} from './embeddings.mjs';
 import {PASSAGE_TOKENS, splitPassages, terms} from './knowledge.mjs';
 import {say, todayIn} from './dates.mjs';
@@ -20,7 +21,13 @@ const MAX_RECALLED = 4; // more loosely related parts distracted a small model
 const cost = list => list.reduce((sum, m) => sum + estimateTokens(m.content), 0);
 
 // A model builds on its earlier answers, so it is told what the reader was told: which totals and weekdays in them are wrong.
+// Kept as long as the message, because a request needs it several times and a chat can be very long.
+const notesOf = new WeakMap();
 const corrected = m => {
+  if (!notesOf.has(m)) notesOf.set(m, withCorrection(m));
+  return notesOf.get(m);
+};
+const withCorrection = m => {
   const wrong = m.role === 'assistant' ? wrongSums(m.content) : [];
   const days = m.role === 'assistant' && m.createdAt ? wrongWeekdays(m.content, todayIn('UTC', m.createdAt)) : [];
   const notes = [...wrong.map(w => `${w.sum} = ${w.right}, not ${w.wrong}`), ...days.map(d => `${d.written}: this date is a ${say(new Date(d.date))}`)];
@@ -101,9 +108,17 @@ export class ChatMemory {
    * messages: [{id, role, content}]; vector: of the question, or null to use words alone.
    */
   async recall({messages, question, vector, maxTokens}) {
-    const parts = messages.slice(0, recentStart(messages, maxTokens)).flatMap(({id, role, content}, index) =>
-      splitPassages(content).map((p, part) => ({id, part, index, role, content: p.content})));
-    return matching(parts, question, vector, vector ? await this.#vectors(parts) : new Map());
+    const parts = [], shared = new Map(), wanted = [...new Set(terms(question))];
+    let since = performance.now();
+    for (const [index, {id, role, content}] of messages.slice(0, recentStart(messages, maxTokens)).entries()) {
+      for (const [n, p] of splitPassages(content).entries()) {
+        const part = {id, part: n, index, role, content: p.content}, present = new Set(terms(p.content));
+        parts.push(part);
+        shared.set(part, wanted.filter(t => present.has(t)).length / wanted.length);
+      }
+      if (performance.now() - since > 10) { await setImmediate(); since = performance.now(); } // a chat can be very long: lets others in between
+    }
+    return matching(parts, shared, vector, vector ? await this.#vectors(parts) : new Map());
   }
 
   // Each part is read by the search model once, the first time it is needed.
@@ -124,12 +139,9 @@ export class ChatMemory {
   }
 }
 
-function matching(parts, question, vector, vectors) {
-  const wanted = [...new Set(terms(question))];
-  const byWords = parts.map(part => {
-    const present = new Set(terms(part.content));
-    return {part, score: wanted.filter(t => present.has(t)).length / wanted.length};
-  }).filter(({score}) => score >= MIN_COVERAGE);
+/** shared: the share of the question's words that each part has. */
+function matching(parts, shared, vector, vectors) {
+  const byWords = parts.map(part => ({part, score: shared.get(part)})).filter(({score}) => score >= MIN_COVERAGE);
   const byMeaning = parts.filter(p => vectors.get(p)).map(part => ({part, score: similarity(vector, vectors.get(part))}))
     .filter(({score}) => score >= MIN_SIMILARITY);
   const merged = new Map();

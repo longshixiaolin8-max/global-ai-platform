@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.124.0-alpha — 2026-12-30
+- **Deleting a full account no longer stops the server for everybody**: with 99 files of 200,000 characters nobody was answered for 50 seconds, now for less than 0.1. Deleting one such file took a second, now 0.04. The file is gone at once; its words leave the search index in the background, also after a restart.
+- **A message in a very long chat, a question about many files and a report hold up others for less than half a second**, down from up to 1.1 seconds, and the first two are answered sooner.
+- "Save everything" is sent in pieces instead of being put together in memory first. If it cannot be finished, the browser reports it.
+
 ## 0.123.0-alpha — 2026-12-30
 - **Questions in other words or another language can be answered from very many files too** (more than 1,000 passages, about a million characters): a cheap cloud model first writes the words to look for, then reads the passages that hold them. How well a cloud model does this is not measured.
 - **The price of that search is shown** before the message with very many files as well. It was charged, but not named.

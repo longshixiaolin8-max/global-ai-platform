@@ -175,6 +175,7 @@ test('of long files the outline also shows the passages that were found for the 
   assert.deepEqual(parts.map(p => [p.name, p.line, Boolean(p.passage)]), [['long.md', 1, false], ['long.md', 152, false], ['long.md', 200, true], ['long.md', 201, true], ['long.md', 202, true], ['long.md', 203, true], ['short.txt', 1, false]]);
   assert.match(text, /^1\. long\.md: Start\n2\. long\.md: Middle\n3\. long\.md: Line 198 says something\.$/m);
   assert.ok(estimateTokens(text) <= 400);
+  assert.deepEqual([parts[2].fact, parts[2].first], [true, false]); // a whole sentence
   // A line that is longer than a passage: only the part that was found is shown, and it is not taken for a whole sentence.
   const part = {name: 'line.txt', startLine: 1, position: 7, content: 'No reptiles are allowed.'};
   const line = outlineOf([{name: 'line.txt', content: `${'Word after word. '.repeat(300)}No reptiles are allowed. ${'Word after word. '.repeat(300)}`}], 400, [{...part, passage: part}]);

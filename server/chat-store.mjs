@@ -126,9 +126,12 @@ export class ChatStore {
       (SELECT id FROM conversations WHERE id=? AND user_id=?)`).run(JSON.stringify(check), messageId, conversationId, userId).changes === 1;
   }
 
-  export(userId) {
-    return this.#db.prepare('SELECT id FROM conversations WHERE user_id=? AND temporary=0 ORDER BY created_at').all(userId)
-      .map(({id}) => this.get(userId, id));
+  /** One chat after the other; one of them may be deleted meanwhile. */
+  *export(userId) {
+    for (const {id} of this.#db.prepare('SELECT id FROM conversations WHERE user_id=? AND temporary=0 ORDER BY created_at').all(userId)) {
+      const chat = this.get(userId, id);
+      if (chat) yield chat;
+    }
   }
 }
 

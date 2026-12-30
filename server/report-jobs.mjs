@@ -36,7 +36,7 @@ export class ReportJobs {
   limits(userId, project, characters, models) {
     // Too long to be shown whole to any of them, which is known without reading them.
     if (!characters || characters / BYTES_PER_TOKEN > Math.max(...models.map(reportInputTokens)) / 2) return models.map(m => reportLimit(m));
-    const files = this.#knowledge.export(userId, project);
+    const files = [...this.#knowledge.export(userId, project)];
     return models.map(m => reportLimitFor(m, files));
   }
 
@@ -45,7 +45,7 @@ export class ReportJobs {
     const before = askedBefore(this.#db, 'reports', user.id, id);
     if (before) return before;
     if (this.#running.has(user.id)) return {ok: false, reason: 'report_running'};
-    const files = this.#knowledge.export(user.id, project);
+    const files = [...this.#knowledge.export(user.id, project)];
     if (!files.length) return {ok: false, reason: 'no_files'};
     const limit = paid ? reportLimitFor(paid, files) : 0;
     if (limit > shownMicroUsd) return {ok: false, reason: 'cost_changed'}; // a file came in meanwhile
@@ -134,8 +134,9 @@ export class ReportJobs {
     return report?.result ? reportMarkdown(report.result, report) : null;
   }
 
-  export(userId) {
-    return this.list(userId, EVERYWHERE).filter(r => r.state === 'done').map(({id, topic, project}) => ({topic, project, markdown: this.markdown(userId, id)}));
+  /** One report after the other. */
+  *export(userId) {
+    for (const {id, topic, project} of this.list(userId, EVERYWHERE).filter(r => r.state === 'done')) yield {topic, project, markdown: this.markdown(userId, id)};
   }
 
   /** Stops a running report, or deletes a finished one. */

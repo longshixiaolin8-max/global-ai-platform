@@ -20,7 +20,7 @@ for (const way of ways.length ? ways : Object.keys(WAYS)) {
       const db = openDatabase(), knowledge = new Knowledge(db), started = Date.now();
       db.exec("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES ('u','u@example.com','x','free',0)");
       knowledge.add('u', 'notes.md', Buffer.from(c.file));
-      const report = await writeReport({caller: createCaller(ai, model), topic: c.topic, today: WAYS[way], files: knowledge.export('u'), maxOutlineTokens: 1536, maxPassageTokens: 1536,
+      const report = await writeReport({caller: createCaller(ai, model), topic: c.topic, today: WAYS[way], files: [...knowledge.export('u')], maxOutlineTokens: 1536, maxPassageTokens: 1536,
         search: async (question, options) => knowledge.search('u', question, options), locate: ({name, line}) => knowledge.passageAtLine('u', name, line)});
       appendFileSync(file, `${JSON.stringify({key, seconds: (Date.now() - started) / 1000, report})}\n`);
     }

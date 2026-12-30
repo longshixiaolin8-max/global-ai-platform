@@ -11,6 +11,7 @@ import {MIGRATIONS, openDatabase} from '../server/db.mjs';
 import {addressGroup, createApp} from '../server/app.mjs';
 import {Auth} from '../server/auth.mjs';
 import {todayIn, todayLine} from '../server/dates.mjs';
+import {sendPieces} from '../server/web-files.mjs';
 import {LocalAI, estimateTokens} from '../server/local-ai.mjs';
 import {ChatStore} from '../server/chat-store.mjs';
 
@@ -412,6 +413,78 @@ test('projects: answers and reports see only the files of their project, and not
   assert.equal((await make('One more')).error, 'too_many_projects');
   assert.equal((await c.json('DELETE', '/api/me', {password: PASSWORD})).status, 200);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM projects').get().n, 0);
+});
+
+test('what is sent in pieces lets others in between, and breaks off if it cannot be finished', async t => {
+  const slow = function* (count, fail) { for (let i = 0; i < count; i++) { const until = performance.now() + 5; while (performance.now() < until); yield {i}; } if (fail) throw new Error('gone'); };
+  let ended = null;
+  const server = createServer((req, res) => sendPieces(req, res, {a: 'é', list: () => slow(40, req.url === '/fail'), none: () => [], last: null}).then(() => { ended = true; }, () => { ended = false; }));
+  const base = await listen(server);
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  for (const encoding of ['gzip', 'identity']) {
+    let turns = 0, on = true;
+    const count = () => { turns++; if (on) setImmediate(count); };
+    const asked = fetch(base, {headers: {'accept-encoding': encoding}}).then(r => r.json());
+    count();
+    const got = await asked;
+    on = false;
+    assert.deepEqual([got.a, got.list.length, got.list[39].i, got.none, got.last], ['é', 40, 39, [], null]);
+    assert.ok(turns > 15, `${turns} turns`);
+    await until(() => ended === true);
+    ended = null;
+    await assert.rejects(fetch(`${base}/fail`, {headers: {'accept-encoding': encoding}}).then(r => r.text()));
+    await until(() => ended === false);
+    ended = null;
+  }
+});
+
+test('a chat that is deleted while everything is saved is left out', () => {
+  const db = openDatabase(), chats = new ChatStore(db);
+  db.prepare("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES ('a','a@example.com','x','free',0)").run();
+  const [first, second, third] = [1, 2, 3].map(now => chats.create('a', {now}).id), saving = chats.export('a');
+  assert.equal(saving.next().value.id, first);
+  chats.remove('a', second);
+  assert.deepEqual([...saving].map(c => c.id), [third]);
+});
+
+test('large accounts are saved and deleted piece by piece, so that others are served in between', async t => {
+  const {client, db} = await start(t), c = client(), other = client(), count = table => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+  await c.signUp('large@example.com'); await other.signUp();
+  assert.deepEqual((({conversations, files, reports}) => [conversations, files, reports])(await other.json('GET', '/api/export')), [[], [], []]);
+  const user = db.prepare("SELECT id FROM users WHERE email='large@example.com'").get().id;
+  const chat = db.prepare('INSERT INTO conversations (id,user_id,title,created_at,updated_at) VALUES (?,?,?,?,?)'), said = db.prepare("INSERT INTO messages (conversation_id,role,content,created_at) VALUES (?,'user',?,1)");
+  db.exec('BEGIN');
+  for (let i = 0; i < 900; i++) { const id = randomUUID(); chat.run(id, user, `Chat ${i}`, i, i); for (let n = 0; n < 5; n++) said.run(id, `${'kite '.repeat(400)}${i}`); }
+  db.exec('COMMIT');
+  const upload = await fetch(`${c.base}/api/files?name=kites.txt`, {method: 'POST', headers: {origin: c.base, cookie: c.cookie()}, body: 'The kite is red.\n'.repeat(4000)});
+  assert.equal(upload.status, 201);
+
+  const saving = await c.call('GET', '/api/export', null, {headers: {'accept-encoding': 'gzip'}});
+  assert.deepEqual([saving.status, saving.headers.get('content-encoding'), saving.headers.get('content-disposition')], [200, 'gzip', 'attachment; filename="global-ai-platform-export.json"']);
+  const saved = await saving.json();
+  assert.deepEqual([saved.conversations.length, saved.conversations[899].messages.length, saved.files[0].content.length, saved.email], [900, 5, 68000, 'large@example.com']);
+
+  const left = [];
+  const deleting = c.json('DELETE', '/api/me', {password: PASSWORD}).then(r => { left.push('done'); return r; });
+  while (left.at(-1) !== 'done') { left.push(count('conversations')); await new Promise(resolve => setImmediate(resolve)); }
+  assert.equal((await deleting).status, 200);
+  assert.ok(new Set(left).size > 4, `in parts: ${[...new Set(left)]}`);
+  assert.deepEqual([count('conversations'), count('messages'), count('documents'), count('passages')], [0, 0, 0, 0]);
+  assert.equal((await c.json('GET', '/api/me')).status, 401);
+  assert.equal((await other.json('GET', '/api/me')).status, 200);
+  await until(() => count('passage_index') === 0 && count('unindexed') === 0);
+});
+
+test('words of deleted files leave the index after the deletion, and after a start what was left before', async t => {
+  const db = openDatabase(), count = table => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+  db.exec("INSERT INTO unindexed VALUES (7); INSERT INTO passage_index (rowid,terms) VALUES (7,'walnut')");
+  const {client} = await start(t, {db}), c = client();
+  await until(() => count('passage_index') === 0 && count('unindexed') === 0);
+  await c.signUp();
+  const {id} = await (await fetch(`${c.base}/api/files?name=kites.txt`, {method: 'POST', headers: {origin: c.base, cookie: c.cookie()}, body: 'The kite is red.'})).json();
+  assert.equal(count('passage_index'), 1);
+  assert.equal((await c.json('DELETE', `/api/files/${id}`)).status, 200);
+  await until(() => count('passage_index') === 0);
 });
 
 test('a temporary chat is in no list, uses no memory and is deleted when it is left or old', async t => {

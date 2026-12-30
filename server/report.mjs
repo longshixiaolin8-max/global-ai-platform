@@ -376,7 +376,9 @@ export async function writeReport({caller, topic, today = null, files, maxOutlin
     if (periods.length) await setImmediate(); // a megabyte can take a second: let others in between
   }
   if (periods.length && !current.some(hasFacts)) return {title: topic, sections: [], sources: [], stats: caller.stats, ...time, otherTimes: 0};
+  await setImmediate(); // files up to the limit take a quarter of a second each time
   let outline = outlineOf(current, maxOutlineTokens);
+  await setImmediate();
   if (find && !outline.complete) outline = outlineOf(current, maxOutlineTokens, (await find(topic)).map(passage =>
     ({...passage, passage, content: within(passage.content, periods, headingsAbove(files.find(f => f.name === passage.name)?.content ?? '', passage.startLine ?? 1)).text})));
   const request = today ? `${topic}\n(${todayLine(today).trim()}${periods.filter(p => p.words).map(p => ` “${p.words}” means ${isoDay(p.from)} to ${isoDay(p.to)}.`).join('')})` : topic;
@@ -494,22 +496,21 @@ export function outlineOf(files, maxTokens, found = []) {
   for (const {name, content} of files) {
     // Only the first line of a file without headings let the model plan sections about what is not there and miss what is.
     const all = content.split('\n').map(raw => raw.trim()), top = all.findIndex(Boolean);
-    const every = all.flatMap((text, i) => {
+    const every = i => {
       // A line that says something on its own: not a heading, and not the end of a sentence that began in the line above.
-      const above = all[i - 1] ?? '', starts = !above || ENDS.test(above) || above.startsWith('#') || (above.length < (i - 1 === top ? 60 : 30) && !/^\p{Ll}/u.test(text));
-      return text ? [{line: i + 1, text, fact: starts && ENDS.test(text) && !text.startsWith('#'), first: i === top}] : [];
-    });
-    if (estimateTokens(every.map(e => `000. ${name.slice(0, 60)}: ${e.text}`).join('\n')) <= share) {
-      for (const part of every) lines.push(`${parts.push({name, ...part})}. ${name.slice(0, 60)}: ${part.text}`);
+      const text = all[i], above = all[i - 1] ?? '', starts = !above || ENDS.test(above) || above.startsWith('#') || (above.length < (i - 1 === top ? 60 : 30) && !/^\p{Ll}/u.test(text));
+      return {line: i + 1, text, fact: starts && ENDS.test(text) && !text.startsWith('#'), first: i === top};
+    };
+    if (estimateTokens(all.filter(Boolean).map(text => `000. ${name.slice(0, 60)}: ${text}`).join('\n')) <= share) {
+      for (const part of all.flatMap((text, i) => text ? [every(i)] : [])) lines.push(`${parts.push({name, ...part})}. ${name.slice(0, 60)}: ${part.text}`);
       continue;
     }
     complete = false;
     let left = share, any = false;
-    for (const [index, raw] of content.split('\n').entries()) {
-      const line = raw.trim();
+    for (const [index, line] of all.entries()) {
       const own = shown.get(name).filter(l => l.line === index + 1).sort((a, b) => a.passage.position - b.passage.position);
       for (const part of own) {
-        const {fact, first} = every.find(e => e.line === part.line && e.text === part.text) ?? {fact: false, first: false}; // a part of a line may be half a sentence
+        const {fact, first} = all[part.line - 1] === part.text ? every(part.line - 1) : {fact: false, first: false}; // a part of a line may be half a sentence
         lines.push(`${parts.push({name, ...part, fact, first})}. ${name.slice(0, 60)}: ${part.text}`);
         any = true;
       }

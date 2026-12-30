@@ -3,6 +3,7 @@
 // When a question vector is given (embeddings.mjs), passages with a similar meaning are found too.
 import {siteOf} from './web-search.mjs';
 import {randomUUID} from 'node:crypto';
+import {setTimeout} from 'node:timers/promises';
 import {isCsvName, readCsv} from './csv.mjs';
 import {tx} from './db.mjs';
 import {MIN_SIMILARITY, similarity, UNRELATED} from './embeddings.mjs';
@@ -14,6 +15,7 @@ const MAX_FILES = 100;
 const MAX_TOTAL_CHARS = 20_000_000;
 export const PASSAGE_TOKENS = 300;
 const MAX_QUERY_TERMS = 64;
+const CLEARED_AT_ONCE = 5; // passages, about 15 ms
 // A passage must share this fraction of the question's terms, so that an unrelated
 // question returns nothing instead of the least bad match.
 const MIN_COVERAGE = 0.3;
@@ -95,8 +97,29 @@ export function decodeText(bytes) {
 const validName = name => typeof name === 'string' && name.trim() && name.length <= 200 && !/[\p{Cc}/\\]/u.test(name);
 
 export class Knowledge {
-  #db;
+  #db; #clearing = null; #stopped = false;
   constructor(db) { this.#db = db; }
+
+  /**
+   * Takes the words of deleted passages out of the search index. With all files of an account this can take minutes, so it is done
+   * a little at a time, and others are served in between. What is left when the server stops is done after its next start.
+   */
+  clearIndex() { return this.#clearing ??= this.#clear().finally(() => { this.#clearing = null; }); }
+  async #clear() {
+    const waiting = this.#db.prepare('SELECT id FROM unindexed ORDER BY id LIMIT ?');
+    const words = this.#db.prepare('DELETE FROM passage_index WHERE rowid=?'), done = this.#db.prepare('DELETE FROM unindexed WHERE id=?');
+    while (!this.#stopped) {
+      const started = performance.now();
+      const some = tx(this.#db, () => {
+        const ids = waiting.all(CLEARED_AT_ONCE);
+        for (const {id} of ids) { words.run(id); done.run(id); }
+        return ids.length > 0;
+      });
+      if (!some) return;
+      await setTimeout(performance.now() - started); // half of the time is for others
+    }
+  }
+  async stop() { this.#stopped = true; await this.#clearing; }
 
   // Everything below that takes a project sees only its files, and without one only those that are in none.
   list(userId, project = null) {
@@ -156,13 +179,16 @@ export class Knowledge {
   }
 
   #insert(documentId, name, passages, from = 0) {
-    const passage = this.#db.prepare(`INSERT INTO passages (document_id,position,start_line,end_line,content,page,scanned)
-      VALUES (?,?,?,?,?,?,?)`);
+    const passage = this.#db.prepare(`INSERT INTO passages (id,document_id,position,start_line,end_line,content,page,scanned)
+      VALUES (?,?,?,?,?,?,?,?)`);
+    // Not the number of a deleted passage whose words are still in the index.
+    const {last} = this.#db.prepare('SELECT max(coalesce((SELECT max(id) FROM passages),0),coalesce((SELECT max(id) FROM unindexed),0)) AS last').get();
     const index = this.#db.prepare('INSERT INTO passage_index (rowid,terms) VALUES (?,?)');
     passages.forEach((p, i) => {
-      const {lastInsertRowid} = passage.run(documentId, from + i, p.startLine, p.endLine, p.content, p.page ?? null, p.scanned ?? 0);
+      const id = last + 1 + i;
+      passage.run(id, documentId, from + i, p.startLine, p.endLine, p.content, p.page ?? null, p.scanned ?? 0);
       // The file name is searchable too: "what does budget.csv say about…".
-      index.run(lastInsertRowid, terms(`${name} ${p.content}`).join(' '));
+      index.run(id, terms(`${name} ${p.content}`).join(' '));
     });
   }
 
@@ -308,9 +334,10 @@ export class Knowledge {
     }).map(({terms: _, ...row}) => row);
   }
 
-  export(userId, project = EVERYWHERE) {
-    return this.list(userId, project).map(({id, name, project}) => ({name, project, content: this.#db.prepare(
-      'SELECT content FROM passages WHERE document_id=? ORDER BY position').all(id).map(p => p.content).join('')}));
+  /** One file after the other. */
+  *export(userId, project = EVERYWHERE) {
+    const passages = this.#db.prepare('SELECT content FROM passages WHERE document_id=? ORDER BY position');
+    for (const {id, name, project: own} of this.list(userId, project)) yield {name, project: own, content: passages.all(id).map(p => p.content).join('')};
   }
 }
 

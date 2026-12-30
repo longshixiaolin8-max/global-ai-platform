@@ -235,6 +235,11 @@ export const MIGRATIONS = [`
 `, `
   -- Of the name and the contents as they were sent, so that a file which is sent again after a lost connection is recognized.
   ALTER TABLE documents ADD COLUMN digest TEXT;
+`, `
+  -- Deleted passages whose words are still in the search index. Taking them out needs some milliseconds for each, so it is done afterwards (Knowledge.clearIndex).
+  CREATE TABLE unindexed (id INTEGER PRIMARY KEY) STRICT;
+  DROP TRIGGER passages_unindex;
+  CREATE TRIGGER passages_unindex AFTER DELETE ON passages BEGIN INSERT INTO unindexed VALUES (old.id); END;
 `];
 
 /** For work that costs money or leaves something behind: the browser chooses the id, so that asking twice, after a lost connection, does not start it twice.

@@ -1,4 +1,5 @@
 import {createHash, randomBytes, randomUUID, scrypt, timingSafeEqual} from 'node:crypto';
+import {setImmediate} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import {tx} from './db.mjs';
 
@@ -98,7 +99,12 @@ export class Auth {
   }
 
   /** Removes the account, chats, files and sessions. Ledger rows stay, tied only to a random id. */
-  deleteAccount(userId) {
+  /** What can be large goes first and in parts, so that others are served in between. Whoever is cut off on the way still has the account and can delete it again. */
+  async deleteAccount(userId) {
+    for (const [table, atOnce] of [['documents', 10], ['pictures', 5], ['reports', 100], ['conversations', 200]]) {
+      const some = this.#db.prepare(`DELETE FROM ${table} WHERE id IN (SELECT id FROM ${table} WHERE user_id=? LIMIT ${atOnce})`);
+      while (some.run(userId).changes) await setImmediate();
+    }
     return this.#db.prepare('DELETE FROM users WHERE id=?').run(userId).changes === 1;
   }
 

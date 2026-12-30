@@ -48,15 +48,39 @@ test('search, passages and deletion never cross accounts', () => {
   assert.equal(knowledge.add('bob', 'plan.txt', bytes('Other')).ok, true); // names are per account
 });
 
-test('deleting a file or an account also removes its search index', () => {
+test('deleting a file or an account also removes its search index', async () => {
   const {db, knowledge} = setup('alice');
   const {id} = knowledge.add('alice', 'a.txt', bytes('walnut'));
   knowledge.add('alice', 'b.txt', bytes('hazelnut'));
   knowledge.remove('alice', id);
   assert.deepEqual(knowledge.search('alice', 'walnut'), []);
   db.exec("DELETE FROM users WHERE id='alice'");
-  for (const table of ['documents', 'passages', 'passage_index'])
+  await knowledge.clearIndex();
+  for (const table of ['documents', 'passages', 'passage_index', 'unindexed'])
     assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0);
+});
+
+test('a deleted file is gone at once, and its words leave the index little by little, also after a restart', async () => {
+  const {db, knowledge} = setup('alice'), count = table => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+  const {id} = knowledge.add('alice', 'old.txt', bytes('walnut harvest\n'.repeat(4000)));
+  const passages = count('passages');
+  assert.ok(passages > 40);
+  knowledge.remove('alice', id);
+  assert.deepEqual([count('passages'), count('passage_index'), count('unindexed')], [0, passages, passages]); // nobody waits for the index
+  assert.deepEqual(knowledge.search('alice', 'walnut harvest'), []);
+  // A new file does not get the numbers of passages that are still in the index.
+  knowledge.add('alice', 'new.txt', bytes('hazelnut harvest'));
+  assert.deepEqual(knowledge.search('alice', 'walnut harvest').map(p => p.name), ['new.txt']);
+  const clearing = knowledge.clearIndex();
+  assert.equal(knowledge.clearIndex(), clearing);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(count('unindexed') > passages - 20, 'others are served in between');
+  await knowledge.stop();
+  await clearing;
+  assert.ok(count('unindexed') > 0);
+  await new Knowledge(db).clearIndex();
+  assert.deepEqual([count('unindexed'), count('passage_index')], [0, 1]);
+  assert.deepEqual(knowledge.search('alice', 'hazelnut').map(p => p.name), ['new.txt']);
 });
 
 test('bad uploads and hostile queries are handled', () => {

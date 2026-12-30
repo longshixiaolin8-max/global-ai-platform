@@ -82,6 +82,7 @@ function distance(today, date) {
 
 /** The day it is for the user, as midnight UTC. An unknown time zone counts as UTC. */
 export function todayIn(timeZone, now = Date.now()) {
+  if (timeZone === 'UTC') return new Date(Math.floor(now / DAY_MS) * DAY_MS); // asked for every answer of a chat
   let zone = 'UTC';
   try { new Intl.DateTimeFormat('en', {timeZone}); zone = timeZone ?? 'UTC'; } catch { /* keep UTC */ }
   const part = Object.fromEntries(new Intl.DateTimeFormat('en-u-ca-gregory-nu-latn', {timeZone: zone, year: 'numeric', month: 'numeric', day: 'numeric'}).formatToParts(now).map(p => [p.type, p.value]));

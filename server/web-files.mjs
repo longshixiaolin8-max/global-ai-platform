@@ -1,6 +1,9 @@
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import {brotliCompressSync, constants, gzip, gzipSync} from 'node:zlib';
+import {Readable} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
+import {setImmediate} from 'node:timers/promises';
+import {brotliCompressSync, constants, createGzip, gzip, gzipSync} from 'node:zlib';
 
 const TYPES = {html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml; charset=utf-8'};
 const NAMES = ['index.html', 'app.js', 'i18n.js', 'markdown.js', 'arithmetic.js', 'focus.js', 'styles.css', 'icon.svg'];
@@ -25,6 +28,31 @@ export function sendWebFile(req, res, pathname, version) {
     ...(version === VERSION && pathname !== '/' ? {'cache-control': 'public, max-age=31536000, immutable'} : {})});
   res.end(body);
   return true;
+}
+
+/** An object as JSON, piece by piece, for more than should be in memory at once. A function among its values gives the members of a list. */
+async function* pieces(object) {
+  let before = '{', since = performance.now();
+  for (const [name, value] of Object.entries(object)) {
+    yield `${before}${JSON.stringify(name)}:`;
+    before = ',';
+    if (typeof value !== 'function') { yield JSON.stringify(value); continue; }
+    let between = '[';
+    for (const item of value()) {
+      yield between + JSON.stringify(item);
+      between = ',';
+      if (performance.now() - since > 10) { await setImmediate(); since = performance.now(); } // lets other people's requests in between
+    }
+    yield between === '[' ? '[]' : ']';
+  }
+  yield '}';
+}
+
+/** Sends such an object as fast as it is taken. If something fails on the way the connection breaks off, so that nobody takes a part for the whole. */
+export function sendPieces(req, res, object) {
+  const packed = accepts(req, 'gzip');
+  res.writeHead(200, {'content-type': 'application/json; charset=utf-8', vary: 'accept-encoding', ...(packed && {'content-encoding': 'gzip'})});
+  return pipeline([Readable.from(pieces(object), {highWaterMark: 1}), ...(packed ? [createGzip()] : []), res]);
 }
 
 /** An answer in JSON; a long one, such as the list of chats, is packed. */

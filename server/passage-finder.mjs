@@ -13,11 +13,13 @@ const segmenter = new Intl.Segmenter(undefined, {granularity: 'word'});
 
 /** The words of each text that tell it apart from the others, in their order. */
 export function shorten(texts, maxBytes = Infinity) {
-  const uses = new Map(), lists = texts.map(text => {
+  const uses = new Map(), keys = new Map(), lists = texts.map(text => {
     const words = new Map();
     let at = 0;
     for (const {segment, isWordLike} of segmenter.segment(text.normalize('NFKC'))) {
-      const key = isWordLike && !HIRAGANA.test(segment) && terms(segment).join(' ');
+      if (!isWordLike) continue;
+      if (!keys.has(segment)) keys.set(segment, !HIRAGANA.test(segment) && terms(segment).join(' '));
+      const key = keys.get(segment);
       if (!key) continue;
       const known = words.get(key);
       if (known) known.count++; else words.set(key, {word: segment, key, at: at++, count: 1});

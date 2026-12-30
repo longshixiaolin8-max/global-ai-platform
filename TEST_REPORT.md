@@ -1,11 +1,11 @@
-# Test report — 2026-12-28 (0.123.0-alpha)
+# Test report — 2026-12-28 (0.124.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 471 passed, 0 failed |
+| `npm test` | 477 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.68.0-alpha. A run before it was stopped by its time limit of 280 s after 15 steps, while `npm run check` ran at the same time. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 39 of 39 steps: a phone on its side, a web search without results, 50 projects, 40 pictures and 10 tasks, full memory and 50 skills, photos of a phone, a slow line, the keys keep their place, enlarged pages and large letters, chats and reports after long use, reports and files found by words, another model checks an answer, tasks at a set time, back from Stripe's page before and after the payment is reported, a picture and a report asked for while the connection breaks, a lost connection and a closed page, three plans to choose from, pictures, a change to a larger plan, a passage found by a small cloud model, memory suggestions only after switching them on, questions first by a small cloud model, a skill chosen by a small cloud model, a stopped answer at its real cost, an answer from the web, a declined message, an exact total prepared by the cloud model, the free trial from its offer to its end, a server without a local model, the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
@@ -36,6 +36,24 @@ Instructions of a project: that they reach the model, in which order, that they 
 300 chats (one with 40 long messages), 60 reports, 60 files, 40 notes, 30 skills and 25 projects were put into the database, with long names, Japanese and Arabic, and looked at in English and Japanese at 375 and 1280 pixels, in Chromium on this computer with stand-ins for the cloud. Before the change the first chat stood 2,717 pixels from the top, now 446. The page opened in about 0.1 seconds (five times each), the long chat in 0.15 and the list with all 300 chats in 0.07. Over a real network it takes longer; that was not measured. No window was wider than the screen. Nine protections were taken out one at a time; one, hiding "Show older chats" during a search, was noticed only after the browser check was made stricter.
 
 The search for chats and reports over the same data (1,236 messages, 60 reports with 60 sentences each) took 16 to 20 milliseconds, also for a word that stands nowhere. Ten protections around it were taken out one at a time, for example that only the own reports are searched; the tests noticed all ten.
+
+## How long one person can hold up all others
+Measured on 2026-12-30 with `node server/e2e/full-account.mjs <folder>` on this computer: 99 files with 20 million characters, 3,000 chats and one with 1,000 questions, 500 reports, 33 pictures, 50,000 charges, and 40 smaller accounts beside it. A second person asks for a tiny answer every 5 ms; the longest wait counts. Stand-in for the model.
+
+| The owner of the full account | Before (0.123) | Now |
+| --- | --- | --- |
+| deletes the account | 50 s (one run) | 0.06 s |
+| deletes a file | 1.0 s | 0.04 s |
+| writes in the long chat and asks about files | 1.1 s | 0.4 s |
+| writes in the long chat | 0.9 s | 0.2 s |
+| saves everything | 0.9 s | 0.3 s |
+| asks about files | 0.6 s | 0.4 s |
+| starts a report | 0.6 s | 0.5 s |
+| opens the long chat | 0.2 s | 0.1 s |
+
+The other 13 steps held up others for less than 0.2 s before and now. Except for the account, "before" and "now" are the middle of three runs each. Afterwards the words of all deleted files leave the search index within 4 minutes, during which others wait up to 0.08 s. Not measured: a server with a slow or shared processor, where everything takes longer.
+
+13 protections were taken out one at a time: 10 were noticed at once, the other 3 after two tests were added.
 
 ## Very many files
 

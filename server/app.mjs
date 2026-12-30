@@ -46,7 +46,7 @@ import {Schedules, within} from './schedules.mjs';
 import {MAX_MEMORY_TOKENS, Memories, suggestMemory, longestSuggestion} from './memories.mjs';
 import {estimateTokens} from './local-ai.mjs';
 import {citedSources} from './web/markdown.js';
-import {sendJson, sendWebFile} from './web-files.mjs';
+import {sendJson, sendPieces, sendWebFile} from './web-files.mjs';
 
 const MAX_BODY_BYTES = 128 * 1024;
 const LANGUAGE_TOKENS = 15;
@@ -108,8 +108,10 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   const forget = () => chats.forget(Date.now() - temporaryMs, id => busy.has(id));
   forget(); // those that were left while the server was off
   const forgetting = setInterval(() => { try { forget(); } catch (error) { log(error); } }, Math.min(temporaryMs, 10 * 60_000)).unref();
-  // So deleted texts are gone from the disk within about a minute.
-  const erasing = setInterval(() => { try { emptyWriteAheadFile(db); } catch (error) { log(error); } }, eraseMs).unref();
+  // So deleted texts are gone from the disk within about a minute; all the files of a large account take some minutes.
+  const clearIndex = () => { knowledge.clearIndex().catch(log); };
+  clearIndex(); // what was left when the server stopped
+  const erasing = setInterval(() => { clearIndex(); try { emptyWriteAheadFile(db); } catch (error) { log(error); } }, eraseMs).unref();
   const limiter = createLimiter(15 * 60_000), trialLimiter = createLimiter(24 * 3_600_000);
   const inputTokens = contextTokens - maxAnswerTokens;
   if (inputTokens < 256) throw new Error('contextTokens must exceed maxAnswerTokens by at least 256');
@@ -245,8 +247,9 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
       if ([...busy].some(id => chats.get(user.id, id))) throw new HttpError(409, 'conversation_busy');
       if (!await auth.checkPassword(user.id, password)) throw new HttpError(403, 'wrong_password');
       await Promise.all([reports.stopFor(user.id), pictures?.stopFor(user.id), stopHelp(user.id)]);
-      auth.deleteAccount(user.id);
+      await auth.deleteAccount(user.id);
       scans.prune();
+      clearIndex();
       res.setHeader('set-cookie', cookie(req, '', 0));
       return send(res, 200, {ok: true});
     }
@@ -269,9 +272,9 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     }
     if (key === 'GET /api/export') {
       res.setHeader('content-disposition', 'attachment; filename="global-ai-platform-export.json"');
-      return send(res, 200, {exportedAt: new Date().toISOString(), email: user.email, projects: projects.list(user.id), conversations: chats.export(user.id),
-        files: knowledge.export(user.id), reports: reports.export(user.id), skills: skills.export(user.id), memories: memories.export(user.id),
-        memorySettings: memories.settings(user.id), tasks: schedules.list(user.id), ...(pictures && {pictures: pictures.list(user.id).pictures}), credit: ledger.history(user.id)});
+      return sendPieces(req, res, {exportedAt: new Date().toISOString(), email: user.email, projects: projects.list(user.id), conversations: () => chats.export(user.id),
+        files: () => knowledge.export(user.id), reports: () => reports.export(user.id), skills: skills.export(user.id), memories: memories.export(user.id),
+        memorySettings: memories.settings(user.id), tasks: schedules.list(user.id), ...(pictures && {pictures: pictures.list(user.id).pictures}), credit: ledger.history(user.id)}).catch(error => { if (error.code !== 'ERR_STREAM_PREMATURE_CLOSE') log(error); }); // that is a person who stopped it
     }
     // Chats, files and reports are asked for and added by project: ?project=<id>, or none.
     const project = searchParams.get('project') || null;
@@ -419,6 +422,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
     if (file && !file[2] && req.method === 'DELETE') {
       if (!knowledge.remove(user.id, file[1])) throw new HttpError(404, 'not_found');
       scans.prune();
+      clearIndex();
       return send(res, 200, {ok: true});
     }
 
@@ -1124,8 +1128,8 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
   }
 
   const stopUnseen = () => Promise.all([...unseenAnswers].map(job => { job.stop(); return job.done; }));
-  server.on('close', () => { clearInterval(forgetting); clearInterval(erasing); schedules.stop(); });
-  server.stopJobs = () => Promise.all([schedules.stop(), answers.close().then(stopUnseen), reports.stopAll(), pictures?.stopAll(), embeddings.stop(), scans.stop(), ...[...helping.keys()].map(stopHelp)]);
+  server.on('close', () => { clearInterval(forgetting); clearInterval(erasing); schedules.stop(); knowledge.stop(); });
+  server.stopJobs = () => Promise.all([schedules.stop(), answers.close().then(stopUnseen), reports.stopAll(), pictures?.stopAll(), embeddings.stop(), scans.stop(), knowledge.stop(), ...[...helping.keys()].map(stopHelp)]);
   return server;
 }
 

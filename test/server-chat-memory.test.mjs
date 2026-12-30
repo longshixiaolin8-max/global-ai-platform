@@ -39,6 +39,17 @@ test('between two steps the beginning of the input stays the same', () => {
   assert.ok(same >= 10, `${same} of 20`);
 });
 
+test('others are served while a very long chat is searched', async () => {
+  const messages = Array.from({length: 1200}, (_, i) => ({id: i, role: i % 2 ? 'assistant' : 'user', content: `${'the red kite flies over the hill. '.repeat(60)}${i === 3 ? 'The walnut code is 7.' : ''}`}));
+  let turns = 0, on = true;
+  const count = () => { turns++; if (on) setImmediate(count); };
+  count();
+  const found = await new ChatMemory({db: null, embeddings: null}).recall({messages, question: 'What is the walnut code?', vector: null, maxTokens: 4000});
+  on = false;
+  assert.equal(found[0].index, 3);
+  assert.ok(turns > 5, `${turns} turns`);
+});
+
 test('the limit holds for large questions, large messages and large recalled parts', () => {
   const huge = 'z'.repeat(9000), recall = Array.from({length: 8}, (_, i) => ({index: i, role: 'assistant', content: 'r'.repeat(300)}));
   for (const history of [turns(30), [...turns(20), ...turn(20, huge)], [...turn(0, '', huge), ...turns(20)], [...turns(20), ...turn(20, '', huge)]])

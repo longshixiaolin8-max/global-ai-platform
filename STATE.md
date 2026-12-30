@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.123.0-alpha)
+# State — 2026-12-28 (0.124.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -104,13 +104,14 @@ Deep research, GitHub and coding agents, changing a picture, audio, video, web a
 - Checking an answer with another model was tried with stand-ins only. How many mistakes it finds, and how often it objects to a right answer, is not measured.
 - Tasks at a set time were never run with a real cloud model or over real days. No email tells of an answer or a pause. A page that stays open notices new answers within about three minutes.
 - Temporary chats: if the browser is killed, the chat stays on the server for up to a day. Leaving the page to pay or to change the language also ends the chat.
-- Deleted texts leave the database files within about a minute (`emptyWriteAheadFile`), later only while another program is reading, such as the backup. They stay in older backups, with the provider of a cloud model as long as its rules say, and possibly in unused parts of the disk, which the app cannot reach.
+- Deleted texts leave the database files within about a minute (`emptyWriteAheadFile`), later only while another program is reading, such as the backup. The words of deleted files leave the search index afterwards (`Knowledge.clearIndex`): one file within seconds, all files of a full account took 4 minutes here, and longer on a slower server. They stay in older backups, with the provider of a cloud model as long as its rules say, and possibly in unused parts of the disk, which the app cannot reach.
 - Projects: no memory of their own, reports do not follow the instructions, a report cannot be moved to another project, a file is in one project only, and two files of one account cannot have the same name even in different projects.
 - **The client for Claude's Messages API was written after the documentation** and never met the real service. The first real call needs the owner's approval. Reports work only with models that can answer without thinking.
 - Who stops a cloud answer pays for all that the model writes, also after the stop, because the documentation does not say what a closed connection costs. The first real calls can show whether closing it is cheaper (`docs/PAID_AI.md`).
 - An answer that is being written when the server restarts is kept only as far as it was written. A page that waited for it says that the message was not answered if nothing was saved. Suggestions for the memory still end with the connection. The questions of "Ask me first" are kept for ten minutes for a page that lost the connection, but not over a restart.
 - A stop during a calculation, a search query or a report still takes the most that this one short call can have cost.
 - **Reports about long files still miss much**: the plan sees the headings and up to six found passages, and each section searches by words only, unless EmbeddingGemma is installed. The search for the whole request is made only with a cloud model.
+- One process serves everybody. With a very full account others wait up to half a second for a report, a question about files or a message in a chat of 1,000 questions (`server/e2e/full-account.mjs`); on a slower server longer. Deleting an account goes in parts: if the server stops meanwhile, the account is still there with a part of its contents and can be deleted again.
 - **Without a local model**, of more than 1,000 passages only those are read that hold a word of the question or one of about 20 that a cheap cloud model expects in the answer. How often that is enough was not measured with any model.
 - Only thanks, greetings and a few ways of asking for the last answer in other words are recognised as needing no search (`server/needs-no-search.mjs`), the second kind in eleven languages. Any other message pays for one while the box is ticked, also when no file can help.
 - Pictures fill the database and its backups, up to 50 MB for each account.
