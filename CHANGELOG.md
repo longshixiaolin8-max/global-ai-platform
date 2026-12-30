@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.122.0-alpha — 2026-12-30
+- **A phone on its side has room to read**: the message field and its buttons share one line, the choices stay closed until they are asked for, and the list of chats opens over the page.
+- **What went wrong is seen there too**: in the lists of files, notes, skills, projects and tasks the reason stands beside the buttons, not at the end of the list.
+
 ## 0.121.0-alpha — 2026-12-29
 - **A web search that finds nothing is no dead end**: the message names the words that were searched for, which the model may have chosen, and "Answer without the web" gets an answer with one click.
 - **No search is paid for twice**: if the answer fails after the search, the same message can be sent again within ten minutes, also to another model, without a new search. The app says so.

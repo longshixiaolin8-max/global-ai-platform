@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.121.0-alpha)
+# State — 2026-12-28 (0.122.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -98,7 +98,7 @@ Deep research, GitHub and coding agents, changing a picture, audio, video, web a
 ## Known debt
 - A file that breaks off is sent again from its start, not from where it stopped. Slow lines were only imitated by the browser, and photos only simulated. Chromium cannot open HEIC photos; whether Safari on an iPhone turns them into JPEG was not tried.
 - Nobody has used the app with a real screen reader, a real phone or a browser other than Chromium. At 400% on a low window the messages keep only about five lines, and the rest of the page has to be scrolled.
-- On a window lower than 480 pixels (a phone on its side) reasons for failures are at the end of a long list, except for pictures.
+- On a window that is both lower than 480 and narrower than 560 pixels, such as a page enlarged to 400%, or lower than 256 pixels, reasons for failures are at the end of a long list, except for pictures. How much the keyboard of a phone on its side leaves was not tried.
 - The search in files, memory, skills, projects and pictures finds letters within what the list shows: not the instructions of a skill, and not other forms of a word. The search for chats and reports looks for the exact words, not for their meaning or other forms of them.
 - The free trial of the example settings is enough for one report about files of about 1,000 tokens (a page or two in English, less in Japanese) as long as few messages were sent before. For more the form says that the trial is too small.
 - Checking an answer with another model was tried with stand-ins only. How many mistakes it finds, and how often it objects to a right answer, is not measured.

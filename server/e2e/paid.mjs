@@ -1465,7 +1465,7 @@ try {
           const box = id => document.getElementById(id).getBoundingClientRect(), chat = document.getElementById('chat');
           chat.scrollTop = chat.scrollHeight;
           const row = box('send'), field = box('input');
-          return {messages: box('scroll').height, below: Math.round(row.bottom - innerHeight), covered: Math.round(field.bottom - row.top), cut: ['composer', 'cloud-note'].some(id => document.getElementById(id).scrollHeight > document.getElementById(id).clientHeight + 1), wide: document.documentElement.scrollWidth - innerWidth};
+          return {messages: box('scroll').height, below: Math.round(row.bottom - innerHeight), covered: Math.round(Math.min(field.bottom - row.top, field.right - row.left)), cut: ['composer', 'cloud-note'].some(id => document.getElementById(id).scrollHeight > document.getElementById(id).clientHeight + 1), wide: document.documentElement.scrollWidth - innerWidth};
         });
         assert.ok(seen.messages >= 100 && seen.below <= 0 && seen.covered <= 0 && !seen.cut && seen.wide <= 0, `${name}: ${JSON.stringify(seen)}`);
       }
@@ -1668,12 +1668,14 @@ try {
     const open = async name => { await phone.locator('#menu').click(); await phone.locator(`#open-${name}`).click(); await phone.locator(`#${name}[open]`).waitFor(); };
     const close = name => phone.locator(`#${name} [data-close]:visible`).click();
     const lineOf = (name, text) => phone.locator(`#${name}-list > li`).filter({hasText: text});
-    const breaksFor = async (name, act) => { // the connection fails once, and that is seen
-      await phone.route(`**/api/${name}/*`, route => route.abort(), {times: 1});
+    const breaksFor = async (name, act) => { // the connection fails, and that is seen; pictures are still loaded
+      const path = `**/api/${name}/*`;
+      await phone.route(path, route => route.request().method() === 'GET' ? route.continue() : route.abort());
       await act();
-      const error = phone.locator({projects: '#projects-error', pictures: '#picture-error', tasks: '#task-error'}[name]);
+      const error = phone.locator({memories: '#memory-error', skills: '#skills-error', projects: '#projects-error', pictures: '#picture-error', tasks: '#task-error'}[name]);
       await error.getByText('Cannot reach the server.').waitFor();
       await inSight(error);
+      await phone.unroute(path);
     };
     const now = Date.now(), run = (sql, ...values) => db.prepare(sql).run(...values);
     for (const table of ['projects', 'pictures', 'schedules']) run(`DELETE FROM ${table} WHERE user_id=?`, user);
@@ -1745,8 +1747,35 @@ try {
     assert.equal(await phone.locator('#make-picture').isEnabled(), true);
     await close('pictures');
     problems.splice(0, problems.length, ...problems.filter(p => !/ERR_FAILED/.test(p)));
-    await phones.close();
     console.log('ok - with as many projects, pictures and tasks as an account can have, each is found, and what went wrong is seen');
+
+    // The same phone on its side: there is room to read, and what went wrong is seen in every list.
+    for (const [width, height] of [[740, 360], [667, 375], [844, 390]]) {
+      await phone.setViewportSize({width, height});
+      await phone.reload();
+      const room = () => phone.evaluate(() => { const box = id => document.getElementById(id).getBoundingClientRect(); return {read: box('scroll').height / innerHeight, below: Math.round(Math.max(box('composer').bottom, box('send').bottom) - innerHeight), beside: document.documentElement.scrollWidth - innerWidth}; });
+      const roomy = async (least, when) => { const now = await room(); assert.ok(now.read >= least && now.below <= 0 && now.beside <= 0, `${width}x${height}, ${when}: ${JSON.stringify(now)}`); };
+      await phone.locator('#options-toggle').waitFor();
+      await phone.locator('#cloud-note').evaluate(e => { e.open = false; });
+      if (await phone.locator('#tasks-paused').isVisible()) await phone.locator('#tasks-paused').getByRole('button', {name: 'OK'}).click();
+      await roomy(0.5, 'a new chat');
+      await phone.locator('#input').fill(Array.from({length: 12}, (_, i) => `Line ${i + 1}`).join('\n'));
+      await roomy(0.38, 'a long message');
+      await phone.locator('#input').fill('');
+      await phone.locator('#options-toggle').click();
+      await phone.locator('#model').waitFor();
+      await roomy(0.25, 'with the choices');
+      if (folder) await phone.screenshot({path: `${folder}/95-side-chat-${width}.png`});
+      for (const [name, list, path] of [['memory', 'memory', 'memories'], ['skills', 'skill', 'skills'], ['projects', 'project', 'projects'], ['pictures', 'picture', 'pictures'], ['tasks', 'task', 'tasks']]) {
+        await open(name);
+        await breaksFor(path, () => phone.locator(`#${list}-list > li`).nth(1).getByRole('button', {name: /^Delete/}).click());
+        if (folder) await phone.screenshot({path: `${folder}/95-side-${name}-${width}.png`});
+        await close(name);
+      }
+    }
+    problems.splice(0, problems.length, ...problems.filter(p => !/ERR_FAILED/.test(p)));
+    await phones.close();
+    console.log('ok - on a phone on its side there is room to read, and what went wrong is seen in every list');
   }
   assert.deepEqual(problems, []);
   console.log('ok - Japanese, 375px, no browser errors');

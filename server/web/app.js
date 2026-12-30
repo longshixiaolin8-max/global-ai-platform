@@ -871,9 +871,11 @@ function renderEmpty() {
   showOptions();
 }
 
-/** On a phone the choices around a message take one line that names them, so that the chat is seen. An empty chat has room for all. */
+/** On a phone the choices around a message take one line that names them, so that the chat is seen. An empty chat has room for all, but not on a phone on its side. */
+const onItsSide = matchMedia('(min-width: 35em) and (max-width: 66.875em) and (max-height: 29.99em)');
+onItsSide.onchange = showOptions;
 function showOptions() {
-  const open = state.options ?? !$('empty').hidden, chosen = select => select.selectedOptions[0]?.text, on = id => $(id).checked && !$(`${id}-label`).hidden;
+  const open = state.options ?? (!$('empty').hidden && !onItsSide.matches), chosen = select => select.selectedOptions[0]?.text, on = id => $(id).checked && !$(`${id}-label`).hidden;
   const now = [chosen($('model')), $('skill').value && t('Skill: {0}', chosen($('skill'))), on('use-files') && t('Files'), on('use-web') && t('Web')].filter(Boolean).join(' · ');
   $('composer').classList.toggle('options-open', open);
   $('options-toggle').hidden = $('model-label').hidden;
