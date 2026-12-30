@@ -144,6 +144,65 @@ test('search works across scripts and languages', () => {
   for (const [name, , question] of files) assert.equal(knowledge.search('alice', question)[0]?.name, name, name);
 });
 
+test('the files of others, and deleted ones, change neither the order nor the work of a search', () => {
+  const order = (others, deleted = 0) => {
+    const {db, knowledge} = setup('alice', 'bob', 'carol');
+    for (let i = 0; i < others; i++) knowledge.add('bob', `${i}.txt`, bytes('A walnut tree'));
+    for (let i = 0; i < deleted; i++) knowledge.remove('alice', knowledge.add('alice', `${i}.txt`, bytes('A walnut tree')).id); // still in the index
+    for (let i = 0; i < 6; i++) knowledge.add('alice', `harvest ${i}.txt`, bytes('The harvest plan'));
+    knowledge.add('alice', 'tree.txt', bytes('A walnut tree'));
+    const found = knowledge.search('alice', 'walnut harvest plan', {limit: 9}).map(p => p.name);
+    // Every word in the index begins with the number of its owner, so a search never reads those of others.
+    knowledge.add('alice', 'words.txt', bytes('छुट्टी के लिए ลาพักร้อน 有給休暇 เงินเดือน отпуск naïve 2025 x 7x'));
+    db.exec("CREATE VIRTUAL TABLE temp.words USING fts5vocab(main, passage_index, instance)");
+    for (const {term, owner} of db.prepare('SELECT term, d.user_id AS owner FROM temp.words w JOIN passages p ON p.id=w.doc JOIN documents d ON d.id=p.document_id').all())
+      assert.ok(term.startsWith(`${db.prepare('SELECT number FROM owners WHERE user_id=?').get(owner).number}x`), term);
+    // Somebody without files finds nothing, and asking leaves nothing behind.
+    assert.deepEqual([knowledge.search('carol', 'walnut'), knowledge.passages('carol', {limit: 9, questions: ['walnut']})], [[], []]);
+    assert.equal(db.prepare("SELECT 1 FROM owners WHERE user_id='carol'").get(), undefined);
+    return found;
+  };
+  const alone = order(0);
+  assert.equal(alone[0], 'tree.txt'); // for Alice, "walnut" is rare and tells more than two words that stand in all other files
+  assert.deepEqual(order(60), alone);
+  assert.deepEqual(order(0, 60), alone);
+});
+
+test('a new account never gets the number of a deleted one, whose words may still be in the index', () => {
+  const {db, knowledge} = setup('alice', 'bob'), number = id => db.prepare('SELECT number FROM owners WHERE user_id=?').get(id)?.number;
+  knowledge.add('alice', 'a.txt', bytes('walnut'));
+  const before = number('alice');
+  db.exec("DELETE FROM users WHERE id='alice'");
+  assert.equal(number('alice'), undefined);
+  knowledge.add('bob', 'b.txt', bytes('hazelnut'));
+  assert.notEqual(number('bob'), before);
+  assert.deepEqual(knowledge.search('bob', 'walnut'), []);
+});
+
+test('the search index of an older version is taken over, without the words of deleted files', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'migrate-'));
+  try {
+    const path = join(dir, 'old.sqlite'), old = new DatabaseSync(path), n = MIGRATIONS.findIndex(m => m.includes('CREATE TABLE owners'));
+    for (const m of MIGRATIONS.slice(0, n)) old.exec(m);
+    old.exec(`PRAGMA user_version=${n};
+      INSERT INTO users (id,email,password_hash,plan,created_at) VALUES ('u','u@example.com','x','free',0), ('v','v@example.com','x','free',0), ('w','w@example.com','x','free',0);
+      INSERT INTO documents (id,user_id,name,characters,created_at) VALUES ('d','u','trees.txt',9,0), ('e','v','other.txt',9,0);
+      INSERT INTO passages (id,document_id,position,start_line,end_line,content) VALUES (1,'d',0,1,1,'Walnut harvest'), (2,'d',1,2,2,'!'), (3,'e',0,1,1,'Walnut छुट्टी');
+      INSERT INTO passage_index (rowid,terms) VALUES (1,'tree txt walnut harvest'), (2,''), (3,'other txt walnut छुट्टी'), (4,'secret');
+      INSERT INTO unindexed VALUES (4);`);
+    old.close();
+    const db = openDatabase(path), knowledge = new Knowledge(db), count = table => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+    assert.deepEqual(knowledge.search('u', 'walnut harvest').map(p => p.content), ['Walnut harvest']);
+    assert.deepEqual(knowledge.search('v', 'छुट्टी').map(p => p.name), ['other.txt']);
+    assert.deepEqual([count('passage_index'), count('unindexed'), count('owners')], [3, 0, 2]);
+    assert.equal(knowledge.append('d', 'Read from a picture: chestnut', 3), true);
+    assert.equal(knowledge.search('u', 'chestnut')[0].page, 3);
+    assert.equal(knowledge.remove('u', 'd'), true);
+    assert.equal(count('unindexed'), 3);
+    db.close();
+  } finally { rmSync(dir, {recursive: true, force: true}); }
+});
+
 test('a version 1 database is upgraded without losing chats', () => {
   const dir = mkdtempSync(join(tmpdir(), 'migrate-'));
   try {

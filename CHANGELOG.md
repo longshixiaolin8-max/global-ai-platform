@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.127.0-alpha — 2026-12-30
+- **A question about files no longer takes longer the more other customers there are.** The search read the index of everybody and then kept what belongs to the person: beside 200 others with a million characters each it held up the whole server for 0.15 seconds, on a quarter of a processor core for 0.66. Now it is 0.004 and 0.02, however many others there are.
+- **What others upload hardly changes which passages are found.** How rare a word is was counted in the files of all customers; now only in the person's own. Beside ten others, another passage came first for 70 of 397 test questions; now for 3.
+- The search index of an existing database is rebuilt at the first start: 6 seconds for 200 million characters, 24 on a quarter of a core. It needs a quarter more disk space than before.
+- `server/e2e/many-customers.mjs` measures it.
+
 ## 0.126.0-alpha — 2026-12-30
 - **Many people signing in at once no longer hold up everybody on a small server**: passwords are now checked one after the other. On an eighth of a processor core, ten people at once made all others wait up to 8 seconds, and answers of other customers broke off; now it is less than 0.4 seconds, and none broke off.
 - **No payment for a connection that was just closing**: each paid request now has a connection of its own. Before, a question sent on an old connection could fail without an answer and still be charged with the most it could have cost.

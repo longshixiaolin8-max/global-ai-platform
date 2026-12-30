@@ -1,11 +1,11 @@
-# Test report — 2026-12-28 (0.126.0-alpha)
+# Test report — 2026-12-28 (0.127.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 488 passed, 0 failed |
+| `npm test` | 491 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.68.0-alpha. A run before it was stopped by its time limit of 280 s after 15 steps, while `npm run check` ran at the same time. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 39 of 39 steps: a phone on its side, a web search without results, 50 projects, 40 pictures and 10 tasks, full memory and 50 skills, photos of a phone, a slow line, the keys keep their place, enlarged pages and large letters, chats and reports after long use, reports and files found by words, another model checks an answer, tasks at a set time, back from Stripe's page before and after the payment is reported, a picture and a report asked for while the connection breaks, a lost connection and a closed page, three plans to choose from, pictures, a change to a larger plan, a passage found by a small cloud model, memory suggestions only after switching them on, questions first by a small cloud model, a skill chosen by a small cloud model, a stopped answer at its real cost, an answer from the web, a declined message, an exact total prepared by the cloud model, the free trial from its offer to its end, a server without a local model, the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
@@ -54,6 +54,23 @@ Measured on 2026-12-30 with `node server/e2e/full-account.mjs <folder>` on this 
 The other 13 steps held up others for less than 0.2 s before and now. Except for the account, "before" and "now" are the middle of three runs each. Afterwards the words of all deleted files leave the search index within 4 minutes, during which others wait up to 0.08 s. Not measured: a server with a slow or shared processor, where everything takes longer.
 
 13 protections were taken out one at a time: 10 were noticed at once, the other 3 after two tests were added.
+
+## Search in files beside many customers
+Measured on 2026-12-30 with `node server/e2e/many-customers.mjs <folder>`: one person with 100,000 characters asks, the others have a million characters each. Middle of 30 searches; nobody else is answered during one.
+
+| Other customers | Before (0.126) | Now |
+| --- | --- | --- |
+| 0 | 1.2 ms | 3.5 ms |
+| 20 | 15 ms | 4.0 ms |
+| 60 | 49 ms | 4.2 ms |
+| 200 | 151 ms | 4.1 ms |
+| 200, a quarter of a core (imitated), two runs | 678 and 657 ms | 20 and 19 ms |
+
+- **The same passages are found**: for one person alone the whole ranked list was the same as before for all 397 questions in `test/fixtures/knowledge`, over 3 fixture files and the documents of this repository. 257 of them found something.
+- **Beside others** the first passage was another than alone for 70 questions with ten others and 81 with sixty; now for 3 and 4.
+- For a very full account (20 million characters) an ordinary question holds up others as long as before: 317 and 332 ms before, 312 and 319 now; on a quarter of a core 1,536 and 1,495 before, 1,538 and 1,478 now. **A question of 64 different words became slower there**: 240 ms instead of 173, one of 18 words 83 instead of 70. A first version took 608 ms for the longest and was replaced.
+- An older database with 200 million characters of files was taken over in 6 s, on a quarter of a core in 24 s (one run each), and found the same passages. It grew from 456 to 762 MB, of which 206 are free for new files; made anew it has 570.
+- 13 parts were changed one at a time: 11 were noticed at once, one after a test was made stricter. The last, not asking the index for somebody without files, changes no result.
 
 ## On a small server
 Measured on 2026-12-30 with the app and all it starts held on a part of one processor core and 1,000 MB of memory (`SMALL_MACHINE`, `server/e2e/small-machine.mjs`). **This imitates a small server on this computer**; a real one has another processor, a slower disk and neighbours. Stand-in for the model.

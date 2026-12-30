@@ -20,6 +20,7 @@ const CLEARED_AT_ONCE = 5; // passages, about 15 ms
 // question returns nothing instead of the least bad match.
 const MIN_COVERAGE = 0.3;
 const CANDIDATES = 10; // from each kind of search, before they are merged
+const RANKED_AGAIN = 400; // passages
 const CLEAR = 0.5; // a message this close to a passage stands on its own (server/e2e/follow-gate.mjs)
 const MAX_CONTINUED = 2;
 const RANK_OFFSET = 60; // usual constant of reciprocal rank fusion; keeps one list from dominating
@@ -187,14 +188,21 @@ export class Knowledge {
     if (characters + text.length > MAX_TOTAL_CHARS) return false;
     const last = this.#db.prepare(`SELECT COALESCE(MAX(position),-1) AS position, COALESCE(MAX(end_line),0) AS line
       FROM passages WHERE document_id=?`).get(documentId);
-    this.#insert(documentId, document.name, splitPassages(text).map(p =>
+    this.#insert(document.userId, documentId, document.name, splitPassages(text).map(p =>
       ({...p, startLine: p.startLine + last.line, endLine: p.endLine + last.line, page, scanned: 1})), last.position + 1);
     this.#db.prepare('UPDATE documents SET characters=characters+? WHERE id=?').run(text.length, documentId);
     return true;
   }
 
-  #insert(documentId, name, passages, from = 0) {
-    const passage = this.#db.prepare(`INSERT INTO passages (id,document_id,position,start_line,end_line,content,page,scanned)
+  /** What stands before each word of this person in the search index (db.mjs); null for somebody who never had a file. */
+  #mark(userId) {
+    const known = this.#db.prepare('SELECT number FROM owners WHERE user_id=?').get(userId);
+    return known ? `${known.number}x` : null;
+  }
+
+  #insert(userId, documentId, name, passages, from = 0) {
+    this.#db.prepare('INSERT INTO owners (user_id) VALUES (?) ON CONFLICT DO NOTHING').run(userId);
+    const mark = this.#mark(userId), passage = this.#db.prepare(`INSERT INTO passages (id,document_id,position,start_line,end_line,content,page,scanned)
       VALUES (?,?,?,?,?,?,?,?)`);
     // Not the number of a deleted passage whose words are still in the index.
     const {last} = this.#db.prepare('SELECT max(coalesce((SELECT max(id) FROM passages),0),coalesce((SELECT max(id) FROM unindexed),0)) AS last').get();
@@ -202,7 +210,8 @@ export class Knowledge {
     passages.forEach((p, i) => {
       const id = last + 1 + i;
       passage.run(id, documentId, from + i, p.startLine, p.endLine, p.content, p.page ?? null, p.scanned ?? 0);
-      index.run(id, p.terms ?? termsOf(name, p));
+      const words = p.terms ?? termsOf(name, p);
+      index.run(id, words && mark + words.replaceAll(' ', ` ${mark}`));
     });
   }
 
@@ -229,7 +238,7 @@ export class Knowledge {
       const inserted = this.#db.prepare(`INSERT INTO documents (id,user_id,name,characters,created_at) VALUES (?,?,?,?,?)
         ON CONFLICT(user_id, name) DO NOTHING`).run(id, userId, name.trim(), characters, now);
       if (!inserted.changes) return {ok: false, reason: 'file_exists'};
-      this.#insert(id, name, passages);
+      this.#insert(userId, id, name, passages);
       onStored?.(id);
       return {ok: true, id};
     });
@@ -319,10 +328,9 @@ export class Knowledge {
   passages(userId, {limit, questions = null, project = null}) {
     const wanted = questions && [...new Set(questions.flatMap(q => [...new Set(terms(q))].slice(0, MAX_QUERY_TERMS)))]; // a long one takes no room from the others
     if (wanted && !wanted.length) return [];
-    // The inner search must not name anything of the outer one, or it is made again for every passage.
     return this.#db.prepare(`SELECT p.id, d.name, p.content FROM passages p JOIN documents d ON d.id=p.document_id
-      WHERE d.user_id=? AND ${inScope('d')} ${wanted ? `AND p.id IN (SELECT i.rowid FROM passage_index i JOIN passages q ON q.id=i.rowid JOIN documents e ON e.id=q.document_id WHERE passage_index MATCH ? AND e.user_id=? AND ${inScope('e')} ORDER BY bm25(passage_index) LIMIT ?)` : ''}
-      ORDER BY d.created_at, d.id, p.position LIMIT ?`).all(userId, ...scope(project), ...(wanted ? [wanted.map(t => `"${t}"`).join(' OR '), userId, ...scope(project), limit] : []), limit);
+      WHERE d.user_id=? AND ${inScope('d')} ${wanted ? 'AND p.id IN (SELECT value FROM json_each(?))' : ''}
+      ORDER BY d.created_at, d.id, p.position LIMIT ?`).all(userId, ...scope(project), ...(wanted ? [JSON.stringify(this.#withWords(userId, wanted, project, limit))] : []), limit);
   }
 
   /** The first characters of each file: what kind of file it is, and in which language. */
@@ -331,21 +339,39 @@ export class Knowledge {
       WHERE d.user_id=? AND ${inScope('d')} ORDER BY d.created_at, d.id`).all(characters, userId, ...scope(project));
   }
 
+  /** Ids of the best passages with any of these words. How rare a word is, bm25() takes from the files of all customers. */
+  #withWords(userId, wanted, project, limit) {
+    const mark = this.#mark(userId);
+    return mark ? this.#db.prepare(`SELECT rowid AS id FROM passage_index WHERE passage_index MATCH ? AND rowid NOT IN (SELECT id FROM unindexed)
+        AND rowid NOT IN (SELECT p.id FROM documents d JOIN passages p ON p.document_id=d.id WHERE d.user_id=? AND NOT ${inScope('d')})
+      ORDER BY bm25(passage_index), rowid LIMIT ?`).all(wanted.map(t => `"${mark}${t}"`).join(' OR '), userId, ...scope(project), limit).map(row => row.id) : [];
+  }
+
+  /** The best of these passages first, ranked in the same way, but with the words counted in the files of this person alone. */
+  #ranked(userId, wanted, ids) {
+    const scores = new Map(ids.map(id => [id, 0])), listed = JSON.stringify(ids), own = this.countPassages(userId, EVERYWHERE), mark = this.#mark(userId);
+    const uses = this.#db.prepare('SELECT count(*) AS n FROM passage_index WHERE passage_index MATCH ? AND rowid NOT IN (SELECT id FROM unindexed)');
+    // Divided by its own value for endless repetition, bm25() leaves the part of the passage. "+": or the word is looked up once for each id.
+    const parts = this.#db.prepare(`SELECT rowid AS id, 2.2*bm25(passage_index)/bm25(passage_index,1e15) AS part
+      FROM passage_index WHERE passage_index MATCH ? AND +rowid IN (SELECT value FROM json_each(?))`);
+    for (const word of ids.length ? wanted.map(t => `"${mark}${t}"`) : []) {
+      const {n} = uses.get(word), weight = Math.max(1e-6, Math.log((own - n + 0.5) / (n + 0.5)));
+      for (const {id, part} of parts.iterate(word, listed)) scores.set(id, scores.get(id) + weight * part);
+    }
+    return ids.sort((a, b) => scores.get(b) - scores.get(a) || a - b);
+  }
+
   #byWords(userId, question, project) {
     const wanted = [...new Set(terms(question))].slice(0, MAX_QUERY_TERMS);
     if (!wanted.length) return [];
-    const rows = this.#db.prepare(`SELECT p.id, d.id AS documentId, d.name, p.position, p.start_line AS startLine,
-        p.end_line AS endLine, p.content, p.page, passage_index.terms
-      FROM passage_index JOIN passages p ON p.id=passage_index.rowid JOIN documents d ON d.id=p.document_id
-      WHERE passage_index MATCH ? AND d.user_id=? AND ${inScope('d')} ORDER BY bm25(passage_index), p.id LIMIT 40`)
-      .all(wanted.map(t => `"${t}"`).join(' OR '), userId, ...scope(project));
     // Pairs like "京の" help ranking but say little about the topic, so they do not count here.
     const topical = wanted.filter(t => !/\p{Script=Hiragana}/u.test(t));
     const required = topical.length ? topical : wanted;
-    return rows.filter(({terms: indexed}) => {
-      const present = new Set(indexed.split(' '));
-      return required.filter(t => present.has(t)).length / required.length >= MIN_COVERAGE;
-    }).map(({terms: _, ...row}) => row);
+    const mark = this.#mark(userId), words = this.#db.prepare('SELECT terms FROM passage_index WHERE rowid=?');
+    return this.#ranked(userId, wanted, this.#withWords(userId, wanted, project, RANKED_AGAIN)).slice(0, 40).filter(id => {
+      const present = new Set(words.get(id).terms.split(' '));
+      return required.filter(t => present.has(mark + t)).length / required.length >= MIN_COVERAGE;
+    }).map(id => this.#read(userId, id));
   }
 
   /** One file after the other. */

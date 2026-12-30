@@ -1,4 +1,4 @@
-# State — 2026-12-28 (0.126.0-alpha)
+# State — 2026-12-28 (0.127.0-alpha)
 
 Machine-readable version: `PROJECT_STATE.json`. Evidence: `TEST_REPORT.md`.
 
@@ -112,7 +112,7 @@ Deep research, GitHub and coding agents, changing a picture, audio, video, web a
 - A stop during a calculation, a search query or a report still takes the most that this one short call can have cost.
 - **Reports about long files still miss much**: the plan sees the headings and up to six found passages, and each section searches by words only, unless EmbeddingGemma is installed. The search for the whole request is made only with a cloud model.
 - One process serves everybody. With a very full account others wait up to half a second for a report, a question about files or a message in a chat of 1,000 questions (`server/e2e/full-account.mjs`), and with strange or very large input up to a third of a second (`server/e2e/odd-input.mjs`); on a slower server longer. Added files are read in a thread (`server/files.mjs`), at most two at once; its limit of 768 MB does not work when the server is started with `--max-old-space-size`. Deleting an account goes in parts: if the server stops meanwhile, the account is still there with a part of its contents and can be deleted again.
-- **A question about files searches the index of all customers** and only then keeps those of the person (`Knowledge.search`), so it holds up everybody longer the more customers there are: 1 ms alone, 15 beside 20 others with a million characters each, 42 beside 60. On a small server many times that.
+- The search in files reads only the words of the person (`owners` in `server/db.mjs`), but the average length of a passage, and which 400 passages are ranked at all, still depend a little on the files of others: beside ten others another passage came first for 3 of 397 test questions. A question of 64 different words in 20 million characters of files takes 0.24 s, 0.17 before 0.127.
 - On a part of a processor core (imitated, `server/e2e/small-machine.mjs`) ordinary use works, but slowly: on a quarter of a core a question about files or a report held up others for a second, and with 400 answers at once the first words took 13 seconds. No real small server was measured.
 - In the browser an answer of 100,000 characters can still take 0.5 seconds (25,000 list items), 1.6 (24,000 rows below 100 columns) or 4 (Thai without a single space). Cloud answers are limited to a fraction of that.
 - **Without a local model**, of more than 1,000 passages only those are read that hold a word of the question or one of about 20 that a cheap cloud model expects in the answer. How often that is enough was not measured with any model.

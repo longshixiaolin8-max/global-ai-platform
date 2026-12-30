@@ -240,6 +240,19 @@ export const MIGRATIONS = [`
   CREATE TABLE unindexed (id INTEGER PRIMARY KEY) STRICT;
   DROP TRIGGER passages_unindex;
   CREATE TRIGGER passages_unindex AFTER DELETE ON passages BEGIN INSERT INTO unindexed VALUES (old.id); END;
+`, `
+  -- Every word in the search index begins with the number of its owner, "42xcoffee", so that a search reads only what this person has and does
+  -- not take longer the more customers there are. A number is never used again: the words of a deleted account leave the index later.
+  CREATE TABLE owners (number INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE) STRICT;
+  INSERT INTO owners (user_id) SELECT DISTINCT user_id FROM documents;
+  ALTER TABLE passage_index RENAME TO old_index;
+  -- With M*, a word with vowel signs, as in Hindi, stays one word; its second half would be without the number.
+  CREATE VIRTUAL TABLE passage_index USING fts5(terms, tokenize="unicode61 categories 'L* M* N* Co'");
+  INSERT INTO passage_index(passage_index, rank) VALUES ('secure-delete', 1);
+  INSERT INTO passage_index (rowid, terms) SELECT p.id, iif(i.terms='', '', o.number || 'x' || replace(i.terms, ' ', ' ' || o.number || 'x'))
+    FROM old_index i JOIN passages p ON p.id=i.rowid JOIN documents d ON d.id=p.document_id JOIN owners o ON o.user_id=d.user_id;
+  DROP TABLE old_index;
+  DELETE FROM unindexed;
 `];
 
 /** For work that costs money or leaves something behind: the browser chooses the id, so that asking twice, after a lost connection, does not start it twice.
