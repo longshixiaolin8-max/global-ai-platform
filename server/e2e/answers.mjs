@@ -33,7 +33,10 @@ const ai = {models: async () => ['stand-in', ...(choice ? ['qwen3.5:4b'] : [])],
       return yield {done: true, finishReason: half.startsWith('Here') ? 'length' : 'stop'};
     }
     const text = writing ? writing(messages[0].content, schema) : schema && choice ? JSON.stringify(choice) : format ? '{}' : ANSWERS[messages.at(-1).content] ?? 'NONE';
-    for (let i = 0; i < text.length; i += 7) yield {text: text.slice(i, i + 7)};
+    for (let i = 0; i < text.length; i += 7) {
+      yield {text: text.slice(i, i + 7)};
+      if (text === ANSWERS.Long && i % 700 === 0) await new Promise(r => setTimeout(r, 50)); // about a second, as a very fast model
+    }
     yield {done: true, finishReason: 'stop'};
   }};
 const db = openDatabase(), app = createApp({db, ai, plans: {free: {weeklyUnits: 60, monthlyUnits: 60, maxConcurrent: 2}}});
@@ -784,6 +787,24 @@ try {
     problems.splice(0, problems.length, ...problems.filter(p => !/ERR_CONNECTION_RESET/.test(p)));
   }
   ok('another way from an earlier answer in a copy of the chat, and the first one stays');
+
+  {
+    // After an answer only the newest chats are asked for, and the list is as whole and in the same order as if all were.
+    const {id: user} = db.prepare('SELECT id FROM users WHERE email=?').get(await page.locator('#email').textContent()), add = db.prepare('INSERT INTO conversations (id,user_id,title,created_at,updated_at) VALUES (?,?,?,?,?)');
+    for (let i = 1; i <= 15; i++) add.run(crypto.randomUUID(), user, `Swan ${i}`, i, i);
+    await page.reload();
+    const items = page.locator('#conversations button'), titles = () => items.allInnerTexts(), asked = [];
+    await items.getByText('Swan 1', {exact: true}).click();
+    await page.locator('#title', {hasText: /^Swan 1$/}).waitFor();
+    const before = await titles();
+    add.run(crypto.randomUUID(), user, 'From my phone', Date.now(), Date.now());
+    page.on('request', r => { if (r.url().includes('/api/conversations?')) asked.push(new URL(r.url()).search); });
+    await page.locator('#input').fill('Route');
+    await page.locator('#send').click();
+    await items.getByText('From my phone').waitFor();
+    assert.deepEqual([asked, await titles()], [['?count=10'], ['Swan 1', 'From my phone', ...before.filter(t => t !== 'Swan 1')]]);
+  }
+  ok('after an answer the list of chats is right without loading all of it');
 
   await page.locator('#open-account').click();
   await page.locator('#delete-account [name=password]').fill('a different password');

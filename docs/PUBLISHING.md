@@ -33,13 +33,14 @@ Measured with `node server/e2e/load.mjs <folder>` on 2026-12-28, with the app on
 | 150 | 0.3 s / 0.6 s | 154 MB |
 | 400 | 0.7 s / 1.6 s | 174 MB |
 
-All 600 answers were stored and charged exactly once. Each took up to 29 KB of outbound data and 5 KB of disk; opening the app takes 283 KB (2026-12-30; 157 before) if the browser has kept nothing; a file with 20 pages takes about 210 KB of disk (170 measured; since 0.127 text takes a quarter more).
+All 600 answers were stored and charged exactly once. Each took 5 KB of disk; a file with 20 pages takes about 210 KB of disk (170 measured; since 0.127 text takes a quarter more).
+Outbound data, measured on 2026-12-30 with `node server/e2e/traffic.mjs <caddy> <folder>`: 11 KB for an answer of 500 tokens, 17 KB for opening the app, 99 KB after an update. To the provider of the model go about 7 KB for a message in a chat of five, more in long chats and with files.
 **Estimated** from this, for a customer who writes 330 messages a month (three times the average of ChatGPT), opens the app 60 times and uploads 20 files of 20 pages a year:
 
 | Limit | Oracle, free | Google, free |
 | --- | --- | --- |
 | Answers at the same time | more than 400 on our core; an ARM core may be slower | about 50 to 150: imitated with a quarter of a core, where the first words of 150 answers took 2.5 s, of 400 13 s |
-| Outbound data, 27 MB a month for each customer | 10 TB ([Oracle](https://cloud.oracle.com/free)): not the limit | 1 GB: **about 35 customers** |
+| Outbound data, 7.5 MB a month for each customer (25 before 0.128) | 10 TB ([Oracle](https://cloud.oracle.com/free)): not the limit | 1 GB: **about 130 customers** |
 | Disk, 23 MB a year for each customer, with 15 GB used for the database | **about 650 customers** for a year | the same |
 
 Pictures come on top: up to 50 MB for each customer who makes many, so only 300 such customers fill those 15 GB. How large real pictures are was not measured.

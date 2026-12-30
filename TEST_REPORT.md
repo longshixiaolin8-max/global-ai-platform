@@ -1,16 +1,16 @@
-# Test report — 2026-12-28 (0.127.0-alpha)
+# Test report — 2026-12-28 (0.128.0-alpha)
 
 Environment: Linux, Node 22.24, 4 CPU cores, no GPU, Ollama 0.40.23. All values below were measured unless marked as an estimate.
 
 | Check | Result |
 | --- | --- |
 | `npm run check`: the tests and the three checks with stand-ins below, about 40 seconds | all passed |
-| `npm test` | 491 passed, 0 failed |
+| `npm test` | 492 passed, 0 failed |
 | `npm run test:browser`, Chromium with Llama 3.2 3B Q4_K_M | 19 of 19 steps on 0.68.0-alpha. A run before it was stopped by its time limit of 280 s after 15 steps, while `npm run check` ran at the same time. On 0.46.0-alpha 2 of 3 runs; one stopped at step 10 (questions about a Word file and a photo); why is not known, because the check failed to take its picture of the error. That is repaired. One run on 0.34.0-alpha stopped at step 10, because the answer did not name the Word file as its source; the same question then went right 4 times out of 4 and in the full run. A small model does not always cite correctly |
 | `node server/e2e/paid.mjs`, stand-ins for Stripe and the cloud AI | 39 of 39 steps: a phone on its side, a web search without results, 50 projects, 40 pictures and 10 tasks, full memory and 50 skills, photos of a phone, a slow line, the keys keep their place, enlarged pages and large letters, chats and reports after long use, reports and files found by words, another model checks an answer, tasks at a set time, back from Stripe's page before and after the payment is reported, a picture and a report asked for while the connection breaks, a lost connection and a closed page, three plans to choose from, pictures, a change to a larger plan, a passage found by a small cloud model, memory suggestions only after switching them on, questions first by a small cloud model, a skill chosen by a small cloud model, a stopped answer at its real cost, an answer from the web, a declined message, an exact total prepared by the cloud model, the free trial from its offer to its end, a server without a local model, the rest of a cut off answer at its real cost, a cancelled subscription, low credit, deleting an account with a subscription, the list of credit use, a report by the cloud model with its cost, the free plan used up, a cloud model without a payment, a payment with the paid plan and the real cost, Japanese on a phone |
 | `node server/e2e/proxy.mjs <caddy>`, Caddy 2.6.2 on the same computer, a stand-in for the model | 4 of 4 steps, now also the texts for customers in English and Japanese, with and without a model |
 | axe-core (WCAG 2.2 A and AA, and best practices), 11 screens and dialogs, light on desktop and dark on a phone | 0 violations. Automatic checks find only some problems; nobody has tested with a screen reader |
-| `node server/e2e/answers.mjs`, a stand-in for the model | 30 of 30 steps: long and strange answers, a new chat from an earlier answer, signing out all other devices, a temporary chat deleted however it is left, signed out while writing, the next person at the same computer, wrong weekdays named below an answer, a wrong total corrected, the first screen on a phone, a report about this year, deleting the account, writing the rest of an answer, PowerPoint, Excel and CSV files with calculated totals, menu, skills and reports without files on a phone, chat download, memory switches on two devices, passages shown while waiting, recovery code, try again and edit, chat search and rename, layout, phone width, right-to-left, hostile links, scripts and pictures |
+| `node server/e2e/answers.mjs`, a stand-in for the model | 31 of 31 steps: long and strange answers, a new chat from an earlier answer, signing out all other devices, a temporary chat deleted however it is left, signed out while writing, the next person at the same computer, wrong weekdays named below an answer, a wrong total corrected, the first screen on a phone, a report about this year, deleting the account, writing the rest of an answer, PowerPoint, Excel and CSV files with calculated totals, menu, skills and reports without files on a phone, chat download, memory switches on two devices, passages shown while waiting, recovery code, try again and edit, chat search and rename, layout, phone width, right-to-left, hostile links, scripts and pictures |
 | `node server/e2e/load.mjs <folder>`, the app on one processor core, a stand-in for the cloud model | 50, 150 and 400 answers at the same time: all 600 stored and charged exactly once; first words within 1.6 s for 95% at 400; memory at most 174 MB. Not measured on ARM or on a free server |
 | Ledger race: 4 processes, 160 attempts for 10 available holds (measured on 0.17) | exactly 10 approved |
 | Ledger reserve + settle on disk, account with 5,000 requests (measured on 0.16) | median 1.5 ms, p95 2.8 ms |
@@ -54,6 +54,21 @@ Measured on 2026-12-30 with `node server/e2e/full-account.mjs <folder>` on this 
 The other 13 steps held up others for less than 0.2 s before and now. Except for the account, "before" and "now" are the middle of three runs each. Afterwards the words of all deleted files leave the search index within 4 minutes, during which others wait up to 0.08 s. Not measured: a server with a slow or shared processor, where everything takes longer.
 
 13 protections were taken out one at a time: 10 were noticed at once, the other 3 after two tests were added.
+
+## Traffic of one customer
+Measured on 2026-12-30 with `node server/e2e/traffic.mjs <caddy> <folder>`: Chromium, Caddy with HTTPS and HTTP/2 as in `docs/PUBLISHING.md`, 100 chats, a stand-in that writes 500 tokens in 5 seconds. Counted at the proxy, with 52 bytes added for each packet (calculated, packets counted from the pieces that arrived).
+
+| | Before (0.127) | Now |
+| --- | --- | --- |
+| An answer of 500 tokens, with what is loaded after it (5 each) | 64.1 to 64.5 KB in about 510 packets | 10.7 to 10.9 KB in about 59 |
+| First visit, until the form is seen | 87 KB | 88 KB |
+| Own page, nothing kept | 99 KB | 99 KB |
+| Own page again | 17 KB | 17 KB |
+| An older chat with 5 answers of 400 words | 5 KB | 5 KB |
+
+- To the provider of the model go 0.7 KB with the first message of such a chat and 2.9 KB more with each further one, without HTTPS. This leaves the server too; it did not change.
+- 50, 150 and 400 answers at once (`load.mjs`, two runs each before and now, on one core and on an imitated quarter): all 4,800 stored and charged once. On one core nothing else changed. On the quarter, 400 answers began after 13.3 and 11.0 s before (middle), 10.1 and 7.7 now; 50 and 150 as before.
+- Eight changes that undo parts of it were made one at a time; the tests noticed all.
 
 ## Search in files beside many customers
 Measured on 2026-12-30 with `node server/e2e/many-customers.mjs <folder>`: one person with 100,000 characters asks, the others have a million characters each. Middle of 30 searches; nobody else is answered during one.

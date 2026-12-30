@@ -122,6 +122,37 @@ test('sign up, chat, history, usage and export work end to end', async t => {
   assert.equal((await c.json('GET', '/api/usage')).weekly.used, 2); // deleting chats does not refund quota
 });
 
+test('an answer is sent bit by bit, but not every word alone, and nothing of it is held back', async t => {
+  const {client, behaviour} = await start(t), c = client();
+  await c.signUp();
+  const {id} = await c.json('POST', '/api/conversations'), wait = ms => new Promise(resolve => setTimeout(resolve, ms)), words = Array.from({length: 100}, (_, i) => `word${i} `);
+  let took;
+  behaviour.reply = async res => {
+    const started = performance.now();
+    for (const word of words) { res.write(sse(delta(word))); await wait(4); }
+    took = performance.now() - started;
+    res.end(sse(delta('end', 'stop'), '[DONE]'));
+  };
+  const {lines, last} = await c.chat(id), texts = lines.slice(0, -1).map(l => l.text);
+  assert.equal(last.type, 'done');
+  assert.equal(texts[0], 'word0 ', 'the first word does not wait for the second');
+  assert.equal(texts.join(''), `${words.join('')}end`);
+  assert.ok(texts.length > 3 && texts.length <= took / 100 + 3, `${texts.length} parts in ${took} ms`);
+
+  // A model that pauses or breaks off: what it has written is shown all the same.
+  let model;
+  behaviour.reply = res => { model = res; res.write(sse(delta('One, ')) + sse(delta('two, '))); setTimeout(() => res.write(sse(delta('three'))), 20); };
+  const response = await c.call('POST', `/api/conversations/${id}/messages`, {requestId: randomUUID(), content: 'Count', model: 'tiny'}), reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let read = '';
+  while (!read.includes('three')) read += (await Promise.race([reader.read(), wait(2000).then(() => { throw new Error(`only ${read}`); })])).value;
+  model.write(sse(delta(', fo')) + sse(delta('ur')));
+  await wait(5);
+  model.destroy();
+  for (let part; !(part = await reader.read()).done;) read += part.value;
+  const all = read.trim().split('\n').map(l => JSON.parse(l));
+  assert.deepEqual([all.filter(l => l.type === 'delta').map(l => l.text).join(''), all.at(-1).type], ['One, two, three, four', 'error']);
+});
+
 test('the model is told the date where the user is, and exact days, but the chat keeps the question as written', async t => {
   const {client, behaviour} = await start(t);
   const c = client();

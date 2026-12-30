@@ -45,7 +45,7 @@ import {Schedules, within} from './schedules.mjs';
 import {MAX_MEMORY_TOKENS, Memories, suggestMemory, longestSuggestion} from './memories.mjs';
 import {estimateTokens} from './local-ai.mjs';
 import {citedSources} from './web/markdown.js';
-import {sendJson, sendPieces, sendWebFile} from './web-files.mjs';
+import {sendJson, sendPieces, sendWebFile, textSender} from './web-files.mjs';
 
 const MAX_BODY_BYTES = 128 * 1024;
 const LANGUAGE_TOKENS = 15;
@@ -1033,6 +1033,7 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
         res.write(JSON.stringify({type: 'sources', sources}) + '\n');
       } else if (noSearch && sources) res.write(JSON.stringify({type: 'sources', sources}) + '\n');
       let costMicroUsd = 0, input = null;
+      const sender = textSender(res);
       try {
         signal.throwIfAborted();
         // Files can change while a skill is chosen; the held amount must still cover the request.
@@ -1046,13 +1047,14 @@ export function createApp({db, ai, cloud = null, web = null, images = null, bill
         for await (const part of paid ? goOn ? onlyRest(fromCloud(), rest, {keepAll: true}) : fromCloud() // nothing the customer paid for is thrown away
           : (goOn ? writeRest : chatWithResults)(ai, {model, messages, signal, thinking: false}, `${last?.content ?? ''}\n${content}`, rest)) {
           if (part.done) end = part;
-          else { text += part.text; res.write(JSON.stringify({type: 'delta', text: part.text}) + '\n'); }
+          else { text += part.text; sender.add(part.text); }
         }
       } catch (error) {
         failure = error;
         if (error.refused) costMicroUsd = 0;
         if (!signal.aborted) log(error);
       }
+      sender.end();
       const most = () => cloud.mostCost(paid, input, maxCostMicroUsd);
       if (paid && costMicroUsd) costMicroUsd = (end && cloud.cost(paid, end)) ?? most();
       const allMicroUsd = costMicroUsd + extraMicroUsd + (billed?.costMicroUsd ?? 0);

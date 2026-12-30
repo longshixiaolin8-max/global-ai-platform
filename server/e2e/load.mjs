@@ -88,7 +88,4 @@ try {
     console.log(`ok - ${n} at once: all stored and charged once; first words after ${at(first, .5)} ms, for 95% within ${at(first, .95)} ms; another page at most ${Math.max(...pages)} ms;`,
       `processor ${((processorMs() - used) / n).toFixed(0)} ms, sent ${(answers.reduce((t, a) => t + a.bytes, 0) / n / 1024).toFixed(0)} KB, disk ${((stored() - size) / n / 1024).toFixed(1)} KB for each; memory ${peak.toFixed(0)} MB`);
   }
-  let page = 0;
-  for (const path of ['/', '/app.js', '/i18n.js', '/styles.css', '/markdown.js', '/icon.svg']) page += Buffer.byteLength((await call('', 'GET', path)).text);
-  console.log(`opening the app sends ${(page / 1024).toFixed(0)} KB`);
 } finally { app.off('exit', ended); app.kill(); provider.closeAllConnections(); provider.close(); }

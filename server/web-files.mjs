@@ -55,6 +55,27 @@ export function sendPieces(req, res, object) {
   return pipeline([Readable.from(pieces(object), {highWaterMark: 1}), ...(packed ? [createGzip()] : []), res]);
 }
 
+const TEXT_MS = 100;
+/**
+ * For an answer while it is written: add(text) for each piece of it, end() when no more comes. The first is sent at once, others are collected
+ * for a tenth of a second. A model writes about a hundred pieces a second, and each one sent alone takes more than ten times its own size on the way.
+ */
+export function textSender(res) {
+  let waiting = '', timer = null, last = -Infinity;
+  const send = () => {
+    clearTimeout(timer);
+    timer = null;
+    if (waiting && !res.destroyed) res.write(JSON.stringify({type: 'delta', text: waiting}) + '\n');
+    waiting = '';
+    last = performance.now();
+  };
+  return {end: send, add(text) {
+    waiting += text;
+    const left = last + TEXT_MS - performance.now();
+    if (left <= 0) send(); else timer ??= setTimeout(send, left);
+  }};
+}
+
 /** An answer in JSON; a long one, such as the list of chats, is packed. */
 export function sendJson(req, res, status, value) {
   const body = Buffer.from(JSON.stringify(value)), headers = {'content-type': 'application/json; charset=utf-8'};

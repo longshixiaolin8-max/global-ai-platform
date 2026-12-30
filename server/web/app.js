@@ -226,7 +226,7 @@ function showAuth() {
   clearTimeout(state.poll);
   $('search').value = '';
   $('search-status').hidden = true;
-  Object.assign(state, {...FEW, found: null, project: null, projects: [], conversation: null, conversations: [], reports: [], report: null, back});
+  Object.assign(state, {...FEW, found: null, project: null, projects: [], conversation: null, conversations: [], listed: undefined, reports: [], report: null, back});
   for (const id of ['messages', 'report']) $(id).replaceChildren();
   $('title').textContent = '';
   renderConversations();
@@ -648,10 +648,16 @@ $('project-form').onsubmit = async event => {
   $('save-project').disabled = false;
 };
 
-async function loadConversations() {
-  const {project} = state, {conversations, more} = await api('GET', here('/api/conversations', `count=${state.chatCount}`));
+/** newest: after an answer only the first few can have changed, and a list of hundreds would take more than the answer. */
+async function loadConversations(newest = null) {
+  const {project} = state, part = newest && state.listed === project;
+  let {conversations, more} = await api('GET', here('/api/conversations', `count=${part ? newest : state.chatCount}`));
   if (project !== state.project) return; // another one was opened meanwhile
-  Object.assign(state, {conversations, moreChats: more});
+  if (part && more) {
+    conversations = [...conversations, ...state.conversations.filter(c => !conversations.some(n => n.id === c.id))];
+    more = state.moreChats || conversations.length > state.chatCount;
+  }
+  Object.assign(state, {conversations: conversations.slice(0, state.chatCount), moreChats: more, listed: project});
   renderConversations();
 }
 
@@ -2169,7 +2175,7 @@ async function sendMessage(content, replaceLast = false, unfinished = null) {
     input.focus();
     // After a stop the server saves the partial answer.
     if (stopped) { await state.stopping; await new Promise(resolve => setTimeout(resolve, 300)); }
-    await Promise.all([loadConversations(), loadUsage(), state.billing.available && loadBilling()]).catch(() => {});
+    await Promise.all([loadConversations(10), loadUsage(), state.billing.available && loadBilling()]).catch(() => {});
     const current = state.conversations.find(c => c.id === state.conversation?.id);
     if (current) $('title').textContent = state.conversation.title = current.title;
     // The same message is not read a second time.
@@ -2240,7 +2246,7 @@ async function waitForAnswer({id, answering: {requestId, question}}) {
     if (question !== null && !input.value) { input.value = question; resize(); }
     notice(message({...end, code: end.error}));
   }
-  await Promise.all([loadConversations(), loadUsage(), state.billing.available && loadBilling()]).catch(() => {});
+  await Promise.all([loadConversations(10), loadUsage(), state.billing.available && loadBilling()]).catch(() => {});
 }
 
 /** The real cost of a stopped cloud answer is known when the model has finished it; until then its highest one is held. */
