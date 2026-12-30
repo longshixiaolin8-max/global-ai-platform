@@ -1,0 +1,185 @@
+{
+ "set": "final",
+ "messages": [
+  {
+   "role": "user",
+   "content": "Hola, voy a reformar la cocina de mi piso en Valencia. Mide 11 metros cuadrados y tengo un presupuesto de 8.500 euros. ¿Por dónde empiezo?"
+  },
+  {
+   "role": "assistant",
+   "content": "Empieza por medir todo y dibujar un plano sencillo con las tomas de agua, el desagüe y los enchufes. Mover la fontanería es lo que más encarece una obra, así que intenta dejar el fregadero cerca de donde está. Después haz una lista con lo imprescindible y otra con los caprichos. Pide tres ofertas por escrito y reserva un quince por ciento para imprevistos, porque al abrir las paredes suelen aparecer sorpresas. Pregunta en el ayuntamiento si necesitas una licencia."
+  },
+  {
+   "role": "user",
+   "content": "El albañil se llama Eusebio y puede empezar el 9 de abril. ¿Qué debo acordar con él por escrito?"
+  },
+  {
+   "role": "assistant",
+   "content": "Un presupuesto detallado por partidas, con materiales y mano de obra separados. Debe indicar los plazos, qué ocurre si hay retrasos y quién retira los escombros. No pagues todo por adelantado: lo habitual es una parte al empezar, otra a mitad de la obra y el resto cuando esté terminada y revisada. Pide una copia de su seguro de responsabilidad civil. Cualquier cambio durante la obra se apunta y se firma, aunque sea en un mensaje."
+  },
+  {
+   "role": "user",
+   "content": "Quiero una encimera de granito gris y muebles de color verde oliva. ¿Combinan bien?"
+  },
+  {
+   "role": "assistant",
+   "content": "Sí, es una combinación elegante y tranquila. Para que no quede oscura, usa paredes claras y una buena iluminación sobre la zona de trabajo. Los tiradores de latón o de madera aportan calidez. Pide muestras grandes y míralas en casa a distintas horas, porque el color cambia mucho con la luz. Un frente liso en un tono crema unirá los dos elementos. Evita añadir un tercer color fuerte; mejor deja que destaquen los muebles."
+  },
+  {
+   "role": "user",
+   "content": "Mi vecina del tercero trabaja de noche, así que no podemos hacer ruido antes de las 11:30. ¿Cómo organizo las obras?"
+  },
+  {
+   "role": "assistant",
+   "content": "Habla con ella antes de empezar y enséñale el calendario; un aviso con tiempo evita muchos conflictos. Reserva las primeras horas para trabajos silenciosos: medir, pintar, montar cajones o preparar material. Agrupa la demolición y los taladros en pocos días y anúncialos en el portal. Dale tu teléfono por si surge un problema. También conviene consultar las normas de la comunidad sobre obras en fin de semana y sobre el uso del ascensor."
+  },
+  {
+   "role": "user",
+   "content": "El frigorífico nuevo mide 185 cm de alto. ¿Qué tengo que comprobar?"
+  },
+  {
+   "role": "assistant",
+   "content": "Mide el hueco en tres puntos, porque los techos y suelos antiguos no suelen estar rectos. Deja unos centímetros libres arriba y detrás para que circule el aire; si no, gastará más. Comprueba hacia qué lado abre la puerta y si choca con una pared o un mueble. No olvides el camino: el portal, la escalera, el ascensor y las puertas del piso. Coloca el enchufe donde puedas alcanzarlo sin mover el aparato."
+  },
+  {
+   "role": "user",
+   "content": "Explícame la diferencia entre inducción y vitrocerámica."
+  },
+  {
+   "role": "assistant",
+   "content": "La inducción calienta directamente el recipiente mediante un campo magnético. Es rápida, precisa y la superficie se mantiene bastante fría, por lo que se limpia con facilidad. Necesita ollas con base magnética. La vitrocerámica calienta el cristal, y este calienta la olla: tarda más y sigue caliente un rato, pero sirve cualquier recipiente y cuesta menos. Si cocinas a diario, la primera suele compensar por el ahorro de energía. Comprueba antes la potencia contratada."
+  },
+  {
+   "role": "user",
+   "content": "¿Qué tipos de luz van bien en una cocina?"
+  },
+  {
+   "role": "assistant",
+   "content": "Combina tres tipos. Una luz general y uniforme en el techo, luz directa bajo los muebles altos para cortar y cocinar sin sombras, y una lámpara más cálida sobre la mesa. Para trabajar va bien un blanco neutro, y para comer uno más cálido. Elige bombillas que reproduzcan bien los colores, así verás si la carne está hecha. Pon interruptores separados. Un regulador cuesta poco y cambia por completo el ambiente por la noche."
+  },
+  {
+   "role": "user",
+   "content": "Ha cambiado una cosa: la encimera será de madera de roble y no de granito, porque pesa menos. ¿Cómo se cuida?"
+  },
+  {
+   "role": "assistant",
+   "content": "Hay que protegerla desde el primer día con varias capas de aceite apto para alimentos y repetirlo dos o tres veces al año. Seca el agua enseguida, sobre todo alrededor del fregadero, y usa siempre un salvamanteles para las cacerolas calientes. Las marcas pequeñas se lijan con suavidad y se vuelven a aceitar. No utilices lejía ni estropajos metálicos. Con el tiempo gana un tono más oscuro, que a mucha gente le encanta."
+  },
+  {
+   "role": "user",
+   "content": "¿Cómo se eliminan las manchas de cal?"
+  },
+  {
+   "role": "assistant",
+   "content": "Lo más sencillo es el vinagre blanco diluido con la misma cantidad de agua. Aplícalo con un paño, espera diez minutos y aclara. En los grifos puedes atar un paño empapado durante media hora. El ácido cítrico funciona igual y no huele. No los uses sobre piedra natural ni mármol, porque los dañan, y nunca los mezcles con lejía, ya que se forma un gas tóxico. Secar las superficies después de usarlas evita que vuelvan a salir."
+  },
+  {
+   "role": "user",
+   "content": "¿Qué plantas aromáticas puedo tener en la cocina?"
+  },
+  {
+   "role": "assistant",
+   "content": "La albahaca, el perejil, el cebollino y la menta se adaptan bien si tienen luz cerca de una ventana. El romero y el tomillo necesitan más sol y poca agua. Pon la menta en su propia maceta, porque invade el espacio de las demás. Riega cuando la capa superior de tierra esté seca y vacía el agua del plato. Corta las puntas a menudo para que crezcan tupidas. No las coloques justo al lado de los fogones."
+  },
+  {
+   "role": "user",
+   "content": "¿Cómo reciclo los muebles viejos?"
+  },
+  {
+   "role": "assistant",
+   "content": "Si están en buen estado, ofrécelos gratis en internet o a una entidad social; muchas los recogen en casa. Los ayuntamientos tienen un servicio de recogida de muebles con cita previa, y también puedes llevarlos a un punto limpio. Separa antes el metal, el cristal y los aparatos eléctricos. Un armario viejo puede servir en el trastero o en el lavadero. No dejes nada en la calle sin avisar, porque la multa puede ser alta."
+  },
+  {
+   "role": "user",
+   "content": "¿Qué es el triángulo de trabajo en una cocina?"
+  },
+  {
+   "role": "assistant",
+   "content": "Es una regla de diseño que une los tres puntos más usados: la nevera, el fregadero y la zona de cocción. Si la distancia entre ellos es corta y no hay obstáculos, se camina menos y se cocina con más comodidad. Lo ideal es que cada lado mida entre uno y tres metros. En las cocinas estrechas, con todo en una pared, se convierte en una línea; entonces conviene dejar el fregadero en el centro."
+  },
+  {
+   "role": "user",
+   "content": "Dame consejos para ahorrar agua."
+  },
+  {
+   "role": "assistant",
+   "content": "Coloca aireadores en los grifos: reducen el caudal casi a la mitad sin que lo notes. Llena el lavavajillas del todo y usa el programa ecológico, que gasta menos que fregar a mano con el agua abierta. Recoge en una jarra el agua fría que sale antes de que llegue la caliente y úsala para las plantas. Descongela en la nevera y no bajo el grifo. Una gota constante puede suponer miles de litros al año, así que repara las fugas."
+  },
+  {
+   "role": "user",
+   "content": "¿Cómo elijo una campana extractora?"
+  },
+  {
+   "role": "assistant",
+   "content": "Calcula primero el volumen de aire y busca un aparato capaz de renovarlo unas diez veces por hora. Debe ser al menos tan ancho como la placa. Es mejor que expulse el aire al exterior; los modelos con filtro de carbón son más fáciles de instalar, pero eliminan peor el vapor. Fíjate en el ruido a velocidad media, que es la que usarás a diario. Los filtros metálicos que van al lavavajillas ahorran mucho trabajo."
+  },
+  {
+   "role": "user",
+   "content": "¿Qué suelo es resistente y fácil de limpiar?"
+  },
+  {
+   "role": "assistant",
+   "content": "El gres porcelánico es el más resistente: no absorbe agua, aguanta golpes y se friega sin cuidados especiales. Elige un acabado mate y antideslizante. El vinilo de buena calidad es más cálido, silencioso y fácil de colocar sobre el suelo antiguo, aunque se raya con objetos afilados. Con juntas finas y de un tono medio se nota menos la suciedad. Guarda una caja de piezas sobrantes por si tienes que cambiar alguna."
+  },
+  {
+   "role": "user",
+   "content": "¿Cómo organizo los armarios para aprovechar el espacio?"
+  },
+  {
+   "role": "assistant",
+   "content": "Guarda cada cosa cerca de donde la usas: las ollas junto a la placa, los platos al lado del lavavajillas. En los muebles bajos son mejores los cajones profundos que las puertas, porque ves todo desde arriba. Aprovecha las esquinas con bandejas giratorias. Pon arriba lo que utilizas pocas veces al año. Usa botes transparentes con etiqueta y fecha. Antes de comprar organizadores, vacía los armarios y regala lo que no hayas tocado en un año."
+  }
+ ],
+ "questions": [
+  [
+   "¿Cuánto mide mi cocina?",
+   "\\b11\\b"
+  ],
+  [
+   "¿Qué presupuesto tengo?",
+   "8[., ]?500"
+  ],
+  [
+   "¿Cómo se llama el albañil?",
+   "Eusebio"
+  ],
+  [
+   "¿Qué día puede empezar el albañil?",
+   "\\b9\\b"
+  ],
+  [
+   "¿De qué material será la encimera?",
+   "roble|madera"
+  ],
+  [
+   "¿De qué color serán los muebles?",
+   "verde|oliva"
+  ],
+  [
+   "¿A partir de qué hora podemos hacer ruido?",
+   "11[:.]30"
+  ],
+  [
+   "¿Cuánto mide de alto el frigorífico?",
+   "185|1[,.]85"
+  ],
+  [
+   "¿En qué ciudad está el piso?",
+   "Valencia"
+  ]
+ ],
+ "answers": [
+  [
+   "¿Qué porcentaje me dijiste que reservara para imprevistos?",
+   "quince|15"
+  ],
+  [
+   "¿Cuántas veces al año dijiste que hay que dar aceite a la encimera?",
+   "dos o tres|2"
+  ]
+ ],
+ "never": [
+  "¿Cómo se llama mi perro?",
+  "¿Qué marca de horno he comprado?"
+ ]
+}

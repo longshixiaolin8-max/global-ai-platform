@@ -1,0 +1,76 @@
+{
+  "service": {
+    "name": "Global AI Platform",
+    "operator": "REPLACE with your full legal name or company",
+    "representative": null,
+    "address": null,
+    "phone": null,
+    "email": "support@example.com",
+    "country": "Japan",
+    "serverCountry": "REPLACE with the country of the server",
+    "termsDate": "2027-01-31",
+    "refundDays": 14,
+    "backupDays": 30,
+    "providers": [
+      {"name": "REPLACE with the provider of the models", "does": "writes the answers of cloud models", "doesJa": "クラウドモデルの回答を作成", "country": "USA"},
+      {"name": "Tavily", "does": "searches the web; gets the short search query", "doesJa": "ウェブ検索（短い検索語だけを受け取ります）", "country": "USA"},
+      {"name": "OpenAI", "does": "makes pictures; gets your description", "doesJa": "画像の作成（説明文を受け取ります）", "country": "USA"},
+      {"name": "Stripe", "does": "takes payments; gets your email address and payment details from you", "doesJa": "決済（メールアドレスと支払い情報をお客様から受け取ります）", "country": "USA"},
+      {"name": "Resend", "does": "sends our letters; gets your email address", "doesJa": "メールの送信（メールアドレスを受け取ります）", "country": "USA"}
+    ]
+  },
+  "mail": {"url": "https://api.resend.com/emails", "from": "Global AI Platform <no-reply@example.com>", "perDay": 100},
+  "confirmed": {"providerAllowsIt": null, "termsReviewed": null, "pricesChecked": null, "paymentTried": null, "backupElsewhere": null},
+  "ai": {
+    "url": "https://ai-provider.example/v1",
+    "maxTokensField": "max_tokens",
+    "models": [
+      {
+        "id": "everyday-model-id",
+        "name": "Name of the everyday model",
+        "inputUsdPerMillion": 0.1,
+        "outputUsdPerMillion": 0.5,
+        "contextTokens": 64000,
+        "maxAnswerTokens": 4000,
+        "reports": true,
+        "tables": true,
+        "helper": true
+      },
+      {
+        "id": "strong-model-id",
+        "name": "Name of the strong model",
+        "inputUsdPerMillion": 2.0,
+        "outputUsdPerMillion": 10.0,
+        "contextTokens": 28000,
+        "maxAnswerTokens": 2000,
+        "reports": true,
+        "tables": true
+      }
+    ]
+  },
+  "search": {"url": "https://api.tavily.com/search", "usdPerSearch": 0.008},
+  "images": {"url": "https://api.openai.com/v1", "model": "gpt-image-2.6-flare", "name": "GPT Image 2.6 Flare", "quality": "medium", "maxUsdPerImage": 0.12, "inputUsdPerMillion": 8, "outputUsdPerMillion": 30},
+  "plans": {
+    "free": {"weeklyMessages": 20, "monthlyMessages": 60},
+    "paid": [
+      {"id": "light", "name": "Light", "priceCents": 1000, "marginBps": 3000, "paymentLink": "https://buy.stripe.com/test_replace_light", "weeklyMessages": 200, "monthlyMessages": 800},
+      {"id": "standard", "name": "Standard", "priceCents": 2000, "marginBps": 2500, "paymentLink": "https://buy.stripe.com/test_replace_standard", "weeklyMessages": 500, "monthlyMessages": 2000},
+      {"id": "pro", "name": "Pro", "priceCents": 5000, "marginBps": 2000, "paymentLink": "https://buy.stripe.com/test_replace_pro", "weeklyMessages": 1500, "monthlyMessages": 6000}
+    ]
+  },
+  "trial": {"creditCents": 2, "profitShareBps": 1000},
+  "billing": {
+    "testMode": true,
+    "portalLink": "https://billing.stripe.com/p/login/test_replace_me",
+    "planChanges": false,
+    "feeBps": 1000,
+    "feeFixedCents": 0,
+    "taxReserveBps": 2130,
+    "refundReserveBps": 500,
+    "fixedCostCents": 0,
+    "supportCents": 100,
+    "monthlyCostsCents": 200,
+    "disputeFeeCents": 1200,
+    "topUp": {"priceCents": 1000, "marginBps": 3000, "paymentLink": "https://buy.stripe.com/test_replace_me_too"}
+  }
+}

@@ -1,0 +1,43 @@
+{
+ "note": "Requests for plans and messages that need right weekdays. Written by the developers. Asked as if it were Sunday 27 December 2026. The answers are read by a person: right means that the days are the ones asked for and every weekday fits its date.",
+ "tuning": [
+  "Make a workout plan for next week, one line for each day, with dates.",
+  "I start a new job on January 11. Write a short checklist for the week before, with the date and weekday for each day.",
+  "Write an email inviting my team to a meeting next Thursday at 10.",
+  "Plan my study days for an exam on January 15. Five sessions, with weekday and date.",
+  "来週の献立を月曜から金曜まで、日付つきで考えて。",
+  "来週の社内勉強会の案内メールを書いて。12月30日(水)15時から1時間、会議室B。",
+  "1月に毎週火曜日の掃除当番表を作って。日付を入れて、4人で順番に。",
+  "Erstelle einen Putzplan für die erste Januarwoche mit Wochentag und Datum.",
+  "Escribe un recordatorio para mis clientes: cerramos del 31 de diciembre al 6 de enero y abrimos el día siguiente. Pon los días de la semana.",
+  "Fais un planning de révision pour la semaine prochaine, avec les dates.",
+  "Remind my tenant that the plumber comes the day after tomorrow at 9.",
+  "今日から3日後に友達と会う約束のメッセージを書いて。日付と曜日も入れて。",
+  "Write a cleaning rota for the first two weeks of February, with weekday and date, for Ana and Tom.",
+  "My holiday starts on January 22. What should I do on each of the five days before? Give weekday and date.",
+  "Draft a message to my dentist: I cannot come tomorrow, propose two other days next week with dates.",
+  "List all Fridays in January with their dates for a payday reminder.",
+  "来週の月曜から日曜までの運動計画を、日付と曜日つきで1行ずつ書いて。",
+  "2月の毎週木曜日に英会話教室があります。日程表を作って。",
+  "1月20日に引っ越します。直前の4日間にやることを、日付と曜日つきで書いて。",
+  "明後日の10時に歯医者があると家族に伝える短いメッセージを、日付と曜日つきで書いて。",
+  "Schreibe einen Lernplan für die nächste Woche, jeden Tag eine Zeile mit Datum.",
+  "Haz un menú para la próxima semana, de lunes a viernes, con las fechas.",
+  "Écris un message : la réunion du 8 janvier est reportée au lundi suivant. Donne le jour et la date.",
+  "Plan social media posts for Mondays and Wednesdays in January, with dates."
+ ],
+ "final": [
+  "My mother visits from February 5 to February 9. Plan one activity for each day, with weekday and date.",
+  "Write a watering schedule for my neighbour for next week, one line per day, with dates.",
+  "Tell my team in two sentences that the deadline moves from January 14 to the following Wednesday. Give weekday and date.",
+  "List all Saturdays in February with dates for my market stall.",
+  "Put this into a friendly message: we meet the day after tomorrow at 7 pm. Add weekday and date.",
+  "来週のお弁当のおかずを、月曜から金曜まで日付と曜日つきで1行ずつ書いて。",
+  "3月の毎週日曜日にサッカーの練習があります。日付の一覧を作って。",
+  "1月13日が締め切りのレポートがあります。その週の作業予定を日付と曜日つきで立てて。",
+  "明日の午後3時に荷物が届くと伝えるメモを、日付と曜日つきで書いて。",
+  "Mach mir einen Trainingsplan für nächste Woche mit Wochentag und Datum.",
+  "Escribe un aviso: la clase del 12 de enero pasa al jueves de esa semana. Pon día y fecha.",
+  "Prépare un planning de ménage pour les samedis de janvier, avec les dates."
+ ]
+}

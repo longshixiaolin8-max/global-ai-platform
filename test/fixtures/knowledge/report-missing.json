@@ -1,0 +1,575 @@
+{
+ "about": "Requests for a report with the things they list. 1: the files say something about it, also that there is none. 0: nothing. No items: the request lists nothing. 'path' names a fixture file, 'all' stands for all text fixtures together, so that they have to be searched. Written by the developers. 'tuning' may be used to choose, 'final' was used to choose as well (0.67), 'last' too (requests in another language than the file), 'same' only to report results.",
+ "tuning": [
+  {
+   "topic": "Write a guide to the community garden: plots, prices, parking, opening hours and who to contact.",
+   "file": "Community garden Millfield\nEach plot is 20 square metres.\nA plot costs 45 dollars a year.\nWater is free from April to October.\nThere are no toilets in the garden.\nTools must not be left on the paths.\nCompost can be collected on Fridays.\n",
+   "items": {
+    "plots": 1,
+    "prices": 1,
+    "parking": 0,
+    "opening hours": 0,
+    "who to contact": 0
+   }
+  },
+  {
+   "topic": "会議室の使い方を、予約、料金、設備、キャンセル、駐車場についてまとめてください。",
+   "file": "会議室さくら 利用案内\n定員は12名です。\n予約は利用日の1か月前から受け付けます。\n料金は1時間1,200円です。\nプロジェクターはありません。\n飲み物の持ち込みはできますが、食事はできません。\n使ったあとは机を元の位置に戻してください。\n",
+   "items": {
+    "予約": 1,
+    "料金": 1,
+    "設備": 1,
+    "キャンセル": 0,
+    "駐車場": 0
+   }
+  },
+  {
+   "topic": "Schreibe einen Überblick über den Sprachkurs: Termine, Preise, Lehrkräfte, Prüfung und Rückerstattung.",
+   "file": "Sprachkurs Italienisch A1\nDer Kurs findet dienstags und donnerstags von 18 bis 19:30 Uhr statt.\nEr dauert 10 Wochen.\nDer Preis beträgt 210 Euro.\nBücher sind nicht im Preis enthalten.\nEs gibt keine Prüfung am Ende.\nMehr als 14 Personen werden nicht aufgenommen.\n",
+   "items": {
+    "Termine": 1,
+    "Preise": 1,
+    "Lehrkräfte": 0,
+    "Prüfung": 1,
+    "Rückerstattung": 0
+   }
+  },
+  {
+   "topic": "Haz un resumen del campamento de verano: fechas, precio, comida, transporte y seguro.",
+   "file": "Campamento de verano Pinar\nEl campamento va del 6 al 17 de julio.\nPueden ir niños de 7 a 13 años.\nEl precio es de 320 euros por niño.\nNo hay servicio de autobús.\nLos teléfonos móviles no están permitidos.\nCada niño debe traer su propio saco de dormir.\n",
+   "items": {
+    "fechas": 1,
+    "precio": 1,
+    "comida": 0,
+    "transporte": 1,
+    "seguro": 0
+   }
+  }
+ ],
+ "final": [
+  {
+   "topic": "Explain my lease: rent, deposit, pets, parking, internet and subletting.",
+   "path": "semantic/home-lease.txt",
+   "items": {
+    "rent": 1,
+    "deposit": 1,
+    "pets": 1,
+    "parking": 0,
+    "internet": 0,
+    "subletting": 1
+   }
+  },
+  {
+   "topic": "Summarise the insurance: medical care, luggage, rental cars, cancellation and legal costs.",
+   "path": "knowledge/travel-insurance.md",
+   "items": {
+    "medical care": 1,
+    "luggage": 1,
+    "rental cars": 0,
+    "cancellation": 1,
+    "legal costs": 0
+   }
+  },
+  {
+   "topic": "Resume la guía: horario, cuotas, clases dirigidas, taquillas, sauna y aparcamiento.",
+   "path": "semantic/guia-gimnasio.md",
+   "items": {
+    "horario": 1,
+    "cuotas": 1,
+    "clases dirigidas": 0,
+    "taquillas": 1,
+    "sauna": 0,
+    "aparcamiento": 0
+   }
+  },
+  {
+   "topic": "Fasse den Kundenservice zusammen: Versand, Rückgabe, Newsletter, Gutscheine, Ratenzahlung und Filialen.",
+   "path": "semantic/kundenservice.md",
+   "items": {
+    "Versand": 1,
+    "Rückgabe": 1,
+    "Newsletter": 0,
+    "Gutscheine": 1,
+    "Ratenzahlung": 0,
+    "Filialen": 0
+   }
+  },
+  {
+   "topic": "请总结图书馆指南：借书、逾期罚款、打印复印、饮食、停车和儿童活动。",
+   "path": "semantic/图书馆指南.md",
+   "items": {
+    "借书": 1,
+    "逾期罚款": 1,
+    "打印复印": 0,
+    "饮食": 1,
+    "停车": 0,
+    "儿童活动": 1
+   }
+  },
+  {
+   "topic": "パソコンの規程を、パスワード、紛失時の対応、プリンター、ソフトの追加、テレビ会議、返却の順にまとめて。",
+   "path": "semantic/パソコン利用規程.md",
+   "items": {
+    "パスワード": 1,
+    "紛失時の対応": 1,
+    "プリンター": 0,
+    "ソフトの追加": 1,
+    "テレビ会議": 0,
+    "返却": 1
+   }
+  },
+  {
+   "topic": "就業規則から、勤務時間、有給休暇、育児休業、在宅勤務、賞与をまとめてください。",
+   "path": "knowledge/就業規則.md",
+   "items": {
+    "勤務時間": 1,
+    "有給休暇": 1,
+    "育児休業": 0,
+    "在宅勤務": 1,
+    "賞与": 0
+   }
+  },
+  {
+   "topic": "Write a page about the coffee machine: cleaning, error codes, milk, ordering beans and guarantee.",
+   "path": "knowledge/coffee-machine.txt",
+   "items": {
+    "cleaning": 1,
+    "error codes": 1,
+    "milk": 0,
+    "ordering beans": 1,
+    "guarantee": 0
+   }
+  },
+  {
+   "topic": "Fais le point sur la cantine : prix, inscription, menus, goûter, allergies et transport scolaire.",
+   "file": "Cantine de l'école Jean Moulin\nLe repas coûte 4,20 euros.\nL'inscription se fait avant le 25 du mois précédent.\nUne absence doit être signalée la veille avant 10 heures, sinon le repas est facturé.\nUn menu sans viande est proposé chaque jour.\nLes allergies doivent être confirmées par un certificat médical.\nLes factures sont envoyées par courriel le 5 de chaque mois.\n",
+   "items": {
+    "prix": 1,
+    "inscription": 1,
+    "menus": 1,
+    "goûter": 0,
+    "allergies": 1,
+    "transport scolaire": 0
+   }
+  },
+  {
+   "topic": "Summarise the plan: price, data, voicemail, SIM cards, insurance and contract length.",
+   "file": "Mobile plan Plus 20\nThe plan costs 24 pounds a month for 20 GB of data.\nThe contract runs for 24 months from 5 May 2026.\nIt can be cancelled with 30 days of notice before it ends.\nCalls to numbers outside Europe cost 45 pence a minute.\nUnused data does not carry over to the next month.\nA replacement SIM card costs 8 pounds.\n",
+   "items": {
+    "price": 1,
+    "data": 1,
+    "voicemail": 0,
+    "SIM cards": 1,
+    "insurance": 0,
+    "contract length": 1
+   }
+  },
+  {
+   "topic": "Was gilt in der Ferienwohnung? Anreise, Haustiere, Rauchen, WLAN, Parkplatz und Müll.",
+   "file": "Ferienwohnung Seeblick\nDie Anreise ist ab 16 Uhr möglich, die Abreise bis 10 Uhr.\nDer Schlüssel liegt im Kasten neben der Tür, der Code wird am Tag der Anreise per SMS geschickt.\nDie Endreinigung kostet 60 Euro und wird vor Ort bezahlt.\nRauchen ist nur auf dem Balkon erlaubt.\nHaustiere sind nach Absprache willkommen.\nDer Müll wird donnerstags abgeholt.\n",
+   "items": {
+    "Anreise": 1,
+    "Haustiere": 1,
+    "Rauchen": 1,
+    "WLAN": 0,
+    "Parkplatz": 0,
+    "Müll": 1
+   }
+  },
+  {
+   "topic": "Write an overview: pets, parental leave, luggage insurance, compost, parking and vouchers.",
+   "path": "all",
+   "items": {
+    "pets": 1,
+    "parental leave": 0,
+    "luggage insurance": 1,
+    "compost": 1,
+    "parking": 0,
+    "vouchers": 1
+   }
+  },
+  {
+   "topic": "勤務時間、駐車場、パスワード、有給休暇、社員食堂、図書館で借りられる冊数をまとめて。",
+   "path": "all",
+   "items": {
+    "勤務時間": 1,
+    "駐車場": 0,
+    "パスワード": 1,
+    "有給休暇": 1,
+    "社員食堂": 0,
+    "図書館で借りられる冊数": 1
+   }
+  },
+  {
+   "topic": "Haz un resumen: piscina, taquillas, rosas, bicicletas, garantía y lavandería.",
+   "path": "all",
+   "items": {
+    "piscina": 1,
+    "taquillas": 1,
+    "rosas": 1,
+    "bicicletas": 0,
+    "garantía": 1,
+    "lavandería": 0
+   }
+  },
+  {
+   "topic": "Schreibe einen Überblick: Versand, Tomaten, Hundeschule, Kaffeebohnen, Fahrstuhl und Teich.",
+   "path": "all",
+   "items": {
+    "Versand": 1,
+    "Tomaten": 1,
+    "Hundeschule": 0,
+    "Kaffeebohnen": 1,
+    "Fahrstuhl": 0,
+    "Teich": 1
+   }
+  },
+  {
+   "topic": "What should a new tenant do first, and why?",
+   "path": "semantic/home-lease.txt",
+   "items": {}
+  },
+  {
+   "topic": "新しい社員が最初の週に知っておくべきことを、わかりやすく説明して。",
+   "path": "knowledge/就業規則.md",
+   "items": {}
+  },
+  {
+   "topic": "Fasse zusammen, was Kunden wissen müssen, bevor sie bestellen.",
+   "path": "semantic/kundenservice.md",
+   "items": {}
+  },
+  {
+   "topic": "Write a report for my boss and his team about the insurance.",
+   "path": "knowledge/travel-insurance.md",
+   "items": {}
+  },
+  {
+   "topic": "Explícame, por favor, las normas del gimnasio.",
+   "path": "semantic/guia-gimnasio.md",
+   "items": {}
+  }
+ ],
+ "last": [
+  {
+   "topic": "Schreibe einen Überblick über den Garten: Preise, Toiletten, Wasser, Hunde, Kompost und Strom.",
+   "file": "Community garden Millfield\nEach plot is 20 square metres.\nA plot costs 45 dollars a year.\nWater is free from April to October.\nThere are no toilets in the garden.\nTools must not be left on the paths.\nCompost can be collected on Fridays.\n",
+   "items": {
+    "Preise": 1,
+    "Toiletten": 1,
+    "Wasser": 1,
+    "Hunde": 0,
+    "Kompost": 1,
+    "Strom": 0
+   }
+  },
+  {
+   "topic": "スマホの契約について、料金、解約、海外通話、端末保証、SIMカードの再発行、家族割引をまとめて。",
+   "file": "Mobile plan Plus 20\nThe plan costs 24 pounds a month for 20 GB of data.\nThe contract runs for 24 months from 5 May 2026.\nIt can be cancelled with 30 days of notice before it ends.\nCalls to numbers outside Europe cost 45 pence a minute.\nUnused data does not carry over to the next month.\nA replacement SIM card costs 8 pounds.\n",
+   "items": {
+    "料金": 1,
+    "解約": 1,
+    "海外通話": 1,
+    "端末保証": 0,
+    "SIMカードの再発行": 1,
+    "家族割引": 0
+   }
+  },
+  {
+   "topic": "Explain the meeting room: capacity, price, projector, Wi-Fi, food and cancellation.",
+   "file": "会議室さくら 利用案内\n定員は12名です。\n予約は利用日の1か月前から受け付けます。\n料金は1時間1,200円です。\nプロジェクターはありません。\n飲み物の持ち込みはできますが、食事はできません。\n使ったあとは机を元の位置に戻してください。\n",
+   "items": {
+    "capacity": 1,
+    "price": 1,
+    "projector": 1,
+    "Wi-Fi": 0,
+    "food": 1,
+    "cancellation": 0
+   }
+  },
+  {
+   "topic": "Resume las normas de la casa: ruido nocturno, lavandería, bicicletas, barbacoas, ascensor y mascotas.",
+   "file": "Hausordnung Lindenweg 4\nVon 22 bis 7 Uhr gilt Nachtruhe.\nDie Waschküche ist montags bis samstags von 8 bis 20 Uhr offen.\nDas Treppenhaus wird jede Woche im Wechsel geputzt.\nFahrräder gehören in den Keller, nicht in den Flur.\nGrillen mit Holzkohle ist auf den Balkonen verboten.\nSchäden sind der Verwaltung innerhalb von 3 Tagen zu melden.\n",
+   "items": {
+    "ruido nocturno": 1,
+    "lavandería": 1,
+    "bicicletas": 1,
+    "barbacoas": 1,
+    "ascensor": 0,
+    "mascotas": 0
+   }
+  },
+  {
+   "topic": "Résume le camp : dates, âge des enfants, prix, piscine, téléphones portables et assurance.",
+   "file": "Campamento de verano Pinar\nEl campamento va del 6 al 17 de julio.\nPueden ir niños de 7 a 13 años.\nEl precio es de 320 euros por niño.\nNo hay servicio de autobús.\nLos teléfonos móviles no están permitidos.\nCada niño debe traer su propio saco de dormir.\n",
+   "items": {
+    "dates": 1,
+    "âge des enfants": 1,
+    "prix": 1,
+    "piscine": 0,
+    "téléphones portables": 1,
+    "assurance": 0
+   }
+  },
+  {
+   "topic": "Write about the library: loans, fines, group rooms, printing, food and parking.",
+   "path": "semantic/图书馆指南.md",
+   "items": {
+    "loans": 1,
+    "fines": 1,
+    "group rooms": 1,
+    "printing": 0,
+    "food": 1,
+    "parking": 0
+   }
+  },
+  {
+   "topic": "Tell the volunteers about opening hours, boxes, frozen food, parking, clothing and phone contact.",
+   "file": "Food bank Eastside\nWe open on Wednesdays and Saturdays from 10:00 to 13:00.\nVolunteers arrive 45 minutes before opening.\nEvery household receives one box a week.\nFrozen food must stay below minus 18 degrees.\nDonations of home-cooked food cannot be accepted.\nCall Rosa on extension 204 if you cannot come.\n",
+   "items": {
+    "opening hours": 1,
+    "boxes": 1,
+    "frozen food": 1,
+    "parking": 0,
+    "clothing": 0,
+    "phone contact": 1
+   }
+  },
+  {
+   "topic": "月会費、退会、シャワー、年齢制限、休会、駐車場について教えてください。",
+   "file": "スポーツジム青葉 会員規約\n月会費は7,800円で、毎月10日に引き落とします。\n入会金は5,000円です。\n退会は、希望する月の前の月の15日までに店頭で手続きしてください。\n休会は1回3か月までで、月1,000円かかります。\n16歳未満の方は入会できません。\nロッカーの荷物は毎日閉館時に撤去します。\n",
+   "items": {
+    "月会費": 1,
+    "退会": 1,
+    "シャワー": 0,
+    "年齢制限": 1,
+    "休会": 1,
+    "駐車場": 0
+   }
+  },
+  {
+   "topic": "Resuma as regras da piscina: horário, convidados, crianças, estacionamento, duche e salva-vidas.",
+   "file": "Normas de la piscina comunitaria\nLa piscina abre del 15 de junio al 10 de septiembre, de 11:00 a 21:00.\nCada vivienda puede invitar a 3 personas.\nLos menores de 12 años deben ir con un adulto.\nNo se permite comer en el césped.\nEs obligatorio ducharse antes de entrar en el agua.\n",
+   "items": {
+    "horário": 1,
+    "convidados": 1,
+    "crianças": 1,
+    "estacionamento": 0,
+    "duche": 1,
+    "salva-vidas": 0
+   }
+  }
+ ],
+ "same": [
+  {
+   "topic": "Write a short guide to the climbing hall: opening times, tickets, shoe rental, showers, lockers and parking.",
+   "texts": [
+    "Boulder hall North\nThe hall is open from 9:00 to 22:30, on Sundays until 20:00.\nA day ticket costs 13 euros, a monthly pass 55 euros.\nShoes can be rented for 4 euros at the front desk.\nChildren under 14 may only climb with an adult.\nChalk balls are allowed, loose chalk is not.\nLockers need a 1 euro coin.\n"
+   ],
+   "items": {
+    "opening times": 1,
+    "tickets": 1,
+    "shoe rental": 1,
+    "showers": 0,
+    "lockers": 1,
+    "parking": 0
+   }
+  },
+  {
+   "topic": "Stelle die Hausordnung vor: Nachtruhe, Waschküche, Treppenhaus, Haustiere, Fahrräder und Aufzug.",
+   "texts": [
+    "Hausordnung Lindenweg 4\nVon 22 bis 7 Uhr gilt Nachtruhe.\nDie Waschküche ist montags bis samstags von 8 bis 20 Uhr offen.\nDas Treppenhaus wird jede Woche im Wechsel geputzt.\nFahrräder gehören in den Keller, nicht in den Flur.\nGrillen mit Holzkohle ist auf den Balkonen verboten.\nSchäden sind der Verwaltung innerhalb von 3 Tagen zu melden.\n"
+   ],
+   "items": {
+    "Nachtruhe": 1,
+    "Waschküche": 1,
+    "Treppenhaus": 1,
+    "Haustiere": 0,
+    "Fahrräder": 1,
+    "Aufzug": 0
+   }
+  },
+  {
+   "topic": "Resume el campamento: fechas, edades, precio, autobús, piscina, seguro y móviles.",
+   "texts": [
+    "Campamento de verano Pinar\nEl campamento va del 6 al 17 de julio.\nPueden ir niños de 7 a 13 años.\nEl precio es de 320 euros por niño.\nNo hay servicio de autobús.\nLos teléfonos móviles no están permitidos.\nCada niño debe traer su propio saco de dormir.\n"
+   ],
+   "items": {
+    "fechas": 1,
+    "edades": 1,
+    "precio": 1,
+    "autobús": 1,
+    "piscina": 0,
+    "seguro": 0,
+    "móviles": 1
+   }
+  },
+  {
+   "topic": "Beschreibe den Sprachkurs: Termine, Preis, Bücher, Prüfung, Parkplatz und Kinderbetreuung.",
+   "texts": [
+    "Sprachkurs Italienisch A1\nDer Kurs findet dienstags und donnerstags von 18 bis 19:30 Uhr statt.\nEr dauert 10 Wochen.\nDer Preis beträgt 210 Euro.\nBücher sind nicht im Preis enthalten.\nEs gibt keine Prüfung am Ende.\nMehr als 14 Personen werden nicht aufgenommen.\n"
+   ],
+   "items": {
+    "Termine": 1,
+    "Preis": 1,
+    "Bücher": 1,
+    "Prüfung": 1,
+    "Parkplatz": 0,
+    "Kinderbetreuung": 0
+   }
+  },
+  {
+   "topic": "会議室の案内を作って。定員、料金、プロジェクター、食事、Wi-Fi、キャンセル料について。",
+   "texts": [
+    "会議室さくら 利用案内\n定員は12名です。\n予約は利用日の1か月前から受け付けます。\n料金は1時間1,200円です。\nプロジェクターはありません。\n飲み物の持ち込みはできますが、食事はできません。\n使ったあとは机を元の位置に戻してください。\n"
+   ],
+   "items": {
+    "定員": 1,
+    "料金": 1,
+    "プロジェクター": 1,
+    "食事": 1,
+    "Wi-Fi": 0,
+    "キャンセル料": 0
+   }
+  },
+  {
+   "topic": "図書室について、開館時間、貸し出し冊数、延長、コピー機、駐車場をまとめて。",
+   "texts": [
+    "町の図書室のご案内\n開館時間は10時から19時までで、月曜日は休みです。\n本は1人6冊まで、3週間借りられます。\n延長は1回だけ、電話でもできます。\n雑誌の最新号は貸し出しできません。\n返却が遅れると、返すまで新しく借りられません。\n自習室は8席で、予約はいりません。\n"
+   ],
+   "items": {
+    "開館時間": 1,
+    "貸し出し冊数": 1,
+    "延長": 1,
+    "コピー機": 0,
+    "駐車場": 0
+   }
+  },
+  {
+   "topic": "写真部の活動日、部費、カメラの貸し出し、合宿、顧問の先生を説明して。",
+   "texts": [
+    "写真部のきまり\n活動日は毎週火曜日と金曜日の16時から18時までです。\n部費は半年で3,000円で、4月と10月に集めます。\nカメラは5台あり、貸し出しは1回3日までです。\n暗室を使うときは、前日までに部長に伝えてください。\n暗室での飲食は禁止です。\n文化祭では1人2枚以上を展示します。\n"
+   ],
+   "items": {
+    "活動日": 1,
+    "部費": 1,
+    "カメラの貸し出し": 1,
+    "合宿": 0,
+    "顧問の先生": 0
+   }
+  },
+  {
+   "topic": "Explica las normas: horario, invitados, niños, duchas, socorrista y aparcamiento.",
+   "texts": [
+    "Normas de la piscina comunitaria\nLa piscina abre del 15 de junio al 10 de septiembre, de 11:00 a 21:00.\nCada vivienda puede invitar a 3 personas.\nLos menores de 12 años deben ir con un adulto.\nNo se permite comer en el césped.\nEs obligatorio ducharse antes de entrar en el agua.\n"
+   ],
+   "items": {
+    "horario": 1,
+    "invitados": 1,
+    "niños": 1,
+    "duchas": 1,
+    "socorrista": 0,
+    "aparcamiento": 0
+   }
+  },
+  {
+   "topic": "Présente la cantine : prix, absences, factures, menu végétarien, sorties scolaires et bus.",
+   "texts": [
+    "Cantine de l'école Jean Moulin\nLe repas coûte 4,20 euros.\nL'inscription se fait avant le 25 du mois précédent.\nUne absence doit être signalée la veille avant 10 heures, sinon le repas est facturé.\nUn menu sans viande est proposé chaque jour.\nLes allergies doivent être confirmées par un certificat médical.\nLes factures sont envoyées par courriel le 5 de chaque mois.\n"
+   ],
+   "items": {
+    "prix": 1,
+    "absences": 1,
+    "factures": 1,
+    "menu végétarien": 1,
+    "sorties scolaires": 0,
+    "bus": 0
+   }
+  },
+  {
+   "topic": "请介绍图书馆的借期、赔偿、自习室、打印、停车。",
+   "texts": [
+    "# 图书馆指南（虚构）\n\n## 借书\n每位读者最多可以借八本书，借期为二十一天。没有人预约时可以在网上续借两次。\n\n## 逾期\n逾期每本每天收取两角。累计超过二十元时暂停借书资格。\n\n## 自习室\n小组讨论室需要提前一天预约，每次最多三小时。迟到十五分钟，预约自动取消。\n\n## 饮食\n阅览区只能喝带盖的水。三楼休息区可以吃东西。\n\n## 遗失\n弄丢图书要按原价的一点五倍赔偿，或者买同一版本的新书归还。\n\n## 儿童\n七岁以下的孩子必须由大人陪同。每周六上午十点有讲故事活动。\n"
+   ],
+   "items": {
+    "借期": 1,
+    "赔偿": 1,
+    "自习室": 1,
+    "打印": 0,
+    "停车": 0
+   }
+  },
+  {
+   "topic": "Write an overview: dogs, roses, lost bags, citric acid, calls abroad, parking and gym membership.",
+   "texts": [
+    "Lease for flat 12, Harbour Street 8\nThe lease began on 1 September 2026 and ends on 31 August 2027.\nThe rent is 940 dollars a month and is due on the 3rd.\nWithout a letter at least 3 months before the end, the lease is extended by one year.\nDogs are not allowed.\n",
+    "Garden notes (fictional)\n\nTomatoes\nWater deeply twice a week, early in the morning and never on the leaves. Pinch off side shoots every Sunday. Feed with potash once the first fruit appears.\n\nRoses\nPrune in late February, just above a bud that faces outward. Black spots on the leaves are a fungus: remove the leaves and put them in the bin, not on the compost.\n\nLawn\nKeep the grass at five centimetres in summer. Do not mow during a drought. Reseed bare patches in September.\n\nCompost\nMix one part kitchen scraps with two parts dry leaves. Turn the heap every ten days. Meat, fish and cheese attract rats, so keep them out.\n\nPond\nTake a third of the plants out in October. Float a ball on the surface in winter so that gas can escape through the ice and the frogs survive.\n",
+    "# Travel insurance summary (fictional)\n\n## Medical\nEmergency treatment abroad is covered up to 2,000,000 USD. Call the assistance line before any hospital admission.\n\n## Luggage\nLost bags are covered up to 1,500 USD in total and 300 USD for each item. Report the loss to the airline within 24 hours.\n\n## Cancellation\nTrips cancelled because of illness are refunded in full with a doctor's certificate. Changing your mind is not covered.\n",
+    "Office coffee machine guide (fictional)\n\nDescaling: run the descaling program every 60 days. Use one packet of citric acid in a full tank and do not drink the output.\n\nError E4 means the water tank is empty or not seated. Refill it and push until it clicks.\n\nBeans are ordered by Priya on the first Monday of each month. The budget is 80 euros.\n",
+    "Mobile plan Plus 20\nThe plan costs 24 pounds a month for 20 GB of data.\nThe contract runs for 24 months from 5 May 2026.\nIt can be cancelled with 30 days of notice before it ends.\nCalls to numbers outside Europe cost 45 pence a minute.\nUnused data does not carry over to the next month.\nA replacement SIM card costs 8 pounds.\n"
+   ],
+   "items": {
+    "dogs": 1,
+    "roses": 1,
+    "lost bags": 1,
+    "citric acid": 1,
+    "calls abroad": 1,
+    "parking": 0,
+    "gym membership": 0
+   }
+  },
+  {
+   "topic": "退会の手続き、USBメモリー、経費、休憩、育児休業、社員食堂についてまとめて。",
+   "texts": [
+    "# パソコン利用規程（架空の会社）\n\n## パスワード\nパスワードは14文字以上とし、使い回しを禁止する。5回続けて間違えると、30分間ログインできなくなる。\n\n## 紛失と盗難\n端末をなくしたときは、気づいてから1時間以内に情報システム部の夜間窓口へ電話する。上司への報告は翌営業日でよい。\n\n## ソフトウェア\n業務に必要なソフトは申請書で申し込み、審査には3日ほどかかる。個人で購入したソフトは導入できない。\n\n## データの保存\nファイルは共有ドライブに置く。デスクトップに置いたものは毎週金曜の夜に削除される。USBメモリーは原則として使えない。\n\n## 画面の保護\n席を離れるときは必ず画面をロックする。カフェや電車では、のぞき見防止フィルターを付ける。\n\n## 返却\n退職する人は、最終出社日の正午までに端末と充電器を総務へ返す。\n",
+    "# 就業規則（架空の会社）\n\n## 勤務時間\n始業は午前9時、終業は午後6時とし、休憩は正午から1時間とする。フレックスタイム制のコアタイムは午前11時から午後3時までである。\n\n## 有給休暇\n入社6か月後に10日間の年次有給休暇を付与する。申請は原則として取得日の3営業日前までに行う。未使用分は翌年度に限り繰り越せる。\n\n## 経費精算\n交通費と宿泊費は、領収書を添えて月末までに申請する。1件5万円を超える支出には部長の事前承認が必要である。\n\n## 在宅勤務\n在宅勤務は週3日まで認める。会社支給のパソコンを使い、公共の無線LANには接続しない。\n",
+    "スポーツジム青葉 会員規約\n月会費は7,800円で、毎月10日に引き落とします。\n入会金は5,000円です。\n退会は、希望する月の前の月の15日までに店頭で手続きしてください。\n休会は1回3か月までで、月1,000円かかります。\n16歳未満の方は入会できません。\nロッカーの荷物は毎日閉館時に撤去します。\n"
+   ],
+   "items": {
+    "退会の手続き": 1,
+    "USBメモリー": 1,
+    "経費": 1,
+    "休憩": 1,
+    "育児休業": 0,
+    "社員食堂": 0
+   }
+  },
+  {
+   "topic": "Fasse alles zusammen: Versandkosten, Grillen, Kurspreis, Garantie, Haustiere und Newsletter.",
+   "texts": [
+    "# Kundenservice (fiktiver Onlineshop)\n\n## Rückgabe\nArtikel können innerhalb von 30 Tagen ungetragen und mit Etikett zurückgeschickt werden. Unterwäsche und Ohrringe sind aus Hygienegründen ausgeschlossen.\n\n## Erstattung\nDas Geld wird spätestens sieben Werktage nach Eingang im Lager auf das ursprüngliche Zahlungsmittel überwiesen.\n\n## Versand\nDer Versand kostet 4,90 Euro und ist ab 60 Euro kostenlos. Lieferungen in die Schweiz dauern bis zu zehn Tage, Zollgebühren trägt der Empfänger.\n\n## Garantie\nAuf Reißverschlüsse und Nähte geben wir zwei Jahre Garantie. Bitte senden Sie ein Foto des Schadens an die Werkstatt.\n\n## Erreichbarkeit\nDas Telefonteam ist werktags von 9 bis 17 Uhr besetzt. Samstags antworten wir nur per Chat.\n\n## Gutscheine\nGutscheine sind drei Jahre gültig und können nicht in bar ausgezahlt werden.\n",
+    "Hausordnung Lindenweg 4\nVon 22 bis 7 Uhr gilt Nachtruhe.\nDie Waschküche ist montags bis samstags von 8 bis 20 Uhr offen.\nDas Treppenhaus wird jede Woche im Wechsel geputzt.\nFahrräder gehören in den Keller, nicht in den Flur.\nGrillen mit Holzkohle ist auf den Balkonen verboten.\nSchäden sind der Verwaltung innerhalb von 3 Tagen zu melden.\n",
+    "Sprachkurs Italienisch A1\nDer Kurs findet dienstags und donnerstags von 18 bis 19:30 Uhr statt.\nEr dauert 10 Wochen.\nDer Preis beträgt 210 Euro.\nBücher sind nicht im Preis enthalten.\nEs gibt keine Prüfung am Ende.\nMehr als 14 Personen werden nicht aufgenommen.\n"
+   ],
+   "items": {
+    "Versandkosten": 1,
+    "Grillen": 1,
+    "Kurspreis": 1,
+    "Garantie": 1,
+    "Haustiere": 0,
+    "Newsletter": 0
+   }
+  },
+  {
+   "topic": "Write a report for new members, clear and short, about the climbing hall.",
+   "texts": [
+    "Boulder hall North\nThe hall is open from 9:00 to 22:30, on Sundays until 20:00.\nA day ticket costs 13 euros, a monthly pass 55 euros.\nShoes can be rented for 4 euros at the front desk.\nChildren under 14 may only climb with an adult.\nChalk balls are allowed, loose chalk is not.\nLockers need a 1 euro coin.\n"
+   ],
+   "items": {}
+  },
+  {
+   "topic": "ジムの規約を、短く、わかりやすくまとめて。",
+   "texts": [
+    "スポーツジム青葉 会員規約\n月会費は7,800円で、毎月10日に引き落とします。\n入会金は5,000円です。\n退会は、希望する月の前の月の15日までに店頭で手続きしてください。\n休会は1回3か月までで、月1,000円かかります。\n16歳未満の方は入会できません。\nロッカーの荷物は毎日閉館時に撤去します。\n"
+   ],
+   "items": {}
+  },
+  {
+   "topic": "Erkläre mir, was im Haus erlaubt ist und was verboten ist.",
+   "texts": [
+    "Hausordnung Lindenweg 4\nVon 22 bis 7 Uhr gilt Nachtruhe.\nDie Waschküche ist montags bis samstags von 8 bis 20 Uhr offen.\nDas Treppenhaus wird jede Woche im Wechsel geputzt.\nFahrräder gehören in den Keller, nicht in den Flur.\nGrillen mit Holzkohle ist auf den Balkonen verboten.\nSchäden sind der Verwaltung innerhalb von 3 Tagen zu melden.\n"
+   ],
+   "items": {}
+  }
+ ]
+}

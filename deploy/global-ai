@@ -1,0 +1,31 @@
+#!/bin/bash
+# The operator's command on the server: global-ai status | ready | on 50 | off | refund ch_… | tell letter.txt | backup <file> | alert | daily | log
+set -euo pipefail
+export DATABASE_PATH=/var/lib/global-ai/platform.sqlite PAID_CONFIG=/etc/global-ai/settings.json BACKUP_FOLDER=/var/lib/global-ai/backups
+node() { /opt/global-ai/node/bin/node --disable-warning=ExperimentalWarning /opt/global-ai/current/server/operator.mjs "$@"; }
+
+if [ "$(id -un)" != global-ai ]; then
+  [ "$(id -u)" = 0 ] || { echo "Use sudo."; exit 1; }
+  if [ "${1:-}" = log ]; then exec journalctl -u global-ai -n 200 --no-pager; fi
+  # A letter may lie where only you can read it.
+  if [ "${1:-}" = tell ] && [ -f "${2:-}" ]; then letter=$(mktemp); trap 'rm -f "$letter"' EXIT; cat "$2" > "$letter"; chown global-ai "$letter"; set -- tell "$letter"; fi
+  set -a; . /etc/global-ai/keys.env; set +a
+  cd /
+  runuser -u global-ai -- "$0" "$@"
+  exit
+fi
+
+if [ "${1:-status}" = daily ]; then
+  umask 077
+  mkdir -p "$BACKUP_FOLDER"
+  file="$BACKUP_FOLDER/$(date -u +%Y-%m-%d).sqlite"
+  # A failed backup must not keep back the letter that says so.
+  [ -e "$file" ] || node backup "$file" || failed=1
+  # As long as the privacy policy says, and never the newest one.
+  days=$(/opt/global-ai/node/bin/node -p 'JSON.parse(require("fs").readFileSync(process.env.PAID_CONFIG)).service?.backupDays ?? 30')
+  find "$BACKUP_FOLDER" -maxdepth 1 -name '*.sqlite' -mtime +"$((days - 1))" ! -path "$file" -delete
+  node alert
+  exit ${failed:-0}
+else
+  node "$@"
+fi

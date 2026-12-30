@@ -1,0 +1,13 @@
+{
+ "note": "Requests for a report whose meaning depends on today, 27 December 2026. wanted: words of facts the report should give; unwanted: words of facts from another time.",
+ "tuning": [
+  {"topic": "今年の売上と出来事をまとめてください。", "file": "# 店の記録\n\n## 2025年\n2025年10月の売上は412,000円だった。\n2025年11月に新しい冷蔵庫を180,000円で買った。\n2025年12月の売上は530,000円だった。\n\n## 2026年\n2026年3月に田中さんが入社した。\n2026年8月の売上は468,000円だった。\n2026年10月に店内を改装し、費用は350,000円だった。\n2026年11月の売上は601,000円で、過去最高だった。\n", "wanted": ["田中", "468,000", "350,000", "601,000"], "unwanted": ["412,000", "180,000", "530,000"]},
+  {"topic": "What happened last month?", "file": "# Shop log\n\nIn October 2025 sales were 4,120 dollars.\nIn November 2025 we bought a new fridge for 1,800 dollars.\nIn March 2026 Maria joined the team.\nIn October 2026 we renovated the shop for 3,500 dollars.\nIn November 2026 sales were 6,010 dollars, the best month so far.\nIn November 2026 the bakery oven broke and was replaced.\n", "wanted": ["6,010", "oven"], "unwanted": ["4,120", "fridge", "Maria", "3,500"]}
+ ],
+ "final": [
+  {"topic": "Was steht nächste Woche an?", "file": "# Termine\n\nAm 10. Dezember 2026 war die Prüfung der Feuerlöscher.\nAm 29. Dezember 2026 kommt der Elektriker um 9 Uhr.\nAm 30. Dezember 2026 wird die Inventur gemacht.\nAm 15. Januar 2027 beginnt der Kurs für neue Kassen.\nAm 3. Februar 2027 ist die Betriebsversammlung.\n", "wanted": ["Elektriker", "Inventur"], "unwanted": ["Feuerlöscher", "Kurs", "Betriebsversammlung"]},
+  {"topic": "Which invoices are overdue?", "file": "# Open invoices\n\nInvoice A-17 to Hill Farm over 250 dollars is due on 30 November 2026.\nInvoice A-21 to Blue Cafe over 480 dollars is due on 15 December 2026.\nInvoice A-24 to Park Hotel over 900 dollars is due on 20 January 2027.\nInvoice A-25 to City Gym over 120 dollars is due on 5 February 2027.\n", "wanted": ["Hill Farm", "Blue Cafe"], "unwanted": ["Park Hotel", "City Gym"]},
+  {"topic": "¿Qué pasó el año pasado en la asociación?", "file": "# Diario de la asociación\n\nEn mayo de 2024 se fundó la asociación con 12 socios.\nEn abril de 2025 se abrió la biblioteca.\nEn septiembre de 2025 se organizó un concierto con 200 asistentes.\nEn junio de 2026 se compró una furgoneta.\nEn octubre de 2026 cambió la presidenta.\n", "wanted": ["biblioteca", "concierto"], "unwanted": ["12 socios", "furgoneta", "presidenta"]},
+  {"topic": "来月の予定をまとめてください。", "file": "# 予定表\n\n2026年12月20日に大掃除をした。\n2027年1月8日に新年会を開く。\n2027年1月25日に消防点検がある。\n2027年2月14日に試食会を開く。\n2027年3月2日に棚卸しをする。\n", "wanted": ["新年会", "消防点検"], "unwanted": ["大掃除", "試食会", "棚卸し"]}
+ ]
+}

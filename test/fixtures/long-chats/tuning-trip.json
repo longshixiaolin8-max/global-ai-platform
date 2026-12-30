@@ -1,0 +1,185 @@
+{
+ "set": "tuning",
+ "messages": [
+  {
+   "role": "user",
+   "content": "Hi! I'm planning a trip to Portugal with my sister Ingrid. We leave on 14 May and our total budget is 2,600 euros for both of us. What should we think about first?"
+  },
+  {
+   "role": "assistant",
+   "content": "Start with the route, because it decides most of the cost. Two cities are plenty for a relaxed trip: you spend less on trains and have more time in each place. Then set a daily amount for food and tickets, and keep about ten percent aside for surprises. Book the beds first, since good places in the centre fill up early in late spring. Museums and trains can wait a few weeks. Would you rather have quiet evenings or lively ones?"
+  },
+  {
+   "role": "user",
+   "content": "Ingrid is allergic to shellfish, and I can't walk more than about 4 km a day because of my knee. What does that change?"
+  },
+  {
+   "role": "assistant",
+   "content": "Two things. Tell every restaurant about the allergy before ordering, because stocks and rice dishes often contain seafood that the menu does not mention. A small card in Portuguese helps. For your knee, plan one hilly area a day and use trams, lifts and taxis between them. Both cities are steep, so a short distance on the map can still be tiring. Plan a long break after lunch and choose a room on a low floor or with a lift."
+  },
+  {
+   "role": "user",
+   "content": "We decided to stay in Porto first, at a guesthouse called Casa Miradouro. Which area of Porto is good for evenings?"
+  },
+  {
+   "role": "assistant",
+   "content": "Ribeira is the classic choice: narrow lanes, music and tables along the river, but it is busy and the prices are higher. Cedofeita is calmer, with small galleries, wine bars and places where local people eat. Foz, by the sea, is lovely at sunset and mostly flat, which makes it pleasant for a slow walk. For a first evening I would go to the river, and for the others to Cedofeita."
+  },
+  {
+   "role": "user",
+   "content": "Our train from Porto to Lisbon is at 10:40 and the booking code is QX7-218. How early should we be at the station?"
+  },
+  {
+   "role": "assistant",
+   "content": "Twenty to thirty minutes is comfortable. Long-distance trains leave from Campanhã, not from the pretty São Bento station in the centre, so allow time for the short connecting ride. Check the platform on the screens, because it can change shortly before departure. Your ticket shows a coach and a seat number. Take water and a snack, and sit on the right side if you want to see the sea for part of the way."
+  },
+  {
+   "role": "user",
+   "content": "What are typical Portuguese dishes we could both eat?"
+  },
+  {
+   "role": "assistant",
+   "content": "Good choices are caldo verde, a green cabbage soup with potato, grilled chicken with piri-piri, and bifana, a pork sandwich. Salt cod is a fish, so it is often fine, but ask how it was prepared. For something sweet try pastéis de nata, warm custard tarts with cinnamon. Vegetable soups are on nearly every menu and cost little. Avoid mixed rice and stew dishes unless the kitchen can tell you exactly what is inside."
+  },
+  {
+   "role": "user",
+   "content": "Explain the difference between ruby and tawny port wine."
+  },
+  {
+   "role": "assistant",
+   "content": "Both start as the same fortified wine, but they age differently. Ruby spends a short time in large tanks with little contact with air, so it stays deep red and tastes of fresh berries. Tawny ages for years in small wooden barrels, where air turns it amber and gives it notes of nuts, caramel and dried fruit. Ruby goes well with chocolate and blue cheese, tawny with almond cake or crème brûlée. Serve tawny slightly chilled."
+  },
+  {
+   "role": "user",
+   "content": "What is fado music and where does it come from?"
+  },
+  {
+   "role": "assistant",
+   "content": "Fado is a style of singing that grew up in the poor harbour districts of Lisbon in the early nineteenth century. One singer is accompanied by a classical guitar and the round, twelve-stringed Portuguese guitar. The songs are often about longing, the sea, love and fate, a mood called saudade. People stay silent while someone sings, and it is polite to wait until the end of a song before you talk or order. Coimbra has its own, more academic style."
+  },
+  {
+   "role": "user",
+   "content": "Update: my boss moved my holiday, so we now leave on 21 May instead. Is the weather any different?"
+  },
+  {
+   "role": "assistant",
+   "content": "The difference is small. Late in the month it is a little warmer and drier, with pleasant days in the low twenties and cool evenings by the water. The sea is still cold. There can be more visitors, so check that your room and your tickets can be changed, and do that before anything else. Ask the guesthouse by e-mail and look at the conditions of the train ticket, as cheap fares often allow only one change."
+  },
+  {
+   "role": "user",
+   "content": "How do tips work in restaurants in Portugal?"
+  },
+  {
+   "role": "assistant",
+   "content": "Tipping is modest and never required. In a simple café people round up or leave the coins. In a restaurant with table service, five to ten percent is generous if you were happy. Bread, olives and cheese that arrive before the meal are not free: you pay for what you eat, and you may send them back. Check whether service is already on the bill. Cash is easier for tips, because card machines often do not offer the option."
+  },
+  {
+   "role": "user",
+   "content": "Tell me about the tiles you see on the houses there."
+  },
+  {
+   "role": "assistant",
+   "content": "They are called azulejos, from an Arabic word for polished stone. The tradition came through Moorish Spain, and in the eighteenth century blue and white scenes became fashionable. On houses they are more than decoration: they protect the walls from damp and salty air and reflect the heat. Many show geometric patterns, others tell stories about saints or voyages. Please do not buy old single tiles at flea markets, since many were stolen from buildings."
+  },
+  {
+   "role": "user",
+   "content": "What should I pack for changeable weather?"
+  },
+  {
+   "role": "assistant",
+   "content": "Think in layers. Take light shirts, one warm sweater and a thin waterproof jacket. Comfortable shoes with a good grip matter most, because the polished paving stones become slippery when wet. Add a scarf for windy evenings, sunglasses and sun cream, and a small umbrella. A light bag that closes well is better than a large backpack. If you want to visit churches, pack something that covers the shoulders. Leave some space for things you buy."
+  },
+  {
+   "role": "user",
+   "content": "How does the Lisbon metro ticket system work?"
+  },
+  {
+   "role": "assistant",
+   "content": "You buy a reusable paper card for a small fee and load it with single trips, a day pass or an amount of money that is used as you travel. Every person needs a card of their own. Hold it against the reader when you enter and again when you leave. The same card works on buses, trams, lifts and some suburban trains. Keep it away from other cards, and keep the receipt in case it stops working."
+  },
+  {
+   "role": "user",
+   "content": "Give me a few useful Portuguese phrases."
+  },
+  {
+   "role": "assistant",
+   "content": "Bom dia means good morning and boa noite good night. Say por favor for please. Men say obrigado for thank you, women say obrigada. Quanto custa? asks for the price, and a conta, por favor brings the bill. Onde fica…? means where is…? If you get stuck, fala inglês? asks whether someone speaks English. People are pleased when you try, even with a strong accent, and they usually answer in English anyway."
+  },
+  {
+   "role": "user",
+   "content": "What is special about the Belém district?"
+  },
+  {
+   "role": "assistant",
+   "content": "Belém is where ships left during the age of exploration. You can see the richly carved Jerónimos monastery, the small tower on the river and a monument to the navigators. The area is flat and open, with gardens and a wide promenade, so it is easy to explore slowly. The famous bakery for custard tarts is here too; the queue for taking away moves fast. Go early in the morning, since the monastery gets crowded by eleven."
+  },
+  {
+   "role": "user",
+   "content": "How can we protect ourselves from pickpockets on trams?"
+  },
+  {
+   "role": "assistant",
+   "content": "Wear your bag in front of you and keep it closed. Do not keep a phone or a wallet in a back pocket. The old yellow trams are popular with thieves because everyone is pressed together and looks out of the window, so ride them early or late. Split your cash and cards between two places, and leave your passport in the room with a copy on your phone. If someone creates a sudden crowd or drops something, step away."
+  },
+  {
+   "role": "user",
+   "content": "What is a good day trip from Lisbon, and why?"
+  },
+  {
+   "role": "assistant",
+   "content": "Sintra is the favourite. The train takes about forty minutes, and you find palaces in bright colours, misty woods and gardens with grottoes. Take the bus or a small electric car up the hill, because the climb is steep. Choose two sights rather than five and book a time slot online. If you prefer the sea, Cascais is flatter and quieter, with a harbour, a pretty centre and a path along the coast."
+  }
+ ],
+ "questions": [
+  [
+   "What is my sister's name?",
+   "Ingrid"
+  ],
+  [
+   "What is our total budget?",
+   "2[,. ]?600"
+  ],
+  [
+   "What food does my sister have to avoid?",
+   "shellfish"
+  ],
+  [
+   "How far can I walk in a day?",
+   "\\b4\\b"
+  ],
+  [
+   "What is the name of our guesthouse in Porto?",
+   "Miradouro"
+  ],
+  [
+   "What is the booking code for the train?",
+   "QX7"
+  ],
+  [
+   "What time does our train to Lisbon leave?",
+   "10:40"
+  ],
+  [
+   "On which date do we leave?",
+   "21"
+  ],
+  [
+   "Why did our departure date change?",
+   "boss"
+  ]
+ ],
+ "answers": [
+  [
+   "Which side of the train did you tell me to sit on?",
+   "right"
+  ],
+  [
+   "Which area of Porto did you suggest for the other evenings?",
+   "Cedofeita"
+  ]
+ ],
+ "never": [
+  "What is my brother's phone number?",
+  "Which airline did we book?"
+ ]
+}

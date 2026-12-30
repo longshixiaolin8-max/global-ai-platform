@@ -1,0 +1,89 @@
+{
+ "about": "Requests for a report about one short file, where models tend to say the same in several sections. Written by the developers. 'tuning' may be used to choose a rule, 'final' only to report results. 'gaps' asks for things that the file does not give, to see how reports deal with them.",
+ "tuning": [
+  {
+   "topic": "この契約で気をつけることをまとめてください。",
+   "name": "契約書.txt",
+   "file": "賃貸借契約書 ひかり荘 203号室\n契約期間は2026年4月1日から2028年3月31日までです。\n家賃は月額68,000円で、毎月27日までに支払います。\n解約は、契約終了日の2か月前までに書面で通知してください。\nペットの飼育はできません。\n"
+  },
+  {
+   "topic": "Summarise what I have to watch out for in this lease.",
+   "name": "lease.txt",
+   "file": "Lease for flat 12, Harbour Street 8\nThe lease began on 1 September 2026 and ends on 31 August 2027.\nThe rent is 940 dollars a month and is due on the 3rd.\nWithout a letter at least 3 months before the end, the lease is extended by one year.\nDogs are not allowed.\n"
+  },
+  {
+   "topic": "Write a short guide for new members of the climbing hall.",
+   "name": "hall.txt",
+   "file": "Boulder hall North\nThe hall is open from 9:00 to 22:30, on Sundays until 20:00.\nA day ticket costs 13 euros, a monthly pass 55 euros.\nShoes can be rented for 4 euros at the front desk.\nChildren under 14 may only climb with an adult.\nChalk balls are allowed, loose chalk is not.\nLockers need a 1 euro coin.\n"
+  },
+  {
+   "topic": "Fasse zusammen, was Gäste der Ferienwohnung wissen müssen.",
+   "name": "ferienwohnung.txt",
+   "file": "Ferienwohnung Seeblick\nDie Anreise ist ab 16 Uhr möglich, die Abreise bis 10 Uhr.\nDer Schlüssel liegt im Kasten neben der Tür, der Code wird am Tag der Anreise per SMS geschickt.\nDie Endreinigung kostet 60 Euro und wird vor Ort bezahlt.\nRauchen ist nur auf dem Balkon erlaubt.\nHaustiere sind nach Absprache willkommen.\nDer Müll wird donnerstags abgeholt.\n"
+  },
+  {
+   "topic": "Resume las reglas de la piscina para los vecinos.",
+   "name": "piscina.txt",
+   "file": "Normas de la piscina comunitaria\nLa piscina abre del 15 de junio al 10 de septiembre, de 11:00 a 21:00.\nCada vivienda puede invitar a 3 personas.\nLos menores de 12 años deben ir con un adulto.\nNo se permite comer en el césped.\nEs obligatorio ducharse antes de entrar en el agua.\n"
+  },
+  {
+   "topic": "新入部員向けに、部のきまりをまとめてください。",
+   "name": "写真部.txt",
+   "file": "写真部のきまり\n活動日は毎週火曜日と金曜日の16時から18時までです。\n部費は半年で3,000円で、4月と10月に集めます。\nカメラは5台あり、貸し出しは1回3日までです。\n暗室を使うときは、前日までに部長に伝えてください。\n暗室での飲食は禁止です。\n文化祭では1人2枚以上を展示します。\n"
+  }
+ ],
+ "final": [
+  {
+   "topic": "Tell our volunteers what they need to know about the food bank.",
+   "name": "foodbank.txt",
+   "file": "Food bank Eastside\nWe open on Wednesdays and Saturdays from 10:00 to 13:00.\nVolunteers arrive 45 minutes before opening.\nEvery household receives one box a week.\nFrozen food must stay below minus 18 degrees.\nDonations of home-cooked food cannot be accepted.\nCall Rosa on extension 204 if you cannot come.\n"
+  },
+  {
+   "topic": "Write a report about the terms of this phone contract.",
+   "name": "contract.txt",
+   "file": "Mobile plan Plus 20\nThe plan costs 24 pounds a month for 20 GB of data.\nThe contract runs for 24 months from 5 May 2026.\nIt can be cancelled with 30 days of notice before it ends.\nCalls to numbers outside Europe cost 45 pence a minute.\nUnused data does not carry over to the next month.\nA replacement SIM card costs 8 pounds.\n"
+  },
+  {
+   "topic": "図書室の利用方法をまとめてください。",
+   "name": "図書室.txt",
+   "file": "町の図書室のご案内\n開館時間は10時から19時までで、月曜日は休みです。\n本は1人6冊まで、3週間借りられます。\n延長は1回だけ、電話でもできます。\n雑誌の最新号は貸し出しできません。\n返却が遅れると、返すまで新しく借りられません。\n自習室は8席で、予約はいりません。\n"
+  },
+  {
+   "topic": "ジムの会員になる前に知っておくことをまとめてください。",
+   "name": "ジム.txt",
+   "file": "スポーツジム青葉 会員規約\n月会費は7,800円で、毎月10日に引き落とします。\n入会金は5,000円です。\n退会は、希望する月の前の月の15日までに店頭で手続きしてください。\n休会は1回3か月までで、月1,000円かかります。\n16歳未満の方は入会できません。\nロッカーの荷物は毎日閉館時に撤去します。\n"
+  },
+  {
+   "topic": "Erkläre neuen Mietern die Hausordnung.",
+   "name": "hausordnung.txt",
+   "file": "Hausordnung Lindenweg 4\nVon 22 bis 7 Uhr gilt Nachtruhe.\nDie Waschküche ist montags bis samstags von 8 bis 20 Uhr offen.\nDas Treppenhaus wird jede Woche im Wechsel geputzt.\nFahrräder gehören in den Keller, nicht in den Flur.\nGrillen mit Holzkohle ist auf den Balkonen verboten.\nSchäden sind der Verwaltung innerhalb von 3 Tagen zu melden.\n"
+  },
+  {
+   "topic": "Résume ce que les parents doivent savoir sur la cantine.",
+   "name": "cantine.txt",
+   "file": "Cantine de l'école Jean Moulin\nLe repas coûte 4,20 euros.\nL'inscription se fait avant le 25 du mois précédent.\nUne absence doit être signalée la veille avant 10 heures, sinon le repas est facturé.\nUn menu sans viande est proposé chaque jour.\nLes allergies doivent être confirmées par un certificat médical.\nLes factures sont envoyées par courriel le 5 de chaque mois.\n"
+  }
+ ],
+ "gaps": [
+  {
+   "topic": "Write a guide to the community garden: plots, prices, parking, opening hours and who to contact.",
+   "name": "garden.txt",
+   "file": "Community garden Millfield\nEach plot is 20 square metres.\nA plot costs 45 dollars a year.\nWater is free from April to October.\nThere are no toilets in the garden.\nTools must not be left on the paths.\nCompost can be collected on Fridays.\n"
+  },
+  {
+   "topic": "会議室の使い方を、予約、料金、設備、キャンセル、駐車場についてまとめてください。",
+   "name": "会議室.txt",
+   "file": "会議室さくら 利用案内\n定員は12名です。\n予約は利用日の1か月前から受け付けます。\n料金は1時間1,200円です。\nプロジェクターはありません。\n飲み物の持ち込みはできますが、食事はできません。\n使ったあとは机を元の位置に戻してください。\n"
+  },
+  {
+   "topic": "Schreibe einen Überblick über den Sprachkurs: Termine, Preise, Lehrkräfte, Prüfung und Rückerstattung.",
+   "name": "sprachkurs.txt",
+   "file": "Sprachkurs Italienisch A1\nDer Kurs findet dienstags und donnerstags von 18 bis 19:30 Uhr statt.\nEr dauert 10 Wochen.\nDer Preis beträgt 210 Euro.\nBücher sind nicht im Preis enthalten.\nEs gibt keine Prüfung am Ende.\nMehr als 14 Personen werden nicht aufgenommen.\n"
+  },
+  {
+   "topic": "Haz un resumen del campamento de verano: fechas, precio, comida, transporte y seguro.",
+   "name": "campamento.txt",
+   "file": "Campamento de verano Pinar\nEl campamento va del 6 al 17 de julio.\nPueden ir niños de 7 a 13 años.\nEl precio es de 320 euros por niño.\nNo hay servicio de autobús.\nLos teléfonos móviles no están permitidos.\nCada niño debe traer su propio saco de dormir.\n"
+  }
+ ]
+}

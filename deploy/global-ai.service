@@ -1,0 +1,45 @@
+[Unit]
+Description=Global AI Platform
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=global-ai
+Group=global-ai
+WorkingDirectory=/opt/global-ai/current
+Environment=NODE_ENV=production PORT=3000
+Environment=DATABASE_PATH=/var/lib/global-ai/platform.sqlite
+Environment=PAID_CONFIG=/etc/global-ai/settings.json
+# No model runs on this server.
+Environment=LOCAL_AI_URL=http://127.0.0.1:9
+EnvironmentFile=/etc/global-ai/keys.env
+ExecStart=/opt/global-ai/node/bin/node --disable-warning=ExperimentalWarning server/main.mjs
+Restart=on-failure
+RestartSec=3
+# Answers and reports that are being written are saved first.
+TimeoutStopSec=20
+
+StateDirectory=global-ai
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

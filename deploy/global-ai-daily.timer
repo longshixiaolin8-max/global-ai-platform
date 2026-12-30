@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily backup of the Global AI Platform
+
+[Timer]
+OnCalendar=*-*-* 03:20:00
+RandomizedDelaySec=20min
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

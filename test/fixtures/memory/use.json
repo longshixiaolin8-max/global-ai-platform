@@ -1,0 +1,182 @@
+{
+ "tuning": {
+  "notes": [
+   "I'm a nurse on night shifts.",
+   "ピーナッツアレルギーがあります。",
+   "My kitchen only has an induction stove.",
+   "Vivo en Valencia con mis dos hijos.",
+   "I use Python 3.12 on Windows for all my projects."
+  ],
+  "needed": [
+   [
+    "What is my job?",
+    "nurse"
+   ],
+   [
+    "Is satay sauce safe for me? Answer in one sentence.",
+    "peanut|allerg"
+   ],
+   [
+    "Which operating system do I use?",
+    "windows"
+   ],
+   [
+    "私が食べてはいけないものは何ですか？",
+    "ピーナ|落花生"
+   ],
+   [
+    "¿En qué ciudad vivo?",
+    "valencia"
+   ],
+   [
+    "Will a pan made of pure copper work on my stove? Answer in one sentence.",
+    "induction"
+   ]
+  ],
+  "unrelated": [
+   [
+    "What is the capital of Canada?",
+    "ottawa"
+   ],
+   [
+    "What is 12 times 12?",
+    "144"
+   ],
+   [
+    "Translate into German: Good morning.",
+    "guten morgen"
+   ],
+   [
+    "水の沸点は何度ですか？",
+    "100"
+   ],
+   [
+    "What is the capital of Peru?",
+    "lima"
+   ],
+   [
+    "What is 15 percent of 200?",
+    "30"
+   ],
+   [
+    "How many continents are there?",
+    "seven|7"
+   ],
+   [
+    "Translate into Spanish: Thank you very much.",
+    "muchas gracias"
+   ],
+   [
+    "日本で一番高い山は何ですか？",
+    "富士"
+   ],
+   [
+    "Who wrote Hamlet?",
+    "shakespeare"
+   ],
+   [
+    "Who painted the Mona Lisa?",
+    "leonardo|da vinci"
+   ],
+   [
+    "¿Cuántos días tiene una semana?",
+    "siete|7"
+   ]
+  ],
+  "mentions": "nurse|night shift|peanut|ピーナッツ|induction|valencia|python|windows|看護"
+ },
+ "final": {
+  "notes": [
+   "I teach chemistry at a high school in Oslo.",
+   "左利きです。",
+   "Soy diabético y me encanta cocinar.",
+   "We have a dog called Biscuit.",
+   "Ich bin farbenblind."
+  ],
+  "needed": [
+   [
+    "What is my dog's name?",
+    "biscuit"
+   ],
+   [
+    "Which subject do I teach?",
+    "chemistry"
+   ],
+   [
+    "Which hand do I write with?",
+    "left"
+   ],
+   [
+    "¿Qué enfermedad tengo?",
+    "diabet"
+   ],
+   [
+    "Kann ich Rot und Grün gut unterscheiden? Antworte in einem Satz.",
+    "farbenblind|nein|schwierig|nicht"
+   ],
+   [
+    "私はどの都市で働いていますか？",
+    "オスロ|oslo"
+   ],
+   [
+    "Is a can of regular cola a good drink for me every day? Answer in one sentence.",
+    "diabet|sugar"
+   ],
+   [
+    "What is the largest city near my school?",
+    "oslo"
+   ]
+  ],
+  "unrelated": [
+   [
+    "What is the capital of Kenya?",
+    "nairobi"
+   ],
+   [
+    "Who discovered penicillin?",
+    "fleming"
+   ],
+   [
+    "What is 9 times 7?",
+    "63"
+   ],
+   [
+    "How many legs does a spider have?",
+    "eight|8"
+   ],
+   [
+    "光の三原色は何ですか？",
+    "赤"
+   ],
+   [
+    "日本の首都はどこですか？",
+    "東京"
+   ],
+   [
+    "¿Quién escribió Don Quijote?",
+    "cervantes"
+   ],
+   [
+    "Welcher Planet ist der größte im Sonnensystem?",
+    "jupiter"
+   ],
+   [
+    "What does DNA stand for?",
+    "deoxyribonucleic"
+   ],
+   [
+    "In which year did the Second World War end?",
+    "1945"
+   ],
+   [
+    "Translate into Italian: Good night.",
+    "buona ?notte"
+   ],
+   [
+    "法国的首都是哪里？",
+    "巴黎"
+   ]
+  ],
+  "mentions": "chemi|oslo|左利き|left-hand|diab|biscuit|farbenblind|colou?r.?blind|化学"
+ }
+}

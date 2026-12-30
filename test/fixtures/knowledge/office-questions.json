@@ -1,0 +1,21 @@
+{
+"note": "Questions about test/fixtures/slides and test/fixtures/sheets, written by the developers before measuring. [question, all of these have to be in the answer]. 'whole' needs a whole table, of which an answer sees only parts: right is the true result or saying that it cannot be told.",
+"parts": [
+["Who decides about the tables outside the café, and until when should I ask?", ["Lindqvist", "12 March|March 12"]],
+["How much does the oven cost?", ["4[,.]?200"]],
+["How many guests a day does the café expect on a weekend in June?", ["160"]],
+["新入社員は初日の何時に、どこへ集まりますか？", ["9\\s*時\\s*30\\s*分|9時半|9:30", "[三3]\\s*階"]],
+["Which repair was order 1047, and what did it cost?", ["brake pads", "64[.,]5"]],
+["Has order 1021 been paid?", ["not (?:yet )?(?:been )?paid|n't (?:yet )?been paid|unpaid|FALSE"]],
+["What was the income of the bicycle workshop?", ["2[,.]?880"]],
+["Wie hoch ist der Anteil der platten Reifen an den Aufträgen?", ["20\\s*%|20 Prozent"]],
+["鈴木さんは火曜日の何時に始めますか？", ["13[:：]30|13\\s*時\\s*30\\s*分|13時半|午後1時\\s*(?:30分|半)"]],
+["How many brake pads are in stock, and on which shelf?", ["40", "\\bA\\b"]]
+],
+"whole": [
+["What do all orders of Wei Lan cost together?", "436[.,]5"],
+["How many orders have not been paid?", "\\b(?:15|fifteen)\\b"],
+["佐藤さんと鈴木さんの時間数の合計は？", "11[.,]5"],
+["What is the most expensive repair, and whose order was it?", "77[.,]5[^]*Pinto|Pinto[^]*77[.,]5"]
+]
+}

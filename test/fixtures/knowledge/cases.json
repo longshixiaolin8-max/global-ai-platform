@@ -1,0 +1,146 @@
+{
+ "note": "Written by the developers for regression testing. Not an independent benchmark.",
+ "answerable": [
+  [
+   "How often should I descale the coffee machine?",
+   "coffee-machine.txt",
+   "every 60 days",
+   "60"
+  ],
+  [
+   "What does error E4 mean?",
+   "coffee-machine.txt",
+   "water tank is empty",
+   "empty|not seated"
+  ],
+  [
+   "Who orders the beans?",
+   "coffee-machine.txt",
+   "Priya",
+   "Priya"
+  ],
+  [
+   "How much is covered for a lost bag?",
+   "travel-insurance.md",
+   "1,500 USD",
+   "1,?500"
+  ],
+  [
+   "Do I get a refund if I cancel my trip due to illness?",
+   "travel-insurance.md",
+   "refunded in full",
+   "full"
+  ],
+  [
+   "What is the limit for medical treatment abroad?",
+   "travel-insurance.md",
+   "2,000,000 USD",
+   "2,?000,?000"
+  ],
+  [
+   "Is a weekly reset the same as adding prepaid credits?",
+   "CREDITS_AND_QUOTAS.md",
+   "do not top up",
+   "no|not"
+  ],
+  [
+   "What happens to profit protection when the forecast cost exceeds the budget?",
+   "PROFIT_POLICY.md",
+   "Reject nonviable plans",
+   "reject|refus|not allowed"
+  ],
+  [
+   "Which timezone is used for weekly usage windows?",
+   "USAGE_DASHBOARD.md",
+   "UTC",
+   "UTC"
+  ],
+  [
+   "Are Superbot's published numbers verified benchmarks?",
+   "COMPETITOR_BENCHMARK_V15.md",
+   "vendor-published figures",
+   "not"
+  ],
+  [
+   "Can the in-memory reservation ledger authorize real spending?",
+   "RESERVATION_INTEGRATION.md",
+   "prototype only",
+   "no|not"
+  ],
+  [
+   "有給休暇は何日前までに申請しますか？",
+   "就業規則.md",
+   "3営業日前",
+   "3営業日|三営業日"
+  ],
+  [
+   "在宅勤務は週に何日できますか？",
+   "就業規則.md",
+   "週3日まで",
+   "3日|三日"
+  ],
+  [
+   "5万円を超える経費には誰の承認が必要ですか？",
+   "就業規則.md",
+   "部長の事前承認",
+   "部長"
+  ],
+  [
+   "コアタイムは何時から何時までですか？",
+   "就業規則.md",
+   "午前11時から午後3時",
+   "11時"
+  ]
+ ],
+ "unanswerable": [
+  "What is the capital of Mongolia?",
+  "How do I bake sourdough bread?",
+  "Who won the 1998 football world cup?",
+  "Explain photosynthesis to a child",
+  "富士山の高さは何メートルですか？",
+  "おすすめの映画を教えてください"
+ ],
+ "paraphrased": [
+  [
+   "My suitcase never arrived. What will I be paid?",
+   "travel-insurance.md",
+   "1,500 USD",
+   "1,?500"
+  ],
+  [
+   "The espresso maker shows a fault code, what now?",
+   "coffee-machine.txt",
+   "water tank is empty",
+   "tank"
+  ],
+  [
+   "What is our monthly spend on coffee?",
+   "coffee-machine.txt",
+   "80 euros",
+   "80"
+  ],
+  [
+   "Can I work from home every day?",
+   "就業規則.md",
+   "週3日まで",
+   "3|three"
+  ],
+  [
+   "リモートワークは週に何回までOK？",
+   "就業規則.md",
+   "週3日まで",
+   "3|三"
+  ],
+  [
+   "休みを取りたいときはいつまでに言えばいい？",
+   "就業規則.md",
+   "3営業日前",
+   "3営業日|三営業日"
+  ]
+ ],
+ "missing_detail": [
+  "What does error E9 on the coffee machine mean?",
+  "Does the travel insurance cover rental car damage?",
+  "就業規則では副業は認められていますか？"
+ ]
+}
