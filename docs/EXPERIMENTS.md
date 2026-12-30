@@ -487,6 +487,13 @@ Of long files the planner sees only headings, and of those without headings litt
 - Whole reports were tried for three requests of the third set with the new version: all were finished, with 48 sentences, but none of their 7 facts was in them. The old version was not run on them. So a gain is shown for what the writer gets to read, not yet for the finished report.
 - Own mistake: three waiting commands were started at once instead of one after another, so the time looked longer than it was.
 
+## 0.123.0 (2026-12-30): more files than a model can read
+Measured without any AI: the 48 questions in other words than the file (24 for tuning, 24 final) in a collection of 5,866 passages. For only **13 of 48** the right passage was among those that the model could read, because it had to share a word with the question. For 4 there was nothing to read at all. With 12,357 passages the numbers are the same.
+
+- Now the model writes search words first. In 0.82.0 words written by Qwen 3.5 4B found 13 of 24 passages by themselves, where the words of the question found 1. How many reach the model now is **not measured**: no model was at hand.
+- Not chosen: reading groups of neighbouring passages first. Of 17,000 passages each group would be about 8 pages, shown with 20 words, and shortening 20 million characters would hold up the server.
+- **The search had been made again for every passage**, because the inner query named a column of the outer one. 6.1 s with 5,866 passages, 45.7 s with 12,357; 4 ms with the first after the change. No test had more than 850 passages with a common word. A test now has 2,500 for each of two people.
+
 ## 0.82.0 (2026-12-28): search by meaning without an embedding model
 On a server without a local model only words are compared. Can a cheap chat model close the gap? Qwen 3.5 4B took its place. 111 passages of 23 files, one run each. "Other words": the right passage is among those given to the answer. "Long files": 10 questions about our own documents of up to 39 passages, written for this.
 

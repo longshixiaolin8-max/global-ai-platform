@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.123.0-alpha — 2026-12-30
+- **Questions in other words or another language can be answered from very many files too** (more than 1,000 passages, about a million characters): a cheap cloud model first writes the words to look for, then reads the passages that hold them. How well a cloud model does this is not measured.
+- **The price of that search is shown** before the message with very many files as well. It was charged, but not named.
+- **One question no longer stops the server**: with 5,866 passages the search took 6 seconds, with 12,357 it took 46 seconds, and nobody else was answered meanwhile. Now it takes 0.2 to 0.3 seconds.
+
 ## 0.122.0-alpha — 2026-12-30
 - **A phone on its side has room to read**: the message field and its buttons share one line, the choices stay closed until they are asked for, and the list of chats opens over the page.
 - **What went wrong is seen there too**: in the lists of files, notes, skills, projects and tasks the reason stands beside the buttons, not at the end of the list.

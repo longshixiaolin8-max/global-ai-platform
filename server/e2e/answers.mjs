@@ -398,6 +398,7 @@ try {
   // A device that was lost is signed out from here; whoever writes there is asked to sign in, and this one goes on.
   const [home, tablet] = await Promise.all([1280, 375].map(async width => (await browser.newContext({viewport: {width, height: 740}})).newPage()));
   const enter = async (at, change) => {
+    await at.locator('#auth').waitFor(); // before that the title is not the one that will be shown
     if (await at.locator('#auth-title').innerText() !== change) await at.locator('#auth-switch').click();
     await at.locator('[name=email]').fill('devices@example.com');
     await at.locator('#auth-form [name=password]').fill('correct horse battery');

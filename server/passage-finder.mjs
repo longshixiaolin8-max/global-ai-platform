@@ -1,10 +1,11 @@
 // Search by meaning on a server without a local model: a cheap cloud model reads all of a person's files, each passage shortened to its
 // most telling words, and names the passages that may hold the answer. Searching for words alone found 1 of 24 questions asked in
-// other words than the file (docs/EXPERIMENTS.md, 0.82.0).
+// other words than the file (docs/EXPERIMENTS.md, 0.82.0). Of more files than it can read, it first writes the words to search for.
 import {terms} from './knowledge.mjs';
 
 const MAX_BYTES = 80_000; // with the question less than 100,000: what is held stays below the higher price for long prompts
 const MAX_PASSAGES = 1000, WORDS = 30;
+const SEARCH_WORDS = 20, WORDS_TOKENS = 150, BEGINNING = 80;
 const MAX_NAMED = 4, ANSWER_TOKENS = 120, QUESTION = 2000, EARLIER = 500;
 const KEPT = 20; // shortened files of this many people or projects stay in memory
 const HIRAGANA = /^\p{Script=Hiragana}+$/u; // mostly particles and verb endings
@@ -40,13 +41,13 @@ export class PassageFinder {
   constructor(knowledge) { this.#knowledge = knowledge; }
 
   /** {files, text}: the ids of the passages of each file by its name, and what the model reads. Null without files. */
-  #list(userId, question, project) {
+  #list(userId, questions, project) {
     const count = this.#knowledge.countPassages(userId, project); // text read from scanned pages is added to a file later
     if (!count) return null;
-    // Of very many passages only those are read that share a word with the question.
+    // Of very many passages only those are read that share a word with the question, or with what a model expects in the answer.
     const whole = count <= MAX_PASSAGES, key = `${count}:${this.#knowledge.list(userId, project).map(f => f.id)}`, owner = `${userId} ${project}`, known = whole && this.#lists.get(owner);
     if (known && known.key === key) { this.#lists.delete(owner); this.#lists.set(owner, known); return known; }
-    const passages = this.#knowledge.passages(userId, {limit: MAX_PASSAGES, question: whole ? null : question, project});
+    const passages = this.#knowledge.passages(userId, {limit: MAX_PASSAGES, questions: whole ? null : questions, project});
     if (!passages.length) return null;
     const names = passages.reduce((n, p, i) => n + (p.name === passages[i - 1]?.name ? 0 : Buffer.byteLength(p.name) + 8), 0);
     const short = shorten(passages.map(p => p.content), Math.floor((MAX_BYTES - names) / passages.length) - 8);
@@ -66,7 +67,7 @@ export class PassageFinder {
 
   /** keep(messages): whether the provider should keep the files for the next question (sent-chats.mjs). */
   #messages(list, question, earlier, keep) {
-    const asked = (earlier ? `Their message before was: ${earlier.slice(0, EARLIER)}\n` : '') + `The person asks: ${question.slice(0, QUESTION)}\n\n` +
+    const asked = `${this.#asks(question, earlier)}\n\n` +
       'Which passages are most likely to contain the answer? Answer with one line for each, best first, at most 4: the name of its file and its number, such as: report.pdf [2]\n' +
       'If no file is about the question, answer only: none';
     const messages = [{role: 'user', content: list.text}, {role: 'user', content: asked}];
@@ -74,18 +75,36 @@ export class PassageFinder {
     return keep(messages) ? [{...messages[0], cache: true}, messages[1]] : [{role: 'user', content: `${list.text}\n${asked}`}];
   }
 
+  /** What a model is asked before the search in more files than it can read, or null if it reads them all. */
+  #wordsFor(userId, question, earlier, project) {
+    if (this.#knowledge.countPassages(userId, project) <= MAX_PASSAGES) return null;
+    const files = this.#knowledge.beginnings(userId, BEGINNING, project).map(({name, text}) => `${name.slice(0, BEGINNING)}: ${text.replace(/\s+/g, ' ')}`);
+    return [{role: 'user', content: `The files of a person, each with its first words:\n${files.join('\n')}\n\n${this.#asks(question, earlier)}\n\n` +
+      'The files are too long to read, so a program will look for passages with certain words. Which words does a passage with the answer probably contain? ' +
+      `Think of other words for the same thing and of names, in every language of the files. Answer only with at most ${SEARCH_WORDS} words in one line.`}];
+  }
+
+  #asks(question, earlier) { return (earlier ? `Their message before was: ${earlier.slice(0, EARLIER)}\n` : '') + `The person asks: ${question.slice(0, QUESTION)}`; }
+
   /** The highest cost of one search in these files, or null without files. maxCost: of the model, for messages and tokens. */
   most(userId, maxCost, project = null) {
-    const list = this.#list(userId, '', project);
-    return list && maxCost(this.#messages(list, '語'.repeat(QUESTION), '語'.repeat(EARLIER), () => true), ANSWER_TOKENS);
+    const question = '語'.repeat(QUESTION), earlier = '語'.repeat(EARLIER), words = this.#wordsFor(userId, question, earlier, project);
+    // Which passages will be read of very many depends on the question, but not how long they can be.
+    const list = words ? {text: 'x'.repeat(MAX_BYTES + 200)} : this.#list(userId, [], project);
+    return list && maxCost(this.#messages(list, question, earlier, () => true), ANSWER_TOKENS) + (words ? maxCost(words, WORDS_TOKENS) : 0);
   }
 
   /** Ids of at most MAX_FOUND passages, best first; empty if none is about the question. */
   async find({ai, model, signal, userId, question, earlier = '', keep = () => false, project = null}) {
-    const list = this.#list(userId, question, project);
+    const ask = async (messages, maxTokens) => {
+      let text = '';
+      for await (const part of ai.chat({model, signal, maxTokens, thinking: false, temperature: 0, messages})) text += part.text ?? '';
+      return text;
+    };
+    const words = this.#wordsFor(userId, question, earlier, project);
+    const list = this.#list(userId, words ? [question, await ask(words, WORDS_TOKENS)] : [], project);
     if (!list) return [];
-    let text = '';
-    for await (const part of ai.chat({model, signal, maxTokens: ANSWER_TOKENS, thinking: false, temperature: 0, messages: this.#messages(list, question, earlier, keep)})) text += part.text ?? '';
+    const text = await ask(this.#messages(list, question, earlier, keep), ANSWER_TOKENS);
     const found = new Set(), names = [...list.files.keys()].sort((a, b) => b.length - a.length); // "my notes.txt" before "notes.txt"
     for (const line of text.split('\n')) {
       const name = names.find(n => line.includes(n)), ids = list.files.get(name);

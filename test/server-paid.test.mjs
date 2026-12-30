@@ -2156,6 +2156,22 @@ test('without a local model a cheap cloud model finds the passage that shares no
   assert.equal(await s.most(), null);
 });
 
+test('with more files than a model can read the search still has a price, which is not exceeded', async t => {
+  const s = await startFinding(t), words = body => body.messages[0].content.includes('Which words does a passage');
+  await s.pay();
+  const small = await s.most();
+  for (const name of ['big.md', 'bigger.md']) await s.upload(name, Array.from({length: 600}, (_, n) => `# Part ${n}\n${`w${n} `.repeat(200)}\n`).join('\n'));
+  assert.ok(s.db.prepare('SELECT COUNT(*) AS n FROM passages').get().n > 1000);
+  assert.ok(await s.most() > small);
+  s.answer = (res, body) => res.end(words(body) ? sse(delta('forbidden reptiles exotic', 'stop'), usage(100, 9), '[DONE]') : sse(delta('Reptiles are forbidden [1].', 'stop'), usage(100, 20), '[DONE]'));
+  const {last, sent, taken, files} = await s.ask();
+  assert.deepEqual([last.type, last.costMicroUsd, files, sent.map(b => b.model)], ['done', taken, ['lease.md'], ['small', 'small', 'big']]);
+  assert.deepEqual([taken, taken - 300 <= await s.most()], [337, true]); // 15 for the words, 22 for the passages, 300 for the answer
+  // A project has a price of its own, by the files in it.
+  const {id: project} = await s.json('POST', '/api/projects', {name: 'Empty'});
+  assert.equal((await s.json('GET', `/api/files?project=${project}`)).findMicroUsd, null);
+});
+
 test('files are not read by a cloud model where that is not wanted, not needed or not possible', async t => {
   const s = await startFinding(t);
   await s.pay();

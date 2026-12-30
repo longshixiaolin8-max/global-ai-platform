@@ -14,14 +14,14 @@ test('a passage is shortened to the words that tell it apart, in their order', (
   assert.ok(shorten([Array.from({length: 500}, (_, i) => `word${i}`).join(' '), 'x'])[0].split(' ').length === 30);
 });
 
-test('very many files stay below the highest size, and then only passages with a word of the question are read', async () => {
+test('very many files stay below the highest size, and then a model first writes the words to look for', async () => {
   const db = openDatabase(), knowledge = new Knowledge(db), finder = new PassageFinder(knowledge), asked = [];
-  let reply = '0.txt [1]';
+  let reply = '0.txt [1]', words = 'nonsense';
   for (const id of ['a', 'b']) db.prepare("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES (?,?,'x','free',0)").run(id, `${id}@example.com`);
-  const ai = {async *chat({messages}) { asked.push(messages.map(m => m.content).join('')); yield {text: reply}; yield {done: true}; }};
-  const find = question => finder.find({ai, model: 'm', userId: 'a', question});
-  const words = (n, from) => Array.from({length: 150}, (_, i) => `term${from + n * 150 + i}`).join(' ');
-  const fill = (name, count, from) => assert.ok(knowledge.add('a', name, Buffer.from(Array.from({length: count}, (_, n) => `# Part ${from + n}\n${words(n, from * 150)}\n`).join('\n'))).ok);
+  const ai = {async *chat({messages}) { const text = messages.map(m => m.content).join(''); asked.push(text); yield {text: text.includes('Which words') ? words : reply}; yield {done: true}; }};
+  const find = (question, earlier) => finder.find({ai, model: 'm', userId: 'a', question, earlier}), most = () => finder.most('a', (messages, tokens) => Buffer.byteLength(messages.map(m => m.content).join('')) + tokens);
+  const text = (n, from) => Array.from({length: 150}, (_, i) => `term${from + n * 150 + i}`).join(' ');
+  const fill = (name, count, from) => assert.ok(knowledge.add('a', name, Buffer.from(Array.from({length: count}, (_, n) => `# Part ${from + n}\n${text(n, from * 150)}\n`).join('\n'))).ok);
   knowledge.add('b', 'secret.txt', Buffer.from('term1 of somebody else'));
   assert.deepEqual(await find('anything'), []);
   assert.equal(asked.length, 0);
@@ -30,13 +30,37 @@ test('very many files stay below the highest size, and then only passages with a
   assert.ok(all >= 800 && all <= 1000, String(all));
   assert.equal((await find('Something')).length, 2); // with the one after it
   assert.ok(Buffer.byteLength(asked[0]) < 90_000 && asked[0].includes('File 3.txt') && !asked[0].includes('secret.txt'), `${Buffer.byteLength(asked[0])} bytes`);
+  const cheaper = most();
   for (let i = 4; i < 7; i++) fill(`${i}.txt`, 120, i * 120);
+  assert.ok(most() > cheaper, 'the price is still known');
   reply = '5.txt [1]';
-  const [id] = await find('Where is term100001?');
-  assert.ok(knowledge.passages('a', {limit: 2000}).find(p => p.id === id).content.includes('term100001'));
-  assert.ok(asked[1].length < 2000 && !asked[1].includes('somebody'));
+  const priced = most();
+  knowledge.add('a', 'one more.txt', Buffer.from('A short note'));
+  assert.ok(most() > priced, 'with the question for the words, which names each file');
+  const holds = async (found, term) => { const [id] = await found; return knowledge.passages('a', {limit: 2000}).find(p => p.id === id)?.content.includes(term); };
+  assert.ok(await holds(find('Where is term100001?', 'Hello'), 'term100001'));
+  assert.equal(asked.length, 3);
+  assert.match(asked[1], /\n5\.txt: # Part 600 term90000[^]*before was: Hello\nThe person asks: Where is term100001\?/);
+  assert.ok(asked[1].length < 3000 && asked[2].length < 2000 && !/somebody|secret/.test(asked[1] + asked[2]));
+  // No word of the question is in the files, but one that the model thought of is, however long the question is.
+  words = 'perhaps, TERM100002; "quoted" OR (term1';
+  assert.ok(await holds(find('これはどこですか'), 'term100002'));
+  assert.ok(await holds(find(Array.from({length: 200}, (_, i) => `absent${i}`).join(' ')), 'term100002'));
+  assert.ok(asked.slice(1).reduce((n, t) => Math.max(n, Buffer.byteLength(t)), 0) < most());
+  words = 'nothing of this';
+  const before = asked.length;
   assert.deepEqual(await find('Nothing shared'), []);
-  assert.equal(asked.length, 2, 'nothing to read, so no call');
+  assert.equal(asked.length, before + 1, 'nothing to read, so no second call');
+});
+
+test('a word that is in thousands of passages is found at once', () => {
+  const db = openDatabase(), knowledge = new Knowledge(db);
+  for (const id of ['a', 'b']) db.prepare("INSERT INTO users (id,email,password_hash,plan,created_at) VALUES (?,?,'x','free',0)").run(id, `${id}@example.com`);
+  for (const id of ['a', 'b']) for (let i = 0; i < 5; i++) knowledge.add(id, `${i}.txt`, Buffer.from(Array.from({length: 500}, (_, n) => `# Part ${n}\nThe garden ${`w${n} `.repeat(200)}\n`).join('\n')));
+  assert.ok(knowledge.countPassages('a') >= 2500);
+  const started = performance.now();
+  assert.equal(knowledge.passages('a', {limit: 1000, questions: ['garden']}).length, 1000);
+  assert.ok(performance.now() - started < 1500, `${Math.round(performance.now() - started)} ms, in which nobody else is answered`);
 });
 
 test('a file whose name ends like another is told apart, and a passage is named only once', async () => {
@@ -72,7 +96,7 @@ test('nobody gets passages of somebody else, also not by their numbers', () => {
   const [secret] = knowledge.passages('b', {limit: 9}), names = list => list.map(p => p.name);
   assert.equal(secret.name, 'secret.txt');
   assert.deepEqual(names(knowledge.passages('a', {limit: 9})), ['mine.txt']);
-  assert.deepEqual(names(knowledge.passages('a', {limit: 1, question: 'code of the safe'})), ['mine.txt'], 'nor do they take its place');
+  assert.deepEqual(names(knowledge.passages('a', {limit: 1, questions: ['code of the safe']})), ['mine.txt'], 'nor do they take its place');
   assert.deepEqual(knowledge.search('a', 'something else', {chosen: [secret.id]}), []);
   assert.deepEqual(names(knowledge.search('b', 'something else', {chosen: [secret.id]})), ['secret.txt']);
 });

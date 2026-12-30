@@ -275,13 +275,20 @@ export class Knowledge {
     return this.#db.prepare(`SELECT COUNT(*) AS n FROM passages p JOIN documents d ON d.id=p.document_id WHERE d.user_id=? AND ${inScope('d')}`).get(userId, ...scope(project)).n;
   }
 
-  /** Passages file by file, the oldest file first. question: only those that share a word with it, the best if there are more. */
-  passages(userId, {limit, question = null, project = null}) {
-    const wanted = question === null ? null : [...new Set(terms(question))].slice(0, MAX_QUERY_TERMS);
+  /** Passages file by file, the oldest file first. questions: only those that share a word with one of these texts, the best if there are more. */
+  passages(userId, {limit, questions = null, project = null}) {
+    const wanted = questions && [...new Set(questions.flatMap(q => [...new Set(terms(q))].slice(0, MAX_QUERY_TERMS)))]; // a long one takes no room from the others
     if (wanted && !wanted.length) return [];
+    // The inner search must not name anything of the outer one, or it is made again for every passage.
     return this.#db.prepare(`SELECT p.id, d.name, p.content FROM passages p JOIN documents d ON d.id=p.document_id
-      WHERE d.user_id=? AND ${inScope('d')} ${wanted ? 'AND p.id IN (SELECT i.rowid FROM passage_index i JOIN passages q ON q.id=i.rowid JOIN documents e ON e.id=q.document_id WHERE passage_index MATCH ? AND e.user_id=d.user_id AND e.project_id IS d.project_id ORDER BY bm25(passage_index) LIMIT ?)' : ''}
-      ORDER BY d.created_at, d.id, p.position LIMIT ?`).all(userId, ...scope(project), ...(wanted ? [wanted.map(t => `"${t}"`).join(' OR '), limit] : []), limit);
+      WHERE d.user_id=? AND ${inScope('d')} ${wanted ? `AND p.id IN (SELECT i.rowid FROM passage_index i JOIN passages q ON q.id=i.rowid JOIN documents e ON e.id=q.document_id WHERE passage_index MATCH ? AND e.user_id=? AND ${inScope('e')} ORDER BY bm25(passage_index) LIMIT ?)` : ''}
+      ORDER BY d.created_at, d.id, p.position LIMIT ?`).all(userId, ...scope(project), ...(wanted ? [wanted.map(t => `"${t}"`).join(' OR '), userId, ...scope(project), limit] : []), limit);
+  }
+
+  /** The first characters of each file: what kind of file it is, and in which language. */
+  beginnings(userId, characters, project = null) {
+    return this.#db.prepare(`SELECT d.name, substr(p.content, 1, ?) AS text FROM documents d JOIN passages p ON p.document_id=d.id AND p.position=0
+      WHERE d.user_id=? AND ${inScope('d')} ORDER BY d.created_at, d.id`).all(characters, userId, ...scope(project));
   }
 
   #byWords(userId, question, project) {
